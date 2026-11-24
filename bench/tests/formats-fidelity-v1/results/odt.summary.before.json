@@ -1,0 +1,9375 @@
+{
+ "generated-truth": {
+  "files": 3,
+  "tools": {
+   "anydoc": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 1.0
+   },
+   "libreoffice": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.9344,
+     "median": 0.9667,
+     "q1": 0.8367,
+     "q3": 1.0,
+     "ci95": [
+      0.8367,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9244,
+     "median": 0.9333,
+     "q1": 0.84,
+     "q3": 1.0,
+     "ci95": [
+      0.84,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.9444,
+     "median": 1.0,
+     "q1": 0.8333,
+     "q3": 1.0,
+     "ci95": [
+      0.8333,
+      1.0
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": 0.5,
+     "q3": 0.5,
+     "ci95": [
+      0.5,
+      0.5
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.9344,
+     "median": 0.9667,
+     "q1": 0.8367,
+     "q3": 1.0,
+     "ci95": [
+      0.8367,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.9344
+   },
+   "odfpy": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8981,
+     "median": 1.0,
+     "q1": 0.6944,
+     "q3": 1.0,
+     "ci95": [
+      0.6944,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.963,
+     "median": 1.0,
+     "q1": 0.8889,
+     "q3": 1.0,
+     "ci95": [
+      0.8889,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.8333,
+     "median": 1.0,
+     "q1": 0.5,
+     "q3": 1.0,
+     "ci95": [
+      0.5,
+      1.0
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8981,
+     "median": 1.0,
+     "q1": 0.6944,
+     "q3": 1.0,
+     "ci95": [
+      0.6944,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.8981
+   },
+   "pandoc": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 1.0
+   },
+   "tika": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.9943,
+     "median": 1.0,
+     "q1": 0.9828,
+     "q3": 1.0,
+     "ci95": [
+      0.9828,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9885,
+     "median": 1.0,
+     "q1": 0.9655,
+     "q3": 1.0,
+     "ci95": [
+      0.9655,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 0.8667,
+     "median": 1.0,
+     "q1": 0.6,
+     "q3": 1.0,
+     "ci95": [
+      0.6,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.9943,
+     "median": 1.0,
+     "q1": 0.9828,
+     "q3": 1.0,
+     "ci95": [
+      0.9828,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.9943
+   },
+   "webfold": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.7449,
+     "median": 0.6667,
+     "q1": 0.5682,
+     "q3": 1.0,
+     "ci95": [
+      0.5682,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.8788,
+     "median": 1.0,
+     "q1": 0.6364,
+     "q3": 1.0,
+     "ci95": [
+      0.6364,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.6111,
+     "median": 0.5,
+     "q1": 0.3333,
+     "q3": 1.0,
+     "ci95": [
+      0.3333,
+      1.0
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "items": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7449,
+     "median": 0.6667,
+     "q1": 0.5682,
+     "q3": 1.0,
+     "ci95": [
+      0.5682,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.7449
+   }
+  }
+ },
+ "pandoc-golden": {
+  "files": 28,
+  "tools": {
+   "anydoc": {
+    "files": 28,
+    "converted": 28,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8134,
+     "median": 0.8333,
+     "q1": 0.7007,
+     "q3": 1.0,
+     "ci95": [
+      0.7372,
+      0.8863
+     ],
+     "n": 28
+    },
+    "token_f1": {
+     "mean": 0.8884,
+     "median": 1.0,
+     "q1": 0.7625,
+     "q3": 1.0,
+     "ci95": [
+      0.8222,
+      0.9426
+     ],
+     "n": 28
+    },
+    "structure": {
+     "mean": 0.6512,
+     "median": 0.8235,
+     "q1": 0.2344,
+     "q3": 1.0,
+     "ci95": [
+      0.4738,
+      0.8303
+     ],
+     "n": 21
+    },
+    "order": {
+     "mean": 0.9844,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      0.9558,
+      1.0
+     ],
+     "n": 14
+    },
+    "headings": {
+     "mean": 0.6667,
+     "median": 1.0,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.6811,
+     "median": 0.8118,
+     "q1": 0.3177,
+     "q3": 1.0,
+     "ci95": [
+      0.4593,
+      0.883
+     ],
+     "n": 10
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 0.8333,
+     "median": 1.0,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.5,
+      1.0
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 3
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8134,
+     "median": 0.8333,
+     "q1": 0.7007,
+     "q3": 1.0,
+     "ci95": [
+      0.7372,
+      0.8863
+     ],
+     "n": 28
+    },
+    "overall_failures_as_zero": 0.8134
+   },
+   "libreoffice": {
+    "files": 28,
+    "converted": 28,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8525,
+     "median": 0.9045,
+     "q1": 0.7708,
+     "q3": 0.9883,
+     "ci95": [
+      0.7936,
+      0.9019
+     ],
+     "n": 28
+    },
+    "token_f1": {
+     "mean": 0.8746,
+     "median": 1.0,
+     "q1": 0.6875,
+     "q3": 1.0,
+     "ci95": [
+      0.8032,
+      0.9401
+     ],
+     "n": 28
+    },
+    "structure": {
+     "mean": 0.8019,
+     "median": 0.8333,
+     "q1": 0.65,
+     "q3": 1.0,
+     "ci95": [
+      0.6844,
+      0.8993
+     ],
+     "n": 21
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 14
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.8746,
+     "median": 0.8333,
+     "q1": 0.8094,
+     "q3": 1.0,
+     "ci95": [
+      0.8246,
+      0.9271
+     ],
+     "n": 10
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 3
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": 0.5,
+     "q3": 0.5,
+     "ci95": [
+      0.5,
+      0.5
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8525,
+     "median": 0.9045,
+     "q1": 0.7708,
+     "q3": 0.9883,
+     "ci95": [
+      0.7936,
+      0.9019
+     ],
+     "n": 28
+    },
+    "overall_failures_as_zero": 0.8525
+   },
+   "odfpy": {
+    "files": 28,
+    "converted": 28,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8623,
+     "median": 1.0,
+     "q1": 0.7559,
+     "q3": 1.0,
+     "ci95": [
+      0.7908,
+      0.925
+     ],
+     "n": 28
+    },
+    "token_f1": {
+     "mean": 0.881,
+     "median": 1.0,
+     "q1": 0.6809,
+     "q3": 1.0,
+     "ci95": [
+      0.8071,
+      0.9421
+     ],
+     "n": 28
+    },
+    "structure": {
+     "mean": 0.7916,
+     "median": 1.0,
+     "q1": 0.65,
+     "q3": 1.0,
+     "ci95": [
+      0.6297,
+      0.9319
+     ],
+     "n": 21
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 14
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.9624,
+     "median": 1.0,
+     "q1": 0.9559,
+     "q3": 1.0,
+     "ci95": [
+      0.9094,
+      1.0
+     ],
+     "n": 10
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 0.8333,
+     "median": 1.0,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.5,
+      1.0
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 3
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8623,
+     "median": 1.0,
+     "q1": 0.7559,
+     "q3": 1.0,
+     "ci95": [
+      0.7908,
+      0.925
+     ],
+     "n": 28
+    },
+    "overall_failures_as_zero": 0.8623
+   },
+   "pandoc": {
+    "files": 28,
+    "converted": 28,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 28,
+    "overall": {
+     "mean": 0.8358,
+     "median": 1.0,
+     "q1": 0.724,
+     "q3": 1.0,
+     "ci95": [
+      0.7202,
+      0.9302
+     ],
+     "n": 28
+    },
+    "token_f1": {
+     "mean": 0.815,
+     "median": 1.0,
+     "q1": 0.6667,
+     "q3": 1.0,
+     "ci95": [
+      0.6909,
+      0.9205
+     ],
+     "n": 28
+    },
+    "structure": {
+     "mean": 0.8088,
+     "median": 1.0,
+     "q1": 0.7424,
+     "q3": 1.0,
+     "ci95": [
+      0.6486,
+      0.9437
+     ],
+     "n": 21
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 14
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 10
+    },
+    "cells": {
+     "mean": 0.8308,
+     "median": 0.9091,
+     "q1": 0.625,
+     "q3": 1.0,
+     "ci95": [
+      0.6894,
+      0.9697
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.1667,
+      0.8333
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 0.6667,
+     "median": 1.0,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8358,
+     "median": 1.0,
+     "q1": 0.724,
+     "q3": 1.0,
+     "ci95": [
+      0.7202,
+      0.9302
+     ],
+     "n": 28
+    },
+    "overall_failures_as_zero": 0.8358
+   },
+   "tika": {
+    "files": 28,
+    "converted": 28,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8907,
+     "median": 1.0,
+     "q1": 0.8333,
+     "q3": 1.0,
+     "ci95": [
+      0.8369,
+      0.9382
+     ],
+     "n": 28
+    },
+    "token_f1": {
+     "mean": 0.9021,
+     "median": 1.0,
+     "q1": 0.7625,
+     "q3": 1.0,
+     "ci95": [
+      0.8336,
+      0.9601
+     ],
+     "n": 28
+    },
+    "structure": {
+     "mean": 0.8392,
+     "median": 1.0,
+     "q1": 0.65,
+     "q3": 1.0,
+     "ci95": [
+      0.7106,
+      0.944
+     ],
+     "n": 21
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 14
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.9624,
+     "median": 1.0,
+     "q1": 0.9559,
+     "q3": 1.0,
+     "ci95": [
+      0.9094,
+      1.0
+     ],
+     "n": 10
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 3
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": 0.5,
+     "q3": 0.5,
+     "ci95": [
+      0.5,
+      0.5
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8907,
+     "median": 1.0,
+     "q1": 0.8333,
+     "q3": 1.0,
+     "ci95": [
+      0.8369,
+      0.9382
+     ],
+     "n": 28
+    },
+    "overall_failures_as_zero": 0.8907
+   },
+   "webfold": {
+    "files": 28,
+    "converted": 28,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.6043,
+     "median": 0.5,
+     "q1": 0.35,
+     "q3": 0.9722,
+     "ci95": [
+      0.5041,
+      0.6996
+     ],
+     "n": 28
+    },
+    "token_f1": {
+     "mean": 0.8912,
+     "median": 1.0,
+     "q1": 0.7,
+     "q3": 1.0,
+     "ci95": [
+      0.8227,
+      0.9459
+     ],
+     "n": 28
+    },
+    "structure": {
+     "mean": 0.0952,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.2143
+     ],
+     "n": 21
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 14
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 10
+    },
+    "cells": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 3
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.6043,
+     "median": 0.5,
+     "q1": 0.35,
+     "q3": 0.9722,
+     "ci95": [
+      0.5041,
+      0.6996
+     ],
+     "n": 28
+    },
+    "overall_failures_as_zero": 0.6043
+   }
+  }
+ },
+ "docling-golden": {
+  "files": 3,
+  "tools": {
+   "anydoc": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8099,
+     "median": 0.875,
+     "q1": 0.6708,
+     "q3": 0.8839,
+     "ci95": [
+      0.6708,
+      0.8839
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.917,
+     "median": 1.0,
+     "q1": 0.7511,
+     "q3": 1.0,
+     "ci95": [
+      0.7511,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.7028,
+     "median": 0.75,
+     "q1": 0.5905,
+     "q3": 0.7679,
+     "ci95": [
+      0.5905,
+      0.7679
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 0.85,
+     "median": 0.8,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.75,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.75,
+     "median": 0.75,
+     "q1": 0.75,
+     "q3": 0.75,
+     "ci95": [
+      0.75,
+      0.75
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.4583,
+     "median": 0.4583,
+     "q1": 0.3423,
+     "q3": 0.5744,
+     "ci95": [
+      0.381,
+      0.5357
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 0.0714,
+     "median": 0.0714,
+     "q1": -0.0357,
+     "q3": 0.1786,
+     "ci95": [
+      0.0,
+      0.1429
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8099,
+     "median": 0.875,
+     "q1": 0.6708,
+     "q3": 0.8839,
+     "ci95": [
+      0.6708,
+      0.8839
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.8099
+   },
+   "libreoffice": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.7114,
+     "median": 0.6605,
+     "q1": 0.5724,
+     "q3": 0.9014,
+     "ci95": [
+      0.5724,
+      0.9014
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9051,
+     "median": 0.974,
+     "q1": 0.7511,
+     "q3": 0.9903,
+     "ci95": [
+      0.7511,
+      0.9903
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.5177,
+     "median": 0.3937,
+     "q1": 0.347,
+     "q3": 0.8125,
+     "ci95": [
+      0.347,
+      0.8125
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 0.85,
+     "median": 0.8,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.75,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.4375,
+     "median": 0.4375,
+     "q1": -0.2188,
+     "q3": 1.0938,
+     "ci95": [
+      0.0,
+      0.875
+     ],
+     "n": 2
+    },
+    "cells": {
+     "mean": 0.3845,
+     "median": 0.3845,
+     "q1": 0.3792,
+     "q3": 0.3898,
+     "ci95": [
+      0.381,
+      0.3881
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7114,
+     "median": 0.6605,
+     "q1": 0.5724,
+     "q3": 0.9014,
+     "ci95": [
+      0.5724,
+      0.9014
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.7114
+   },
+   "odfpy": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.7915,
+     "median": 0.7663,
+     "q1": 0.6708,
+     "q3": 0.9375,
+     "ci95": [
+      0.6708,
+      0.9375
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.8565,
+     "median": 0.8184,
+     "q1": 0.7511,
+     "q3": 1.0,
+     "ci95": [
+      0.7511,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.7266,
+     "median": 0.7143,
+     "q1": 0.5905,
+     "q3": 0.875,
+     "ci95": [
+      0.5905,
+      0.875
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 0.85,
+     "median": 0.8,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.75,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.4048,
+     "median": 0.4048,
+     "q1": 0.369,
+     "q3": 0.4405,
+     "ci95": [
+      0.381,
+      0.4286
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7915,
+     "median": 0.7663,
+     "q1": 0.6708,
+     "q3": 0.9375,
+     "ci95": [
+      0.6708,
+      0.9375
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.7915
+   },
+   "pandoc": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.7887,
+     "median": 0.8203,
+     "q1": 0.6708,
+     "q3": 0.875,
+     "ci95": [
+      0.6708,
+      0.875
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.896,
+     "median": 0.9369,
+     "q1": 0.7511,
+     "q3": 1.0,
+     "ci95": [
+      0.7511,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.6814,
+     "median": 0.7037,
+     "q1": 0.5905,
+     "q3": 0.75,
+     "ci95": [
+      0.5905,
+      0.75
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 0.85,
+     "median": 0.8,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.75,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.75,
+     "median": 0.75,
+     "q1": 0.75,
+     "q3": 0.75,
+     "ci95": [
+      0.75,
+      0.75
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.3942,
+     "median": 0.3942,
+     "q1": 0.3743,
+     "q3": 0.414,
+     "ci95": [
+      0.381,
+      0.4074
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7887,
+     "median": 0.8203,
+     "q1": 0.6708,
+     "q3": 0.875,
+     "ci95": [
+      0.6708,
+      0.875
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.7887
+   },
+   "tika": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.7866,
+     "median": 0.7453,
+     "q1": 0.6769,
+     "q3": 0.9375,
+     "ci95": [
+      0.6769,
+      0.9375
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9741,
+     "median": 0.9935,
+     "q1": 0.9288,
+     "q3": 1.0,
+     "ci95": [
+      0.9288,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.599,
+     "median": 0.5617,
+     "q1": 0.3603,
+     "q3": 0.875,
+     "ci95": [
+      0.3603,
+      0.875
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 0.8986,
+     "median": 1.0,
+     "q1": 0.6957,
+     "q3": 1.0,
+     "ci95": [
+      0.6957,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 0.85,
+     "median": 0.8,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.75,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": -0.25,
+     "q3": 1.25,
+     "ci95": [
+      0.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "cells": {
+     "mean": 0.6632,
+     "median": 0.6632,
+     "q1": 0.3302,
+     "q3": 0.9963,
+     "ci95": [
+      0.4412,
+      0.8852
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 0.3214,
+     "median": 0.3214,
+     "q1": 0.0536,
+     "q3": 0.5893,
+     "ci95": [
+      0.1429,
+      0.5
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7866,
+     "median": 0.7453,
+     "q1": 0.6769,
+     "q3": 0.9375,
+     "ci95": [
+      0.6769,
+      0.9375
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.7866
+   },
+   "webfold": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.6678,
+     "median": 0.6875,
+     "q1": 0.5755,
+     "q3": 0.7402,
+     "ci95": [
+      0.5755,
+      0.7402
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9105,
+     "median": 0.9805,
+     "q1": 0.7511,
+     "q3": 1.0,
+     "ci95": [
+      0.7511,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.425,
+     "median": 0.4,
+     "q1": 0.375,
+     "q3": 0.5,
+     "ci95": [
+      0.375,
+      0.5
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 0.85,
+     "median": 0.8,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.75,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.6678,
+     "median": 0.6875,
+     "q1": 0.5755,
+     "q3": 0.7402,
+     "ci95": [
+      0.5755,
+      0.7402
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.6678
+   }
+  }
+ },
+ "libreoffice-agreement": {
+  "files": 56,
+  "tools": {
+   "anydoc": {
+    "files": 56,
+    "converted": 56,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 3,
+    "overall": {
+     "mean": 0.7755,
+     "median": 0.8944,
+     "q1": 0.6413,
+     "q3": 1.0,
+     "ci95": [
+      0.7019,
+      0.8496
+     ],
+     "n": 56
+    },
+    "token_f1": {
+     "mean": 0.8792,
+     "median": 1.0,
+     "q1": 0.8725,
+     "q3": 1.0,
+     "ci95": [
+      0.8089,
+      0.9393
+     ],
+     "n": 56
+    },
+    "structure": {
+     "mean": 0.5827,
+     "median": 0.6417,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.442,
+      0.7276
+     ],
+     "n": 32
+    },
+    "order": {
+     "mean": 0.9989,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      0.9967,
+      1.0
+     ],
+     "n": 27
+    },
+    "headings": {
+     "mean": 0.7,
+     "median": 1.0,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.4,
+      1.0
+     ],
+     "n": 7
+    },
+    "items": {
+     "mean": 0.7415,
+     "median": 0.881,
+     "q1": 0.4632,
+     "q3": 1.0,
+     "ci95": [
+      0.5059,
+      0.9258
+     ],
+     "n": 10
+    },
+    "cells": {
+     "mean": 0.9678,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      0.9278,
+      1.0
+     ],
+     "n": 15
+    },
+    "tables_exact": {
+     "mean": 0.6467,
+     "median": 1.0,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.4067,
+      0.8667
+     ],
+     "n": 15
+    },
+    "links": {
+     "mean": 0.6718,
+     "median": 0.6154,
+     "q1": 0.4,
+     "q3": 1.0,
+     "ci95": [
+      0.4,
+      1.0
+     ],
+     "n": 3
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0625,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.1875
+     ],
+     "n": 16
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7755,
+     "median": 0.8944,
+     "q1": 0.6413,
+     "q3": 1.0,
+     "ci95": [
+      0.7019,
+      0.8496
+     ],
+     "n": 56
+    },
+    "overall_failures_as_zero": 0.7755
+   },
+   "odfpy": {
+    "files": 56,
+    "converted": 55,
+    "success_rate": 0.9821,
+    "failures": {
+     "error": 1
+    },
+    "self_reference_files": 11,
+    "overall": {
+     "mean": 0.73,
+     "median": 0.7985,
+     "q1": 0.5,
+     "q3": 1.0,
+     "ci95": [
+      0.6523,
+      0.8025
+     ],
+     "n": 55
+    },
+    "token_f1": {
+     "mean": 0.867,
+     "median": 0.9966,
+     "q1": 0.8548,
+     "q3": 1.0,
+     "ci95": [
+      0.7921,
+      0.9262
+     ],
+     "n": 55
+    },
+    "structure": {
+     "mean": 0.4657,
+     "median": 0.5,
+     "q1": 0.0,
+     "q3": 0.9792,
+     "ci95": [
+      0.326,
+      0.6282
+     ],
+     "n": 32
+    },
+    "order": {
+     "mean": 0.9997,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      0.9991,
+      1.0
+     ],
+     "n": 27
+    },
+    "headings": {
+     "mean": 0.5571,
+     "median": 0.9,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.2714,
+      0.8571
+     ],
+     "n": 7
+    },
+    "items": {
+     "mean": 0.7069,
+     "median": 0.9129,
+     "q1": 0.2,
+     "q3": 1.0,
+     "ci95": [
+      0.4595,
+      0.9285
+     ],
+     "n": 12
+    },
+    "cells": {
+     "mean": 0.7756,
+     "median": 1.0,
+     "q1": 0.8,
+     "q3": 1.0,
+     "ci95": [
+      0.5811,
+      0.9533
+     ],
+     "n": 15
+    },
+    "tables_exact": {
+     "mean": 0.52,
+     "median": 0.8,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.2667,
+      0.76
+     ],
+     "n": 15
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 3
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 16
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.73,
+     "median": 0.7985,
+     "q1": 0.5,
+     "q3": 1.0,
+     "ci95": [
+      0.6523,
+      0.8025
+     ],
+     "n": 55
+    },
+    "overall_failures_as_zero": 0.7169
+   },
+   "pandoc": {
+    "files": 56,
+    "converted": 53,
+    "success_rate": 0.9464,
+    "failures": {
+     "error": 2,
+     "timeout": 1
+    },
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.732,
+     "median": 0.8057,
+     "q1": 0.5,
+     "q3": 1.0,
+     "ci95": [
+      0.6634,
+      0.8054
+     ],
+     "n": 53
+    },
+    "token_f1": {
+     "mean": 0.8712,
+     "median": 1.0,
+     "q1": 0.8687,
+     "q3": 1.0,
+     "ci95": [
+      0.8014,
+      0.9384
+     ],
+     "n": 53
+    },
+    "structure": {
+     "mean": 0.4598,
+     "median": 0.4891,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.3157,
+      0.6151
+     ],
+     "n": 32
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 25
+    },
+    "headings": {
+     "mean": 0.7,
+     "median": 1.0,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.4,
+      0.9857
+     ],
+     "n": 7
+    },
+    "items": {
+     "mean": 0.8008,
+     "median": 0.9107,
+     "q1": 0.7324,
+     "q3": 1.0,
+     "ci95": [
+      0.5833,
+      0.9562
+     ],
+     "n": 10
+    },
+    "cells": {
+     "mean": 0.6638,
+     "median": 1.0,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.4609,
+      0.8667
+     ],
+     "n": 15
+    },
+    "tables_exact": {
+     "mean": 0.3867,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.1867,
+      0.64
+     ],
+     "n": 15
+    },
+    "links": {
+     "mean": 0.52,
+     "median": 0.8,
+     "q1": 0.0,
+     "q3": 0.9,
+     "ci95": [
+      0.16,
+      0.88
+     ],
+     "n": 5
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 15
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.732,
+     "median": 0.8057,
+     "q1": 0.5,
+     "q3": 1.0,
+     "ci95": [
+      0.6634,
+      0.8054
+     ],
+     "n": 53
+    },
+    "overall_failures_as_zero": 0.6928
+   },
+   "tika": {
+    "files": 56,
+    "converted": 56,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 5,
+    "overall": {
+     "mean": 0.8363,
+     "median": 0.9833,
+     "q1": 0.7373,
+     "q3": 1.0,
+     "ci95": [
+      0.7718,
+      0.9024
+     ],
+     "n": 56
+    },
+    "token_f1": {
+     "mean": 0.882,
+     "median": 0.997,
+     "q1": 0.8709,
+     "q3": 1.0,
+     "ci95": [
+      0.8238,
+      0.9401
+     ],
+     "n": 56
+    },
+    "structure": {
+     "mean": 0.7722,
+     "median": 1.0,
+     "q1": 0.6875,
+     "q3": 1.0,
+     "ci95": [
+      0.6488,
+      0.8805
+     ],
+     "n": 34
+    },
+    "order": {
+     "mean": 0.9969,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      0.9922,
+      1.0
+     ],
+     "n": 26
+    },
+    "headings": {
+     "mean": 0.4875,
+     "median": 0.45,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.125,
+      0.85
+     ],
+     "n": 8
+    },
+    "items": {
+     "mean": 0.9436,
+     "median": 1.0,
+     "q1": 0.8875,
+     "q3": 1.0,
+     "ci95": [
+      0.8786,
+      0.9917
+     ],
+     "n": 10
+    },
+    "cells": {
+     "mean": 0.8567,
+     "median": 1.0,
+     "q1": 0.85,
+     "q3": 1.0,
+     "ci95": [
+      0.7142,
+      0.9769
+     ],
+     "n": 16
+    },
+    "tables_exact": {
+     "mean": 0.9,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      0.7333,
+      1.0
+     ],
+     "n": 15
+    },
+    "links": {
+     "mean": 0.625,
+     "median": 0.75,
+     "q1": 0.125,
+     "q3": 1.0,
+     "ci95": [
+      0.25,
+      1.0
+     ],
+     "n": 4
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.7195,
+     "median": 1.0,
+     "q1": 0.1154,
+     "q3": 1.0,
+     "ci95": [
+      0.4842,
+      0.8959
+     ],
+     "n": 17
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8363,
+     "median": 0.9833,
+     "q1": 0.7373,
+     "q3": 1.0,
+     "ci95": [
+      0.7718,
+      0.9024
+     ],
+     "n": 56
+    },
+    "overall_failures_as_zero": 0.8363
+   },
+   "webfold": {
+    "files": 56,
+    "converted": 56,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.62,
+     "median": 0.5,
+     "q1": 0.4905,
+     "q3": 0.8429,
+     "ci95": [
+      0.5583,
+      0.6931
+     ],
+     "n": 56
+    },
+    "token_f1": {
+     "mean": 0.8651,
+     "median": 0.987,
+     "q1": 0.8462,
+     "q3": 1.0,
+     "ci95": [
+      0.7937,
+      0.9211
+     ],
+     "n": 56
+    },
+    "structure": {
+     "mean": 0.0745,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0172,
+      0.1568
+     ],
+     "n": 32
+    },
+    "order": {
+     "mean": 0.9997,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      0.9991,
+      1.0
+     ],
+     "n": 27
+    },
+    "headings": {
+     "mean": 0.4875,
+     "median": 0.45,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.125,
+      0.85
+     ],
+     "n": 8
+    },
+    "items": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 12
+    },
+    "cells": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 15
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 15
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 3
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 16
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.62,
+     "median": 0.5,
+     "q1": 0.4905,
+     "q3": 0.8429,
+     "ci95": [
+      0.5583,
+      0.6931
+     ],
+     "n": 56
+    },
+    "overall_failures_as_zero": 0.62
+   }
+  }
+ },
+ "suite:anydoc": {
+  "files": 3,
+  "tools": {
+   "anydoc": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 3,
+    "overall": {
+     "mean": 0.712,
+     "median": 0.8026,
+     "q1": 0.3333,
+     "q3": 1.0,
+     "ci95": [
+      0.3333,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.8739,
+     "median": 0.9551,
+     "q1": 0.6667,
+     "q3": 1.0,
+     "ci95": [
+      0.6667,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.325,
+     "median": 0.325,
+     "q1": -0.1625,
+     "q3": 0.8125,
+     "ci95": [
+      0.0,
+      0.65
+     ],
+     "n": 2
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": 0.5,
+     "q3": 0.5,
+     "ci95": [
+      0.5,
+      0.5
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 0.4,
+     "median": 0.4,
+     "q1": 0.4,
+     "q3": 0.4,
+     "ci95": [
+      0.4,
+      0.4
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.712,
+     "median": 0.8026,
+     "q1": 0.3333,
+     "q3": 1.0,
+     "ci95": [
+      0.3333,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.712
+   },
+   "odfpy": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.7477,
+     "median": 0.7985,
+     "q1": 0.4444,
+     "q3": 1.0,
+     "ci95": [
+      0.4444,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9444,
+     "median": 0.9443,
+     "q1": 0.8889,
+     "q3": 1.0,
+     "ci95": [
+      0.8889,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.3264,
+     "median": 0.3264,
+     "q1": -0.1632,
+     "q3": 0.816,
+     "ci95": [
+      0.0,
+      0.6528
+     ],
+     "n": 2
+    },
+    "order": {
+     "mean": 0.9921,
+     "median": 0.9921,
+     "q1": 0.9921,
+     "q3": 0.9921,
+     "ci95": [
+      0.9921,
+      0.9921
+     ],
+     "n": 1
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 0.9167,
+     "median": 0.9167,
+     "q1": 0.9167,
+     "q3": 0.9167,
+     "ci95": [
+      0.9167,
+      0.9167
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7477,
+     "median": 0.7985,
+     "q1": 0.4444,
+     "q3": 1.0,
+     "ci95": [
+      0.4444,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.7477
+   },
+   "pandoc": {
+    "files": 3,
+    "converted": 1,
+    "success_rate": 0.3333,
+    "failures": {
+     "error": 2
+    },
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8864,
+     "median": 0.8864,
+     "q1": 0.8864,
+     "q3": 0.8864,
+     "ci95": [
+      0.8864,
+      0.8864
+     ],
+     "n": 1
+    },
+    "token_f1": {
+     "mean": 0.9867,
+     "median": 0.9867,
+     "q1": 0.9867,
+     "q3": 0.9867,
+     "ci95": [
+      0.9867,
+      0.9867
+     ],
+     "n": 1
+    },
+    "structure": {
+     "mean": 0.7861,
+     "median": 0.7861,
+     "q1": 0.7861,
+     "q3": 0.7861,
+     "ci95": [
+      0.7861,
+      0.7861
+     ],
+     "n": 1
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 0.9167,
+     "median": 0.9167,
+     "q1": 0.9167,
+     "q3": 0.9167,
+     "ci95": [
+      0.9167,
+      0.9167
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 0.8,
+     "median": 0.8,
+     "q1": 0.8,
+     "q3": 0.8,
+     "ci95": [
+      0.8,
+      0.8
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8864,
+     "median": 0.8864,
+     "q1": 0.8864,
+     "q3": 0.8864,
+     "ci95": [
+      0.8864,
+      0.8864
+     ],
+     "n": 1
+    },
+    "overall_failures_as_zero": 0.2955
+   },
+   "tika": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.9789,
+     "median": 1.0,
+     "q1": 0.9368,
+     "q3": 1.0,
+     "ci95": [
+      0.9368,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9903,
+     "median": 1.0,
+     "q1": 0.9709,
+     "q3": 1.0,
+     "ci95": [
+      0.9709,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.9514,
+     "median": 0.9514,
+     "q1": 0.8785,
+     "q3": 1.0243,
+     "ci95": [
+      0.9028,
+      1.0
+     ],
+     "n": 2
+    },
+    "order": {
+     "mean": 0.9699,
+     "median": 0.9699,
+     "q1": 0.9699,
+     "q3": 0.9699,
+     "ci95": [
+      0.9699,
+      0.9699
+     ],
+     "n": 1
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 0.9167,
+     "median": 0.9167,
+     "q1": 0.9167,
+     "q3": 0.9167,
+     "ci95": [
+      0.9167,
+      0.9167
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": 0.5,
+     "q3": 0.5,
+     "ci95": [
+      0.5,
+      0.5
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.9789,
+     "median": 1.0,
+     "q1": 0.9368,
+     "q3": 1.0,
+     "ci95": [
+      0.9368,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.9789
+   },
+   "webfold": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.6937,
+     "median": 0.6367,
+     "q1": 0.4444,
+     "q3": 1.0,
+     "ci95": [
+      0.4444,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.943,
+     "median": 0.94,
+     "q1": 0.8889,
+     "q3": 1.0,
+     "ci95": [
+      0.8889,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.1667,
+     "median": 0.1667,
+     "q1": -0.0833,
+     "q3": 0.4167,
+     "ci95": [
+      0.0,
+      0.3333
+     ],
+     "n": 2
+    },
+    "order": {
+     "mean": 0.9917,
+     "median": 0.9917,
+     "q1": 0.9917,
+     "q3": 0.9917,
+     "ci95": [
+      0.9917,
+      0.9917
+     ],
+     "n": 1
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.6937,
+     "median": 0.6367,
+     "q1": 0.4444,
+     "q3": 1.0,
+     "ci95": [
+      0.4444,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.6937
+   }
+  }
+ },
+ "suite:docling": {
+  "files": 3,
+  "tools": {
+   "anydoc": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8099,
+     "median": 0.875,
+     "q1": 0.6708,
+     "q3": 0.8839,
+     "ci95": [
+      0.6708,
+      0.8839
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.917,
+     "median": 1.0,
+     "q1": 0.7511,
+     "q3": 1.0,
+     "ci95": [
+      0.7511,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.7028,
+     "median": 0.75,
+     "q1": 0.5905,
+     "q3": 0.7679,
+     "ci95": [
+      0.5905,
+      0.7679
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 0.85,
+     "median": 0.8,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.75,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.75,
+     "median": 0.75,
+     "q1": 0.75,
+     "q3": 0.75,
+     "ci95": [
+      0.75,
+      0.75
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.4583,
+     "median": 0.4583,
+     "q1": 0.3423,
+     "q3": 0.5744,
+     "ci95": [
+      0.381,
+      0.5357
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 0.0714,
+     "median": 0.0714,
+     "q1": -0.0357,
+     "q3": 0.1786,
+     "ci95": [
+      0.0,
+      0.1429
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8099,
+     "median": 0.875,
+     "q1": 0.6708,
+     "q3": 0.8839,
+     "ci95": [
+      0.6708,
+      0.8839
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.8099
+   },
+   "libreoffice": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.7114,
+     "median": 0.6605,
+     "q1": 0.5724,
+     "q3": 0.9014,
+     "ci95": [
+      0.5724,
+      0.9014
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9051,
+     "median": 0.974,
+     "q1": 0.7511,
+     "q3": 0.9903,
+     "ci95": [
+      0.7511,
+      0.9903
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.5177,
+     "median": 0.3937,
+     "q1": 0.347,
+     "q3": 0.8125,
+     "ci95": [
+      0.347,
+      0.8125
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 0.85,
+     "median": 0.8,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.75,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.4375,
+     "median": 0.4375,
+     "q1": -0.2188,
+     "q3": 1.0938,
+     "ci95": [
+      0.0,
+      0.875
+     ],
+     "n": 2
+    },
+    "cells": {
+     "mean": 0.3845,
+     "median": 0.3845,
+     "q1": 0.3792,
+     "q3": 0.3898,
+     "ci95": [
+      0.381,
+      0.3881
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7114,
+     "median": 0.6605,
+     "q1": 0.5724,
+     "q3": 0.9014,
+     "ci95": [
+      0.5724,
+      0.9014
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.7114
+   },
+   "odfpy": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.7915,
+     "median": 0.7663,
+     "q1": 0.6708,
+     "q3": 0.9375,
+     "ci95": [
+      0.6708,
+      0.9375
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.8565,
+     "median": 0.8184,
+     "q1": 0.7511,
+     "q3": 1.0,
+     "ci95": [
+      0.7511,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.7266,
+     "median": 0.7143,
+     "q1": 0.5905,
+     "q3": 0.875,
+     "ci95": [
+      0.5905,
+      0.875
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 0.85,
+     "median": 0.8,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.75,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.4048,
+     "median": 0.4048,
+     "q1": 0.369,
+     "q3": 0.4405,
+     "ci95": [
+      0.381,
+      0.4286
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7915,
+     "median": 0.7663,
+     "q1": 0.6708,
+     "q3": 0.9375,
+     "ci95": [
+      0.6708,
+      0.9375
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.7915
+   },
+   "pandoc": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.7887,
+     "median": 0.8203,
+     "q1": 0.6708,
+     "q3": 0.875,
+     "ci95": [
+      0.6708,
+      0.875
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.896,
+     "median": 0.9369,
+     "q1": 0.7511,
+     "q3": 1.0,
+     "ci95": [
+      0.7511,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.6814,
+     "median": 0.7037,
+     "q1": 0.5905,
+     "q3": 0.75,
+     "ci95": [
+      0.5905,
+      0.75
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 0.85,
+     "median": 0.8,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.75,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.75,
+     "median": 0.75,
+     "q1": 0.75,
+     "q3": 0.75,
+     "ci95": [
+      0.75,
+      0.75
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.3942,
+     "median": 0.3942,
+     "q1": 0.3743,
+     "q3": 0.414,
+     "ci95": [
+      0.381,
+      0.4074
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7887,
+     "median": 0.8203,
+     "q1": 0.6708,
+     "q3": 0.875,
+     "ci95": [
+      0.6708,
+      0.875
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.7887
+   },
+   "tika": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.7866,
+     "median": 0.7453,
+     "q1": 0.6769,
+     "q3": 0.9375,
+     "ci95": [
+      0.6769,
+      0.9375
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9741,
+     "median": 0.9935,
+     "q1": 0.9288,
+     "q3": 1.0,
+     "ci95": [
+      0.9288,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.599,
+     "median": 0.5617,
+     "q1": 0.3603,
+     "q3": 0.875,
+     "ci95": [
+      0.3603,
+      0.875
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 0.8986,
+     "median": 1.0,
+     "q1": 0.6957,
+     "q3": 1.0,
+     "ci95": [
+      0.6957,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 0.85,
+     "median": 0.8,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.75,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": -0.25,
+     "q3": 1.25,
+     "ci95": [
+      0.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "cells": {
+     "mean": 0.6632,
+     "median": 0.6632,
+     "q1": 0.3302,
+     "q3": 0.9963,
+     "ci95": [
+      0.4412,
+      0.8852
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 0.3214,
+     "median": 0.3214,
+     "q1": 0.0536,
+     "q3": 0.5893,
+     "ci95": [
+      0.1429,
+      0.5
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7866,
+     "median": 0.7453,
+     "q1": 0.6769,
+     "q3": 0.9375,
+     "ci95": [
+      0.6769,
+      0.9375
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.7866
+   },
+   "webfold": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.6678,
+     "median": 0.6875,
+     "q1": 0.5755,
+     "q3": 0.7402,
+     "ci95": [
+      0.5755,
+      0.7402
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9105,
+     "median": 0.9805,
+     "q1": 0.7511,
+     "q3": 1.0,
+     "ci95": [
+      0.7511,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.425,
+     "median": 0.4,
+     "q1": 0.375,
+     "q3": 0.5,
+     "ci95": [
+      0.375,
+      0.5
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 0.85,
+     "median": 0.8,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.75,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.6678,
+     "median": 0.6875,
+     "q1": 0.5755,
+     "q3": 0.7402,
+     "ci95": [
+      0.5755,
+      0.7402
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.6678
+   }
+  }
+ },
+ "suite:generated": {
+  "files": 3,
+  "tools": {
+   "anydoc": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 1.0
+   },
+   "libreoffice": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.9344,
+     "median": 0.9667,
+     "q1": 0.8367,
+     "q3": 1.0,
+     "ci95": [
+      0.8367,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9244,
+     "median": 0.9333,
+     "q1": 0.84,
+     "q3": 1.0,
+     "ci95": [
+      0.84,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.9444,
+     "median": 1.0,
+     "q1": 0.8333,
+     "q3": 1.0,
+     "ci95": [
+      0.8333,
+      1.0
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": 0.5,
+     "q3": 0.5,
+     "ci95": [
+      0.5,
+      0.5
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.9344,
+     "median": 0.9667,
+     "q1": 0.8367,
+     "q3": 1.0,
+     "ci95": [
+      0.8367,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.9344
+   },
+   "odfpy": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8981,
+     "median": 1.0,
+     "q1": 0.6944,
+     "q3": 1.0,
+     "ci95": [
+      0.6944,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.963,
+     "median": 1.0,
+     "q1": 0.8889,
+     "q3": 1.0,
+     "ci95": [
+      0.8889,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.8333,
+     "median": 1.0,
+     "q1": 0.5,
+     "q3": 1.0,
+     "ci95": [
+      0.5,
+      1.0
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8981,
+     "median": 1.0,
+     "q1": 0.6944,
+     "q3": 1.0,
+     "ci95": [
+      0.6944,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.8981
+   },
+   "pandoc": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 1.0
+   },
+   "tika": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.9943,
+     "median": 1.0,
+     "q1": 0.9828,
+     "q3": 1.0,
+     "ci95": [
+      0.9828,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9885,
+     "median": 1.0,
+     "q1": 0.9655,
+     "q3": 1.0,
+     "ci95": [
+      0.9655,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 0.8667,
+     "median": 1.0,
+     "q1": 0.6,
+     "q3": 1.0,
+     "ci95": [
+      0.6,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.9943,
+     "median": 1.0,
+     "q1": 0.9828,
+     "q3": 1.0,
+     "ci95": [
+      0.9828,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.9943
+   },
+   "webfold": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.7449,
+     "median": 0.6667,
+     "q1": 0.5682,
+     "q3": 1.0,
+     "ci95": [
+      0.5682,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.8788,
+     "median": 1.0,
+     "q1": 0.6364,
+     "q3": 1.0,
+     "ci95": [
+      0.6364,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.6111,
+     "median": 0.5,
+     "q1": 0.3333,
+     "q3": 1.0,
+     "ci95": [
+      0.3333,
+      1.0
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "items": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7449,
+     "median": 0.6667,
+     "q1": 0.5682,
+     "q3": 1.0,
+     "ci95": [
+      0.5682,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.7449
+   }
+  }
+ },
+ "suite:libreoffice-core": {
+  "files": 20,
+  "tools": {
+   "anydoc": {
+    "files": 20,
+    "converted": 20,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.6559,
+     "median": 0.6829,
+     "q1": 0.4405,
+     "q3": 1.0,
+     "ci95": [
+      0.4999,
+      0.8043
+     ],
+     "n": 20
+    },
+    "token_f1": {
+     "mean": 0.7669,
+     "median": 0.9992,
+     "q1": 0.6667,
+     "q3": 1.0,
+     "ci95": [
+      0.6083,
+      0.9096
+     ],
+     "n": 20
+    },
+    "structure": {
+     "mean": 0.4889,
+     "median": 0.4,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.2,
+      0.7778
+     ],
+     "n": 9
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 6
+    },
+    "headings": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.95,
+     "median": 1.0,
+     "q1": 0.85,
+     "q3": 1.0,
+     "ci95": [
+      0.85,
+      1.0
+     ],
+     "n": 4
+    },
+    "tables_exact": {
+     "mean": 0.875,
+     "median": 1.0,
+     "q1": 0.625,
+     "q3": 1.0,
+     "ci95": [
+      0.625,
+      1.0
+     ],
+     "n": 4
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 4
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.6559,
+     "median": 0.6829,
+     "q1": 0.4405,
+     "q3": 1.0,
+     "ci95": [
+      0.4999,
+      0.8043
+     ],
+     "n": 20
+    },
+    "overall_failures_as_zero": 0.6559
+   },
+   "odfpy": {
+    "files": 20,
+    "converted": 20,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.5981,
+     "median": 0.5,
+     "q1": 0.3585,
+     "q3": 1.0,
+     "ci95": [
+      0.4561,
+      0.7447
+     ],
+     "n": 20
+    },
+    "token_f1": {
+     "mean": 0.7346,
+     "median": 0.9323,
+     "q1": 0.525,
+     "q3": 1.0,
+     "ci95": [
+      0.5715,
+      0.8813
+     ],
+     "n": 20
+    },
+    "structure": {
+     "mean": 0.3333,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.1111,
+      0.6667
+     ],
+     "n": 9
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 6
+    },
+    "headings": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.0,
+      1.0
+     ],
+     "n": 4
+    },
+    "tables_exact": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.0,
+      1.0
+     ],
+     "n": 4
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 4
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.5981,
+     "median": 0.5,
+     "q1": 0.3585,
+     "q3": 1.0,
+     "ci95": [
+      0.4561,
+      0.7447
+     ],
+     "n": 20
+    },
+    "overall_failures_as_zero": 0.5981
+   },
+   "pandoc": {
+    "files": 20,
+    "converted": 20,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.6137,
+     "median": 0.5833,
+     "q1": 0.3648,
+     "q3": 1.0,
+     "ci95": [
+      0.4557,
+      0.7634
+     ],
+     "n": 20
+    },
+    "token_f1": {
+     "mean": 0.7441,
+     "median": 0.9984,
+     "q1": 0.6667,
+     "q3": 1.0,
+     "ci95": [
+      0.5833,
+      0.8995
+     ],
+     "n": 20
+    },
+    "structure": {
+     "mean": 0.2778,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.75,
+     "ci95": [
+      0.0556,
+      0.5556
+     ],
+     "n": 9
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 4
+    },
+    "headings": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.375,
+     "median": 0.25,
+     "q1": 0.0,
+     "q3": 0.875,
+     "ci95": [
+      0.0,
+      0.75
+     ],
+     "n": 4
+    },
+    "tables_exact": {
+     "mean": 0.25,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.75,
+     "ci95": [
+      0.0,
+      0.75
+     ],
+     "n": 4
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 4
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.6137,
+     "median": 0.5833,
+     "q1": 0.3648,
+     "q3": 1.0,
+     "ci95": [
+      0.4557,
+      0.7634
+     ],
+     "n": 20
+    },
+    "overall_failures_as_zero": 0.6137
+   },
+   "tika": {
+    "files": 20,
+    "converted": 20,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.7086,
+     "median": 0.9604,
+     "q1": 0.4503,
+     "q3": 1.0,
+     "ci95": [
+      0.5535,
+      0.8535
+     ],
+     "n": 20
+    },
+    "token_f1": {
+     "mean": 0.7884,
+     "median": 0.9989,
+     "q1": 0.5417,
+     "q3": 1.0,
+     "ci95": [
+      0.6426,
+      0.918
+     ],
+     "n": 20
+    },
+    "structure": {
+     "mean": 0.59,
+     "median": 0.95,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.29,
+      0.88
+     ],
+     "n": 10
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 6
+    },
+    "headings": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.76,
+     "median": 1.0,
+     "q1": 0.4,
+     "q3": 1.0,
+     "ci95": [
+      0.36,
+      1.0
+     ],
+     "n": 5
+    },
+    "tables_exact": {
+     "mean": 0.875,
+     "median": 1.0,
+     "q1": 0.625,
+     "q3": 1.0,
+     "ci95": [
+      0.625,
+      1.0
+     ],
+     "n": 4
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.0,
+      1.0
+     ],
+     "n": 4
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7086,
+     "median": 0.9604,
+     "q1": 0.4503,
+     "q3": 1.0,
+     "ci95": [
+      0.5535,
+      0.8535
+     ],
+     "n": 20
+    },
+    "overall_failures_as_zero": 0.7086
+   },
+   "webfold": {
+    "files": 20,
+    "converted": 20,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.5319,
+     "median": 0.5,
+     "q1": 0.3997,
+     "q3": 0.7121,
+     "ci95": [
+      0.412,
+      0.6527
+     ],
+     "n": 20
+    },
+    "token_f1": {
+     "mean": 0.7478,
+     "median": 0.9291,
+     "q1": 0.5417,
+     "q3": 1.0,
+     "ci95": [
+      0.5992,
+      0.8866
+     ],
+     "n": 20
+    },
+    "structure": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 9
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 6
+    },
+    "headings": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 4
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 4
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 4
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.5319,
+     "median": 0.5,
+     "q1": 0.3997,
+     "q3": 0.7121,
+     "ci95": [
+      0.412,
+      0.6527
+     ],
+     "n": 20
+    },
+    "overall_failures_as_zero": 0.5319
+   }
+  }
+ },
+ "suite:odfpy": {
+  "files": 11,
+  "tools": {
+   "anydoc": {
+    "files": 11,
+    "converted": 11,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8436,
+     "median": 0.8889,
+     "q1": 0.7002,
+     "q3": 1.0,
+     "ci95": [
+      0.7492,
+      0.9342
+     ],
+     "n": 11
+    },
+    "token_f1": {
+     "mean": 0.9164,
+     "median": 0.9994,
+     "q1": 0.8889,
+     "q3": 1.0,
+     "ci95": [
+      0.798,
+      0.9986
+     ],
+     "n": 11
+    },
+    "structure": {
+     "mean": 0.7237,
+     "median": 0.8762,
+     "q1": 0.4612,
+     "q3": 1.0,
+     "ci95": [
+      0.476,
+      0.944
+     ],
+     "n": 8
+    },
+    "order": {
+     "mean": 0.9958,
+     "median": 1.0,
+     "q1": 0.9998,
+     "q3": 1.0,
+     "ci95": [
+      0.9874,
+      1.0
+     ],
+     "n": 7
+    },
+    "headings": {
+     "mean": 0.725,
+     "median": 0.95,
+     "q1": 0.225,
+     "q3": 1.0,
+     "ci95": [
+      0.25,
+      1.0
+     ],
+     "n": 4
+    },
+    "items": {
+     "mean": 0.9262,
+     "median": 0.9524,
+     "q1": 0.8262,
+     "q3": 1.0,
+     "ci95": [
+      0.85,
+      1.0
+     ],
+     "n": 4
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 0.6154,
+     "median": 0.6154,
+     "q1": 0.6154,
+     "q3": 0.6154,
+     "ci95": [
+      0.6154,
+      0.6154
+     ],
+     "n": 1
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.25,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.75,
+     "ci95": [
+      0.0,
+      0.75
+     ],
+     "n": 4
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8436,
+     "median": 0.8889,
+     "q1": 0.7002,
+     "q3": 1.0,
+     "ci95": [
+      0.7492,
+      0.9342
+     ],
+     "n": 11
+    },
+    "overall_failures_as_zero": 0.8436
+   },
+   "odfpy": {
+    "files": 11,
+    "converted": 11,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 11,
+    "overall": {
+     "mean": 0.7667,
+     "median": 0.8,
+     "q1": 0.5983,
+     "q3": 0.9,
+     "ci95": [
+      0.6697,
+      0.8656
+     ],
+     "n": 11
+    },
+    "token_f1": {
+     "mean": 0.9131,
+     "median": 0.9966,
+     "q1": 0.8889,
+     "q3": 1.0,
+     "ci95": [
+      0.7977,
+      0.9919
+     ],
+     "n": 11
+    },
+    "structure": {
+     "mean": 0.5167,
+     "median": 0.5667,
+     "q1": 0.05,
+     "q3": 0.95,
+     "ci95": [
+      0.2542,
+      0.7833
+     ],
+     "n": 8
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 7
+    },
+    "headings": {
+     "mean": 0.475,
+     "median": 0.45,
+     "q1": 0.0,
+     "q3": 0.975,
+     "ci95": [
+      0.0,
+      0.95
+     ],
+     "n": 4
+    },
+    "items": {
+     "mean": 0.76,
+     "median": 1.0,
+     "q1": 0.4,
+     "q3": 1.0,
+     "ci95": [
+      0.36,
+      1.0
+     ],
+     "n": 5
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 4
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7667,
+     "median": 0.8,
+     "q1": 0.5983,
+     "q3": 0.9,
+     "ci95": [
+      0.6697,
+      0.8656
+     ],
+     "n": 11
+    },
+    "overall_failures_as_zero": 0.7667
+   },
+   "pandoc": {
+    "files": 11,
+    "converted": 11,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.7741,
+     "median": 0.8,
+     "q1": 0.6348,
+     "q3": 0.9,
+     "ci95": [
+      0.6777,
+      0.8719
+     ],
+     "n": 11
+    },
+    "token_f1": {
+     "mean": 0.9119,
+     "median": 0.9956,
+     "q1": 0.8889,
+     "q3": 1.0,
+     "ci95": [
+      0.7974,
+      0.9898
+     ],
+     "n": 11
+    },
+    "structure": {
+     "mean": 0.5387,
+     "median": 0.6042,
+     "q1": 0.0754,
+     "q3": 0.95,
+     "ci95": [
+      0.2833,
+      0.7979
+     ],
+     "n": 8
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 7
+    },
+    "headings": {
+     "mean": 0.725,
+     "median": 0.95,
+     "q1": 0.225,
+     "q3": 1.0,
+     "ci95": [
+      0.25,
+      1.0
+     ],
+     "n": 4
+    },
+    "items": {
+     "mean": 0.9262,
+     "median": 0.9524,
+     "q1": 0.8262,
+     "q3": 1.0,
+     "ci95": [
+      0.85,
+      1.0
+     ],
+     "n": 4
+    },
+    "cells": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": 0.5,
+     "q3": 0.5,
+     "ci95": [
+      0.5,
+      0.5
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 0.4,
+     "median": 0.4,
+     "q1": -0.2,
+     "q3": 1.0,
+     "ci95": [
+      0.0,
+      0.8
+     ],
+     "n": 2
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 4
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7741,
+     "median": 0.8,
+     "q1": 0.6348,
+     "q3": 0.9,
+     "ci95": [
+      0.6777,
+      0.8719
+     ],
+     "n": 11
+    },
+    "overall_failures_as_zero": 0.7741
+   },
+   "tika": {
+    "files": 11,
+    "converted": 11,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8986,
+     "median": 0.9286,
+     "q1": 0.8,
+     "q3": 1.0,
+     "ci95": [
+      0.8275,
+      0.9589
+     ],
+     "n": 11
+    },
+    "token_f1": {
+     "mean": 0.9352,
+     "median": 0.9966,
+     "q1": 0.8571,
+     "q3": 1.0,
+     "ci95": [
+      0.868,
+      0.9933
+     ],
+     "n": 11
+    },
+    "structure": {
+     "mean": 0.8771,
+     "median": 0.9833,
+     "q1": 0.7625,
+     "q3": 1.0,
+     "ci95": [
+      0.75,
+      0.9875
+     ],
+     "n": 8
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 7
+    },
+    "headings": {
+     "mean": 0.475,
+     "median": 0.45,
+     "q1": 0.0,
+     "q3": 0.975,
+     "ci95": [
+      0.0,
+      0.95
+     ],
+     "n": 4
+    },
+    "items": {
+     "mean": 0.95,
+     "median": 1.0,
+     "q1": 0.85,
+     "q3": 1.0,
+     "ci95": [
+      0.85,
+      1.0
+     ],
+     "n": 4
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 4
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8986,
+     "median": 0.9286,
+     "q1": 0.8,
+     "q3": 1.0,
+     "ci95": [
+      0.8275,
+      0.9589
+     ],
+     "n": 11
+    },
+    "overall_failures_as_zero": 0.8986
+   },
+   "webfold": {
+    "files": 11,
+    "converted": 11,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.6137,
+     "median": 0.5,
+     "q1": 0.5,
+     "q3": 0.8,
+     "ci95": [
+      0.5308,
+      0.7099
+     ],
+     "n": 11
+    },
+    "token_f1": {
+     "mean": 0.8823,
+     "median": 0.9268,
+     "q1": 0.8077,
+     "q3": 1.0,
+     "ci95": [
+      0.7689,
+      0.9629
+     ],
+     "n": 11
+    },
+    "structure": {
+     "mean": 0.1625,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.225,
+     "ci95": [
+      0.0,
+      0.4125
+     ],
+     "n": 8
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 7
+    },
+    "headings": {
+     "mean": 0.475,
+     "median": 0.45,
+     "q1": 0.0,
+     "q3": 0.975,
+     "ci95": [
+      0.0,
+      0.95
+     ],
+     "n": 4
+    },
+    "items": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 5
+    },
+    "cells": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 4
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.6137,
+     "median": 0.5,
+     "q1": 0.5,
+     "q3": 0.8,
+     "ci95": [
+      0.5308,
+      0.7099
+     ],
+     "n": 11
+    },
+    "overall_failures_as_zero": 0.6137
+   }
+  }
+ },
+ "suite:odftoolkit": {
+  "files": 14,
+  "tools": {
+   "anydoc": {
+    "files": 14,
+    "converted": 14,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.833,
+     "median": 0.9232,
+     "q1": 0.6857,
+     "q3": 1.0,
+     "ci95": [
+      0.7319,
+      0.9288
+     ],
+     "n": 14
+    },
+    "token_f1": {
+     "mean": 0.9697,
+     "median": 1.0,
+     "q1": 0.9325,
+     "q3": 1.0,
+     "ci95": [
+      0.9429,
+      0.9958
+     ],
+     "n": 14
+    },
+    "structure": {
+     "mean": 0.4759,
+     "median": 0.4792,
+     "q1": 0.0961,
+     "q3": 0.8482,
+     "ci95": [
+      0.2303,
+      0.7269
+     ],
+     "n": 8
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 8
+    },
+    "headings": null,
+    "items": {
+     "mean": 0.4034,
+     "median": 0.3529,
+     "q1": 0.0,
+     "q3": 0.8571,
+     "ci95": [
+      0.0,
+      0.8571
+     ],
+     "n": 3
+    },
+    "cells": {
+     "mean": 0.9528,
+     "median": 1.0,
+     "q1": 0.8875,
+     "q3": 1.0,
+     "ci95": [
+      0.8861,
+      1.0
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 0.7,
+     "median": 1.0,
+     "q1": 0.15,
+     "q3": 1.0,
+     "ci95": [
+      0.3667,
+      1.0
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 5
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.833,
+     "median": 0.9232,
+     "q1": 0.6857,
+     "q3": 1.0,
+     "ci95": [
+      0.7319,
+      0.9288
+     ],
+     "n": 14
+    },
+    "overall_failures_as_zero": 0.833
+   },
+   "odfpy": {
+    "files": 14,
+    "converted": 14,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8124,
+     "median": 0.8607,
+     "q1": 0.6682,
+     "q3": 1.0,
+     "ci95": [
+      0.6988,
+      0.9129
+     ],
+     "n": 14
+    },
+    "token_f1": {
+     "mean": 0.9658,
+     "median": 1.0,
+     "q1": 0.9256,
+     "q3": 1.0,
+     "ci95": [
+      0.9366,
+      0.9958
+     ],
+     "n": 14
+    },
+    "structure": {
+     "mean": 0.4105,
+     "median": 0.5,
+     "q1": 0.0,
+     "q3": 0.6781,
+     "ci95": [
+      0.1786,
+      0.6603
+     ],
+     "n": 8
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 8
+    },
+    "headings": null,
+    "items": {
+     "mean": 0.5887,
+     "median": 0.8571,
+     "q1": 0.0,
+     "q3": 0.9091,
+     "ci95": [
+      0.0,
+      0.9091
+     ],
+     "n": 3
+    },
+    "cells": {
+     "mean": 0.8,
+     "median": 1.0,
+     "q1": 0.6,
+     "q3": 1.0,
+     "ci95": [
+      0.4667,
+      1.0
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 0.6333,
+     "median": 0.9,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.3,
+      0.9667
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 5
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8124,
+     "median": 0.8607,
+     "q1": 0.6682,
+     "q3": 1.0,
+     "ci95": [
+      0.6988,
+      0.9129
+     ],
+     "n": 14
+    },
+    "overall_failures_as_zero": 0.8124
+   },
+   "pandoc": {
+    "files": 14,
+    "converted": 13,
+    "success_rate": 0.9286,
+    "failures": {
+     "timeout": 1
+    },
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.7584,
+     "median": 0.75,
+     "q1": 0.5,
+     "q3": 1.0,
+     "ci95": [
+      0.6338,
+      0.8858
+     ],
+     "n": 13
+    },
+    "token_f1": {
+     "mean": 0.9692,
+     "median": 1.0,
+     "q1": 0.9532,
+     "q3": 1.0,
+     "ci95": [
+      0.9376,
+      0.9928
+     ],
+     "n": 13
+    },
+    "structure": {
+     "mean": 0.3466,
+     "median": 0.1765,
+     "q1": 0.0,
+     "q3": 0.7321,
+     "ci95": [
+      0.1087,
+      0.6071
+     ],
+     "n": 9
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 8
+    },
+    "headings": null,
+    "items": {
+     "mean": 0.4622,
+     "median": 0.5294,
+     "q1": 0.0,
+     "q3": 0.8571,
+     "ci95": [
+      0.0,
+      0.8571
+     ],
+     "n": 3
+    },
+    "cells": {
+     "mean": 0.6594,
+     "median": 0.9783,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.3261,
+      0.9928
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 0.6333,
+     "median": 0.9,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.3,
+      0.9667
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": -0.25,
+     "q3": 1.25,
+     "ci95": [
+      0.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 5
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7584,
+     "median": 0.75,
+     "q1": 0.5,
+     "q3": 1.0,
+     "ci95": [
+      0.6338,
+      0.8858
+     ],
+     "n": 13
+    },
+    "overall_failures_as_zero": 0.7042
+   },
+   "tika": {
+    "files": 14,
+    "converted": 14,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8526,
+     "median": 0.8706,
+     "q1": 0.7387,
+     "q3": 1.0,
+     "ci95": [
+      0.7621,
+      0.9268
+     ],
+     "n": 14
+    },
+    "token_f1": {
+     "mean": 0.8974,
+     "median": 0.9813,
+     "q1": 0.8232,
+     "q3": 1.0,
+     "ci95": [
+      0.8163,
+      0.967
+     ],
+     "n": 14
+    },
+    "structure": {
+     "mean": 0.7149,
+     "median": 0.8154,
+     "q1": 0.4345,
+     "q3": 1.0,
+     "ci95": [
+      0.4841,
+      0.9239
+     ],
+     "n": 9
+    },
+    "order": {
+     "mean": 0.9928,
+     "median": 1.0,
+     "q1": 0.9956,
+     "q3": 1.0,
+     "ci95": [
+      0.9797,
+      1.0
+     ],
+     "n": 7
+    },
+    "headings": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 0.9066,
+     "median": 0.9697,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.75,
+      1.0
+     ],
+     "n": 3
+    },
+    "cells": {
+     "mean": 0.8178,
+     "median": 1.0,
+     "q1": 0.542,
+     "q3": 1.0,
+     "ci95": [
+      0.5764,
+      1.0
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 0.8333,
+     "median": 1.0,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.5,
+      1.0
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": -0.25,
+     "q3": 1.25,
+     "ci95": [
+      0.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.5385,
+     "median": 0.6154,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.2051,
+      0.8718
+     ],
+     "n": 6
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8526,
+     "median": 0.8706,
+     "q1": 0.7387,
+     "q3": 1.0,
+     "ci95": [
+      0.7621,
+      0.9268
+     ],
+     "n": 14
+    },
+    "overall_failures_as_zero": 0.8526
+   },
+   "webfold": {
+    "files": 14,
+    "converted": 14,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.7094,
+     "median": 0.524,
+     "q1": 0.5,
+     "q3": 1.0,
+     "ci95": [
+      0.5767,
+      0.8487
+     ],
+     "n": 14
+    },
+    "token_f1": {
+     "mean": 0.9765,
+     "median": 1.0,
+     "q1": 0.968,
+     "q3": 1.0,
+     "ci95": [
+      0.9518,
+      0.9967
+     ],
+     "n": 14
+    },
+    "structure": {
+     "mean": 0.0312,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0938
+     ],
+     "n": 8
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 8
+    },
+    "headings": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 3
+    },
+    "cells": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "notes": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 5
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7094,
+     "median": 0.524,
+     "q1": 0.5,
+     "q3": 1.0,
+     "ci95": [
+      0.5767,
+      0.8487
+     ],
+     "n": 14
+    },
+    "overall_failures_as_zero": 0.7094
+   }
+  }
+ },
+ "suite:pandoc": {
+  "files": 28,
+  "tools": {
+   "anydoc": {
+    "files": 28,
+    "converted": 28,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8134,
+     "median": 0.8333,
+     "q1": 0.7007,
+     "q3": 1.0,
+     "ci95": [
+      0.7372,
+      0.8863
+     ],
+     "n": 28
+    },
+    "token_f1": {
+     "mean": 0.8884,
+     "median": 1.0,
+     "q1": 0.7625,
+     "q3": 1.0,
+     "ci95": [
+      0.8222,
+      0.9426
+     ],
+     "n": 28
+    },
+    "structure": {
+     "mean": 0.6512,
+     "median": 0.8235,
+     "q1": 0.2344,
+     "q3": 1.0,
+     "ci95": [
+      0.4738,
+      0.8303
+     ],
+     "n": 21
+    },
+    "order": {
+     "mean": 0.9844,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      0.9558,
+      1.0
+     ],
+     "n": 14
+    },
+    "headings": {
+     "mean": 0.6667,
+     "median": 1.0,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.6811,
+     "median": 0.8118,
+     "q1": 0.3177,
+     "q3": 1.0,
+     "ci95": [
+      0.4593,
+      0.883
+     ],
+     "n": 10
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 0.8333,
+     "median": 1.0,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.5,
+      1.0
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 3
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8134,
+     "median": 0.8333,
+     "q1": 0.7007,
+     "q3": 1.0,
+     "ci95": [
+      0.7372,
+      0.8863
+     ],
+     "n": 28
+    },
+    "overall_failures_as_zero": 0.8134
+   },
+   "libreoffice": {
+    "files": 28,
+    "converted": 28,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8525,
+     "median": 0.9045,
+     "q1": 0.7708,
+     "q3": 0.9883,
+     "ci95": [
+      0.7936,
+      0.9019
+     ],
+     "n": 28
+    },
+    "token_f1": {
+     "mean": 0.8746,
+     "median": 1.0,
+     "q1": 0.6875,
+     "q3": 1.0,
+     "ci95": [
+      0.8032,
+      0.9401
+     ],
+     "n": 28
+    },
+    "structure": {
+     "mean": 0.8019,
+     "median": 0.8333,
+     "q1": 0.65,
+     "q3": 1.0,
+     "ci95": [
+      0.6844,
+      0.8993
+     ],
+     "n": 21
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 14
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.8746,
+     "median": 0.8333,
+     "q1": 0.8094,
+     "q3": 1.0,
+     "ci95": [
+      0.8246,
+      0.9271
+     ],
+     "n": 10
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 3
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": 0.5,
+     "q3": 0.5,
+     "ci95": [
+      0.5,
+      0.5
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8525,
+     "median": 0.9045,
+     "q1": 0.7708,
+     "q3": 0.9883,
+     "ci95": [
+      0.7936,
+      0.9019
+     ],
+     "n": 28
+    },
+    "overall_failures_as_zero": 0.8525
+   },
+   "odfpy": {
+    "files": 28,
+    "converted": 28,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8623,
+     "median": 1.0,
+     "q1": 0.7559,
+     "q3": 1.0,
+     "ci95": [
+      0.7908,
+      0.925
+     ],
+     "n": 28
+    },
+    "token_f1": {
+     "mean": 0.881,
+     "median": 1.0,
+     "q1": 0.6809,
+     "q3": 1.0,
+     "ci95": [
+      0.8071,
+      0.9421
+     ],
+     "n": 28
+    },
+    "structure": {
+     "mean": 0.7916,
+     "median": 1.0,
+     "q1": 0.65,
+     "q3": 1.0,
+     "ci95": [
+      0.6297,
+      0.9319
+     ],
+     "n": 21
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 14
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.9624,
+     "median": 1.0,
+     "q1": 0.9559,
+     "q3": 1.0,
+     "ci95": [
+      0.9094,
+      1.0
+     ],
+     "n": 10
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 0.8333,
+     "median": 1.0,
+     "q1": 0.75,
+     "q3": 1.0,
+     "ci95": [
+      0.5,
+      1.0
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 3
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8623,
+     "median": 1.0,
+     "q1": 0.7559,
+     "q3": 1.0,
+     "ci95": [
+      0.7908,
+      0.925
+     ],
+     "n": 28
+    },
+    "overall_failures_as_zero": 0.8623
+   },
+   "pandoc": {
+    "files": 28,
+    "converted": 28,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 28,
+    "overall": {
+     "mean": 0.8358,
+     "median": 1.0,
+     "q1": 0.724,
+     "q3": 1.0,
+     "ci95": [
+      0.7202,
+      0.9302
+     ],
+     "n": 28
+    },
+    "token_f1": {
+     "mean": 0.815,
+     "median": 1.0,
+     "q1": 0.6667,
+     "q3": 1.0,
+     "ci95": [
+      0.6909,
+      0.9205
+     ],
+     "n": 28
+    },
+    "structure": {
+     "mean": 0.8088,
+     "median": 1.0,
+     "q1": 0.7424,
+     "q3": 1.0,
+     "ci95": [
+      0.6486,
+      0.9437
+     ],
+     "n": 21
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 14
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 10
+    },
+    "cells": {
+     "mean": 0.8308,
+     "median": 0.9091,
+     "q1": 0.625,
+     "q3": 1.0,
+     "ci95": [
+      0.6894,
+      0.9697
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.1667,
+      0.8333
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 0.6667,
+     "median": 1.0,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8358,
+     "median": 1.0,
+     "q1": 0.724,
+     "q3": 1.0,
+     "ci95": [
+      0.7202,
+      0.9302
+     ],
+     "n": 28
+    },
+    "overall_failures_as_zero": 0.8358
+   },
+   "tika": {
+    "files": 28,
+    "converted": 28,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8907,
+     "median": 1.0,
+     "q1": 0.8333,
+     "q3": 1.0,
+     "ci95": [
+      0.8369,
+      0.9382
+     ],
+     "n": 28
+    },
+    "token_f1": {
+     "mean": 0.9021,
+     "median": 1.0,
+     "q1": 0.7625,
+     "q3": 1.0,
+     "ci95": [
+      0.8336,
+      0.9601
+     ],
+     "n": 28
+    },
+    "structure": {
+     "mean": 0.8392,
+     "median": 1.0,
+     "q1": 0.65,
+     "q3": 1.0,
+     "ci95": [
+      0.7106,
+      0.944
+     ],
+     "n": 21
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 14
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.9624,
+     "median": 1.0,
+     "q1": 0.9559,
+     "q3": 1.0,
+     "ci95": [
+      0.9094,
+      1.0
+     ],
+     "n": 10
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 3
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.5,
+     "median": 0.5,
+     "q1": 0.5,
+     "q3": 0.5,
+     "ci95": [
+      0.5,
+      0.5
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8907,
+     "median": 1.0,
+     "q1": 0.8333,
+     "q3": 1.0,
+     "ci95": [
+      0.8369,
+      0.9382
+     ],
+     "n": 28
+    },
+    "overall_failures_as_zero": 0.8907
+   },
+   "webfold": {
+    "files": 28,
+    "converted": 28,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.6043,
+     "median": 0.5,
+     "q1": 0.35,
+     "q3": 0.9722,
+     "ci95": [
+      0.5041,
+      0.6996
+     ],
+     "n": 28
+    },
+    "token_f1": {
+     "mean": 0.8912,
+     "median": 1.0,
+     "q1": 0.7,
+     "q3": 1.0,
+     "ci95": [
+      0.8227,
+      0.9459
+     ],
+     "n": 28
+    },
+    "structure": {
+     "mean": 0.0952,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.2143
+     ],
+     "n": 21
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 14
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "items": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 10
+    },
+    "cells": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 6
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 6
+    },
+    "links": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 3
+    },
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.6043,
+     "median": 0.5,
+     "q1": 0.35,
+     "q3": 0.9722,
+     "ci95": [
+      0.5041,
+      0.6996
+     ],
+     "n": 28
+    },
+    "overall_failures_as_zero": 0.6043
+   }
+  }
+ },
+ "suite:tika": {
+  "files": 5,
+  "tools": {
+   "anydoc": {
+    "files": 5,
+    "converted": 5,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8506,
+     "median": 0.972,
+     "q1": 0.6405,
+     "q3": 1.0,
+     "ci95": [
+      0.6497,
+      0.9944
+     ],
+     "n": 5
+    },
+    "token_f1": {
+     "mean": 0.932,
+     "median": 0.9441,
+     "q1": 0.8579,
+     "q3": 1.0,
+     "ci95": [
+      0.8751,
+      0.9888
+     ],
+     "n": 5
+    },
+    "structure": {
+     "mean": 0.6667,
+     "median": 1.0,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": null,
+    "items": null,
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8506,
+     "median": 0.972,
+     "q1": 0.6405,
+     "q3": 1.0,
+     "ci95": [
+      0.6497,
+      0.9944
+     ],
+     "n": 5
+    },
+    "overall_failures_as_zero": 0.8506
+   },
+   "odfpy": {
+    "files": 5,
+    "converted": 4,
+    "success_rate": 0.8,
+    "failures": {
+     "error": 1
+    },
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.789,
+     "median": 0.8851,
+     "q1": 0.5376,
+     "q3": 0.9445,
+     "ci95": [
+      0.5571,
+      0.9376
+     ],
+     "n": 4
+    },
+    "token_f1": {
+     "mean": 0.9082,
+     "median": 0.9004,
+     "q1": 0.852,
+     "q3": 0.9722,
+     "ci95": [
+      0.8579,
+      0.9586
+     ],
+     "n": 4
+    },
+    "structure": {
+     "mean": 0.6111,
+     "median": 0.9167,
+     "q1": 0.0,
+     "q3": 0.9167,
+     "ci95": [
+      0.0,
+      0.9167
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": null,
+    "items": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.9167,
+     "median": 0.9167,
+     "q1": 0.9167,
+     "q3": 0.9167,
+     "ci95": [
+      0.9167,
+      0.9167
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.789,
+     "median": 0.8851,
+     "q1": 0.5376,
+     "q3": 0.9445,
+     "ci95": [
+      0.5571,
+      0.9376
+     ],
+     "n": 4
+    },
+    "overall_failures_as_zero": 0.6312
+   },
+   "pandoc": {
+    "files": 5,
+    "converted": 5,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.8562,
+     "median": 1.0,
+     "q1": 0.6405,
+     "q3": 1.0,
+     "ci95": [
+      0.6609,
+      1.0
+     ],
+     "n": 5
+    },
+    "token_f1": {
+     "mean": 0.9431,
+     "median": 1.0,
+     "q1": 0.8579,
+     "q3": 1.0,
+     "ci95": [
+      0.8816,
+      1.0
+     ],
+     "n": 5
+    },
+    "structure": {
+     "mean": 0.6667,
+     "median": 1.0,
+     "q1": 0.0,
+     "q3": 1.0,
+     "ci95": [
+      0.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": null,
+    "items": null,
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.8562,
+     "median": 1.0,
+     "q1": 0.6405,
+     "q3": 1.0,
+     "ci95": [
+      0.6609,
+      1.0
+     ],
+     "n": 5
+    },
+    "overall_failures_as_zero": 0.8562
+   },
+   "tika": {
+    "files": 5,
+    "converted": 5,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 5,
+    "overall": {
+     "mean": 0.9841,
+     "median": 1.0,
+     "q1": 0.9602,
+     "q3": 1.0,
+     "ci95": [
+      0.958,
+      1.0
+     ],
+     "n": 5
+    },
+    "token_f1": {
+     "mean": 0.9682,
+     "median": 1.0,
+     "q1": 0.9205,
+     "q3": 1.0,
+     "ci95": [
+      0.916,
+      1.0
+     ],
+     "n": 5
+    },
+    "structure": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": null,
+    "items": null,
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.9841,
+     "median": 1.0,
+     "q1": 0.9602,
+     "q3": 1.0,
+     "ci95": [
+      0.958,
+      1.0
+     ],
+     "n": 5
+    },
+    "overall_failures_as_zero": 0.9841
+   },
+   "webfold": {
+    "files": 5,
+    "converted": 5,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.6171,
+     "median": 0.5,
+     "q1": 0.3698,
+     "q3": 0.9231,
+     "ci95": [
+      0.4088,
+      0.8385
+     ],
+     "n": 5
+    },
+    "token_f1": {
+     "mean": 0.865,
+     "median": 0.8696,
+     "q1": 0.7278,
+     "q3": 1.0,
+     "ci95": [
+      0.7349,
+      0.9739
+     ],
+     "n": 5
+    },
+    "structure": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 3
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 3
+    },
+    "headings": null,
+    "items": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 2
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.6171,
+     "median": 0.5,
+     "q1": 0.3698,
+     "q3": 0.9231,
+     "ci95": [
+      0.4088,
+      0.8385
+     ],
+     "n": 5
+    },
+    "overall_failures_as_zero": 0.6171
+   }
+  }
+ },
+ "suite:unstructured": {
+  "files": 3,
+  "tools": {
+   "anydoc": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.9936,
+     "median": 0.9918,
+     "q1": 0.9889,
+     "q3": 1.0,
+     "ci95": [
+      0.9889,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9871,
+     "median": 0.9836,
+     "q1": 0.9778,
+     "q3": 1.0,
+     "ci95": [
+      0.9778,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.9936,
+     "median": 0.9918,
+     "q1": 0.9889,
+     "q3": 1.0,
+     "ci95": [
+      0.9889,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.9936
+   },
+   "odfpy": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.9936,
+     "median": 0.9918,
+     "q1": 0.9889,
+     "q3": 1.0,
+     "ci95": [
+      0.9889,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9871,
+     "median": 0.9836,
+     "q1": 0.9778,
+     "q3": 1.0,
+     "ci95": [
+      0.9778,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.9936,
+     "median": 0.9918,
+     "q1": 0.9889,
+     "q3": 1.0,
+     "ci95": [
+      0.9889,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.9936
+   },
+   "pandoc": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.9936,
+     "median": 0.9918,
+     "q1": 0.9889,
+     "q3": 1.0,
+     "ci95": [
+      0.9889,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9871,
+     "median": 0.9836,
+     "q1": 0.9778,
+     "q3": 1.0,
+     "ci95": [
+      0.9778,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.9936,
+     "median": 0.9918,
+     "q1": 0.9889,
+     "q3": 1.0,
+     "ci95": [
+      0.9889,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.9936
+   },
+   "tika": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.9936,
+     "median": 0.9918,
+     "q1": 0.9889,
+     "q3": 1.0,
+     "ci95": [
+      0.9889,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9871,
+     "median": 0.9836,
+     "q1": 0.9778,
+     "q3": 1.0,
+     "ci95": [
+      0.9778,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.9936,
+     "median": 0.9918,
+     "q1": 0.9889,
+     "q3": 1.0,
+     "ci95": [
+      0.9889,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.9936
+   },
+   "webfold": {
+    "files": 3,
+    "converted": 3,
+    "success_rate": 1.0,
+    "failures": {},
+    "self_reference_files": 0,
+    "overall": {
+     "mean": 0.7436,
+     "median": 0.7418,
+     "q1": 0.4889,
+     "q3": 1.0,
+     "ci95": [
+      0.4889,
+      1.0
+     ],
+     "n": 3
+    },
+    "token_f1": {
+     "mean": 0.9871,
+     "median": 0.9836,
+     "q1": 0.9778,
+     "q3": 1.0,
+     "ci95": [
+      0.9778,
+      1.0
+     ],
+     "n": 3
+    },
+    "structure": {
+     "mean": 0.25,
+     "median": 0.25,
+     "q1": -0.125,
+     "q3": 0.625,
+     "ci95": [
+      0.0,
+      0.5
+     ],
+     "n": 2
+    },
+    "order": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 2
+    },
+    "headings": {
+     "mean": 1.0,
+     "median": 1.0,
+     "q1": 1.0,
+     "q3": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ],
+     "n": 1
+    },
+    "items": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "cells": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "tables_exact": {
+     "mean": 0.0,
+     "median": 0.0,
+     "q1": 0.0,
+     "q3": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ],
+     "n": 1
+    },
+    "links": null,
+    "notes": null,
+    "speaker_notes": null,
+    "comments": null,
+    "formula_values": null,
+    "spine_cov": null,
+    "spine_order": null,
+    "images": null,
+    "sheet_names": null,
+    "overall_strict": {
+     "mean": 0.7436,
+     "median": 0.7418,
+     "q1": 0.4889,
+     "q3": 1.0,
+     "ci95": [
+      0.4889,
+      1.0
+     ],
+     "n": 3
+    },
+    "overall_failures_as_zero": 0.7436
+   }
+  }
+ },
+ "_skipped": 12
+}

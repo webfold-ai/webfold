@@ -1,0 +1,410 @@
+{
+ "label": "before",
+ "binary": "/tmp/claude-0/-home-user/7140ace6-8c79-5e0b-862a-dcd7d087d66c/scratchpad/au/bin/webfold",
+ "doc": {
+  "containers": {
+   "ole": 7,
+   "ooxml-zip": 14
+  },
+  "converted_by_container": {},
+  "files": 21,
+  "converted": 0,
+  "failed": 21,
+  "mean_word_recall": null,
+  "min_word_recall": null,
+  "error_samples": [
+   "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1905A00015_2006-04-20_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the ",
+   "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1908L00037_1908-03-12_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the ",
+   "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1908L00066_1908-05-29_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+  ],
+  "per_file": [
+   {
+    "file": "C1905A00015_2006-04-20_r0_word.doc",
+    "container": "ole",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 17445,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1905A00015_2006-04-20_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "C1908L00037_1908-03-12_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 1541,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1908L00037_1908-03-12_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "C1908L00066_1908-05-29_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 1011,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1908L00066_1908-05-29_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "C1908L00076_1908-06-22_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 1428,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1908L00076_1908-06-22_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "C1908L00095_1908-08-13_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 905,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1908L00095_1908-08-13_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "C1909L00060_1909-05-26_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 1250,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1909L00060_1909-05-26_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "C1909L00121_1909-10-08_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 1148,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1909L00121_1909-10-08_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "C1912L00118_1912-06-13_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 1829,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1912L00118_1912-06-13_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "C1912L00137_1912-07-04_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 8954,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1912L00137_1912-07-04_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "C1912L00184_1912-09-05_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 1826,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1912L00184_1912-09-05_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "C1912L00216_1912-10-23_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 8950,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1912L00216_1912-10-23_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "C1912L00227_1912-11-27_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 9033,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1912L00227_1912-11-27_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "C1913L00008_1913-01-08_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 8106,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1913L00008_1913-01-08_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "C1913L00032_1913-02-05_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 8011,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1913L00032_1913-02-05_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "C1913L00033_1913-02-05_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 11718,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C1913L00033_1913-02-05_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "C2015Q00096_2015-06-18_r0_word.doc",
+    "container": "ole",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 25050,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C2015Q00096_2015-06-18_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "C2015Q00271_2015-06-18_r0_word.doc",
+    "container": "ole",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 1065,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/C2015Q00271_2015-06-18_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "F2005L03411_2005-11-15_r0_word.doc",
+    "container": "ole",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 4580,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/F2005L03411_2005-11-15_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "F2005L03411_2009-11-14_r0_word.doc",
+    "container": "ole",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 5141,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/F2005L03411_2009-11-14_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "F2006B00779_1981-06-16_r0_word.doc",
+    "container": "ole",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 24395,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/F2006B00779_1981-06-16_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   },
+   {
+    "file": "F2006L01731_2006-06-05_r0_word.doc",
+    "container": "ole",
+    "rc": 1,
+    "chars": 0,
+    "alnum": 0,
+    "ref_alnum": 386,
+    "word_recall_vs_soffice_txt": 0.0,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/au-fixtures/raw/F2006L01731_2006-06-05_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the "
+   }
+  ]
+ },
+ "docx": {
+  "files": 8,
+  "with_embedded_object_line": 8,
+  "starting_with_it": 8
+ },
+ "epub": {
+  "files": 19,
+  "files_with_empty_links": 19,
+  "empty_links_total": 229,
+  "per_file": {
+   "C1905A00015_2020-10-01_r0_epub.epub": 1,
+   "C2015Q00096_2015-06-18_r0_epub.epub": 4,
+   "F2005L03411_2005-11-15_r0_epub.epub": 1,
+   "F2006B00779_1961-04-27_r0_epub.epub": 1,
+   "F2006B00779_1981-06-16_r0_epub.epub": 136,
+   "F2006B00783_1980-03-27_r0_epub.epub": 2,
+   "F2015L01249_2015-08-11_r0_epub.epub": 3,
+   "F2015L02028_2015-12-16_r0_epub.epub": 6,
+   "F2016L00706_2016-05-09_r0_epub.epub": 8,
+   "F2016L00706_2020-02-11_r0_epub.epub": 3,
+   "F2016L00706_2024-10-29_r0_epub.epub": 2,
+   "F2016N00003_2016-04-11_r0_epub.epub": 4,
+   "F2016N00003_2026-04-10_r0_epub.epub": 22,
+   "F2016N00003_2026-04-10_r1_epub.epub": 22,
+   "F2017L01006_2017-08-17_r0_epub.epub": 1,
+   "F2018L01114_2018-08-14_r0_epub.epub": 2,
+   "F2020L00098_2020-02-07_r0_epub.epub": 2,
+   "F2020L00109_2020-02-10_r0_epub.epub": 7,
+   "F2026L01090_2026-08-21_r0_epub.epub": 2
+  }
+ },
+ "abs_html": {
+  "links": 51,
+  "file_urls": 40,
+  "abs_gov_au_urls": 5,
+  "relative_links": 0,
+  "sample": [
+   "file:///statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/sep-2026/print",
+   "file:///statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/sep-2026/print"
+  ]
+ },
+ "xlsx": {
+  "rows_mine": 40,
+  "rows_libreoffice": 40,
+  "cells_compared": 1002,
+  "cells_differing_from_libreoffice": 205,
+  "date_cells_differing": 84,
+  "number_cells_differing": 121,
+  "other_differing": 0,
+  "samples": [
+   {
+    "row": 6,
+    "col": 1,
+    "webfold": "2024-04-01",
+    "libreoffice": "Apr-2024"
+   },
+   {
+    "row": 6,
+    "col": 2,
+    "webfold": "2024-04-01",
+    "libreoffice": "Apr-2024"
+   },
+   {
+    "row": 6,
+    "col": 3,
+    "webfold": "2024-04-01",
+    "libreoffice": "Apr-2024"
+   },
+   {
+    "row": 6,
+    "col": 4,
+    "webfold": "2024-04-01",
+    "libreoffice": "Apr-2024"
+   },
+   {
+    "row": 6,
+    "col": 5,
+    "webfold": "2024-04-01",
+    "libreoffice": "Apr-2024"
+   },
+   {
+    "row": 6,
+    "col": 6,
+    "webfold": "2024-04-01",
+    "libreoffice": "Apr-2024"
+   }
+  ]
+ },
+ "no_ocr_flag": {
+  "image_only_pdf_default": {
+   "args": "pdf imageonly.pdf",
+   "rc": 0,
+   "tool_starts": 21,
+   "stdout_alnum": 423,
+   "stdout_has_ocr_text": true,
+   "stderr": ""
+  },
+  "image_only_file_then_flag": {
+   "args": "pdf imageonly.pdf --no-ocr",
+   "rc": 0,
+   "tool_starts": 21,
+   "stdout_alnum": 423,
+   "stdout_has_ocr_text": true,
+   "stderr": ""
+  },
+  "image_only_flag_then_file": {
+   "args": "pdf --no-ocr imageonly.pdf",
+   "rc": 1,
+   "tool_starts": 0,
+   "stdout_alnum": 0,
+   "stdout_has_ocr_text": false,
+   "stderr": "pdf error reading \"--no-ocr\": No such file or directory (os error 2) \u2014 check the file exists and is a valid PDF (not a scanned image with no text layer, and not password-protected)"
+  },
+  "stamp_pdf_default": {
+   "args": "pdf F2006B00784_1981-06-09_r0_pdf.pdf",
+   "rc": 0,
+   "tool_starts": 0,
+   "stdout_alnum": 174,
+   "stdout_has_ocr_text": false,
+   "stderr": ""
+  },
+  "stamp_pdf_file_then_flag": {
+   "args": "pdf F2006B00784_1981-06-09_r0_pdf.pdf --no-ocr",
+   "rc": 0,
+   "tool_starts": 0,
+   "stdout_alnum": 174,
+   "stdout_has_ocr_text": false,
+   "stderr": ""
+  }
+ },
+ "stamp_pdfs": {
+  "F2006B00779_1961-04-27_r0_pdf.pdf": {
+   "no_ocr": {
+    "rc": 0,
+    "chars": 731,
+    "alnum": 580
+   },
+   "default": {
+    "rc": 0,
+    "chars": 731,
+    "alnum": 580,
+    "seconds": 0.0,
+    "stderr": "",
+    "pages_marked": 0
+   }
+  },
+  "F2006B00783_1980-03-27_r0_pdf.pdf": {
+   "no_ocr": {
+    "rc": 0,
+    "chars": 366,
+    "alnum": 290
+   },
+   "default": {
+    "rc": 0,
+    "chars": 366,
+    "alnum": 290,
+    "seconds": 0.0,
+    "stderr": "",
+    "pages_marked": 0
+   }
+  },
+  "F2006B00784_1981-06-09_r0_pdf.pdf": {
+   "no_ocr": {
+    "rc": 0,
+    "chars": 220,
+    "alnum": 174
+   },
+   "default": {
+    "rc": 0,
+    "chars": 220,
+    "alnum": 174,
+    "seconds": 0.0,
+    "stderr": "",
+    "pages_marked": 0
+   }
+  }
+ }
+}

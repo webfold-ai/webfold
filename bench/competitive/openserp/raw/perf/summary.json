@@ -1,0 +1,95 @@
+{
+  "webfold_release_binary": "/home/ctown/.cache/cargo-target/release/webfold",
+  "openserp_revision": "29c7b0fbe09640160efcfc1f1e04e60e0fbe60e9",
+  "openserp_bench_log": "raw/perf/upstream-parser-bench.txt",
+  "engines": [
+    "baidu",
+    "bing",
+    "duckduckgo",
+    "ecosia",
+    "google",
+    "yandex"
+  ],
+  "engines_count": 6,
+  "per_engine": [
+    {
+      "engine": "baidu",
+      "fixtures": 3,
+      "wall_secs_per_fixture": {
+        "min_of_mins": 0.005281,
+        "max_of_mins": 0.015674,
+        "mean_of_min": 0.009467,
+        "mean_median": 0.010103
+      },
+      "total_bytes": 259763,
+      "total_wall_secs_if_sequential": 0.0284,
+      "aggregate_kib_per_sec": 8932.2
+    },
+    {
+      "engine": "bing",
+      "fixtures": 1,
+      "wall_secs_per_fixture": {
+        "min_of_mins": 0.012668,
+        "max_of_mins": 0.012668,
+        "mean_of_min": 0.012668,
+        "mean_median": 0.013453
+      },
+      "total_bytes": 143522,
+      "total_wall_secs_if_sequential": 0.012668,
+      "aggregate_kib_per_sec": 11064.0
+    },
+    {
+      "engine": "duckduckgo",
+      "fixtures": 1,
+      "wall_secs_per_fixture": {
+        "min_of_mins": 0.010866,
+        "max_of_mins": 0.010866,
+        "mean_of_min": 0.010866,
+        "mean_median": 0.011512
+      },
+      "total_bytes": 91169,
+      "total_wall_secs_if_sequential": 0.010866,
+      "aggregate_kib_per_sec": 8193.7
+    },
+    {
+      "engine": "ecosia",
+      "fixtures": 3,
+      "wall_secs_per_fixture": {
+        "min_of_mins": 0.004836,
+        "max_of_mins": 0.007993,
+        "mean_of_min": 0.006825,
+        "mean_median": 0.007599
+      },
+      "total_bytes": 133763,
+      "total_wall_secs_if_sequential": 0.020476,
+      "aggregate_kib_per_sec": 6379.6
+    },
+    {
+      "engine": "google",
+      "fixtures": 6,
+      "wall_secs_per_fixture": {
+        "min_of_mins": 0.005251,
+        "max_of_mins": 0.016187,
+        "mean_of_min": 0.007844,
+        "mean_median": 0.008825
+      },
+      "total_bytes": 189292,
+      "total_wall_secs_if_sequential": 0.047063,
+      "aggregate_kib_per_sec": 3927.8
+    },
+    {
+      "engine": "yandex",
+      "fixtures": 3,
+      "wall_secs_per_fixture": {
+        "min_of_mins": 0.006338,
+        "max_of_mins": 0.010262,
+        "mean_of_min": 0.007858,
+        "mean_median": 0.008775
+      },
+      "total_bytes": 196307,
+      "total_wall_secs_if_sequential": 0.023574,
+      "aggregate_kib_per_sec": 8132.1
+    }
+  ],
+  "fixtures_count": 17
+}

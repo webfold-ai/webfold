@@ -1,0 +1,114 @@
+{
+ "soffice": "LibreOffice 24.2.7.2 420(Build:2)",
+ "docs": 21,
+ "converted": 21,
+ "soffice_wall_s": 30.6,
+ "rc": 0,
+ "results": [
+  {
+   "id": "C1905A00015_2006-04-20_r0_word.doc",
+   "ok": true,
+   "chars": 23721
+  },
+  {
+   "id": "C1908L00037_1908-03-12_r0_word.doc",
+   "ok": true,
+   "chars": 1965
+  },
+  {
+   "id": "C1908L00066_1908-05-29_r0_word.doc",
+   "ok": true,
+   "chars": 1302
+  },
+  {
+   "id": "C1908L00076_1908-06-22_r0_word.doc",
+   "ok": true,
+   "chars": 1823
+  },
+  {
+   "id": "C1908L00095_1908-08-13_r0_word.doc",
+   "ok": true,
+   "chars": 1173
+  },
+  {
+   "id": "C1909L00060_1909-05-26_r0_word.doc",
+   "ok": true,
+   "chars": 1560
+  },
+  {
+   "id": "C1909L00121_1909-10-08_r0_word.doc",
+   "ok": true,
+   "chars": 1430
+  },
+  {
+   "id": "C1912L00118_1912-06-13_r0_word.doc",
+   "ok": true,
+   "chars": 2618
+  },
+  {
+   "id": "C1912L00137_1912-07-04_r0_word.doc",
+   "ok": true,
+   "chars": 14378
+  },
+  {
+   "id": "C1912L00184_1912-09-05_r0_word.doc",
+   "ok": true,
+   "chars": 2454
+  },
+  {
+   "id": "C1912L00216_1912-10-23_r0_word.doc",
+   "ok": true,
+   "chars": 15585
+  },
+  {
+   "id": "C1912L00227_1912-11-27_r0_word.doc",
+   "ok": true,
+   "chars": 12138
+  },
+  {
+   "id": "C1913L00008_1913-01-08_r0_word.doc",
+   "ok": true,
+   "chars": 12050
+  },
+  {
+   "id": "C1913L00032_1913-02-05_r0_word.doc",
+   "ok": true,
+   "chars": 11664
+  },
+  {
+   "id": "C1913L00033_1913-02-05_r0_word.doc",
+   "ok": true,
+   "chars": 17053
+  },
+  {
+   "id": "C2015Q00096_2015-06-18_r0_word.doc",
+   "ok": true,
+   "chars": 34620
+  },
+  {
+   "id": "C2015Q00271_2015-06-18_r0_word.doc",
+   "ok": true,
+   "chars": 1554
+  },
+  {
+   "id": "F2005L03411_2005-11-15_r0_word.doc",
+   "ok": true,
+   "chars": 5962
+  },
+  {
+   "id": "F2005L03411_2009-11-14_r0_word.doc",
+   "ok": true,
+   "chars": 6870
+  },
+  {
+   "id": "F2006B00779_1981-06-16_r0_word.doc",
+   "ok": true,
+   "chars": 31501
+  },
+  {
+   "id": "F2006L01731_2006-06-05_r0_word.doc",
+   "ok": true,
+   "chars": 487
+  }
+ ]
+}

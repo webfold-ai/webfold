@@ -1,0 +1,67 @@
+{
+  "machine": "4 vCPU Intel Xeon @ 2.80GHz, 15 GB RAM, shared with other agents; 1 worker",
+  "python": "3.13.16",
+  "set": "ScrapingHub article-extraction-benchmark, 181 pages",
+  "tools": {
+    "baseline": {
+      "pages": 181,
+      "median_ms_per_page": 6.86,
+      "pages_per_second": 131.23,
+      "errors": 0
+    },
+    "boilerpy3": {
+      "pages": 181,
+      "median_ms_per_page": 13.43,
+      "pages_per_second": 71.89,
+      "errors": 0
+    },
+    "goose3": {
+      "pages": 181,
+      "median_ms_per_page": 76.37,
+      "pages_per_second": 9.92,
+      "errors": 0
+    },
+    "html_text": {
+      "pages": 181,
+      "median_ms_per_page": 5.07,
+      "pages_per_second": 168.07,
+      "errors": 0
+    },
+    "justext": {
+      "pages": 181,
+      "median_ms_per_page": 15.84,
+      "pages_per_second": 59.21,
+      "errors": 0
+    },
+    "newspaper4k": {
+      "pages": 181,
+      "median_ms_per_page": 1081.68,
+      "pages_per_second": 0.18,
+      "errors": 5
+    },
+    "readability": {
+      "pages": 181,
+      "median_ms_per_page": 19.98,
+      "pages_per_second": 38.5,
+      "errors": 0
+    },
+    "resiliparse": {
+      "pages": 181,
+      "median_ms_per_page": 1.65,
+      "pages_per_second": 445.89,
+      "errors": 0
+    },
+    "trafilatura": {
+      "pages": 181,
+      "median_ms_per_page": 21.24,
+      "pages_per_second": 37.43,
+      "errors": 0
+    },
+    "webfold": {
+      "pages": 181,
+      "median_ms_per_page": 6.53,
+      "pages_per_second": 137.48,
+      "errors": 0
+    }
+  }
+}

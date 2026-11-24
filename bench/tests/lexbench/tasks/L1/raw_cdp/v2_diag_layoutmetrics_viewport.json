@@ -1,0 +1,74 @@
+{
+  "artifact_profile": "l1_standard",
+  "chrome_gate": "off",
+  "description": "Sets an explicit 780\u00d7600 CSS viewport with DPR 1, then checks layout/content/visual viewport widths. This removes platform-dependent headless window defaults from the contract.",
+  "driver": {
+    "kind": "raw_cdp",
+    "steps": [
+      {
+        "method": "Emulation.setDeviceMetricsOverride",
+        "params": {
+          "width": 780,
+          "height": 600,
+          "deviceScaleFactor": 1,
+          "mobile": false
+        }
+      },
+      {
+        "method": "Page.getLayoutMetrics",
+        "save_result_as": "lm"
+      }
+    ]
+  },
+  "features": [
+    "cdp.page.get_layout_metrics",
+    "web.layout.viewport"
+  ],
+  "grader": {
+    "checks": [
+      {
+        "expected": 780,
+        "kind": "saved_path_equals",
+        "name": "lm",
+        "path": "cssLayoutViewport.clientWidth"
+      },
+      {
+        "expected": 780,
+        "kind": "saved_path_equals",
+        "name": "lm",
+        "path": "cssContentSize.width"
+      },
+      {
+        "expected": 780,
+        "kind": "saved_path_equals",
+        "name": "lm",
+        "path": "layoutViewport.clientWidth"
+      },
+      {
+        "expected": 780,
+        "kind": "saved_path_equals",
+        "name": "lm",
+        "path": "cssVisualViewport.clientWidth"
+      }
+    ],
+    "kind": "inline_assertions"
+  },
+  "layer": "L1",
+  "scene": {
+    "kind": "self_hosted_fixture",
+    "url": "/v2/diag/geom"
+  },
+  "subset_id": "l1.raw_cdp",
+  "tags": [
+    "family.diagnostics",
+    "purpose.diagnostic",
+    "version.v0_2"
+  ],
+  "task_id": "v2_diag_layoutmetrics_viewport",
+  "task_version": 2,
+  "timeouts": {
+    "hard_kill_ms": 30000,
+    "task_ms": 15000
+  },
+  "title": "Page.getLayoutMetrics viewport consistency"
+}

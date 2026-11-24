@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "track": "T3 warm persistent browser workflow",
+  "runs": 5,
+  "rows": [
+    {
+      "run": 1,
+      "ok": true,
+      "elapsed_ms": 359.29730599999994,
+      "status": "Page 2",
+      "ids": [
+        "three",
+        "four"
+      ]
+    },
+    {
+      "run": 2,
+      "ok": true,
+      "elapsed_ms": 286.49328799999967,
+      "status": "Page 2",
+      "ids": [
+        "three",
+        "four"
+      ]
+    },
+    {
+      "run": 3,
+      "ok": true,
+      "elapsed_ms": 195.26935000000003,
+      "status": "Page 2",
+      "ids": [
+        "three",
+        "four"
+      ]
+    },
+    {
+      "run": 4,
+      "ok": true,
+      "elapsed_ms": 204.6504500000001,
+      "status": "Page 2",
+      "ids": [
+        "three",
+        "four"
+      ]
+    },
+    {
+      "run": 5,
+      "ok": true,
+      "elapsed_ms": 189.44485600000007,
+      "status": "Page 2",
+      "ids": [
+        "three",
+        "four"
+      ]
+    }
+  ]
+}

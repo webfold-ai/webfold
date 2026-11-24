@@ -1,0 +1,192 @@
+{
+ "bin": "/tmp/acq-bin/webfold-base",
+ "date": "2026-11-12",
+ "expire_after": 150,
+ "label": "webfold-base ede592c, stock viewstate",
+ "results": {
+  "W1": {
+   "careful-requests": {
+    "complete": true,
+    "duplicates": 0,
+    "emitted": 5200,
+    "err": "",
+    "expected": 5200,
+    "found": 5200,
+    "found_pct": 100.0,
+    "missing": 0,
+    "order_ok": null,
+    "rc": 0,
+    "requests": 127,
+    "restarts": 1,
+    "secs": 5.4,
+    "server_reasons": {
+     "ok": 277,
+     "session-expired-post-lost": 1
+    },
+    "server_requests": 278,
+    "timed_out": false,
+    "unexpected": 0
+   },
+   "naive-requests": {
+    "complete": false,
+    "duplicates": 20,
+    "emitted": 240,
+    "err": "",
+    "expected": 5200,
+    "found": 220,
+    "found_pct": 4.2,
+    "missing": 4980,
+    "order_ok": null,
+    "rc": 0,
+    "requests": 260,
+    "restarts": 0,
+    "secs": 2.8,
+    "server_reasons": {
+     "eventvalidation-argument-not-registered": 139,
+     "ok": 12,
+     "session-expired-post-lost": 1,
+     "viewstate-mac-failed": 109
+    },
+    "server_requests": 261,
+    "timed_out": false,
+    "unexpected": 0
+   },
+   "webfold-workflow": {
+    "complete": false,
+    "duplicates": 0,
+    "emitted": 0,
+    "err": "",
+    "expected": 5200,
+    "found": 0,
+    "found_pct": 0.0,
+    "missing": 5200,
+    "order_ok": null,
+    "rc": 0,
+    "requests": null,
+    "restarts": 0,
+    "secs": 0.2,
+    "server_reasons": {
+     "ok": 1
+    },
+    "server_requests": 1,
+    "timed_out": false,
+    "unexpected": 0
+   },
+   "webfold-workflow-eval": {
+    "complete": false,
+    "duplicates": 5180,
+    "emitted": 5200,
+    "err": "",
+    "expected": 5200,
+    "found": 20,
+    "found_pct": 0.4,
+    "missing": 5180,
+    "order_ok": null,
+    "rc": 0,
+    "requests": null,
+    "restarts": 0,
+    "secs": 0.3,
+    "server_reasons": {
+     "ok": 1
+    },
+    "server_requests": 1,
+    "timed_out": false,
+    "unexpected": 0
+   }
+  },
+  "W2": {
+   "careful-requests": {
+    "complete": true,
+    "duplicates": 0,
+    "emitted": 217,
+    "err": "",
+    "expected": 217,
+    "found": 217,
+    "found_pct": 100.0,
+    "missing": 0,
+    "order_ok": true,
+    "rc": 0,
+    "requests": 16,
+    "restarts": 0,
+    "secs": 1.2,
+    "server_reasons": {
+     "ok": 16
+    },
+    "server_requests": 16,
+    "timed_out": false,
+    "unexpected": 0
+   },
+   "naive-requests": {
+    "complete": false,
+    "duplicates": 0,
+    "emitted": 220,
+    "err": "",
+    "expected": 217,
+    "found": 9,
+    "found_pct": 4.1,
+    "missing": 208,
+    "order_ok": false,
+    "rc": 0,
+    "requests": 261,
+    "restarts": 0,
+    "secs": 2.2,
+    "server_reasons": {
+     "eventvalidation-argument-not-registered": 138,
+     "eventvalidation-value-not-registered": 1,
+     "ok": 12,
+     "session-expired-post-lost": 1,
+     "viewstate-mac-failed": 110
+    },
+    "server_requests": 262,
+    "timed_out": false,
+    "unexpected": 211
+   },
+   "webfold-workflow": {
+    "complete": false,
+    "duplicates": 0,
+    "emitted": 0,
+    "err": "",
+    "expected": 217,
+    "found": 0,
+    "found_pct": 0.0,
+    "missing": 217,
+    "order_ok": false,
+    "rc": 0,
+    "requests": null,
+    "restarts": 0,
+    "secs": 0.2,
+    "server_reasons": {
+     "ok": 1
+    },
+    "server_requests": 1,
+    "timed_out": false,
+    "unexpected": 0
+   },
+   "webfold-workflow-eval": {
+    "complete": false,
+    "duplicates": 200,
+    "emitted": 220,
+    "err": "",
+    "expected": 217,
+    "found": 1,
+    "found_pct": 0.5,
+    "missing": 216,
+    "order_ok": false,
+    "rc": 0,
+    "requests": null,
+    "restarts": 0,
+    "secs": 0.1,
+    "server_reasons": {
+     "ok": 1
+    },
+    "server_requests": 1,
+    "timed_out": false,
+    "unexpected": 19
+   }
+  }
+ },
+ "resume": false,
+ "updatepanel": false,
+ "viewstate": "stock",
+ "note": "webfold-workflow rows re-run on the revised fixture (stock WebForms.js __doPostBack when not in UpdatePanel mode) and the revised driver; other drivers are from the first run (they do not run page script, or run it in Chromium, so the fixture change does not affect them)"
+}

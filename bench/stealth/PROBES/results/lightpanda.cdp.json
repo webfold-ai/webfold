@@ -1,0 +1,89 @@
+{
+  "engine": "lightpanda-1.0.0-nightly.9909+f086b75d5",
+  "browser_ws_url": "ws://127.0.0.1:9260/",
+  "probes": {
+    "nav-identity": {
+      "url": "http://127.0.0.1:8973/nav-identity",
+      "status": "OK",
+      "value": {
+        "userAgent": "Lightpanda/1.0",
+        "appVersion": "1.0",
+        "platform": "Linux x86_64",
+        "vendor": "",
+        "product": "Gecko",
+        "language": "en-US",
+        "languages": [
+          "en-US",
+          "en"
+        ],
+        "onLine": true,
+        "cookieEnabled": true,
+        "doNotTrack": null,
+        "maxTouchPoints": 0,
+        "webdriver": false,
+        "hardwareConcurrency": 4,
+        "deviceMemory": 8
+      }
+    },
+    "automation-artifacts": {
+      "url": "http://127.0.0.1:8973/automation-artifacts",
+      "status": "OK",
+      "value": {
+        "totalWindowKeys": 89,
+        "automationMarkersFound": [],
+        "cdcStyleKeysFound": [],
+        "chromeObjectPresent": false,
+        "chromeRuntimePresent": false,
+        "userAgentHasHeadless": false,
+        "webdriverValue": false,
+        "permissionsQueryIsFunction": true
+      }
+    },
+    "canvas-webgl": {
+      "url": "http://127.0.0.1:8973/canvas-webgl",
+      "status": "OK",
+      "value": {
+        "canvasSupported": true,
+        "canvasFpPrefix": "data:image/png;base64,",
+        "canvasFpLength": 114,
+        "canvasError": null,
+        "webglSupported": false,
+        "webglVendor": null,
+        "webglRenderer": null,
+        "webglError": null,
+        "screenWidth": 1920,
+        "screenHeight": 1080,
+        "devicePixelRatio": 1
+      }
+    },
+    "plugins-permissions": {
+      "url": "http://127.0.0.1:8973/plugins-permissions",
+      "status": "OK",
+      "value": {
+        "pluginCount": 0,
+        "plugins": [],
+        "mimeCount": null,
+        "mimeTypes": [],
+        "notificationPermissionQueryState": "prompt",
+        "notificationPermissionQueryError": null
+      }
+    },
+    "echo-headers": {
+      "url": "http://127.0.0.1:8973/echo-headers",
+      "status": "OK",
+      "value": {
+        "host": "127.0.0.1:8973",
+        "accept-encoding": "deflate, gzip, br",
+        "user-agent": "Lightpanda/1.0",
+        "sec-ch-ua": "\"Lightpanda\";v=\"1\"",
+        "sec-ch-ua-full-version-list": "\"Lightpanda\";v=\"1.0.0-nightly.9909+f086b75d5\"",
+        "accept-language": "en-US,en;q=0.9",
+        "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "sec-fetch-site": "none",
+        "sec-fetch-mode": "navigate",
+        "sec-fetch-user": "?1",
+        "sec-fetch-dest": "document"
+      }
+    }
+  }
+}

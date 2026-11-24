@@ -1,0 +1,97 @@
+{
+  "source": "chatnoir-eu/web-content-extraction-benchmark metrics-computed/rouge, per-page ROUGE-LSum F1",
+  "dir": "/home/user/sdx/bench/external-eval/data/webis_rouge",
+  "macro_note": "macro = mean of the 8 subset means (paper macro row)",
+  "tools": {
+    "trafilatura": {
+      "per_subset": {
+        "cetd": {
+          "n": 700,
+          "mean_f1": 0.9068,
+          "median_f1": 0.9576
+        },
+        "cleaneval": {
+          "n": 738,
+          "mean_f1": 0.8568,
+          "median_f1": 0.9485
+        },
+        "cleanportaleval": {
+          "n": 71,
+          "mean_f1": 0.9199,
+          "median_f1": 0.9727
+        },
+        "dragnet": {
+          "n": 1379,
+          "mean_f1": 0.8396,
+          "median_f1": 0.9374
+        },
+        "google-trends-2017": {
+          "n": 180,
+          "mean_f1": 0.7902,
+          "median_f1": 0.9275
+        },
+        "l3s-gn1": {
+          "n": 621,
+          "mean_f1": 0.8796,
+          "median_f1": 0.956
+        },
+        "readability": {
+          "n": 115,
+          "mean_f1": 0.9341,
+          "median_f1": 0.9829
+        },
+        "scrapinghub": {
+          "n": 181,
+          "mean_f1": 0.9406,
+          "median_f1": 0.9878
+        }
+      },
+      "macro_mean_f1": 0.8835
+    },
+    "readability": {
+      "per_subset": {
+        "cetd": {
+          "n": 700,
+          "mean_f1": 0.8972,
+          "median_f1": 0.9523
+        },
+        "cleaneval": {
+          "n": 738,
+          "mean_f1": 0.8695,
+          "median_f1": 0.9689
+        },
+        "cleanportaleval": {
+          "n": 71,
+          "mean_f1": 0.9314,
+          "median_f1": 0.9781
+        },
+        "dragnet": {
+          "n": 1379,
+          "mean_f1": 0.8062,
+          "median_f1": 0.9371
+        },
+        "google-trends-2017": {
+          "n": 180,
+          "mean_f1": 0.6846,
+          "median_f1": 0.8989
+        },
+        "l3s-gn1": {
+          "n": 621,
+          "mean_f1": 0.9185,
+          "median_f1": 0.9716
+        },
+        "readability": {
+          "n": 115,
+          "mean_f1": 0.8635,
+          "median_f1": 0.9892
+        },
+        "scrapinghub": {
+          "n": 181,
+          "mean_f1": 0.9172,
+          "median_f1": 0.9831
+        }
+      },
+      "macro_mean_f1": 0.861
+    }
+  }
+}

@@ -1,0 +1,99 @@
+{
+ "bytes": 10142462,
+ "corpus": "corp",
+ "files": 483,
+ "queries": 240,
+ "results": {
+  "all": {
+   "webfold": {
+    "hit@1": 0.846,
+    "hit@5": 0.979,
+    "median_ms": 486.9,
+    "mrr": 0.905,
+    "n": 240,
+    "p95_ms": 530.5
+   },
+   "xerj": {
+    "hit@1": 0.783,
+    "hit@5": 0.954,
+    "median_ms": 126.8,
+    "mrr": 0.849,
+    "n": 240,
+    "p95_ms": 244.9
+   }
+  },
+  "webfold": {
+   "code/keywords": {
+    "hit@1": 0.867,
+    "hit@5": 0.983,
+    "median_ms": 490.1,
+    "mrr": 0.922,
+    "n": 60,
+    "p95_ms": 533.2
+   },
+   "code/phrase": {
+    "hit@1": 0.9,
+    "hit@5": 0.983,
+    "median_ms": 486.2,
+    "mrr": 0.936,
+    "n": 60,
+    "p95_ms": 530.5
+   },
+   "prose/keywords": {
+    "hit@1": 0.833,
+    "hit@5": 0.983,
+    "median_ms": 487.8,
+    "mrr": 0.903,
+    "n": 60,
+    "p95_ms": 524.6
+   },
+   "prose/phrase": {
+    "hit@1": 0.783,
+    "hit@5": 0.967,
+    "median_ms": 481.3,
+    "mrr": 0.858,
+    "n": 60,
+    "p95_ms": 529.7
+   }
+  },
+  "xerj": {
+   "code/keywords": {
+    "hit@1": 0.633,
+    "hit@5": 0.917,
+    "median_ms": 104.6,
+    "mrr": 0.736,
+    "n": 60,
+    "p95_ms": 167.9
+   },
+   "code/phrase": {
+    "hit@1": 0.867,
+    "hit@5": 1.0,
+    "median_ms": 188.1,
+    "mrr": 0.92,
+    "n": 60,
+    "p95_ms": 284.9
+   },
+   "prose/keywords": {
+    "hit@1": 0.717,
+    "hit@5": 0.933,
+    "median_ms": 81.5,
+    "mrr": 0.802,
+    "n": 60,
+    "p95_ms": 155.9
+   },
+   "prose/phrase": {
+    "hit@1": 0.917,
+    "hit@5": 0.967,
+    "median_ms": 150.1,
+    "mrr": 0.939,
+    "n": 60,
+    "p95_ms": 222.9
+   }
+  }
+ },
+ "webfold_index_s": 0.37,
+ "xerj_data_mb": 26.2,
+ "xerj_index_s": 16.3,
+ "xerj_node_rss_mb": 549.4,
+ "xerj_version": "v1.0.0-rc.100"
+}

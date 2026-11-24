@@ -1,0 +1,38 @@
+{
+ "text": "id\ncomment\ncity\n1\nHello, world\nZürich\n2\nShe said \"yes\"\n東京\n3\nline one\nline two\nМосква\n4\n\nΑθήνα",
+ "tables": [
+  [
+   [
+    "id",
+    "comment",
+    "city"
+   ],
+   [
+    "1",
+    "Hello, world",
+    "Zürich"
+   ],
+   [
+    "2",
+    "She said \"yes\"",
+    "東京"
+   ],
+   [
+    "3",
+    "line one\nline two",
+    "Москва"
+   ],
+   [
+    "4",
+    "",
+    "Αθήνα"
+   ]
+  ]
+ ],
+ "category": "dialect",
+ "headings": [],
+ "items": [],
+ "links": [],
+ "notes": [],
+ "images": 0
+}

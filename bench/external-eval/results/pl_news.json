@@ -1,0 +1,227 @@
+{
+  "bench": "pl_news",
+  "scorer": "PL repo evaluate_result semantics, pooled substring tp/fp/fn/tn",
+  "tools": {
+    "webfold": {
+      "precision": 0.5658,
+      "recall": 0.9663,
+      "accuracy": 0.6368,
+      "f1": 0.7137,
+      "tp": 86,
+      "fn": 3,
+      "fp": 66,
+      "tn": 35,
+      "n_pages": 20,
+      "runtime": {
+        "median_ms_per_page": 10.46,
+        "mean_ms_per_page": 11.34,
+        "workers": 2,
+        "wall_s": 0.3,
+        "process_model": "2 pool workers",
+        "pages_per_s": 66.667,
+        "errors": 0
+      }
+    },
+    "trafilatura": {
+      "precision": 0.8113,
+      "recall": 0.9663,
+      "accuracy": 0.8789,
+      "f1": 0.8821,
+      "tp": 86,
+      "fn": 3,
+      "fp": 20,
+      "tn": 81,
+      "n_pages": 20,
+      "runtime": {
+        "median_ms_per_page": 25.4,
+        "mean_ms_per_page": 51.97,
+        "workers": 2,
+        "wall_s": 0.78,
+        "process_model": "2 pool workers",
+        "pages_per_s": 25.641,
+        "errors": 0
+      }
+    },
+    "readability": {
+      "precision": 0.8019,
+      "recall": 0.9551,
+      "accuracy": 0.8684,
+      "f1": 0.8718,
+      "tp": 85,
+      "fn": 4,
+      "fp": 21,
+      "tn": 80,
+      "n_pages": 20,
+      "runtime": {
+        "median_ms_per_page": 35.41,
+        "mean_ms_per_page": 32.94,
+        "workers": 2,
+        "wall_s": 0.55,
+        "process_model": "2 pool workers",
+        "pages_per_s": 36.364,
+        "errors": 0
+      }
+    },
+    "justext": {
+      "precision": 0.7961,
+      "recall": 0.9213,
+      "accuracy": 0.8526,
+      "f1": 0.8542,
+      "tp": 82,
+      "fn": 7,
+      "fp": 21,
+      "tn": 80,
+      "n_pages": 20,
+      "runtime": {
+        "median_ms_per_page": 155.87,
+        "mean_ms_per_page": 161.15,
+        "workers": 2,
+        "wall_s": 2.05,
+        "process_model": "2 pool workers",
+        "pages_per_s": 9.756,
+        "errors": 0
+      }
+    },
+    "boilerpy3": {
+      "precision": 0.6697,
+      "recall": 0.8202,
+      "accuracy": 0.7263,
+      "f1": 0.7374,
+      "tp": 73,
+      "fn": 16,
+      "fp": 36,
+      "tn": 65,
+      "n_pages": 20,
+      "runtime": {
+        "median_ms_per_page": 16.94,
+        "mean_ms_per_page": 17.95,
+        "workers": 2,
+        "wall_s": 0.37,
+        "process_model": "2 pool workers",
+        "pages_per_s": 54.054,
+        "errors": 0
+      }
+    },
+    "goose3": {
+      "precision": 0.8929,
+      "recall": 0.8427,
+      "accuracy": 0.8789,
+      "f1": 0.8671,
+      "tp": 75,
+      "fn": 14,
+      "fp": 9,
+      "tn": 92,
+      "n_pages": 20,
+      "runtime": {
+        "median_ms_per_page": 110.34,
+        "mean_ms_per_page": 145.71,
+        "workers": 2,
+        "wall_s": 1.85,
+        "process_model": "2 pool workers",
+        "pages_per_s": 10.811,
+        "errors": 0
+      }
+    },
+    "resiliparse": {
+      "precision": 0.5547,
+      "recall": 0.7978,
+      "accuracy": 0.6053,
+      "f1": 0.6544,
+      "tp": 71,
+      "fn": 18,
+      "fp": 57,
+      "tn": 44,
+      "n_pages": 20,
+      "runtime": {
+        "median_ms_per_page": 2.72,
+        "mean_ms_per_page": 4.07,
+        "workers": 2,
+        "wall_s": 0.24,
+        "process_model": "2 pool workers",
+        "pages_per_s": 83.333,
+        "errors": 0
+      }
+    },
+    "html_text": {
+      "precision": 0.5427,
+      "recall": 1.0,
+      "accuracy": 0.6053,
+      "f1": 0.7036,
+      "tp": 89,
+      "fn": 0,
+      "fp": 75,
+      "tn": 26,
+      "n_pages": 20,
+      "runtime": {
+        "median_ms_per_page": 6.2,
+        "mean_ms_per_page": 7.24,
+        "workers": 2,
+        "wall_s": 0.25,
+        "process_model": "2 pool workers",
+        "pages_per_s": 80.0,
+        "errors": 0
+      }
+    },
+    "baseline": {
+      "precision": 0.6364,
+      "recall": 0.9438,
+      "accuracy": 0.7211,
+      "f1": 0.7602,
+      "tp": 84,
+      "fn": 5,
+      "fp": 48,
+      "tn": 53,
+      "n_pages": 20,
+      "runtime": {
+        "median_ms_per_page": 10.14,
+        "mean_ms_per_page": 9.69,
+        "workers": 2,
+        "wall_s": 0.26,
+        "process_model": "2 pool workers",
+        "pages_per_s": 76.923,
+        "errors": 0
+      }
+    },
+    "newspaper4k": {
+      "precision": 0.8495,
+      "recall": 0.8876,
+      "accuracy": 0.8737,
+      "f1": 0.8681,
+      "tp": 79,
+      "fn": 10,
+      "fp": 14,
+      "tn": 87,
+      "n_pages": 20,
+      "runtime": {
+        "median_ms_per_page": 983.43,
+        "mean_ms_per_page": 2774.83,
+        "workers": 2,
+        "wall_s": 39.17,
+        "process_model": "one process per page",
+        "pages_per_s": 0.511,
+        "errors": 0
+      }
+    }
+  },
+  "webfold_raw": {
+    "pages": 20,
+    "rejected": 3,
+    "examples": [
+      {
+        "id": "https://www.rp.pl/Polityka/305049888-Unijne-fundusze-coraz-blizej-Sejm-zaglosowal-za.html",
+        "exit": 1,
+        "stderr": "fetch error: could not read file \"/home/user/sdx/bench/external-eval/data/scratch/work/webfold_raw_11565.html\": stream did not contain valid UTF-8 — check the p"
+      },
+      {
+        "id": "https://wiadomosci.gazeta.pl/wiadomosci/7,114883,27025667,ziemniaki-na-szostej-surowka-na-dziesiatej-jak-pomoc-zeby.html#s=BoxMMt2",
+        "exit": 1,
+        "stderr": "fetch error: could not read file \"/home/user/sdx/bench/external-eval/data/scratch/work/webfold_raw_11564.html\": stream did not contain valid UTF-8 — check the p"
+      },
+      {
+        "id": "https://www.radiomaryja.pl/informacje/sprzeciw-wobec-atakow-na-fundacje-lux-veritatis/",
+        "exit": 1,
+        "stderr": "fetch error: could not read file \"/home/user/sdx/bench/external-eval/data/scratch/work/webfold_raw_11564.html\": stream did not contain valid UTF-8 — check the p"
+      }
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "upstream_repository": "firecrawl/anydoc",
+  "upstream_revision": "261fc257d17c3eab0f673be31c408fd9fdc2171a",
+  "fixture_subdirectory": "bench/tests/fixtures",
+  "webfold_repository": "/home/ctown/projects/webfold",
+  "webfold_native_feature": true,
+  "streaming_formats": ["csv", "docx", "xlsx"],
+  "fallback_formats": ["docm", "xlsb", "xls", "ods", "pptx", "odt", "odp", "epub", "rtf"],
+  "cache_key": "BLAKE3(content) packed as (u128, u128, u8) with format-as-u8",
+  "runner_binary_sha256": "see bench/bench/document-cache-h2h/target/ or release manifest",
+  "result_sha256": "see header of result JSON for the most recent run",
+  "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+  "architecture": "x86_64",
+  "command": "cargo run --release -- --fixtures /tmp/webfold-upstreams/anydoc/tests/fixtures --out bench/results/document-cache-cold-hot-2026-09-25.json --warmup 2 --samples 7 --iterations 200",
+  "cold_definition": "single DocumentCache::convert call on a fresh cache: BLAKE3 hash + format dispatch + lift + render stream",
+  "warm_definition": "per-call median over (iterations - 1) calls on the same warm cache; the prime call is excluded",
+  "baseline_definition": "convert_bytes with no fold; per-call median over N calls",
+  "peak_rss_definition": "peak resident-set size in 4 KiB pages from /proc/self/statm during the cached warm run",
+  "fixtures_count": 17,
+  "streaming_law": "cells are addressed by coordinate in hashtrinity::Table<DocCoord, String>; the render pass walks the order Vec and writes Markdown chunks to a Write sink; the full Markdown never lives in a String",
+  "key_observation": "warm-path speedup vs the no-fold baseline ranges from 4x (CSV) to 12x (DOCX with many refs); cold-path cost is sometimes higher than convert_bytes because the BLAKE3+Table overhead dominates on tiny files, but the warm path is the production-relevant metric for any server workload that handles repeat requests"
+}

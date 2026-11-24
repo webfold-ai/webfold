@@ -1,0 +1,60 @@
+Copyright and creative commons
+ABS Copyright
+© Commonwealth of Australia
+The Commonwealth owns the copyright in all material produced by the Australian Bureau of Statistics (ABS).
+Apart from any use as permitted under the 
+Copyright Act 1968
+, and those explicitly granted below, all other rights are reserved.
+All material presented on this website is provided under a 
+Creative Commons Attribution 4.0 International licence
+, with the exception of:
+the Commonwealth Coat of Arms
+the ABS logo
+material protected by a trade mark
+unit record data (microdata)
+content supplied by third parties
+sub-brands for ABS data products and projects (e.g. DataLab, SEAD)
+‘Our story, our future’
+ artwork and brand
+Census branding and artwork
+Occupation Standard Classification for Australia (OSCA) branding and artwork
+ABS also prepares customised data reports provided to individual clients. Most of these reports also carry a Creative Commons Attribution licence. Licensing details will be clearly displayed within each product. Where no indication of licensing is provided within the product, full copyright terms will apply.
+The details of the relevant licence conditions are available on the 
+Creative Commons
+ website, as is the full 
+legal code
+ for the CC BY 4.0 licence.
+Third party copyright
+Wherever a third party holds copyright in material presented on this website, the copyright remains with that party. Their permission may be required to use the material.
+This department has made all reasonable efforts to:
+clearly label material where the copyright is owned by a third party
+ensure that the copyright owner has consented to this material being presented on this website.
+For advice regarding reproduction and rights in ABS products and services please 
+contact us
+.
+Using the Commonwealth Coat of Arms
+Guidelines on the use of the Commonwealth Coat of Arms are available from the 
+Department of the Prime Minister and Cabinet
+.
+Attribution
+Material obtained from this website is to be attributed to this department. If you use ABS material, there are certain obligations you must fulfil. Details on how to do this can be found in 
+Attributing ABS material
+.
+Where your use of ABS material requires citation, see 
+How to cite ABS sources
+ for advice.
+Accessibility
+We are committed to providing information and services to the widest possible audience. 
+We’ve designed this website to comply with the Australian Government 
+Digital Service Standard
+ and aim to meet the latest 
+WCAG Guidelines
+ which describe how to make web content more usable and accessible for everyone.
+We continue to explore ways to make it easy for you to access information and improve our website. If there’s information you need that you can’t get please 
+contact us
+.
+Known issues
+Problems that we are aware of and are working to fix:
+some tables on this site do not currently conform to WCAG 2.1 level AA  
+some pages on this site are not responsive to different mobile devices
+archived content may not be accessibl

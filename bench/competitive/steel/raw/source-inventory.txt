@@ -1,0 +1,28 @@
+steel checkout: /home/ctown/projects/.agent-work/webfold-competitive/steel
+2b41124d8e2953b0afe355c534e3c9aa71edae26
+api_node_modules=present
+duckdb_native=present
+
+package scripts:
+{
+  "start": "node ./build/index.js",
+  "build": "tsc && npm run copy:templates && npm run copy:fingerprint",
+  "lint": "eslint . --ext ts --report-unused-disable-directives --max-warnings 10",
+  "copy:templates": "mkdir -p build/templates && cp -r src/templates/* build/templates/",
+  "copy:fingerprint": "cp src/scripts/fingerprint.js build/scripts/fingerprint.js",
+  "prepare:recorder": "cd extensions/recorder && npm install && npm run build",
+  "dev": "npm run prepare:recorder && tsx watch src/index.ts",
+  "test": "vitest run",
+  "test:heavy": "SCRAPE_EVAL_HEAVY=1 vitest run",
+  "eval:report": "tsx src/utils/scrape/__tests__/eval/runEval.ts",
+  "pretty": "prettier --write \"src/**/*.ts\"",
+  "generate:openapi": "tsx ./openapi/generate.ts"
+}
+
+required endpoints from README:
+244:curl -X POST http://localhost:3000/v1/sessions \
+274:curl -X POST http://localhost:3000/v1/sessions \
+296:curl -X POST http://0.0.0.0:3000/v1/scrape \
+312:curl -X POST http://0.0.0.0:3000/v1/screenshot \
+328:curl -X POST http://0.0.0.0:3000/v1/pdf \
+Chromium 149.0.7827.102 built on Debian GNU/Linux 13 (trixie)

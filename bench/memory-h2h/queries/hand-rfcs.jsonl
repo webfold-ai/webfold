@@ -1,0 +1,17 @@
+{"qid":"rfcs-hand-1","site":"rfcs","kind":"hand","query":"split libstd into component libraries behind a facade","relevant":["rfcs:0040-libstd-facade.md"]}
+{"qid":"rfcs-hand-2","site":"rfcs","kind":"hand","query":"restrict inherent impl blocks to the module where the type is defined","relevant":["rfcs:0155-anonymous-impl-only-in-same-module.md"]}
+{"qid":"rfcs-hand-3","site":"rfcs","kind":"hand","query":"never prefix exported items with their module name like io Error","relevant":["rfcs:0356-no-module-prefixes.md"]}
+{"qid":"rfcs-hand-4","site":"rfcs","kind":"hand","query":"new syntax for fixed length array types and repeat expressions with a semicolon","relevant":["rfcs:0520-new-array-repeat-syntax.md"]}
+{"qid":"rfcs-hand-5","site":"rfcs","kind":"hand","query":"make all collections extend from references to Copy types","relevant":["rfcs:0839-embrace-extend-extinguish.md"]}
+{"qid":"rfcs-hand-6","site":"rfcs","kind":"hand","query":"override the default allocator and move away from jemalloc","relevant":["rfcs:1183-swap-out-jemalloc.md"]}
+{"qid":"rfcs-hand-7","site":"rfcs","kind":"hand","query":"unix process exec and before_exec methods on CommandExt","relevant":["rfcs:1359-process-ext-unix.md"]}
+{"qid":"rfcs-hand-8","site":"rfcs","kind":"hand","query":"more API documentation conventions","relevant":["rfcs:1574-more-api-documentation-conventions.md"]}
+{"qid":"rfcs-hand-9","site":"rfcs","kind":"hand","query":"default ranking of crates on crates.io by category and downloads","relevant":["rfcs:1824-crates.io-default-ranking.md"]}
+{"qid":"rfcs-hand-10","site":"rfcs","kind":"hand","query":"target_feature attribute for vector instructions like AVX","relevant":["rfcs:2045-target-feature.md"]}
+{"qid":"rfcs-hand-11","site":"rfcs","kind":"hand","query":"derive Debug Eq Hash PartialEq for structs in the libc crate","relevant":["rfcs:2235-libc-struct-traits.md"]}
+{"qid":"rfcs-hand-12","site":"rfcs","kind":"hand","query":"official Rust style guide for rustfmt","relevant":["rfcs:2436-style-guide.md"]}
+{"qid":"rfcs-hand-13","site":"rfcs","kind":"hand","query":"write the key and value of a debug map entry separately","relevant":["rfcs:2696-debug-map-key-value.md"]}
+{"qid":"rfcs-hand-14","site":"rfcs","kind":"hand","query":"cfg target_abi and the CARGO_CFG_TARGET_ABI variable","relevant":["rfcs:2992-cfg-target-abi.md"]}
+{"qid":"rfcs-hand-15","site":"rfcs","kind":"hand","query":"refined trait implementations adding type information in impls","relevant":["rfcs:3245-refined-impls.md"]}
+{"qid":"rfcs-hand-16","site":"rfcs","kind":"hand","query":"unsafe keyword on struct fields that carry safety invariants","relevant":["rfcs:3458-unsafe-fields.md"]}
+{"qid":"rfcs-hand-17","site":"rfcs","kind":"hand","query":"rustdoc doc cfg stabilization markers for availability","relevant":["rfcs:3631-rustdoc-cfgs-handling.md"]}

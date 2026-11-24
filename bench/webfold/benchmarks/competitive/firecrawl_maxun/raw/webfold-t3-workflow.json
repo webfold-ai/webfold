@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "runs": [
+    {
+      "run": 1,
+      "elapsed_ms": 15.922448015771806,
+      "exit_code": 0,
+      "exact": true,
+      "final": {
+        "status": "Page 2"
+      },
+      "stderr": ""
+    },
+    {
+      "run": 2,
+      "elapsed_ms": 5.450336990179494,
+      "exit_code": 0,
+      "exact": true,
+      "final": {
+        "status": "Page 2"
+      },
+      "stderr": ""
+    },
+    {
+      "run": 3,
+      "elapsed_ms": 7.9152889957185835,
+      "exit_code": 0,
+      "exact": true,
+      "final": {
+        "status": "Page 2"
+      },
+      "stderr": ""
+    },
+    {
+      "run": 4,
+      "elapsed_ms": 8.48828101879917,
+      "exit_code": 0,
+      "exact": true,
+      "final": {
+        "status": "Page 2"
+      },
+      "stderr": ""
+    },
+    {
+      "run": 5,
+      "elapsed_ms": 7.6818390225525945,
+      "exit_code": 0,
+      "exact": true,
+      "final": {
+        "status": "Page 2"
+      },
+      "stderr": ""
+    }
+  ],
+  "exact_successes": 5,
+  "median_workflow_ms": 7.9152889957185835,
+  "p95_workflow_ms": 15.922448015771806,
+  "expected": {
+    "status": "Page 2"
+  },
+  "status": "MEASURED"
+}

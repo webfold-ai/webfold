@@ -1,0 +1,467 @@
+{
+  "schema": 1,
+  "date": "2026-10-01",
+  "grade": "tested",
+  "meaning": "Verified finite budget core and selected-operation CLI acquisition; saved conversion parity and full repository gate acceptance. No full browser, transport, accuracy or performance claim.",
+  "source_set_sha256": "cf2e92e2ab63677f09b567f169c395044306a54b72aaf5f771d96d3d82e58313",
+  "source_members": 96,
+  "environment": {
+    "host": "leviathan",
+    "cpu": "Intel Core i9-14900KF",
+    "scheduling": "Default inherited environment; no timing speedup claimed"
+  },
+  "gates": [
+    {
+      "command": [
+        "timeout",
+        "2100",
+        "./tools/webfold/check.sh"
+      ],
+      "cwd": "/home/socol/Workspace/webfold",
+      "exit_code": 0,
+      "elapsed_seconds": 32.75612942400039,
+      "log": {
+        "path": "benchmarks/review/repairs/acquisition-pilot/cut/aggregate-check-final.log",
+        "bytes": 72041,
+        "sha256": "779764a8bce99fcdae79011052b5ebb90f67e708a987849fce197a12171385e4"
+      }
+    },
+    {
+      "command": [
+        "timeout",
+        "2100",
+        "./tools/webfold/controls.sh"
+      ],
+      "cwd": "/home/socol/Workspace/webfold",
+      "exit_code": 0,
+      "elapsed_seconds": 775.526533920005,
+      "log": {
+        "path": "benchmarks/review/repairs/acquisition-pilot/cut/aggregate-control-run.log",
+        "bytes": 23951,
+        "sha256": "55ff4ab7b9884132b7cc64158bc1ce053b82fb994271d96c42f57b167bd9f163"
+      }
+    }
+  ],
+  "counts": {
+    "total_rust_test_executions": 794,
+    "lean_source_declarations": 126,
+    "transitive_axioms": 0,
+    "required_public_theorem_names": 55,
+    "extracted_kernel_roots": 12,
+    "registered_repair_mutants": 138,
+    "acquisition_mutants": 9,
+    "fixture_cases": 54,
+    "original_assertions": 211,
+    "structural_checks_passed": 785,
+    "structural_checks_total": 785,
+    "replay_records": 1048,
+    "replay_html_inputs": 694,
+    "replay_converter_calls": 1388,
+    "empty_tracker_corruption_controls": 6
+  },
+  "zero_empty_target": {
+    "command": [
+      "python3",
+      "tools/corpus_review/check_empty_cases.py",
+      "--require-zero-empty"
+    ],
+    "exit_code": 1,
+    "target_met": false,
+    "original_count": 58,
+    "remaining_empty_count": 47,
+    "recovered_nonempty_count": 11,
+    "log": {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/zero-empty-target.log",
+      "bytes": 1880,
+      "sha256": "a8631b6bbd48e141e3bafba861545050d689ee004e9ef37e760e6303483ebb6a"
+    }
+  },
+  "live_acquisition": {
+    "receipt": {
+      "path": "benchmarks/review/repairs/acquisition-pilot/case977-cli.json",
+      "bytes": 1244,
+      "sha256": "14cd729f2d56565a8c7701a28a9e684c2a86a2a66647b7ac8c9a6182bf100358"
+    },
+    "output": {
+      "path": "benchmarks/review/repairs/acquisition-pilot/case977-cli.md",
+      "bytes": 12012,
+      "sha256": "442dec1b6d08993e54e70f704b8dd0479902e0c7e6fdb0a121149e529084f157"
+    },
+    "finite_selected_operation_checks": 4
+  },
+  "saved_input_parity": {
+    "path": "benchmarks/review/repairs/acquisition-pilot/cut/pilot-output-parity.json",
+    "bytes": 231362,
+    "sha256": "ee49b7a06b11a3d2ba71f70534cbeb3ce159246eb8e0aade2dabef926bc17628"
+  },
+  "quality_or_accuracy_score": null,
+  "receipts": [
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/case977-cli.json",
+      "bytes": 1244,
+      "sha256": "14cd729f2d56565a8c7701a28a9e684c2a86a2a66647b7ac8c9a6182bf100358"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/case977-cli.md",
+      "bytes": 12012,
+      "sha256": "442dec1b6d08993e54e70f704b8dd0479902e0c7e6fdb0a121149e529084f157"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cli-green-final.log",
+      "bytes": 989,
+      "sha256": "5e9413bfef36c9d87f1f9883c6e5dd0c95f9484817e61975ef3c5e1e5e4e7797"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/acquisition-controls.json",
+      "bytes": 30687,
+      "sha256": "fb1de695cfdb025260640c973a2f502fefdab321857f47e47ee2ccb2877bff20"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/acquisition-controls.json.logs/00-clean-before:acquisition_core_review.log",
+      "bytes": 824,
+      "sha256": "4b0f7ca3b485ab32e30a54c9787fb29539444f47ceb6153473b1d84a34ad4b35"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/acquisition-controls.json.logs/01-clean-before:cli_acquisition_review.log",
+      "bytes": 653,
+      "sha256": "75f489c216b8473f4552b5ed19328378ac0e9f87df40712e17d84c2017f1091d"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/acquisition-controls.json.logs/02-clean-before:cli_review.log",
+      "bytes": 457,
+      "sha256": "266c9d4b456813c330abaa468eb7e162040e28eaf645a331b30c7e02dc1df0c0"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/acquisition-controls.json.logs/03-budget-zero-threshold.log",
+      "bytes": 917,
+      "sha256": "f162b8244d072157ce5f692a82657d3e70a5705238fe6897ef6e9b35a81eafde"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/acquisition-controls.json.logs/04-budget-reservation-charge.log",
+      "bytes": 927,
+      "sha256": "e2dbce72843e5513f755622ec82c3dff918b871111edf2e972743815e2e73315"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/acquisition-controls.json.logs/05-initial-budget-guard-placement.log",
+      "bytes": 918,
+      "sha256": "ea6db9a0459da01c5429614abe72a5b919efd3b792caf4ae2351a67fccdecb2d"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/acquisition-controls.json.logs/06-empty-fallback-budget-guard-placement.log",
+      "bytes": 1197,
+      "sha256": "c02db20b24abb3fd2db8310dc37d366f0dd1a23d9ca0c7937a77e0b4dd0c7103"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/acquisition-controls.json.logs/07-blocked-fallback-budget-guard-placement.log",
+      "bytes": 1198,
+      "sha256": "d3f4f8488e44e14e137a7653218105ac945abfa57c8d976f78f4386d96679c00"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/acquisition-controls.json.logs/08-redoc-secondary-budget-guard.log",
+      "bytes": 926,
+      "sha256": "9f139e5a147a9a197eca2fd4dcf83c548c0365c07b0a8e2d786b52a08ee76d71"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/acquisition-controls.json.logs/09-initial-request-fragment-strip.log",
+      "bytes": 949,
+      "sha256": "9ffa69178cfeabaacbc14721bcbb094e7ddb5ba90339c48d01f3458d723fa5dc"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/acquisition-controls.json.logs/10-cli-tiered-url-route.log",
+      "bytes": 919,
+      "sha256": "acc5b29afa703731d79c26c860cbcef6d103afb5668ddc9bcaaed3ef07788427"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/acquisition-controls.json.logs/11-cli-deadline-plus-five-seconds.log",
+      "bytes": 883,
+      "sha256": "1064716ef5d47e9162f16675c4864b4a339a3145d7436e4c3e5f3b201b5c002d"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/acquisition-controls.json.logs/12-clean-restored:acquisition_core_review.log",
+      "bytes": 824,
+      "sha256": "787697c00aa6b56e6ce1ea5a7cf9e6334b8996b298b15242f38512cd766108c1"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/acquisition-controls.json.logs/13-clean-restored:cli_acquisition_review.log",
+      "bytes": 593,
+      "sha256": "887fbc7b98b883ec40b81ce2b3ceb94c334774d14f7d87f9700e2c37f56591fd"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/acquisition-controls.json.logs/14-clean-restored:cli_review.log",
+      "bytes": 457,
+      "sha256": "e876b11c6f55819f0e0f9021cb3565d6baa0a472bef1e426833afa759961e120"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/adapter.gz",
+      "bytes": 1318831,
+      "sha256": "1ce2bd996f79ad7f3eb398471d2f80740c5bb2a0711cd7abfa641e93b8e28f59"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/aggregate-adapter-controls.json",
+      "bytes": 6145,
+      "sha256": "59930d699a0f4e5083043a45ce55e1b68676a7be2bd0a246db24b6eff5433058"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/aggregate-check-final.execution.json",
+      "bytes": 387,
+      "sha256": "9afcadda3751468244632967907161536bc3c81a8efc0455547826d33dbe0f6b"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/aggregate-check-final.log",
+      "bytes": 72041,
+      "sha256": "779764a8bce99fcdae79011052b5ebb90f67e708a987849fce197a12171385e4"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/aggregate-check.execution.json",
+      "bytes": 382,
+      "sha256": "5923b672fb7fea5f6a46dfd4b53165b15e1b40c31c2bcec2c749f795f4a463fa"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/aggregate-check.log",
+      "bytes": 71953,
+      "sha256": "e121f6a469d968520795e398333bc1a6e6f7f5899eab31f2ac18a593ca730115"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/aggregate-control-run.execution.json",
+      "bytes": 389,
+      "sha256": "0003769c18610a78556c676cccc2c3f1339d88a753650787ccc6c9fa0814c873"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/aggregate-control-run.log",
+      "bytes": 23951,
+      "sha256": "55ff4ab7b9884132b7cc64158bc1ce053b82fb994271d96c42f57b167bd9f163"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/aggregate-controls.json",
+      "bytes": 633220,
+      "sha256": "ae4da7bae34d80569590cb7aae3d2f4ce02c7ef0e1bdb15414c1c586452d5797"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/aggregate-forms-controls.json",
+      "bytes": 3686,
+      "sha256": "73a429d2c6b1ce3c20cf5da397a609f1d1e613bb25ce4adb37e70e2273d55f0a"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/candidate-output-parity.json",
+      "bytes": 1393925,
+      "sha256": "95341eaf2aa0a8549f6334f556330deb116cad221826b4e9fdb622242f837265"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/capture-validation.json",
+      "bytes": 15346,
+      "sha256": "dd4f2a0bef250d34a3190023520ad2345e231e974ca40723e8b5dc549ef1a088"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/corpus/manifest.json",
+      "bytes": 162659,
+      "sha256": "d03c490e5659c2de8d0823fb98f5091f7c28c9b83a1ca3503ed1de49a967df57"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/corpus-checkpoints.json",
+      "bytes": 586683,
+      "sha256": "81353603c314eb54094b4758ee00f06660b95545c2c7b2643e18dc2b5c6d536b"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/historical-receipt-preservation.json",
+      "bytes": 1437,
+      "sha256": "0452993f4eb00c440bc5bc16afac7264fecc96efd11bd4f9d7f3a55fdb7f6aaa"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/historical-snapshots/proof/README.md",
+      "bytes": 7246,
+      "sha256": "b7a39da54fe871185d3a06dfcdc9cb71a4a2910b741e86a2b71dbbf726062282"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/historical-snapshots/proof/controls.py",
+      "bytes": 6482,
+      "sha256": "7e1de7c6fd130a0746166e37f39c9f4f675e1f4606c0cfd5a8680fc9bc5fb6aa"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/historical-snapshots/tools/webfold/check.sh",
+      "bytes": 4424,
+      "sha256": "4961eec06ee593cf4be3133db64c7354c03d139b41789904a99eb46f556b5983"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/historical-snapshots/tools/webfold/controls.sh",
+      "bytes": 12109,
+      "sha256": "2b7339b56ad4e2091f5d369b47b245d0da4e5fd04a3201b97afd38c16b7a380d"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/live-replay/manifest.json",
+      "bytes": 1976997,
+      "sha256": "e3eb9fbf730fe5ed614554c48ef078e88e0e48f321851e691456aa5f4546e6b9"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/logs/empty-adapter-build.log",
+      "bytes": 217,
+      "sha256": "582c0dcb4d3a5e823cfe318be270bde1014516aa85064bb0c85dcb9e2f5a99a1"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/logs/empty-corpus-capture.log",
+      "bytes": 3920,
+      "sha256": "dfbd2761792e7499aabe3db35c2df0f21cd3ea3cad7b23b38f07e2a12940af68"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/logs/empty-corpus-checkpoints.log",
+      "bytes": 381,
+      "sha256": "5e90dfb0dd177563a981bc0f3549a9fd0097dce85491a19b7d4b679485f4e3b1"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/logs/empty-corpus-source-verify.log",
+      "bytes": 1219,
+      "sha256": "a666afeb44ecd449eb272c5990e7604f0942e8968e597d2dd5fb3151a28f9dfb"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/logs/empty-live-replay-controls.log",
+      "bytes": 96,
+      "sha256": "39a32cf9fffe81558d6b939297d11f51873f2e40cdb73a9486b878bdcfb4c4e0"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/logs/empty-live-replay.log",
+      "bytes": 746,
+      "sha256": "feb5d853ce08ef73056c10b891665debbacdcb7164c514acc6df1f548d61354c"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/logs/empty-provenance-controls.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/logs/empty-provenance-validation.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/logs/original58.log",
+      "bytes": 2843,
+      "sha256": "e152400925f6c7f327ba4f7d09eacbae668d934888d4d6d14f93bb872689b360"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/original58.json",
+      "bytes": 47825,
+      "sha256": "a1fdf5af988771d1bd88dd6bf622db40410fd7b47b0246d132e3bf2bfc8ab8d3"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/parser-controls.json",
+      "bytes": 33700,
+      "sha256": "e268fc256186f62c36d99f65943147fdfa18a5ac1d2d81300033a37fa4a09ea0"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/pilot-output-parity.json",
+      "bytes": 231362,
+      "sha256": "ee49b7a06b11a3d2ba71f70534cbeb3ce159246eb8e0aade2dabef926bc17628"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/predecessor-provenance.json",
+      "bytes": 32168,
+      "sha256": "0f35488ddf485584a2f7c4b655a4108ee22657fa9c9463f4304aac181f760320"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/predecessor-validation.json",
+      "bytes": 4559,
+      "sha256": "0baceeae976457514bcaaff90066853967228ad4cdded2178ea25fac6927c981"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/provenance-controls.json",
+      "bytes": 3057,
+      "sha256": "97b3744ba4e0b2c12033aba016d6b08edf864c5b543521d47d4dd75e92fa5beb"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/provenance-validation.json",
+      "bytes": 630,
+      "sha256": "21c7c9864d63cf5acf6fc9d8d40e74283a0e5ba89bb4de5479d768b310014dd5"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/provenance.json",
+      "bytes": 32874,
+      "sha256": "9a96f0e6471c16887a7b25cd8d170670e9556aba256fc4cf37f837982d109009"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/sources.zip",
+      "bytes": 559102,
+      "sha256": "e1baaa8f3d78cfd113cd65954f46dce912d4435f60e881fcf137bc26d3052d27"
+    },
+    {
+      "path": "benchmarks/review/repairs/acquisition-pilot/cut/zero-empty-target.log",
+      "bytes": 1880,
+      "sha256": "a8631b6bbd48e141e3bafba861545050d689ee004e9ef37e760e6303483ebb6a"
+    },
+    {
+      "path": "proof/AcquisitionAudit.lean",
+      "bytes": 1583,
+      "sha256": "6e2e91cdf545eb209c08242bdb6023bb567435e4d703dc45a8832ec2d3b9193d"
+    },
+    {
+      "path": "proof/AcquisitionMath.lean",
+      "bytes": 1086,
+      "sha256": "5994e4626afa2101a8cde3eb1b21e6328400f12a4c807aa19c8f835e7b4f23b1"
+    },
+    {
+      "path": "proof/AcquisitionProofs.lean",
+      "bytes": 7020,
+      "sha256": "065969eee1a98b2ad1bb54550bedd1f50b3ec7e4dd2cdd4af4c177afcbe1cc8f"
+    },
+    {
+      "path": "proof/audit.py",
+      "bytes": 3877,
+      "sha256": "4300cac4453b5a6c298a1ca5cbb23d4716faab1f19044f6c2b989dfcfd7e583f"
+    },
+    {
+      "path": "proof/controls.py",
+      "bytes": 7350,
+      "sha256": "2c27f4b2a8c0fef8d3848afb513a657664b3f37f5b6ec4fb01871660b2c8041b"
+    },
+    {
+      "path": "proof/extract_acquisition.rs",
+      "bytes": 276,
+      "sha256": "75627f2afd251d4dbf3475491264932f289db2549593c08258054ea09ebdf110"
+    },
+    {
+      "path": "proof/lakefile.lean",
+      "bytes": 359,
+      "sha256": "382d87b2a8b5b9866d8d8447c8dccbf20f2bcdf792ddb36f020401a8f51b3e40"
+    },
+    {
+      "path": "proof/regen_acquisition.sh",
+      "bytes": 3156,
+      "sha256": "47c3fb36c3c622dbe5dd8c6b50826c2ed942d0d60822edc3e8e290dc2e5c0070"
+    },
+    {
+      "path": "bench/tests/acquisition_core_review.rs",
+      "bytes": 8060,
+      "sha256": "77b8df6a19a39b3d30dcb1ae17d9015bb894990df4bac966958d28fdf8236d24"
+    },
+    {
+      "path": "bench/tests/cli_acquisition_review.rs",
+      "bytes": 12917,
+      "sha256": "e1b2acabd06c6b54f3fe2cd53ca3e3cf05b92c6aeca9b6190efb489220627e09"
+    },
+    {
+      "path": "bench/tests/cli_review.rs",
+      "bytes": 1900,
+      "sha256": "6c347ba70580f0577feb8717f170ce05fc43352c2cc3b9f4233c0dafc42b133a"
+    },
+    {
+      "path": "tools/webfold/acquisition_controls.py",
+      "bytes": 13530,
+      "sha256": "e90b509703b2c7cffcaa1ebc0d27022e920b484e1a7579a906219705a09b5133"
+    },
+    {
+      "path": "tools/webfold/check.sh",
+      "bytes": 4477,
+      "sha256": "b71e0068c259ef63a196a59a76d78c22c549afa9594f598f22fd0cd454293f11"
+    },
+    {
+      "path": "tools/webfold/controls.sh",
+      "bytes": 12245,
+      "sha256": "8f5d01259f08c53b98bcc6be77394c36d74f3987ada41c459c1f1e96bc3fe75d"
+    }
+  ],
+  "residuals": [
+    "Action budget counts initial fetch, recognized specification fetch and fallback navigation; redirects, robots and transport retries are outside this count.",
+    "Finite constructive carrier and translation remain in trusted perimeter; transport/IO/machine code are not proved.",
+    "The ReDoc renderer is partial and body-size checks occur after buffering; DNS address pinning remains open.",
+    "Fallback Page navigation builds a DOM without executing JavaScript. Typed strategy selection and readiness remain subsequent tasks.",
+    "Frozen original58 remains47empty/11nonempty; independent dataset and current performance remain unmeasured."
+  ]
+}

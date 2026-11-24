@@ -1,0 +1,51 @@
+{
+  "fixture_rows": 2000,
+  "python_import_scrapling_ms": 120.4,
+  "scrapling": {
+    "dynamic": {
+      "failed": 0,
+      "first_failure": null,
+      "median_ms": 907.6,
+      "n": 15,
+      "p95_ms": 976.9
+    },
+    "fetch": {
+      "failed": 0,
+      "first_failure": null,
+      "median_ms": 9.3,
+      "n": 15,
+      "p95_ms": 10.3
+    },
+    "parse": {
+      "failed": 0,
+      "first_failure": null,
+      "median_ms": 8.4,
+      "n": 15,
+      "p95_ms": 13.3
+    }
+  },
+  "static_bytes": 78487,
+  "webfold": {
+    "dynamic (CDP server, raw WebSocket)": {
+      "failed": 0,
+      "first_failure": null,
+      "median_ms": 3.3,
+      "n": 15,
+      "p95_ms": 4.1
+    },
+    "fetch (CDP server, raw WebSocket)": {
+      "failed": 0,
+      "first_failure": null,
+      "median_ms": 12.0,
+      "n": 15,
+      "p95_ms": 14.1
+    },
+    "parse (CLI, a process per document)": {
+      "failed": 0,
+      "first_failure": null,
+      "median_ms": 7.2,
+      "n": 15,
+      "p95_ms": 9.0
+    }
+  }
+}

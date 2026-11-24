@@ -1,0 +1,17 @@
+# The Rust harnesses that drive a built webfold (and its peers) as processes or over CDP. One workspace, one target/.
+# The older Rust crates under bench/ that pin a webfold revision (private `hashtrinity` dependency) stay standalone.
+[workspace]
+resolver = "2"
+members = [
+    "bench/cdp-latency",
+    "bench/memory-h2h",
+    "bench/scrapling-h2h",
+    "bench/xerj-h2h",
+    "bench/tests/harness/*",
+]
+
+[workspace.package]
+license = "Apache-2.0"
+
+[profile.release]
+opt-level = 3

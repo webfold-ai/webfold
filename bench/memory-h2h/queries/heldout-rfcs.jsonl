@@ -1,0 +1,192 @@
+{"kind":"synthetic-span","qid":"rfcs-span-184","query":"type Yield; type Return; unsafe fn resume(&mut self) ->","relevant":["rfcs:2349-pin.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-50","query":"removes the implicit `Sized` bound on every type parameter","relevant":["rfcs:0490-dst-syntax.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-50","query":"dst syntax","relevant":["rfcs:0490-dst-syntax.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-297","query":"on `fn` pointers: ```rust fn test(x: fn(#[cfg(...)] msg: String,","relevant":["rfcs:3955-named-fn-trait-parameters.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-297","query":"named fn trait parameters","relevant":["rfcs:3955-named-fn-trait-parameters.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-196","query":"trait object, because downcasting can only be done on","relevant":["rfcs:2504-fix-error.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-196","query":"fix error","relevant":["rfcs:2504-fix-error.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-294","query":"transitive dependencies as well. For instance, to use a","relevant":["rfcs:3923-cargo-min-publish-age.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-294","query":"cargo min publish age","relevant":["rfcs:3923-cargo-min-publish-age.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-157","query":"shown throughout this RFC, there isn't really more to","relevant":["rfcs:2045-target-feature.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-157","query":"target feature","relevant":["rfcs:2045-target-feature.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-193","query":"that contain a codepoint that is not part of","relevant":["rfcs:2457-non-ascii-idents.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-193","query":"non ascii idents","relevant":["rfcs:2457-non-ascii-idents.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-51","query":"way of taking a reference to something within a","relevant":["rfcs:0495-array-pattern-changes.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-51","query":"array pattern changes","relevant":["rfcs:0495-array-pattern-changes.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-92","query":"as intrinsics. ### Platform Detection The availability of efficient","relevant":["rfcs:1199-simd-infrastructure.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-92","query":"simd infrastructure","relevant":["rfcs:1199-simd-infrastructure.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-257","query":"wop` is to single-file rust scripts as `cargo` is","relevant":["rfcs:3424-cargo-script.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-257","query":"cargo script","relevant":["rfcs:3424-cargo-script.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-137","query":"Future work The features proposed here are intended to","relevant":["rfcs:1721-crt-static.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-137","query":"crt static","relevant":["rfcs:1721-crt-static.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-270","query":"support for edition-dependent path resolution, so these types must","relevant":["rfcs:3550-new-range.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-270","query":"new range","relevant":["rfcs:3550-new-range.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-275","query":"### Preferring the supertrait method instead In cases of","relevant":["rfcs:3624-supertrait-item-shadowing-v2.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-275","query":"supertrait item shadowing v2","relevant":["rfcs:3624-supertrait-item-shadowing-v2.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-96","query":"RFC's as a reference source even when they are","relevant":["rfcs:1228-placement-left-arrow.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-96","query":"placement left arrow","relevant":["rfcs:1228-placement-left-arrow.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-85","query":"a minor change because under the principles of this","relevant":["rfcs:1105-api-evolution.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-85","query":"api evolution","relevant":["rfcs:1105-api-evolution.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-149","query":"we have the type parameter `T`. The question is:","relevant":["rfcs:1951-expand-impl-trait.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-149","query":"expand impl trait","relevant":["rfcs:1951-expand-impl-trait.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-95","query":"an associated type: ```rust trait Zog { type Output","relevant":["rfcs:1216-bang-type.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-95","query":"bang type","relevant":["rfcs:1216-bang-type.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-227","query":"the user about unintended side-effects of using certain types","relevant":["rfcs:3014-must-not-suspend-lint.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-227","query":"must not suspend lint","relevant":["rfcs:3014-must-not-suspend-lint.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-240","query":"forces the slow path because of the usage of","relevant":["rfcs:3228-process-process_group.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-240","query":"process process group","relevant":["rfcs:3228-process-process_group.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-234","query":"or any block which diverges. Example: ```rust let Some(foo)","relevant":["rfcs:3137-let-else.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-234","query":"let else","relevant":["rfcs:3137-let-else.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-64","query":": FnMut<(I::Item,)> { ... } impl<I,F> Iterator for Map<I,F>,","relevant":["rfcs:0587-fn-return-should-be-an-associated-type.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-64","query":"fn return should be an associated type","relevant":["rfcs:0587-fn-return-should-be-an-associated-type.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-81","query":"fitting Rust idioms better, the main proposal also gives","relevant":["rfcs:1047-socket-timeouts.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-81","query":"socket timeouts","relevant":["rfcs:1047-socket-timeouts.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-58","query":"able to initialize individual elements of an uninitialized array,","relevant":["rfcs:0533-no-array-elem-moves.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-58","query":"no array elem moves","relevant":["rfcs:0533-no-array-elem-moves.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-259","query":"here --> src/lib.rs:1:38 | 1 | #![forbid(unsafe_op_in_unsafe_fn)] | ^^^^^^^^^^^^^^^^^^^^^^","relevant":["rfcs:3458-unsafe-fields.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-259","query":"unsafe fields","relevant":["rfcs:3458-unsafe-fields.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-119","query":"accepted. ### Target support One problem is that it","relevant":["rfcs:1543-integer_atomics.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-119","query":"integer atomics","relevant":["rfcs:1543-integer_atomics.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-200","query":"| \"target\") => continue, ``` In `src/libsyntax_ext/format_foreign.rs`: ```rust ('h'","relevant":["rfcs:2535-or-patterns.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-200","query":"or patterns","relevant":["rfcs:2535-or-patterns.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-49","query":"the discussion. This RFC proposes moving `box` patterns behind","relevant":["rfcs:0469-feature-gate-box-patterns.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-49","query":"feature gate box patterns","relevant":["rfcs:0469-feature-gate-box-patterns.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-273","query":"{ String::new().as_str() }.len(); ``` This example compiles if the","relevant":["rfcs:3606-temporary-lifetimes-in-tail-expressions.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-273","query":"temporary lifetimes in tail expressions","relevant":["rfcs:3606-temporary-lifetimes-in-tail-expressions.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-24","query":"yields up a list of lifetime relations that must","relevant":["rfcs:0192-bounds-on-object-and-generic-types.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-24","query":"bounds on object and generic types","relevant":["rfcs:0192-bounds-on-object-and-generic-types.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-86","query":"#### Changes that alter dynamic semantics versus typing rules","relevant":["rfcs:1122-language-semver.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-86","query":"language semver","relevant":["rfcs:1122-language-semver.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-19","query":"... } } trait PrivTrait { // OK: private","relevant":["rfcs:0136-no-privates-in-public.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-19","query":"no privates in public","relevant":["rfcs:0136-no-privates-in-public.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-164","query":"the impl/dyn keywords and static/dynamic dispatch that we'll likely","relevant":["rfcs:2113-dyn-trait-syntax.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-164","query":"dyn trait syntax","relevant":["rfcs:2113-dyn-trait-syntax.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-284","query":"3715 defines the equivalent mechanism for proc macro derives.)","relevant":["rfcs:3698-declarative-derive-macros.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-284","query":"declarative derive macros","relevant":["rfcs:3698-declarative-derive-macros.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-199","query":"for handling them. A distinction is introduced between associated","relevant":["rfcs:2526-const-wildcard.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-199","query":"const wildcard","relevant":["rfcs:2526-const-wildcard.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-5","query":"when there are two traits which the user knows","relevant":["rfcs:0048-traits.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-115","query":"`compiler-rt` library that comes with LLVM only implements runtime","relevant":["rfcs:1504-int128.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-236","query":"#rationale-and-alternatives * Keep scoped threads in external crates. There","relevant":["rfcs:3151-scoped-threads.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-236","query":"scoped threads","relevant":["rfcs:3151-scoped-threads.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-107","query":"#### Various allocators [jemalloc], [tcmalloc], [Hoard] [jemalloc]: http://www.canonware.com/jemalloc/ [tcmalloc]:","relevant":["rfcs:1398-kinds-of-allocators.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-107","query":"kinds of allocators","relevant":["rfcs:1398-kinds-of-allocators.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-112","query":"{ let s1 = (self.seconds as u64) + (self.minutes","relevant":["rfcs:1445-restrict-constants-in-patterns.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-112","query":"restrict constants in patterns","relevant":["rfcs:1445-restrict-constants-in-patterns.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-182","query":"type was specified rather than the alias. This should","relevant":["rfcs:2338-type-alias-enum-variants.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-182","query":"type alias enum variants","relevant":["rfcs:2338-type-alias-enum-variants.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-117","query":"we might want to allow naming of such types","relevant":["rfcs:1522-conservative-impl-trait.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-117","query":"conservative impl trait","relevant":["rfcs:1522-conservative-impl-trait.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-221","query":"the native ABI, however, there would have to be","relevant":["rfcs:2945-c-unwind-abi.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-221","query":"c unwind abi","relevant":["rfcs:2945-c-unwind-abi.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-23","query":"to pattern match to directly bind a name to","relevant":["rfcs:0179-and-mut-patterns.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-23","query":"and mut patterns","relevant":["rfcs:0179-and-mut-patterns.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-224","query":"time. This proposal requires the use of assembly where","relevant":["rfcs:2972-constrained-naked.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-224","query":"constrained naked","relevant":["rfcs:2972-constrained-naked.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-179","query":"been proposed, whereas `NonZero` is already implemented. The author’s","relevant":["rfcs:2307-concrete-nonzero-types.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-179","query":"concrete nonzero types","relevant":["rfcs:2307-concrete-nonzero-types.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-15","query":"semantics of auto-deref and auto-ref conspire to make it","relevant":["rfcs:0112-remove-cross-borrowing.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-15","query":"remove cross borrowing","relevant":["rfcs:0112-remove-cross-borrowing.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-219","query":"// error: pattern requires 1 element but array has","relevant":["rfcs:2909-destructuring-assignment.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-219","query":"destructuring assignment","relevant":["rfcs:2909-destructuring-assignment.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-158","query":"just to editions, but also to cases where we'd","relevant":["rfcs:2052-epochs.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-246","query":"the same concept, but this seems like the most","relevant":["rfcs:3325-unsafe-attributes.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-246","query":"unsafe attributes","relevant":["rfcs:3325-unsafe-attributes.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-228","query":"the other requires making assumptions. We believe there's value","relevant":["rfcs:3028-cargo-binary-dependencies.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-228","query":"cargo binary dependencies","relevant":["rfcs:3028-cargo-binary-dependencies.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-237","query":"specifying the nightly-only option `-Z multidep` to `cargo`. If","relevant":["rfcs:3176-cargo-multi-dep-artifacts.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-237","query":"cargo multi dep artifacts","relevant":["rfcs:3176-cargo-multi-dep-artifacts.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-55","query":"439 slicing syntax as currently specified rather than preserving","relevant":["rfcs:0520-new-array-repeat-syntax.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-55","query":"new array repeat syntax","relevant":["rfcs:0520-new-array-repeat-syntax.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-197","query":"`u` and all of its fields are initialized again","relevant":["rfcs:2514-union-initialization-and-drop.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-197","query":"union initialization and drop","relevant":["rfcs:2514-union-initialization-and-drop.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-130","query":"<error code>` and receive a verbose description of what","relevant":["rfcs:1644-default-and-expanded-rustc-errors.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-130","query":"default and expanded rustc errors","relevant":["rfcs:1644-default-and-expanded-rustc-errors.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-277","query":"to the wrong function being called (or not found","relevant":["rfcs:3641-export-function-ordinals.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-277","query":"export function ordinals","relevant":["rfcs:3641-export-function-ordinals.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-255","query":"from first principles. This requires enormous amounts of energy","relevant":["rfcs:3392-leadership-council/motivation.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-255","query":"leadership council/motivation","relevant":["rfcs:3392-leadership-council/motivation.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-29","query":"of how tuple structs are handled is totally orthogonal","relevant":["rfcs:0218-empty-struct-with-braces.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-29","query":"empty struct with braces","relevant":["rfcs:0218-empty-struct-with-braces.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-233","query":"the logic here is to extend the code viewer","relevant":["rfcs:3123-rustdoc-scrape-examples.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-233","query":"rustdoc scrape examples","relevant":["rfcs:3123-rustdoc-scrape-examples.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-4","query":"The API (reexported paths) of the standard library would","relevant":["rfcs:0040-libstd-facade.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-4","query":"libstd facade","relevant":["rfcs:0040-libstd-facade.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-28","query":"to ```rust ['ident:] loop { match EXPR { PAT","relevant":["rfcs:0214-while-let.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-28","query":"while let","relevant":["rfcs:0214-while-let.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-97","query":"data.borrow()); //~ ERROR RefCell is not panic safe });","relevant":["rfcs:1236-stabilize-catch-panic.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-97","query":"stabilize catch panic","relevant":["rfcs:1236-stabilize-catch-panic.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-56","query":"at the front (left) of the string. It also","relevant":["rfcs:0528-string-patterns.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-56","query":"string patterns","relevant":["rfcs:0528-string-patterns.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-120","query":"`Vec` are confused by the non-existence of the method","relevant":["rfcs:1552-contains-method-for-various-collections.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-120","query":"contains method for various collections","relevant":["rfcs:1552-contains-method-for-various-collections.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-25","query":"&N, &N) -> bool; ... } ``` is more","relevant":["rfcs:0195-associated-items.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-25","query":"associated items","relevant":["rfcs:0195-associated-items.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-146","query":"`T`. But we don't, and for `T = !`","relevant":["rfcs:1892-uninitialized-uninhabited.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-146","query":"uninitialized uninhabited","relevant":["rfcs:1892-uninitialized-uninhabited.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-150","query":"to check out. When Cargo rebuilds from this `Cargo.lock`","relevant":["rfcs:1969-cargo-prepublish.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-150","query":"cargo prepublish","relevant":["rfcs:1969-cargo-prepublish.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-252","query":"팀에 대하여, 이 RFC는 임시 소속으로서 ['런칭 패드'팀](https://github.com/rust-lang/rfc-leadership-council/blob/main/text/3392-leadership-council.md#the-launching-pad-top-level-team)을 확립합니다.","relevant":["rfcs:3392-leadership-council/Leadership-Council-RFCko.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-252","query":"leadership council/Leadership Council RFCko","relevant":["rfcs:3392-leadership-council/Leadership-Council-RFCko.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-272","query":"reserving `#\"foo\"#` syntax independently in this RFC. Just like","relevant":["rfcs:3593-unprefixed-guarded-strings.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-272","query":"unprefixed guarded strings","relevant":["rfcs:3593-unprefixed-guarded-strings.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-121","query":"clarify, _literals_ are: * **Strings:** `\"foo\"`, `r##\"foo\"##` * **Byte","relevant":["rfcs:1559-attributes-with-literals.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-121","query":"attributes with literals","relevant":["rfcs:1559-attributes-with-literals.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-239","query":"helper functions for intermediate implementers to use. For the","relevant":["rfcs:3192-dyno.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-11","query":"a bounded trait object as just a combination of","relevant":["rfcs:0087-trait-bounds-with-plus.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-11","query":"trait bounds with plus","relevant":["rfcs:0087-trait-bounds-with-plus.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-79","query":"most important impl patterns we see in the wild.","relevant":["rfcs:1023-rebalancing-coherence.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-79","query":"rebalancing coherence","relevant":["rfcs:1023-rebalancing-coherence.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-32","query":"the inputs were invalid. * When a contract violation","relevant":["rfcs:0236-error-conventions.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-32","query":"error conventions","relevant":["rfcs:0236-error-conventions.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-296","query":"version or default-features). ## Drawbacks [drawbacks]: #drawbacks More churn","relevant":["rfcs:3945-inherit-default-features.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-296","query":"inherit default features","relevant":["rfcs:3945-inherit-default-features.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-127","query":"de-duplicated for each *macro argument*, * the *argument objects*","relevant":["rfcs:1618-ergonomic-format-args.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-127","query":"ergonomic format args","relevant":["rfcs:1618-ergonomic-format-args.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-108","query":"If a shared reference to a constexpr rvalue is","relevant":["rfcs:1414-rvalue_static_promotion.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-108","query":"rvalue static promotion","relevant":["rfcs:1414-rvalue_static_promotion.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-21","query":"the namespace `TypeNS` (which is <i>not</i> affected by imports)","relevant":["rfcs:0155-anonymous-impl-only-in-same-module.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-21","query":"anonymous impl only in same module","relevant":["rfcs:0155-anonymous-impl-only-in-same-module.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-36","query":"type of string literals from `&'static str` to `&'static","relevant":["rfcs:0339-statically-sized-literals.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-36","query":"statically sized literals","relevant":["rfcs:0339-statically-sized-literals.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-134","query":"syntax, without changing the language; for instance, `pun! {","relevant":["rfcs:1682-field-init-shorthand.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-134","query":"field init shorthand","relevant":["rfcs:1682-field-init-shorthand.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-172","query":"interface. ## Reference-level explanation Cargo's logic to invoke `build.rs`","relevant":["rfcs:2196-metabuild.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-231","query":"`c\"`, `OsString` literals `o\"`, UTF-16 literals `w\"`, user-overloadable string","relevant":["rfcs:3101-reserved_prefixes.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-231","query":"reserved prefixes","relevant":["rfcs:3101-reserved_prefixes.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-170","query":"like a hack because rustc forces us to give","relevant":["rfcs:2166-impl-only-use.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-170","query":"impl only use","relevant":["rfcs:2166-impl-only-use.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-262","query":"update -p example --precise 2.0.0-pre.0 Updating crates.io index error:","relevant":["rfcs:3493-precise-pre-release-cargo-update.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-262","query":"precise pre release cargo update","relevant":["rfcs:3493-precise-pre-release-cargo-update.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-174","query":"* `Hash` - 17 ## Drawbacks [drawbacks]: #drawbacks While","relevant":["rfcs:2235-libc-struct-traits.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-174","query":"libc struct traits","relevant":["rfcs:2235-libc-struct-traits.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-190","query":"one of the most academically inclined of communities of","relevant":["rfcs:2420-unreserve-proc.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-190","query":"unreserve proc","relevant":["rfcs:2420-unreserve-proc.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-202","query":"these methods borrow. Otherwise, one could produce multiple mutable","relevant":["rfcs:2570-linked-list-cursors.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-202","query":"linked list cursors","relevant":["rfcs:2570-linked-list-cursors.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-98","query":"aligned (which is not guaranteed), `w` will also be","relevant":["rfcs:1240-repr-packed-unsafe-ref.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-98","query":"repr packed unsafe ref","relevant":["rfcs:1240-repr-packed-unsafe-ref.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-59","query":"are the same as the type names, very consistent","relevant":["rfcs:0544-rename-int-uint.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-59","query":"rename int uint","relevant":["rfcs:0544-rename-int-uint.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-266","query":"it into a change for `Cargo.toml`. In the case","relevant":["rfcs:3516-public-private-dependencies.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-229","query":"the field at all in the default `Cargo.toml`. Crate","relevant":["rfcs:3052-optional-authors-field.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-229","query":"optional authors field","relevant":["rfcs:3052-optional-authors-field.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-145","query":"only in a single letter from `println!` and `print!`,","relevant":["rfcs:1869-eprintln.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-214","query":"from the second release after this RFC is merged.","relevant":["rfcs:2837-demote-apple-32bit.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-214","query":"demote apple 32bit","relevant":["rfcs:2837-demote-apple-32bit.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-165","query":"for never *trying* to handle allocation failure. This RFC","relevant":["rfcs:2116-alloc-me-maybe.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-165","query":"alloc me maybe","relevant":["rfcs:2116-alloc-me-maybe.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-22","query":"types of collections - slices just happen to be","relevant":["rfcs:0164-feature-gate-slice-pats.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-22","query":"feature gate slice pats","relevant":["rfcs:0164-feature-gate-slice-pats.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-155","query":"order. ### Permit more things during the \"restricted\" period","relevant":["rfcs:2025-nested-method-calls.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-155","query":"nested method calls","relevant":["rfcs:2025-nested-method-calls.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-175","query":"have ```toml [profile.dev] opt-level = 0 [profile.dev.build_override] opt-level =","relevant":["rfcs:2282-profile-dependencies.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-175","query":"profile dependencies","relevant":["rfcs:2282-profile-dependencies.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-57","query":"issue, there must be a defined scope for the","relevant":["rfcs:0531-define-rfc-scope.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-57","query":"define rfc scope","relevant":["rfcs:0531-define-rfc-scope.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-206","query":"} // This enum has the same representation as","relevant":["rfcs:2645-transparent-unions.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-206","query":"transparent unions","relevant":["rfcs:2645-transparent-unions.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-217","query":"to enforce that merges go through bors. * **Write**","relevant":["rfcs:2872-github-access-policy.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-217","query":"github access policy","relevant":["rfcs:2872-github-access-policy.md"],"site":"rfcs"}
+{"kind":"synthetic-span","qid":"rfcs-span-68","query":"} } impl Drop for Secrets { fn drop(&mut","relevant":["rfcs:0736-privacy-respecting-fru.md"],"site":"rfcs"}
+{"kind":"synthetic-title","qid":"rfcs-title-68","query":"privacy respecting fru","relevant":["rfcs:0736-privacy-respecting-fru.md"],"site":"rfcs"}

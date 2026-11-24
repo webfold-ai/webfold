@@ -1,0 +1,46 @@
+name: Evidence self-check
+
+# Everything here runs from this repository plus public data. No private repository, no token,
+# no webfold build: it checks that the committed evidence is well formed and that the headline
+# numbers reproduce from the committed predictions.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  evidence:
+    name: committed evidence reproduces
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Harness scripts parse
+        run: |
+          set -euo pipefail
+          find bench bench/peer-lanes -name '*.py' -print0 | xargs -0 -r python3 -m py_compile
+          find bench bench/peer-lanes -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
+      - name: Links resolve (relative paths, anchors, no file:// URLs, no internal-repository links)
+        run: python3 bench/scripts/check-links.py
+      - name: Committed result JSON is valid
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib, sys
+          bad = []
+          for p in sorted(pathlib.Path("bench").rglob("*.json")):
+              if "predictions" in p.parts:
+                  continue
+              try:
+                  json.loads(p.read_text())
+              except Exception as e:
+                  bad.append(f"{p}: {e}")
+          print(f"checked JSON files, {len(bad)} invalid")
+          sys.exit(1 if bad else 0)
+          PY
+      - name: WCXB numbers reproduce from the committed predictions
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/Murrough-Foley/web-content-extraction-benchmark "$RUNNER_TEMP/wcxb"
+          cargo run --manifest-path bench/Cargo.toml --release --locked -p webfold-wcxb -- verify "$RUNNER_TEMP/wcxb"

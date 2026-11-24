@@ -1,0 +1,20 @@
+[package]
+name = "webfold-ocr-vs-incumbents"
+version = "0.0.1"
+edition = "2021"
+description = "OCR quality/latency/RSS testbench: superdocuments-native vs OCR fallback vs Pandoc vs MarkItDown vs raw Tesseract on identical PDFs."
+
+[dependencies]
+superdocuments = { path = "../../../superdocuments" }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+[patch."https://gitlab.tas.twn.network/lucas/apeiron.git"]
+apeiron = { path = "/home/ctown/orca/apeiron" }
+
+[patch."https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git"]
+hashtrinity = { path = "../../../hashtrinity/hashtrinity" }

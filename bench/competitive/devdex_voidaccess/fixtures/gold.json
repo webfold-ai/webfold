@@ -1,0 +1,45 @@
+{
+ "fixtures": [
+  {
+   "file": "fixtures/thread_0.html",
+   "title": "Marketplace thread 0 \u2014 weekly dump"
+  },
+  {
+   "file": "fixtures/thread_1.html",
+   "title": "Marketplace thread 1 \u2014 weekly dump"
+  },
+  {
+   "file": "fixtures/thread_2.html",
+   "title": "Marketplace thread 2 \u2014 weekly dump"
+  },
+  {
+   "file": "fixtures/thread_3.html",
+   "title": "Marketplace thread 3 \u2014 weekly dump"
+  },
+  {
+   "file": "fixtures/thread_4.html",
+   "title": "Marketplace thread 4 \u2014 weekly dump"
+  },
+  {
+   "file": "fixtures/thread_5.html",
+   "title": "Marketplace thread 5 \u2014 weekly dump"
+  },
+  {
+   "file": "fixtures/thread_6.html",
+   "title": "Marketplace thread 6 \u2014 weekly dump"
+  },
+  {
+   "file": "fixtures/thread_7.html",
+   "title": "Marketplace thread 7 \u2014 weekly dump"
+  }
+ ],
+ "gold_per_page": {
+  "bitcoin_wallet": 3,
+  "onion_url": 2,
+  "email": 2,
+  "handle": 2,
+  "cve": 2,
+  "malware": 2,
+  "organization": 3
+ }
+}

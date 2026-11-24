@@ -1,0 +1,53 @@
+{
+ "text": "Item\nUnits\nRate\nCost\nPens\n10\n1.5\n15.0\nPaper\n4\n6.25\n25.0\nTotal\n14\n40.0\nKey\nValue\nRegion\nEMEA",
+ "tables": [
+  [
+   [
+    "Item",
+    "Units",
+    "Rate",
+    "Cost"
+   ],
+   [
+    "Pens",
+    "10",
+    "1.5",
+    "15.0"
+   ],
+   [
+    "Paper",
+    "4",
+    "6.25",
+    "25.0"
+   ],
+   [
+    "Total",
+    "14",
+    "",
+    "40.0"
+   ]
+  ],
+  [
+   [
+    "Key",
+    "Value"
+   ],
+   [
+    "Region",
+    "EMEA"
+   ]
+  ]
+ ],
+ "category": "formulas",
+ "headings": [],
+ "items": [],
+ "links": [],
+ "notes": [],
+ "images": 0,
+ "formula_values": [
+  "15",
+  "25",
+  "14",
+  "40"
+ ]
+}

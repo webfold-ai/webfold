@@ -1,0 +1,36 @@
+[package]
+name = "warc_bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "warc_compare"
+path = "src/main.rs"
+
+[[bin]]
+name = "real_data_incumbents"
+path = "src/bin/real_data_incumbents.rs"
+
+[dependencies]
+# webfold::warc is the substrate impl we're benchmarking.
+# Path-dep on the local webfold checkout; webfold is the same Cargo workspace member.
+webfold = { path = "../../webfold", features = ["native"] }
+
+# The Rust WARC libraries we're comparing against. Each is a baseline.
+#
+# - warc        (jedireza, 0.4.0)   — read + write, gzip + libflate, serde
+# - rust_warc   (orottier, 1.2.0)   — read-only, claims ~500 MiB/s on a single core
+# - warc_parser (sbeckeriv, 2.0.0) — both, nom-based
+warc         = "0.4"
+rust_warc    = "1.2"
+warc_parser  = "2"
+
+# Benchmark harness.
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+[workspace]

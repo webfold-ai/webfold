@@ -43,10 +43,11 @@ docs/dag/proof/.lake/packages/
 
 # Tool build/output artifacts
 docs/dag/tools/target/
-# webfold-bench checkout and its links (tools/webfold/link_bench.sh)
+# The bench harnesses, absorbed from the webfold-bench repository, live under bench/ and are
+# tracked source now; only their build outputs and caches stay ignored.
 /.webfold-bench/
 /benchmarks
-/bench/*
+**/target/
 # Test fixtures read by src/crawl_index.rs tests (copied from webfold-bench).
 !/bench/dev-search-bench/
 /bench/dev-search-bench/*
@@ -56,3 +57,10 @@ docs/dag/tools/target/
 
 # cargo-mutants output (the desktop lane's atspi-controls mutation checks)
 **/mutants.out*/
+
+# The bench harnesses' own ignore rules, prefixed for their new home under bench/.
+/bench/.env
+/bench/*.log
+/bench/.harness/
+/bench/external-eval/data/
+/bench/target/

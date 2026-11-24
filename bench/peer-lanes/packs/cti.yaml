@@ -1,0 +1,129 @@
+# CTI / dark-web collection product-surface fingerprints for `webfold-scanner`.
+#
+# Heuristics only: each tool is recognised by the packages, container images,
+# environment prefixes, feed/API hosts or file types a repository ships. A match
+# means "this repo builds on or talks to X", nothing more. Used by
+# bench/peer-lanes/CTI-LANE.md §1 to classify the GitHub product surface
+# (bench/webfold/src/scanner, `webfold-scanner scan <path> --packs bench/peer-lanes/packs`).
+#
+# Kept deliberately conservative: generic packages (requests, PySocks,
+# beautifulsoup4, OpenSearch/ClickHouse/MinIO clients) are left out because they
+# say nothing about CTI on their own.
+id: cti
+version: 1
+classes:
+  - TI_EVENT_HUB      # MISP-shaped: IOC events, feeds, sightings
+  - TI_GRAPH          # OpenCTI-shaped: STIX graph of actors, victims, claims
+  - TOR_COLLECTOR     # onion/Tor transport or controller in the collection path
+  - WEB_ARCHIVE       # WARC/CDX capture, replay, Common Crawl index access
+  - RULE_ENGINE       # YARA / Sigma matching
+  - IOC_EXTRACTION    # indicator extraction from text
+  - CTI_FEED_CLIENT   # talks to a named public CTI feed/API
+tools:
+  - id: misp
+    label: MISP
+    classification: TI_EVENT_HUB
+    deps:
+      - "pymisp"
+    docker_images:
+      - "ghcr.io/misp/misp-docker/misp-core"
+      - "coolacid/misp-docker"
+      - "harvarditsecurity/misp"
+    env:
+      - "MISP_URL"
+      - "MISP_KEY"
+      - "MISP_BASEURL"
+
+  - id: opencti
+    label: OpenCTI
+    classification: TI_GRAPH
+    deps:
+      - "pycti"
+    docker_images:
+      - "opencti/platform"
+      - "opencti/worker"
+      - "opencti/connector-"
+    env:
+      - "OPENCTI_URL"
+      - "OPENCTI_TOKEN"
+
+  - id: tor-transport
+    label: Tor transport / controller
+    classification: TOR_COLLECTOR
+    # The scanner's dependency match is a substring match, so the bare name
+    # "stem" would hit "system" / "[build-system]" / "flysystem". Anchor it to
+    # version specifiers and quoted forms instead.
+    deps:
+      - "stem=="
+      - "stem>="
+      - "stem~="
+      - "\"stem\""
+      - "'stem'"
+      - "txtorcon"
+      - "torpy"
+      - "arti-client"
+    docker_images:
+      - "dperson/torproxy"
+      - "peterdavehello/tor-socks-proxy"
+      - "osminogin/tor-simple"
+    commands:
+      - "torsocks "
+      - "tor --SocksPort"
+    source_patterns:
+      - "socks5h://127.0.0.1:9050"
+      - "socks5h://localhost:9050"
+      - "ControlPort 9051"
+
+  - id: warc-archive
+    label: WARC / CDX archiving
+    classification: WEB_ARCHIVE
+    deps:
+      - "warcio"
+      - "pywb"
+      - "cdx_toolkit"
+      - "cdx-toolkit"
+    docker_images:
+      - "webrecorder/browsertrix-crawler"
+      - "webrecorder/pywb"
+    source_patterns:
+      - "index.commoncrawl.org"
+      - "WARC-Target-URI"
+
+  - id: yara
+    label: YARA
+    classification: RULE_ENGINE
+    deps:
+      - "yara-python"
+      - "yara-x"
+    strong_paths:
+      - "**/*.yar"
+      - "**/*.yara"
+
+  - id: sigma
+    label: Sigma
+    classification: RULE_ENGINE
+    deps:
+      - "pySigma"
+      - "sigma-cli"
+    source_patterns:
+      - "logsource:"
+
+  - id: ioc-extract
+    label: IOC extraction libraries
+    classification: IOC_EXTRACTION
+    deps:
+      - "iocextract"
+      - "ioc-finder"
+      - "msticpy"
+
+  - id: cti-feeds
+    label: Public CTI feeds / APIs
+    classification: CTI_FEED_CLIENT
+    source_patterns:
+      - "api.ransomware.live"
+      - "urlhaus-api.abuse.ch"
+      - "urlhaus.abuse.ch/downloads"
+      - "known_exploited_vulnerabilities"
+      - "urlscan.io/api"
+      - "api.xposedornot.com"
+      - "haveibeenpwned.com/api"

@@ -1,0 +1,64 @@
+{
+  "bench": "WebMainBench (545) text_edit normalisation diagnostic",
+  "n_pages": 545,
+  "trafilatura_version": "2.3.1",
+  "overlay": null,
+  "published_trafilatura_md_text_edit": 0.7826,
+  "primary_variant": "A_md_to_text_ws_collapse (primary)",
+  "note": "Diagnostic only. The primary metric is not changed by these numbers. A variant near 0.7826 is a post-hoc explanation of the gap, not a calibration.",
+  "means": {
+    "trafilatura_md": {
+      "A_md_to_text_ws_collapse (primary)": {
+        "per_page_mean": 0.8196,
+        "pooled": 0.8042
+      },
+      "B_raw_markdown_ws_collapse": {
+        "per_page_mean": 0.8055,
+        "pooled": 0.792
+      },
+      "C_md_to_text_no_whitespace": {
+        "per_page_mean": 0.8199,
+        "pooled": 0.7914
+      },
+      "D_raw_markdown_no_whitespace": {
+        "per_page_mean": 0.8049,
+        "pooled": 0.7785
+      },
+      "E_md_to_text_no_ws_collapse": {
+        "per_page_mean": 0.8094,
+        "pooled": 0.7965
+      },
+      "G_text_without_code_formula_tables": {
+        "per_page_mean": 0.7073,
+        "pooled": 0.6071
+      }
+    },
+    "webfold_asis": {
+      "A_md_to_text_ws_collapse (primary)": {
+        "per_page_mean": 0.7173,
+        "pooled": 0.8152
+      },
+      "B_raw_markdown_ws_collapse": {
+        "per_page_mean": 0.5051,
+        "pooled": 0.5893
+      },
+      "C_md_to_text_no_whitespace": {
+        "per_page_mean": 0.719,
+        "pooled": 0.811
+      },
+      "D_raw_markdown_no_whitespace": {
+        "per_page_mean": 0.4898,
+        "pooled": 0.564
+      },
+      "E_md_to_text_no_ws_collapse": {
+        "per_page_mean": 0.7051,
+        "pooled": 0.8069
+      },
+      "G_text_without_code_formula_tables": {
+        "per_page_mean": 0.6154,
+        "pooled": 0.7451
+      }
+    }
+  },
+  "errors": 0
+}

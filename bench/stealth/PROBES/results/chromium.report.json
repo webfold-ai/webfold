@@ -1,0 +1,55 @@
+{
+  "webdriver": false,
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/149.0.0.0 Safari/537.36",
+  "platform": "Linux x86_64",
+  "languages": [
+    "en-US",
+    "en"
+  ],
+  "plugins": [
+    {
+      "name": "PDF Viewer",
+      "filename": "internal-pdf-viewer"
+    },
+    {
+      "name": "Chrome PDF Viewer",
+      "filename": "internal-pdf-viewer"
+    },
+    {
+      "name": "Chromium PDF Viewer",
+      "filename": "internal-pdf-viewer"
+    },
+    {
+      "name": "Microsoft Edge PDF Viewer",
+      "filename": "internal-pdf-viewer"
+    },
+    {
+      "name": "WebKit built-in PDF",
+      "filename": "internal-pdf-viewer"
+    }
+  ],
+  "pluginsLength": 5,
+  "hasChrome": true,
+  "chromeRuntimeId": null,
+  "permissionsExists": true,
+  "screen": {
+    "width": 800,
+    "height": 600,
+    "availWidth": 800,
+    "availHeight": 600,
+    "colorDepth": 24
+  },
+  "hardwareConcurrency": 16,
+  "deviceMemory": 16,
+  "timezone": "Australia/Hobart",
+  "timezoneOffset": -600,
+  "automationArtifacts": [],
+  "documentAutomationAttr": null,
+  "webgl": "NO_WEBGL_CONTEXT",
+  "canvasDataURLLength": 2954,
+  "canvasDataURLPrefix": "data:image/png;base64,iVBORw0KGgoAAAANSU",
+  "jsHeapLimit": 4395630592,
+  "errorStackEngine": "Error",
+  "location": "http://127.0.0.1:8930/?label=chromium",
+  "probedAt": "client"
+}

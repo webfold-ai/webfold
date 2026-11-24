@@ -1,0 +1,134 @@
+{
+ "sd-native": {
+  "borderless-table": {
+   "cer": 0.33,
+   "cer_no_html_tags": 0.0,
+   "status": "ok",
+   "median_ms": 4.8,
+   "n_calls": 6,
+   "out_chars": 234
+  },
+  "mixed-native-and-scanned": {
+   "cer": 0.202,
+   "cer_no_html_tags": 0.202,
+   "status": "ok",
+   "median_ms": 6.5,
+   "n_calls": 6,
+   "out_chars": 159
+  },
+  "reportlab-ascii85": {
+   "cer": 0.282,
+   "cer_no_html_tags": 0.0,
+   "status": "ok",
+   "median_ms": 8.8,
+   "n_calls": 6,
+   "out_chars": 191
+  },
+  "reportlab-invoice": {
+   "cer": 0.0,
+   "cer_no_html_tags": 0.0,
+   "status": "ok",
+   "median_ms": 11.8,
+   "n_calls": 6,
+   "out_chars": 112
+  },
+  "rotated-15deg": {
+   "cer": 0.0,
+   "cer_no_html_tags": 0.0,
+   "status": "ok",
+   "median_ms": 7.9,
+   "n_calls": 6,
+   "out_chars": 121
+  },
+  "scanned-fuzzy": {
+   "cer": 0.581,
+   "cer_no_html_tags": 0.581,
+   "status": "ok",
+   "median_ms": 10.8,
+   "n_calls": 6,
+   "out_chars": 23
+  },
+  "scanned-text": {
+   "cer": 0.955,
+   "cer_no_html_tags": 0.955,
+   "status": "ok",
+   "median_ms": 9.4,
+   "n_calls": 6,
+   "out_chars": 7
+  },
+  "two-column": {
+   "cer": 0.141,
+   "cer_no_html_tags": 0.141,
+   "status": "ok",
+   "median_ms": 7.2,
+   "n_calls": 6,
+   "out_chars": 795
+  }
+ },
+ "sd-production": {
+  "borderless-table": {
+   "cer": 0.33,
+   "cer_no_html_tags": 0.0,
+   "status": "ok",
+   "median_ms": 11.5,
+   "n_calls": 6,
+   "out_chars": 234
+  },
+  "mixed-native-and-scanned": {
+   "cer": 0.119,
+   "cer_no_html_tags": 0.119,
+   "status": "ok",
+   "median_ms": 1005.0,
+   "n_calls": 6,
+   "out_chars": 193
+  },
+  "reportlab-ascii85": {
+   "cer": 0.282,
+   "cer_no_html_tags": 0.0,
+   "status": "ok",
+   "median_ms": 8.6,
+   "n_calls": 6,
+   "out_chars": 191
+  },
+  "reportlab-invoice": {
+   "cer": 0.0,
+   "cer_no_html_tags": 0.0,
+   "status": "ok",
+   "median_ms": 8.8,
+   "n_calls": 6,
+   "out_chars": 112
+  },
+  "rotated-15deg": {
+   "cer": 0.0,
+   "cer_no_html_tags": 0.0,
+   "status": "ok",
+   "median_ms": 12.4,
+   "n_calls": 6,
+   "out_chars": 121
+  },
+  "scanned-fuzzy": {
+   "cer": 0.023,
+   "cer_no_html_tags": 0.023,
+   "status": "ok",
+   "median_ms": 776.3,
+   "n_calls": 6,
+   "out_chars": 43
+  },
+  "scanned-text": {
+   "cer": 0.0,
+   "cer_no_html_tags": 0.0,
+   "status": "ok",
+   "median_ms": 640.0,
+   "n_calls": 6,
+   "out_chars": 22
+  },
+  "two-column": {
+   "cer": 0.141,
+   "cer_no_html_tags": 0.141,
+   "status": "ok",
+   "median_ms": 8.5,
+   "n_calls": 6,
+   "out_chars": 795
+  }
+ }
+}

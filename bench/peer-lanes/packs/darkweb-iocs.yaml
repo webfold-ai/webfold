@@ -1,0 +1,111 @@
+# darkweb-iocs.yaml — `webfold-scanner` fingerprint pack for dark-web / CTI IOC
+# detection content. Companion to `cti.yaml` (which fingerprints the TOOLS
+# of the CTI space); this pack fingerprints the CONTENT shapes that Ptyktos
+# tools can recognise, extract, and redact.
+#
+# Heuristic only: each tool is recognised by what its repo ships (rule files,
+# type catalogues, pipeline scripts, semantic patterns). Used by
+# `webfold-scanner scan <repo> --packs bench/peer-lanes/packs` to confirm a dark-web
+# absorption chain is wired end-to-end.
+id: darkweb-iocs
+version: 1
+classes:
+  - IOC_RULES            # YARA / Sigma / Semgrep rule packs for IOC detection
+  - ONTOLOGY             # domain-ontologies catalogue for the dark-web namespace
+  - ORCHESTRATION        # pipeline script that wires scan → redact → aibom
+  - STIX_EXPORT          # STIX 2.1 emission bridge (sangsec::stix or equivalent)
+  - REDACTION_GATE       # semgrep rule pack that catches redaction regressions
+  - COMPLIANCE_TSV       # controls.tsv + policy.tsv for sangsec::eval_compliance
+
+tools:
+  - id: sangsec-darkweb-rules
+    label: sangsec dark-web IOC rule pack
+    classification: IOC_RULES
+    strong_paths:
+      - "sangsec/rules/darkweb/**/*.yar"
+      - "sangsec/rules/darkweb/**/*.yara"
+      - "sangsec/rules/darkweb/**/*.yml"
+      - "sangsec/rules/darkweb/**/*.yaml"
+      - "sangsec/rules/darkweb/**/*.json"
+    medium_paths:
+      - "rules/darkweb/**/*.yar"
+      - "rules/**/*.yar"
+    source_patterns:
+      - "rule crypto_"
+      - "rule onion_"
+      - "rule email_"
+      - "rule domain_"
+      - "rule hash_"
+      - "rule tarpit_"
+      - "rule honeypot_"
+      - "logsource:"
+
+  - id: sangsec-stix-emitter
+    label: sangsec STIX 2.1 emission bridge
+    classification: STIX_EXPORT
+    strong_paths:
+      - "sangsec/src/stix.rs"
+    source_patterns:
+      - "STIX 2.1"
+      - "\"indicator--"
+      - "\"bundle--"
+      - "crypto-currency-address:value"
+      - "[email-addr:value"
+      - "[domain-name:value"
+      - "[url:value"
+      - "file:hashes.'SHA-256'"
+
+  - id: sangsec-darkweb-policies
+    label: sangsec dark-web control + policy TSV
+    classification: COMPLIANCE_TSV
+    strong_paths:
+      - "sangsec/policies/darkweb-controls.tsv"
+      - "sangsec/policies/darkweb-policy.tsv"
+    source_patterns:
+      - "DW-IOC-"
+      - "DW-CLM-"
+      - "DW-ADV-"
+
+  - id: domain-ontologies-darkweb
+    label: domain-ontologies dark-web catalogue
+    classification: ONTOLOGY
+    strong_paths:
+      - "domain-ontologies/src/darkweb.rs"
+      - "src/darkweb.rs"
+    source_patterns:
+      - "darkweb.onion_target"
+      - "darkweb.onion_post"
+      - "darkweb.claim"
+      - "darkweb.wallet_ioc"
+      - "darkweb.email_ioc"
+      - "darkweb.domain_ioc"
+      - "darkweb.hash_ioc"
+      - "darkweb.adversarial_surface"
+      - "darkweb.seed_list"
+
+  - id: corpusforge-darkweb-pipeline
+    label: corpusforge dark-web pipeline orchestration
+    classification: ORCHESTRATION
+    strong_paths:
+      - "corpusforge/pipelines/darkweb.sh"
+      - "corpusforge/pipelines/darkweb.example.envrc"
+    source_patterns:
+      - "WF_DARKWEB_OUT"
+      - "WF_DARKWEB_RULES"
+      - "WF_DARKWEB_TLP"
+      - "corpusforge scan"
+      - "corpusforge redact"
+      - "corpusforge aibom"
+      - "sangsec-scan"
+
+  - id: semgrep-pii-redact-gate
+    label: semgrep redaction-correctness gate for dark-web corpora
+    classification: REDACTION_GATE
+    strong_paths:
+      - "sangsec/rules/darkweb/semgrep/darkweb-pii-redact.yml"
+      - "rules/darkweb/semgrep/darkweb-pii-redact.yml"
+    source_patterns:
+      - "darkweb-redact-bypass-email"
+      - "darkweb-redact-bypass-btc"
+      - "darkweb-redact-bypass-onion"
+      - "darkweb-redact-correctness"

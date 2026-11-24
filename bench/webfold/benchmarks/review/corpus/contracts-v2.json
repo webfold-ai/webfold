@@ -1,0 +1,4745 @@
+{
+  "schema": 1,
+  "basis": "AI-authored source-first fixture checkpoints, strengthened after output/checker review; not human gold",
+  "scope": "pinned development corpus; finite headings/prose/links/code/quotes/tables",
+  "normalisation": "case-sensitive Unicode whitespace for prose; ordered heading sequence; source rows within one Markdown table; literal code with only required terminal LF; URL joining for links",
+  "source_policy": "retain visible page-purpose content; exclude fixture head/nav/header/footer/aside/advert/hidden regions",
+  "cases": [
+    {
+      "fixture": "articles/apnews_001.html",
+      "source_sha256": "91d2ca4fcb4fded675af3852fa28eebf72356e910b5467ebf42632a9a85f2f62",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Senate passes infrastructure bill",
+          "level": 1,
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By Quinn Statesman",
+          "line": 18
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The morning began like any other on the coast, with thin grey light over the headland and a damp breeze from the south.",
+          "line": 19
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By midday, however, the wind had picked up, and the lifeboat crew were already on standby for the first reports of trouble.",
+          "line": 20
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Witnesses described a sudden surge of seawater across the lower promenade, sweeping benches and litter bins into the harbor.",
+          "line": 21
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Emergency services praised the calm response of residents, who moved quickly to the higher ground above the railway line.",
+          "line": 22
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By evening, the coastguard had stood down most of its volunteer crews and assessment teams began their inspection of the harbor wall.",
+          "line": 23
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The mayor said the council would convene an emergency meeting on Monday to authorize repair funds for the damaged seafront infrastructure.",
+          "line": 24
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Several small businesses on the seafront reported flooding to their cellars, but most expected to reopen within a few days.",
+          "line": 25
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Meteorologists explained that the unusual combination of a high spring tide and an Atlantic depression had produced the worst conditions in years.",
+          "line": 26
+        }
+      ]
+    },
+    {
+      "fixture": "articles/bbc_001.html",
+      "source_sha256": "39fec52dce24bbe96d8e6c01af8d0608a706e77553cfb734cfe5c2ad63f4a44b",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Storm sweeps coastal town overnight",
+          "level": 1,
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By Pat Reporter",
+          "line": 18
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The morning began like any other on the coast, with thin grey light over the headland and a damp breeze from the south.",
+          "line": 19
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By midday, however, the wind had picked up, and the lifeboat crew were already on standby for the first reports of trouble.",
+          "line": 20
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Witnesses described a sudden surge of seawater across the lower promenade, sweeping benches and litter bins into the harbor.",
+          "line": 21
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Emergency services praised the calm response of residents, who moved quickly to the higher ground above the railway line.",
+          "line": 22
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By evening, the coastguard had stood down most of its volunteer crews and assessment teams began their inspection of the harbor wall.",
+          "line": 23
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The mayor said the council would convene an emergency meeting on Monday to authorize repair funds for the damaged seafront infrastructure.",
+          "line": 24
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Several small businesses on the seafront reported flooding to their cellars, but most expected to reopen within a few days.",
+          "line": 25
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Meteorologists explained that the unusual combination of a high spring tide and an Atlantic depression had produced the worst conditions in years.",
+          "line": 26
+        }
+      ]
+    },
+    {
+      "fixture": "articles/ft_001.html",
+      "source_sha256": "a3ba4686f7bdbd29e153947f0a55545b8aa760002309c0cfaa7cde7d1376ba5c",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Quarterly results steady amid headwinds",
+          "level": 1,
+          "line": 13
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By midday they had reached the col, where they paused for a quick lunch in the lee of a granite outcrop. The wind was steady but not punishing.",
+          "line": 14
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The team gathered before dawn to begin the long ascent up the mountain trail. The weather was kind and visibility was good for the first three hours of the climb.",
+          "line": 15
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The local guide service confirmed that conditions higher up the mountain were already changing, with the first dusting of snow expected by the weekend.",
+          "line": 16
+        },
+        {
+          "kind": "ordered_text",
+          "text": "From the col the route took them along the ridge, with views opening out across the valley to the south and the smaller summits beyond.",
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The descent in the afternoon was the trickier part, on loose scree that demanded careful footing. The group moved slowly and deliberately.",
+          "line": 18
+        }
+      ]
+    },
+    {
+      "fixture": "articles/guardian_001.html",
+      "source_sha256": "a29623d906409d11d098577631856908d1646824d62393fb873e4334eba48ddb",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "City announces park redevelopment",
+          "level": 1,
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By Lee Civic",
+          "line": 18
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The morning began like any other on the coast, with thin grey light over the headland and a damp breeze from the south.",
+          "line": 19
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By midday, however, the wind had picked up, and the lifeboat crew were already on standby for the first reports of trouble.",
+          "line": 20
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Witnesses described a sudden surge of seawater across the lower promenade, sweeping benches and litter bins into the harbor.",
+          "line": 21
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Emergency services praised the calm response of residents, who moved quickly to the higher ground above the railway line.",
+          "line": 22
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By evening, the coastguard had stood down most of its volunteer crews and assessment teams began their inspection of the harbor wall.",
+          "line": 23
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The mayor said the council would convene an emergency meeting on Monday to authorize repair funds for the damaged seafront infrastructure.",
+          "line": 24
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Several small businesses on the seafront reported flooding to their cellars, but most expected to reopen within a few days.",
+          "line": 25
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Meteorologists explained that the unusual combination of a high spring tide and an Atlantic depression had produced the worst conditions in years.",
+          "line": 26
+        }
+      ]
+    },
+    {
+      "fixture": "articles/guardian_002.html",
+      "source_sha256": "2a61090211934e04c37068f9847477d8336a01219b5bf500a38934bef7f57b24",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Library expansion finally opens to the public",
+          "level": 1,
+          "line": 13
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The local guide service confirmed that conditions higher up the mountain were already changing, with the first dusting of snow expected by the weekend.",
+          "line": 14
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By midday they had reached the col, where they paused for a quick lunch in the lee of a granite outcrop. The wind was steady but not punishing.",
+          "line": 15
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By dusk they were back at the trailhead, tired but pleased, with photographs and stories to share around the dinner table at the inn.",
+          "line": 16
+        },
+        {
+          "kind": "ordered_text",
+          "text": "From the col the route took them along the ridge, with views opening out across the valley to the south and the smaller summits beyond.",
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The team gathered before dawn to begin the long ascent up the mountain trail. The weather was kind and visibility was good for the first three hours of the climb.",
+          "line": 18
+        }
+      ]
+    },
+    {
+      "fixture": "articles/hn_blog_001.html",
+      "source_sha256": "430a32c92732c8ed6b8e5d48fc4226c20f3f5865179f502d56ac47178f8a904d",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Why we rewrote our build system",
+          "level": 1,
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By Alex Engineer",
+          "line": 18
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The morning began like any other on the coast, with thin grey light over the headland and a damp breeze from the south.",
+          "line": 19
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By midday, however, the wind had picked up, and the lifeboat crew were already on standby for the first reports of trouble.",
+          "line": 20
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Witnesses described a sudden surge of seawater across the lower promenade, sweeping benches and litter bins into the harbor.",
+          "line": 21
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Emergency services praised the calm response of residents, who moved quickly to the higher ground above the railway line.",
+          "line": 22
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By evening, the coastguard had stood down most of its volunteer crews and assessment teams began their inspection of the harbor wall.",
+          "line": 23
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The mayor said the council would convene an emergency meeting on Monday to authorize repair funds for the damaged seafront infrastructure.",
+          "line": 24
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Several small businesses on the seafront reported flooding to their cellars, but most expected to reopen within a few days.",
+          "line": 25
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Meteorologists explained that the unusual combination of a high spring tide and an Atlantic depression had produced the worst conditions in years.",
+          "line": 26
+        }
+      ]
+    },
+    {
+      "fixture": "articles/le_monde_001.html",
+      "source_sha256": "8c75aae24c38cd693c1efd0100d6879192554f48125020185dee70d05f0129f9",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Le festival d'été commence demain",
+          "level": 1,
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By Camille Cultureuse",
+          "line": 18
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The morning began like any other on the coast, with thin grey light over the headland and a damp breeze from the south.",
+          "line": 19
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By midday, however, the wind had picked up, and the lifeboat crew were already on standby for the first reports of trouble.",
+          "line": 20
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Witnesses described a sudden surge of seawater across the lower promenade, sweeping benches and litter bins into the harbor.",
+          "line": 21
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Emergency services praised the calm response of residents, who moved quickly to the higher ground above the railway line.",
+          "line": 22
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By evening, the coastguard had stood down most of its volunteer crews and assessment teams began their inspection of the harbor wall.",
+          "line": 23
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The mayor said the council would convene an emergency meeting on Monday to authorize repair funds for the damaged seafront infrastructure.",
+          "line": 24
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Several small businesses on the seafront reported flooding to their cellars, but most expected to reopen within a few days.",
+          "line": 25
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Meteorologists explained that the unusual combination of a high spring tide and an Atlantic depression had produced the worst conditions in years.",
+          "line": 26
+        }
+      ]
+    },
+    {
+      "fixture": "articles/longread_001.html",
+      "source_sha256": "b418c30256b39ef7ce511d094bc2700eef3e0f4344d2fc9b8e02c06fb27b61a1",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "The slow craft of pottery",
+          "level": 1,
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By River Maker",
+          "line": 18
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The morning began like any other on the coast, with thin grey light over the headland and a damp breeze from the south.",
+          "line": 19
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By midday, however, the wind had picked up, and the lifeboat crew were already on standby for the first reports of trouble.",
+          "line": 20
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Witnesses described a sudden surge of seawater across the lower promenade, sweeping benches and litter bins into the harbor.",
+          "line": 21
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Emergency services praised the calm response of residents, who moved quickly to the higher ground above the railway line.",
+          "line": 22
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By evening, the coastguard had stood down most of its volunteer crews and assessment teams began their inspection of the harbor wall.",
+          "line": 23
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The mayor said the council would convene an emergency meeting on Monday to authorize repair funds for the damaged seafront infrastructure.",
+          "line": 24
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Several small businesses on the seafront reported flooding to their cellars, but most expected to reopen within a few days.",
+          "line": 25
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Meteorologists explained that the unusual combination of a high spring tide and an Atlantic depression had produced the worst conditions in years.",
+          "line": 26
+        }
+      ]
+    },
+    {
+      "fixture": "articles/medium_001.html",
+      "source_sha256": "8458cafda224d2e37fcbda99b9b9a32430bf03b49a230f43f71882a3098382a9",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "On reading code",
+          "level": 1,
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By Jamie Coder",
+          "line": 18
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The morning began like any other on the coast, with thin grey light over the headland and a damp breeze from the south.",
+          "line": 19
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By midday, however, the wind had picked up, and the lifeboat crew were already on standby for the first reports of trouble.",
+          "line": 20
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Witnesses described a sudden surge of seawater across the lower promenade, sweeping benches and litter bins into the harbor.",
+          "line": 21
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Emergency services praised the calm response of residents, who moved quickly to the higher ground above the railway line.",
+          "line": 22
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By evening, the coastguard had stood down most of its volunteer crews and assessment teams began their inspection of the harbor wall.",
+          "line": 23
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The mayor said the council would convene an emergency meeting on Monday to authorize repair funds for the damaged seafront infrastructure.",
+          "line": 24
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Several small businesses on the seafront reported flooding to their cellars, but most expected to reopen within a few days.",
+          "line": 25
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Meteorologists explained that the unusual combination of a high spring tide and an Atlantic depression had produced the worst conditions in years.",
+          "line": 26
+        }
+      ]
+    },
+    {
+      "fixture": "articles/medium_002.html",
+      "source_sha256": "5cf3cc0b007137483024dbf9057f5081e4c9cdd37b5e6fb49560679257dd7666",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Notes from a long walk",
+          "level": 1,
+          "line": 13
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The team gathered before dawn to begin the long ascent up the mountain trail. The weather was kind and visibility was good for the first three hours of the climb.",
+          "line": 14
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The descent in the afternoon was the trickier part, on loose scree that demanded careful footing. The group moved slowly and deliberately.",
+          "line": 15
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By midday they had reached the col, where they paused for a quick lunch in the lee of a granite outcrop. The wind was steady but not punishing.",
+          "line": 16
+        },
+        {
+          "kind": "ordered_text",
+          "text": "From the col the route took them along the ridge, with views opening out across the valley to the south and the smaller summits beyond.",
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The local guide service confirmed that conditions higher up the mountain were already changing, with the first dusting of snow expected by the weekend.",
+          "line": 18
+        }
+      ]
+    },
+    {
+      "fixture": "articles/nyt_001.html",
+      "source_sha256": "0a26a399b11abc0310db07be3f143a8e55f0ead7d4609f2113b6a5257385c90a",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Mountain climbers complete summer ascent",
+          "level": 1,
+          "line": 13
+        },
+        {
+          "kind": "ordered_text",
+          "text": "From the col the route took them along the ridge, with views opening out across the valley to the south and the smaller summits beyond.",
+          "line": 14
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The local guide service confirmed that conditions higher up the mountain were already changing, with the first dusting of snow expected by the weekend.",
+          "line": 15
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By midday they had reached the col, where they paused for a quick lunch in the lee of a granite outcrop. The wind was steady but not punishing.",
+          "line": 16
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By dusk they were back at the trailhead, tired but pleased, with photographs and stories to share around the dinner table at the inn.",
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The team gathered before dawn to begin the long ascent up the mountain trail. The weather was kind and visibility was good for the first three hours of the climb.",
+          "line": 18
+        }
+      ]
+    },
+    {
+      "fixture": "articles/opinion_001.html",
+      "source_sha256": "f401f0bd37b46bde50723aafedea3db6edad3729742d65e95c96b83b6527bdd2",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "We should rethink municipal recycling",
+          "level": 1,
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By Ade Op-Ed",
+          "line": 18
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The morning began like any other on the coast, with thin grey light over the headland and a damp breeze from the south.",
+          "line": 19
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By midday, however, the wind had picked up, and the lifeboat crew were already on standby for the first reports of trouble.",
+          "line": 20
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Witnesses described a sudden surge of seawater across the lower promenade, sweeping benches and litter bins into the harbor.",
+          "line": 21
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Emergency services praised the calm response of residents, who moved quickly to the higher ground above the railway line.",
+          "line": 22
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By evening, the coastguard had stood down most of its volunteer crews and assessment teams began their inspection of the harbor wall.",
+          "line": 23
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The mayor said the council would convene an emergency meeting on Monday to authorize repair funds for the damaged seafront infrastructure.",
+          "line": 24
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Several small businesses on the seafront reported flooding to their cellars, but most expected to reopen within a few days.",
+          "line": 25
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Meteorologists explained that the unusual combination of a high spring tide and an Atlantic depression had produced the worst conditions in years.",
+          "line": 26
+        }
+      ]
+    },
+    {
+      "fixture": "articles/reuters_001.html",
+      "source_sha256": "625aa9d00d151bd45ef83bcee469970fde170c20f03d053263c05fea61ced833",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Markets steady after volatile week",
+          "level": 1,
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By Sam Markets",
+          "line": 18
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The morning began like any other on the coast, with thin grey light over the headland and a damp breeze from the south.",
+          "line": 19
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By midday, however, the wind had picked up, and the lifeboat crew were already on standby for the first reports of trouble.",
+          "line": 20
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Witnesses described a sudden surge of seawater across the lower promenade, sweeping benches and litter bins into the harbor.",
+          "line": 21
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Emergency services praised the calm response of residents, who moved quickly to the higher ground above the railway line.",
+          "line": 22
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By evening, the coastguard had stood down most of its volunteer crews and assessment teams began their inspection of the harbor wall.",
+          "line": 23
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The mayor said the council would convene an emergency meeting on Monday to authorize repair funds for the damaged seafront infrastructure.",
+          "line": 24
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Several small businesses on the seafront reported flooding to their cellars, but most expected to reopen within a few days.",
+          "line": 25
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Meteorologists explained that the unusual combination of a high spring tide and an Atlantic depression had produced the worst conditions in years.",
+          "line": 26
+        }
+      ]
+    },
+    {
+      "fixture": "articles/substack_001.html",
+      "source_sha256": "48ffe78d5a22211b443e138b9bf43f2d9bac732a8cecc5e7121b3b7ed084b061",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "On the value of small improvements",
+          "level": 1,
+          "line": 13
+        },
+        {
+          "kind": "ordered_text",
+          "text": "From the col the route took them along the ridge, with views opening out across the valley to the south and the smaller summits beyond.",
+          "line": 14
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By midday they had reached the col, where they paused for a quick lunch in the lee of a granite outcrop. The wind was steady but not punishing.",
+          "line": 15
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The team gathered before dawn to begin the long ascent up the mountain trail. The weather was kind and visibility was good for the first three hours of the climb.",
+          "line": 16
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By dusk they were back at the trailhead, tired but pleased, with photographs and stories to share around the dinner table at the inn.",
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The local guide service confirmed that conditions higher up the mountain were already changing, with the first dusting of snow expected by the weekend.",
+          "line": 18
+        }
+      ]
+    },
+    {
+      "fixture": "articles/zeit_001.html",
+      "source_sha256": "2eb39e4478572e6985aa164dfbd37885a1c1efaddb8136fe32b9e5343175fdd6",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Wirtschaftswachstum bleibt stabil",
+          "level": 1,
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By Max Wirtschaft",
+          "line": 18
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The morning began like any other on the coast, with thin grey light over the headland and a damp breeze from the south.",
+          "line": 19
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By midday, however, the wind had picked up, and the lifeboat crew were already on standby for the first reports of trouble.",
+          "line": 20
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Witnesses described a sudden surge of seawater across the lower promenade, sweeping benches and litter bins into the harbor.",
+          "line": 21
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Emergency services praised the calm response of residents, who moved quickly to the higher ground above the railway line.",
+          "line": 22
+        },
+        {
+          "kind": "ordered_text",
+          "text": "By evening, the coastguard had stood down most of its volunteer crews and assessment teams began their inspection of the harbor wall.",
+          "line": 23
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The mayor said the council would convene an emergency meeting on Monday to authorize repair funds for the damaged seafront infrastructure.",
+          "line": 24
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Several small businesses on the seafront reported flooding to their cellars, but most expected to reopen within a few days.",
+          "line": 25
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Meteorologists explained that the unusual combination of a high spring tide and an Atlantic depression had produced the worst conditions in years.",
+          "line": 26
+        }
+      ]
+    },
+    {
+      "fixture": "collections/home_001.html",
+      "source_sha256": "d78148bd88bc54f199b12111cb5c779f8f9b38a7eff0940ac2a9b46c0fde42c7",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Welcome to Example",
+          "level": 1,
+          "line": 7
+        },
+        {
+          "kind": "ordered_text",
+          "text": "We help teams ship faster.",
+          "line": 7
+        },
+        {
+          "kind": "heading",
+          "text": "Latest news",
+          "level": 2,
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story one",
+          "line": 8
+        },
+        {
+          "kind": "link",
+          "text": "Story one",
+          "target": "/n/0",
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story two",
+          "line": 8
+        },
+        {
+          "kind": "link",
+          "text": "Story two",
+          "target": "/n/1",
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story three",
+          "line": 8
+        },
+        {
+          "kind": "link",
+          "text": "Story three",
+          "target": "/n/2",
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story four",
+          "line": 8
+        },
+        {
+          "kind": "link",
+          "text": "Story four",
+          "target": "/n/3",
+          "line": 8
+        },
+        {
+          "kind": "heading",
+          "text": "Top features",
+          "level": 2,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Feature A",
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Feature B",
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Feature C",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "fixture": "collections/home_002.html",
+      "source_sha256": "56be770a0190ad9dce96166719f311a5d854bce342893529f9f23d4b6ca03538",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Welcome to Example",
+          "level": 1,
+          "line": 7
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Build it once, ship it anywhere.",
+          "line": 7
+        },
+        {
+          "kind": "heading",
+          "text": "Latest news",
+          "level": 2,
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "News 1",
+          "line": 8
+        },
+        {
+          "kind": "link",
+          "text": "News 1",
+          "target": "/n/0",
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "News 2",
+          "line": 8
+        },
+        {
+          "kind": "link",
+          "text": "News 2",
+          "target": "/n/1",
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "News 3",
+          "line": 8
+        },
+        {
+          "kind": "link",
+          "text": "News 3",
+          "target": "/n/2",
+          "line": 8
+        },
+        {
+          "kind": "heading",
+          "text": "Top features",
+          "level": 2,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Fast",
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Reliable",
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Open source",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "fixture": "collections/home_003.html",
+      "source_sha256": "31cf81e38a57582902267363fbe571e8c7387a3f2c3ee33faad00f9bbb88ad59",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Welcome to Example",
+          "level": 1,
+          "line": 7
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The simplest path from idea to product.",
+          "line": 7
+        },
+        {
+          "kind": "heading",
+          "text": "Latest news",
+          "level": 2,
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Update 1",
+          "line": 8
+        },
+        {
+          "kind": "link",
+          "text": "Update 1",
+          "target": "/n/0",
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Update 2",
+          "line": 8
+        },
+        {
+          "kind": "link",
+          "text": "Update 2",
+          "target": "/n/1",
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Update 3",
+          "line": 8
+        },
+        {
+          "kind": "link",
+          "text": "Update 3",
+          "target": "/n/2",
+          "line": 8
+        },
+        {
+          "kind": "heading",
+          "text": "Top features",
+          "level": 2,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Component A",
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Component B",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "fixture": "collections/home_004.html",
+      "source_sha256": "bed13078815e8040204c9e6df6cd97c4e4e6e42b64a0a5352ac87cd4714fc7c8",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Welcome to Example",
+          "level": 1,
+          "line": 7
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Designed for small teams.",
+          "line": 7
+        },
+        {
+          "kind": "heading",
+          "text": "Latest news",
+          "level": 2,
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Bulletin 1",
+          "line": 8
+        },
+        {
+          "kind": "link",
+          "text": "Bulletin 1",
+          "target": "/n/0",
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Bulletin 2",
+          "line": 8
+        },
+        {
+          "kind": "link",
+          "text": "Bulletin 2",
+          "target": "/n/1",
+          "line": 8
+        },
+        {
+          "kind": "heading",
+          "text": "Top features",
+          "level": 2,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Pricing",
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Docs",
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Support",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "fixture": "bench/docs/django_001.html",
+      "source_sha256": "58d8423328bf41fa233b4bab6c183156507a5a28018f438cf69d50c6e3416418",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Querysets",
+          "level": 1,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Querysets are Django's chainable, lazily evaluated database query interface.",
+          "line": 10
+        },
+        {
+          "kind": "heading",
+          "text": "Usage",
+          "level": 2,
+          "line": 11
+        },
+        {
+          "kind": "code",
+          "text": "Author.objects.filter(active=True).order_by('-joined')[:5]",
+          "language": "rust",
+          "line": 12
+        },
+        {
+          "kind": "heading",
+          "text": "Reference",
+          "level": 2,
+          "line": 13
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Each chained call returns a new Queryset; the underlying SQL is constructed at iteration time.",
+          "line": 14
+        }
+      ]
+    },
+    {
+      "fixture": "bench/docs/graphql_001.html",
+      "source_sha256": "dcf285fbbfe5e75c1d7ebde2b47afab7ae63fbabfb24de63ebb910d619359a20",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Schema definition",
+          "level": 1,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "GraphQL schemas describe the shape and capabilities of the data layer.",
+          "line": 10
+        },
+        {
+          "kind": "heading",
+          "text": "Usage",
+          "level": 2,
+          "line": 11
+        },
+        {
+          "kind": "code",
+          "text": "type Query { user(id: ID!): User }",
+          "language": "rust",
+          "line": 12
+        },
+        {
+          "kind": "heading",
+          "text": "Reference",
+          "level": 2,
+          "line": 13
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Schemas are typed end-to-end and serve as a contract between client and server.",
+          "line": 14
+        }
+      ]
+    },
+    {
+      "fixture": "bench/docs/mdn_001.html",
+      "source_sha256": "394d12d58fd2e7313dc79dedfbee251c3348880187daa1b555126210b1aea1bd",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Array.prototype.map()",
+          "level": 1,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The map() method creates a new array populated with the results of calling a provided function on every element.",
+          "line": 10
+        },
+        {
+          "kind": "heading",
+          "text": "Usage",
+          "level": 2,
+          "line": 11
+        },
+        {
+          "kind": "code",
+          "text": "const arr = [1,2,3];\nconst doubled = arr.map(x => x * 2);",
+          "language": "rust",
+          "line": 12
+        },
+        {
+          "kind": "heading",
+          "text": "Reference",
+          "level": 2,
+          "line": 14
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Returns a new array. Does not mutate the original. Skips holes in sparse arrays.",
+          "line": 15
+        }
+      ]
+    },
+    {
+      "fixture": "bench/docs/python_001.html",
+      "source_sha256": "aa1b9e58426054870ab3f0383bad3045b9723905333642125f350682f45c0b60",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Decorators",
+          "level": 1,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Decorators are a syntactic sugar for wrapping functions and methods.",
+          "line": 10
+        },
+        {
+          "kind": "heading",
+          "text": "Usage",
+          "level": 2,
+          "line": 11
+        },
+        {
+          "kind": "code",
+          "text": "def trace(fn):\n    def inner(*a, **kw):\n        return fn(*a, **kw)\n    return inner\n@trace\ndef add(a, b):\n    return a + b",
+          "language": "rust",
+          "line": 12
+        },
+        {
+          "kind": "heading",
+          "text": "Reference",
+          "level": 2,
+          "line": 19
+        },
+        {
+          "kind": "ordered_text",
+          "text": "A decorator is just a callable that takes a function and returns one. Stacking is allowed.",
+          "line": 20
+        }
+      ]
+    },
+    {
+      "fixture": "bench/docs/react_001.html",
+      "source_sha256": "270eb9e1bb4b9b299e60accce12cc3a85f0c802aade96bc7de7e4fca235c5e41",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "useEffect hook",
+          "level": 1,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "useEffect lets you synchronize a component with an external system.",
+          "line": 10
+        },
+        {
+          "kind": "heading",
+          "text": "Usage",
+          "level": 2,
+          "line": 11
+        },
+        {
+          "kind": "code",
+          "text": "useEffect(() => { document.title = `${count} likes`; }, [count]);",
+          "language": "rust",
+          "line": 12
+        },
+        {
+          "kind": "heading",
+          "text": "Reference",
+          "level": 2,
+          "line": 13
+        },
+        {
+          "kind": "ordered_text",
+          "text": "The dependency array controls when the effect re-runs. An empty array runs the effect once on mount.",
+          "line": 14
+        }
+      ]
+    },
+    {
+      "fixture": "bench/docs/rust_book_001.html",
+      "source_sha256": "95ef429363b712474f10b1f01ae9c4a99d0f784a7d43e8f6b5c45aa04a8745a8",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Iterators",
+          "level": 1,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Iterators are a powerful and ubiquitous abstraction in Rust.",
+          "line": 10
+        },
+        {
+          "kind": "heading",
+          "text": "Usage",
+          "level": 2,
+          "line": 11
+        },
+        {
+          "kind": "code",
+          "text": "let v = vec![1, 2, 3];\nlet sum: i32 = v.iter().sum();\nprintln!(\"{}\", sum);",
+          "language": "rust",
+          "line": 12
+        },
+        {
+          "kind": "heading",
+          "text": "Reference",
+          "level": 2,
+          "line": 15
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Each iterator carries an associated Item type and is consumed by methods like collect().",
+          "line": 16
+        }
+      ]
+    },
+    {
+      "fixture": "edge_cases/all_table_layout.html",
+      "source_sha256": "279cd98f60adc1f40c4d56fff88a2a9bfac101d95ea981390fad3f8a00bca6b9",
+      "checks": [
+        {
+          "kind": "table",
+          "rows": [
+            [
+              "cell 0 a",
+              "cell 0 b"
+            ],
+            [
+              "cell 1 a",
+              "cell 1 b"
+            ],
+            [
+              "cell 2 a",
+              "cell 2 b"
+            ],
+            [
+              "cell 3 a",
+              "cell 3 b"
+            ],
+            [
+              "cell 4 a",
+              "cell 4 b"
+            ],
+            [
+              "cell 5 a",
+              "cell 5 b"
+            ],
+            [
+              "cell 6 a",
+              "cell 6 b"
+            ],
+            [
+              "cell 7 a",
+              "cell 7 b"
+            ],
+            [
+              "cell 8 a",
+              "cell 8 b"
+            ],
+            [
+              "cell 9 a",
+              "cell 9 b"
+            ],
+            [
+              "cell 10 a",
+              "cell 10 b"
+            ],
+            [
+              "cell 11 a",
+              "cell 11 b"
+            ],
+            [
+              "cell 12 a",
+              "cell 12 b"
+            ],
+            [
+              "cell 13 a",
+              "cell 13 b"
+            ],
+            [
+              "cell 14 a",
+              "cell 14 b"
+            ],
+            [
+              "cell 15 a",
+              "cell 15 b"
+            ],
+            [
+              "cell 16 a",
+              "cell 16 b"
+            ],
+            [
+              "cell 17 a",
+              "cell 17 b"
+            ],
+            [
+              "cell 18 a",
+              "cell 18 b"
+            ],
+            [
+              "cell 19 a",
+              "cell 19 b"
+            ]
+          ],
+          "line": 1
+        }
+      ]
+    },
+    {
+      "fixture": "edge_cases/blockquote.html",
+      "source_sha256": "e119adecc362b1cd9805c852a912cc43769176dc551358fc5393bd5811f17bcf",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "A quote",
+          "level": 1,
+          "line": 1
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Some intro text leading up to the quote that establishes context for the reader.",
+          "line": 1
+        },
+        {
+          "kind": "quote",
+          "text": "This is the quoted text that should be preserved with a blockquote marker in the markdown output.",
+          "line": 1
+        },
+        {
+          "kind": "ordered_text",
+          "text": "This is the quoted text that should be preserved with a blockquote marker in the markdown output.",
+          "line": 1
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Some closing text after the quote.",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "fixture": "edge_cases/empty_body.html",
+      "source_sha256": "8a92783b521cf9fb4720105de8d81186df3f89fcab1ce414382ea61d3ef14f06",
+      "checks": [
+        {
+          "kind": "empty",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "fixture": "edge_cases/inline_style_hidden.html",
+      "source_sha256": "ecb02632896da69784eec84c8c40bc384774aab6d4997a9d50e8fef6ea63d1fc",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Real article",
+          "level": 1,
+          "line": 1
+        },
+        {
+          "kind": "ordered_text",
+          "text": "This is the visible article body that should be extracted. It has enough text to clear the threshold and become the main content.",
+          "line": 1
+        },
+        {
+          "kind": "ordered_text",
+          "text": "A second paragraph adds enough characters and stop words to make the scored walk happy.",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "fixture": "edge_cases/list_only.html",
+      "source_sha256": "3e9ffd425b4cb30ac1972ec97c712e51d0b0f2ad84942c7f048b78a48dc8a260",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "A list of things",
+          "level": 1,
+          "line": 1
+        },
+        {
+          "kind": "ordered_text",
+          "text": "First item with enough text to be considered.",
+          "line": 1
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Second item with enough text to be considered.",
+          "line": 1
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Third item with enough text to be considered.",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "fixture": "edge_cases/only_links_plus_article.html",
+      "source_sha256": "98155d0ac5ee7be5dc63c92fbbf18f58cf59d6fb96686568f21a236c485d06db",
+      "checks": [
+        {
+          "kind": "ordered_text",
+          "text": "This is the actual article body. It is reasonably long and contains real prose so that the extractor should pick it over the nav rail. The point is to make sure link-density-heavy regions are filtered.",
+          "line": 1
+        },
+        {
+          "kind": "ordered_text",
+          "text": "This is the actual article body. It is reasonably long and contains real prose so that the extractor should pick it over the nav rail. The point is to make sure link-density-heavy regions are filtered.",
+          "line": 1
+        },
+        {
+          "kind": "ordered_text",
+          "text": "This is the actual article body. It is reasonably long and contains real prose so that the extractor should pick it over the nav rail. The point is to make sure link-density-heavy regions are filtered.",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "fixture": "edge_cases/pre_code_block.html",
+      "source_sha256": "cf4e7427099ec0ca6394e14d45848e956fc35df96114b3c3d3d5464899c0efca",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Code example",
+          "level": 1,
+          "line": 1
+        },
+        {
+          "kind": "code",
+          "text": "def hello():\n    print(\"hello\")\n",
+          "language": "python",
+          "line": 1
+        },
+        {
+          "kind": "ordered_text",
+          "text": "A short explanation of the code above. The function prints a greeting when called.",
+          "line": 3
+        }
+      ]
+    },
+    {
+      "fixture": "edge_cases/unclosed_tags.html",
+      "source_sha256": "e45d684c3e605995ede26c6e79a1cce96c1b41e64125ed0a400eb985d14a7d46",
+      "checks": [
+        {
+          "kind": "ordered_text",
+          "text": "hello world this is some unclosed mess nested more text in here that is long enough to maybe survive scoring and emit something the reader recognises",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "fixture": "forums/discourse_001.html",
+      "source_sha256": "3f2057a8241d350ca238b877ccf91a91ba66c885c477c4ed93381008112e859c",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Plans for the next community meetup",
+          "level": 1,
+          "line": 8
+        },
+        {
+          "kind": "heading",
+          "text": "By alice",
+          "level": 3,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "I'd recommend starting with the official Rust Book — it's surprisingly easy to follow if you've used C++ or Go before.",
+          "line": 9
+        },
+        {
+          "kind": "heading",
+          "text": "By bob",
+          "level": 3,
+          "line": 10
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Building a small project end to end teaches more than reading. Pick a parser or a CLI and ship it.",
+          "line": 10
+        },
+        {
+          "kind": "heading",
+          "text": "By carol",
+          "level": 3,
+          "line": 11
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Don't skip the chapter on lifetimes; it's the part that gives most newcomers the biggest leverage later.",
+          "line": 11
+        },
+        {
+          "kind": "heading",
+          "text": "By dan",
+          "level": 3,
+          "line": 12
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Reading other people's open-source crates is what bridged the gap for me from beginner to comfortable.",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "fixture": "forums/hn_001.html",
+      "source_sha256": "82540dcabad0524a478c4182dcab74340154fec6fb521d2f8ac59b83fafce897",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Show HN: A tiny library for parsing dates",
+          "level": 1,
+          "line": 8
+        },
+        {
+          "kind": "heading",
+          "text": "By alice",
+          "level": 3,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "I'd recommend starting with the official Rust Book — it's surprisingly easy to follow if you've used C++ or Go before.",
+          "line": 9
+        },
+        {
+          "kind": "heading",
+          "text": "By bob",
+          "level": 3,
+          "line": 10
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Building a small project end to end teaches more than reading. Pick a parser or a CLI and ship it.",
+          "line": 10
+        },
+        {
+          "kind": "heading",
+          "text": "By carol",
+          "level": 3,
+          "line": 11
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Don't skip the chapter on lifetimes; it's the part that gives most newcomers the biggest leverage later.",
+          "line": 11
+        },
+        {
+          "kind": "heading",
+          "text": "By dan",
+          "level": 3,
+          "line": 12
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Reading other people's open-source crates is what bridged the gap for me from beginner to comfortable.",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "fixture": "forums/ml_list_001.html",
+      "source_sha256": "00623b42204024f43375aeb457c6f029b5f3f79f50d68c7da5dc993b6da4c266",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Patch: fix off-by-one in serialization",
+          "level": 1,
+          "line": 8
+        },
+        {
+          "kind": "heading",
+          "text": "By alice",
+          "level": 3,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "I'd recommend starting with the official Rust Book — it's surprisingly easy to follow if you've used C++ or Go before.",
+          "line": 9
+        },
+        {
+          "kind": "heading",
+          "text": "By bob",
+          "level": 3,
+          "line": 10
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Building a small project end to end teaches more than reading. Pick a parser or a CLI and ship it.",
+          "line": 10
+        },
+        {
+          "kind": "heading",
+          "text": "By carol",
+          "level": 3,
+          "line": 11
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Don't skip the chapter on lifetimes; it's the part that gives most newcomers the biggest leverage later.",
+          "line": 11
+        },
+        {
+          "kind": "heading",
+          "text": "By dan",
+          "level": 3,
+          "line": 12
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Reading other people's open-source crates is what bridged the gap for me from beginner to comfortable.",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "fixture": "forums/phpbb_001.html",
+      "source_sha256": "97e0bceca0f3084fc7b855ce4ee284e1617550fbf46351bdbe05cfdd882ec6d9",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Tips for migrating an old phpBB instance",
+          "level": 1,
+          "line": 8
+        },
+        {
+          "kind": "heading",
+          "text": "By alice",
+          "level": 3,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "I'd recommend starting with the official Rust Book — it's surprisingly easy to follow if you've used C++ or Go before.",
+          "line": 9
+        },
+        {
+          "kind": "heading",
+          "text": "By bob",
+          "level": 3,
+          "line": 10
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Building a small project end to end teaches more than reading. Pick a parser or a CLI and ship it.",
+          "line": 10
+        },
+        {
+          "kind": "heading",
+          "text": "By carol",
+          "level": 3,
+          "line": 11
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Don't skip the chapter on lifetimes; it's the part that gives most newcomers the biggest leverage later.",
+          "line": 11
+        },
+        {
+          "kind": "heading",
+          "text": "By dan",
+          "level": 3,
+          "line": 12
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Reading other people's open-source crates is what bridged the gap for me from beginner to comfortable.",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "fixture": "forums/reddit_001.html",
+      "source_sha256": "cc92f4d52ccd0bbafc72d80a5f149cef4d5df04dc8c8bc8d6eb53faabe39f952",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "What's the best way to learn rust in 2024?",
+          "level": 1,
+          "line": 8
+        },
+        {
+          "kind": "heading",
+          "text": "By alice",
+          "level": 3,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "I'd recommend starting with the official Rust Book — it's surprisingly easy to follow if you've used C++ or Go before.",
+          "line": 9
+        },
+        {
+          "kind": "heading",
+          "text": "By bob",
+          "level": 3,
+          "line": 10
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Building a small project end to end teaches more than reading. Pick a parser or a CLI and ship it.",
+          "line": 10
+        },
+        {
+          "kind": "heading",
+          "text": "By carol",
+          "level": 3,
+          "line": 11
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Don't skip the chapter on lifetimes; it's the part that gives most newcomers the biggest leverage later.",
+          "line": 11
+        },
+        {
+          "kind": "heading",
+          "text": "By dan",
+          "level": 3,
+          "line": 12
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Reading other people's open-source crates is what bridged the gap for me from beginner to comfortable.",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "fixture": "forums/stackexchange_001.html",
+      "source_sha256": "df6ca4b2e5633441214d88237ba970e5a5f61d01faad4d884b88452fdd56075b",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "How does the borrow checker handle re-borrowing?",
+          "level": 1,
+          "line": 8
+        },
+        {
+          "kind": "heading",
+          "text": "By alice",
+          "level": 3,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "I'd recommend starting with the official Rust Book — it's surprisingly easy to follow if you've used C++ or Go before.",
+          "line": 9
+        },
+        {
+          "kind": "heading",
+          "text": "By bob",
+          "level": 3,
+          "line": 10
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Building a small project end to end teaches more than reading. Pick a parser or a CLI and ship it.",
+          "line": 10
+        },
+        {
+          "kind": "heading",
+          "text": "By carol",
+          "level": 3,
+          "line": 11
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Don't skip the chapter on lifetimes; it's the part that gives most newcomers the biggest leverage later.",
+          "line": 11
+        },
+        {
+          "kind": "heading",
+          "text": "By dan",
+          "level": 3,
+          "line": 12
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Reading other people's open-source crates is what bridged the gap for me from beginner to comfortable.",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "fixture": "listings/blog_index.html",
+      "source_sha256": "f2121ac819da4e0fa2466190f5d96ccae691533833004aad8c8643ac3345ce69",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "All posts",
+          "level": 1,
+          "line": 7
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 0",
+          "line": 9
+        },
+        {
+          "kind": "link",
+          "text": "Post 0",
+          "target": "/products/0",
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 1",
+          "line": 10
+        },
+        {
+          "kind": "link",
+          "text": "Post 1",
+          "target": "/products/1",
+          "line": 10
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 2",
+          "line": 11
+        },
+        {
+          "kind": "link",
+          "text": "Post 2",
+          "target": "/products/2",
+          "line": 11
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 3",
+          "line": 12
+        },
+        {
+          "kind": "link",
+          "text": "Post 3",
+          "target": "/products/3",
+          "line": 12
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 4",
+          "line": 13
+        },
+        {
+          "kind": "link",
+          "text": "Post 4",
+          "target": "/products/4",
+          "line": 13
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 5",
+          "line": 14
+        },
+        {
+          "kind": "link",
+          "text": "Post 5",
+          "target": "/products/5",
+          "line": 14
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 6",
+          "line": 15
+        },
+        {
+          "kind": "link",
+          "text": "Post 6",
+          "target": "/products/6",
+          "line": 15
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 7",
+          "line": 16
+        },
+        {
+          "kind": "link",
+          "text": "Post 7",
+          "target": "/products/7",
+          "line": 16
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 8",
+          "line": 17
+        },
+        {
+          "kind": "link",
+          "text": "Post 8",
+          "target": "/products/8",
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 9",
+          "line": 18
+        },
+        {
+          "kind": "link",
+          "text": "Post 9",
+          "target": "/products/9",
+          "line": 18
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 10",
+          "line": 19
+        },
+        {
+          "kind": "link",
+          "text": "Post 10",
+          "target": "/products/10",
+          "line": 19
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 11",
+          "line": 20
+        },
+        {
+          "kind": "link",
+          "text": "Post 11",
+          "target": "/products/11",
+          "line": 20
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 12",
+          "line": 21
+        },
+        {
+          "kind": "link",
+          "text": "Post 12",
+          "target": "/products/12",
+          "line": 21
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 13",
+          "line": 22
+        },
+        {
+          "kind": "link",
+          "text": "Post 13",
+          "target": "/products/13",
+          "line": 22
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 14",
+          "line": 23
+        },
+        {
+          "kind": "link",
+          "text": "Post 14",
+          "target": "/products/14",
+          "line": 23
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 15",
+          "line": 24
+        },
+        {
+          "kind": "link",
+          "text": "Post 15",
+          "target": "/products/15",
+          "line": 24
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 16",
+          "line": 25
+        },
+        {
+          "kind": "link",
+          "text": "Post 16",
+          "target": "/products/16",
+          "line": 25
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 17",
+          "line": 26
+        },
+        {
+          "kind": "link",
+          "text": "Post 17",
+          "target": "/products/17",
+          "line": 26
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 18",
+          "line": 27
+        },
+        {
+          "kind": "link",
+          "text": "Post 18",
+          "target": "/products/18",
+          "line": 27
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 19",
+          "line": 28
+        },
+        {
+          "kind": "link",
+          "text": "Post 19",
+          "target": "/products/19",
+          "line": 28
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 20",
+          "line": 29
+        },
+        {
+          "kind": "link",
+          "text": "Post 20",
+          "target": "/products/20",
+          "line": 29
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 21",
+          "line": 30
+        },
+        {
+          "kind": "link",
+          "text": "Post 21",
+          "target": "/products/21",
+          "line": 30
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 22",
+          "line": 31
+        },
+        {
+          "kind": "link",
+          "text": "Post 22",
+          "target": "/products/22",
+          "line": 31
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 23",
+          "line": 32
+        },
+        {
+          "kind": "link",
+          "text": "Post 23",
+          "target": "/products/23",
+          "line": 32
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 24",
+          "line": 33
+        },
+        {
+          "kind": "link",
+          "text": "Post 24",
+          "target": "/products/24",
+          "line": 33
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 25",
+          "line": 34
+        },
+        {
+          "kind": "link",
+          "text": "Post 25",
+          "target": "/products/25",
+          "line": 34
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 26",
+          "line": 35
+        },
+        {
+          "kind": "link",
+          "text": "Post 26",
+          "target": "/products/26",
+          "line": 35
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 27",
+          "line": 36
+        },
+        {
+          "kind": "link",
+          "text": "Post 27",
+          "target": "/products/27",
+          "line": 36
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 28",
+          "line": 37
+        },
+        {
+          "kind": "link",
+          "text": "Post 28",
+          "target": "/products/28",
+          "line": 37
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 29",
+          "line": 38
+        },
+        {
+          "kind": "link",
+          "text": "Post 29",
+          "target": "/products/29",
+          "line": 38
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 30",
+          "line": 39
+        },
+        {
+          "kind": "link",
+          "text": "Post 30",
+          "target": "/products/30",
+          "line": 39
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 31",
+          "line": 40
+        },
+        {
+          "kind": "link",
+          "text": "Post 31",
+          "target": "/products/31",
+          "line": 40
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 32",
+          "line": 41
+        },
+        {
+          "kind": "link",
+          "text": "Post 32",
+          "target": "/products/32",
+          "line": 41
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 33",
+          "line": 42
+        },
+        {
+          "kind": "link",
+          "text": "Post 33",
+          "target": "/products/33",
+          "line": 42
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 34",
+          "line": 43
+        },
+        {
+          "kind": "link",
+          "text": "Post 34",
+          "target": "/products/34",
+          "line": 43
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 35",
+          "line": 44
+        },
+        {
+          "kind": "link",
+          "text": "Post 35",
+          "target": "/products/35",
+          "line": 44
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 36",
+          "line": 45
+        },
+        {
+          "kind": "link",
+          "text": "Post 36",
+          "target": "/products/36",
+          "line": 45
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 37",
+          "line": 46
+        },
+        {
+          "kind": "link",
+          "text": "Post 37",
+          "target": "/products/37",
+          "line": 46
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 38",
+          "line": 47
+        },
+        {
+          "kind": "link",
+          "text": "Post 38",
+          "target": "/products/38",
+          "line": 47
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 39",
+          "line": 48
+        },
+        {
+          "kind": "link",
+          "text": "Post 39",
+          "target": "/products/39",
+          "line": 48
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 40",
+          "line": 49
+        },
+        {
+          "kind": "link",
+          "text": "Post 40",
+          "target": "/products/40",
+          "line": 49
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 41",
+          "line": 50
+        },
+        {
+          "kind": "link",
+          "text": "Post 41",
+          "target": "/products/41",
+          "line": 50
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 42",
+          "line": 51
+        },
+        {
+          "kind": "link",
+          "text": "Post 42",
+          "target": "/products/42",
+          "line": 51
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 43",
+          "line": 52
+        },
+        {
+          "kind": "link",
+          "text": "Post 43",
+          "target": "/products/43",
+          "line": 52
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Post 44",
+          "line": 53
+        },
+        {
+          "kind": "link",
+          "text": "Post 44",
+          "target": "/products/44",
+          "line": 53
+        }
+      ]
+    },
+    {
+      "fixture": "listings/category_pottery.html",
+      "source_sha256": "ceb236477db0e5f2ec4ba4c78a34f51e5cd6349071909650c6f77dff6c5d24a7",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "All pottery",
+          "level": 1,
+          "line": 7
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Mug",
+          "line": 9
+        },
+        {
+          "kind": "link",
+          "text": "Mug",
+          "target": "/products/0",
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Bowl",
+          "line": 10
+        },
+        {
+          "kind": "link",
+          "text": "Bowl",
+          "target": "/products/1",
+          "line": 10
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Plate",
+          "line": 11
+        },
+        {
+          "kind": "link",
+          "text": "Plate",
+          "target": "/products/2",
+          "line": 11
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Jug",
+          "line": 12
+        },
+        {
+          "kind": "link",
+          "text": "Jug",
+          "target": "/products/3",
+          "line": 12
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Vase",
+          "line": 13
+        },
+        {
+          "kind": "link",
+          "text": "Vase",
+          "target": "/products/4",
+          "line": 13
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Teapot",
+          "line": 14
+        },
+        {
+          "kind": "link",
+          "text": "Teapot",
+          "target": "/products/5",
+          "line": 14
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Cup",
+          "line": 15
+        },
+        {
+          "kind": "link",
+          "text": "Cup",
+          "target": "/products/6",
+          "line": 15
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Saucer",
+          "line": 16
+        },
+        {
+          "kind": "link",
+          "text": "Saucer",
+          "target": "/products/7",
+          "line": 16
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Plate",
+          "line": 17
+        },
+        {
+          "kind": "link",
+          "text": "Plate",
+          "target": "/products/8",
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Bowl",
+          "line": 18
+        },
+        {
+          "kind": "link",
+          "text": "Bowl",
+          "target": "/products/9",
+          "line": 18
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Cup",
+          "line": 19
+        },
+        {
+          "kind": "link",
+          "text": "Cup",
+          "target": "/products/10",
+          "line": 19
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Mug",
+          "line": 20
+        },
+        {
+          "kind": "link",
+          "text": "Mug",
+          "target": "/products/11",
+          "line": 20
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Bowl",
+          "line": 21
+        },
+        {
+          "kind": "link",
+          "text": "Bowl",
+          "target": "/products/12",
+          "line": 21
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Vase",
+          "line": 22
+        },
+        {
+          "kind": "link",
+          "text": "Vase",
+          "target": "/products/13",
+          "line": 22
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Plate",
+          "line": 23
+        },
+        {
+          "kind": "link",
+          "text": "Plate",
+          "target": "/products/14",
+          "line": 23
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Jug",
+          "line": 24
+        },
+        {
+          "kind": "link",
+          "text": "Jug",
+          "target": "/products/15",
+          "line": 24
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Cup",
+          "line": 25
+        },
+        {
+          "kind": "link",
+          "text": "Cup",
+          "target": "/products/16",
+          "line": 25
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Saucer",
+          "line": 26
+        },
+        {
+          "kind": "link",
+          "text": "Saucer",
+          "target": "/products/17",
+          "line": 26
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Cup",
+          "line": 27
+        },
+        {
+          "kind": "link",
+          "text": "Cup",
+          "target": "/products/18",
+          "line": 27
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Plate",
+          "line": 28
+        },
+        {
+          "kind": "link",
+          "text": "Plate",
+          "target": "/products/19",
+          "line": 28
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Mug",
+          "line": 29
+        },
+        {
+          "kind": "link",
+          "text": "Mug",
+          "target": "/products/20",
+          "line": 29
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Bowl",
+          "line": 30
+        },
+        {
+          "kind": "link",
+          "text": "Bowl",
+          "target": "/products/21",
+          "line": 30
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Vase",
+          "line": 31
+        },
+        {
+          "kind": "link",
+          "text": "Vase",
+          "target": "/products/22",
+          "line": 31
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Plate",
+          "line": 32
+        },
+        {
+          "kind": "link",
+          "text": "Plate",
+          "target": "/products/23",
+          "line": 32
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Cup",
+          "line": 33
+        },
+        {
+          "kind": "link",
+          "text": "Cup",
+          "target": "/products/24",
+          "line": 33
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Mug",
+          "line": 34
+        },
+        {
+          "kind": "link",
+          "text": "Mug",
+          "target": "/products/25",
+          "line": 34
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Bowl",
+          "line": 35
+        },
+        {
+          "kind": "link",
+          "text": "Bowl",
+          "target": "/products/26",
+          "line": 35
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Vase",
+          "line": 36
+        },
+        {
+          "kind": "link",
+          "text": "Vase",
+          "target": "/products/27",
+          "line": 36
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Plate",
+          "line": 37
+        },
+        {
+          "kind": "link",
+          "text": "Plate",
+          "target": "/products/28",
+          "line": 37
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Cup",
+          "line": 38
+        },
+        {
+          "kind": "link",
+          "text": "Cup",
+          "target": "/products/29",
+          "line": 38
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Mug",
+          "line": 39
+        },
+        {
+          "kind": "link",
+          "text": "Mug",
+          "target": "/products/30",
+          "line": 39
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Bowl",
+          "line": 40
+        },
+        {
+          "kind": "link",
+          "text": "Bowl",
+          "target": "/products/31",
+          "line": 40
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Vase",
+          "line": 41
+        },
+        {
+          "kind": "link",
+          "text": "Vase",
+          "target": "/products/32",
+          "line": 41
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Plate",
+          "line": 42
+        },
+        {
+          "kind": "link",
+          "text": "Plate",
+          "target": "/products/33",
+          "line": 42
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Cup",
+          "line": 43
+        },
+        {
+          "kind": "link",
+          "text": "Cup",
+          "target": "/products/34",
+          "line": 43
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Mug",
+          "line": 44
+        },
+        {
+          "kind": "link",
+          "text": "Mug",
+          "target": "/products/35",
+          "line": 44
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Bowl",
+          "line": 45
+        },
+        {
+          "kind": "link",
+          "text": "Bowl",
+          "target": "/products/36",
+          "line": 45
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Vase",
+          "line": 46
+        },
+        {
+          "kind": "link",
+          "text": "Vase",
+          "target": "/products/37",
+          "line": 46
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Plate",
+          "line": 47
+        },
+        {
+          "kind": "link",
+          "text": "Plate",
+          "target": "/products/38",
+          "line": 47
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Cup",
+          "line": 48
+        },
+        {
+          "kind": "link",
+          "text": "Cup",
+          "target": "/products/39",
+          "line": 48
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Mug",
+          "line": 49
+        },
+        {
+          "kind": "link",
+          "text": "Mug",
+          "target": "/products/40",
+          "line": 49
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Bowl",
+          "line": 50
+        },
+        {
+          "kind": "link",
+          "text": "Bowl",
+          "target": "/products/41",
+          "line": 50
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Vase",
+          "line": 51
+        },
+        {
+          "kind": "link",
+          "text": "Vase",
+          "target": "/products/42",
+          "line": 51
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Plate",
+          "line": 52
+        },
+        {
+          "kind": "link",
+          "text": "Plate",
+          "target": "/products/43",
+          "line": 52
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Cup",
+          "line": 53
+        },
+        {
+          "kind": "link",
+          "text": "Cup",
+          "target": "/products/44",
+          "line": 53
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Mug",
+          "line": 54
+        },
+        {
+          "kind": "link",
+          "text": "Mug",
+          "target": "/products/45",
+          "line": 54
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Bowl",
+          "line": 55
+        },
+        {
+          "kind": "link",
+          "text": "Bowl",
+          "target": "/products/46",
+          "line": 55
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Vase",
+          "line": 56
+        },
+        {
+          "kind": "link",
+          "text": "Vase",
+          "target": "/products/47",
+          "line": 56
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Plate",
+          "line": 57
+        },
+        {
+          "kind": "link",
+          "text": "Plate",
+          "target": "/products/48",
+          "line": 57
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Cup",
+          "line": 58
+        },
+        {
+          "kind": "link",
+          "text": "Cup",
+          "target": "/products/49",
+          "line": 58
+        }
+      ]
+    },
+    {
+      "fixture": "listings/docs_index.html",
+      "source_sha256": "d7ac4f282b8ef9cd34a8770b4023818020e0d46b1c0afb0f2b6de22af63b8970",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "All API endpoints",
+          "level": 1,
+          "line": 7
+        },
+        {
+          "kind": "ordered_text",
+          "text": "GET /users",
+          "line": 9
+        },
+        {
+          "kind": "link",
+          "text": "GET /users",
+          "target": "/products/0",
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "POST /users",
+          "line": 10
+        },
+        {
+          "kind": "link",
+          "text": "POST /users",
+          "target": "/products/1",
+          "line": 10
+        },
+        {
+          "kind": "ordered_text",
+          "text": "GET /users/:id",
+          "line": 11
+        },
+        {
+          "kind": "link",
+          "text": "GET /users/:id",
+          "target": "/products/2",
+          "line": 11
+        },
+        {
+          "kind": "ordered_text",
+          "text": "PATCH /users/:id",
+          "line": 12
+        },
+        {
+          "kind": "link",
+          "text": "PATCH /users/:id",
+          "target": "/products/3",
+          "line": 12
+        },
+        {
+          "kind": "ordered_text",
+          "text": "DELETE /users/:id",
+          "line": 13
+        },
+        {
+          "kind": "link",
+          "text": "DELETE /users/:id",
+          "target": "/products/4",
+          "line": 13
+        },
+        {
+          "kind": "ordered_text",
+          "text": "GET /orders",
+          "line": 14
+        },
+        {
+          "kind": "link",
+          "text": "GET /orders",
+          "target": "/products/5",
+          "line": 14
+        },
+        {
+          "kind": "ordered_text",
+          "text": "POST /orders",
+          "line": 15
+        },
+        {
+          "kind": "link",
+          "text": "POST /orders",
+          "target": "/products/6",
+          "line": 15
+        },
+        {
+          "kind": "ordered_text",
+          "text": "GET /orders/:id",
+          "line": 16
+        },
+        {
+          "kind": "link",
+          "text": "GET /orders/:id",
+          "target": "/products/7",
+          "line": 16
+        },
+        {
+          "kind": "ordered_text",
+          "text": "PATCH /orders/:id",
+          "line": 17
+        },
+        {
+          "kind": "link",
+          "text": "PATCH /orders/:id",
+          "target": "/products/8",
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "DELETE /orders/:id",
+          "line": 18
+        },
+        {
+          "kind": "link",
+          "text": "DELETE /orders/:id",
+          "target": "/products/9",
+          "line": 18
+        },
+        {
+          "kind": "ordered_text",
+          "text": "GET /products",
+          "line": 19
+        },
+        {
+          "kind": "link",
+          "text": "GET /products",
+          "target": "/products/10",
+          "line": 19
+        },
+        {
+          "kind": "ordered_text",
+          "text": "POST /products",
+          "line": 20
+        },
+        {
+          "kind": "link",
+          "text": "POST /products",
+          "target": "/products/11",
+          "line": 20
+        },
+        {
+          "kind": "ordered_text",
+          "text": "GET /products/:id",
+          "line": 21
+        },
+        {
+          "kind": "link",
+          "text": "GET /products/:id",
+          "target": "/products/12",
+          "line": 21
+        },
+        {
+          "kind": "ordered_text",
+          "text": "PATCH /products/:id",
+          "line": 22
+        },
+        {
+          "kind": "link",
+          "text": "PATCH /products/:id",
+          "target": "/products/13",
+          "line": 22
+        },
+        {
+          "kind": "ordered_text",
+          "text": "DELETE /products/:id",
+          "line": 23
+        },
+        {
+          "kind": "link",
+          "text": "DELETE /products/:id",
+          "target": "/products/14",
+          "line": 23
+        },
+        {
+          "kind": "ordered_text",
+          "text": "GET /shipments",
+          "line": 24
+        },
+        {
+          "kind": "link",
+          "text": "GET /shipments",
+          "target": "/products/15",
+          "line": 24
+        },
+        {
+          "kind": "ordered_text",
+          "text": "POST /shipments",
+          "line": 25
+        },
+        {
+          "kind": "link",
+          "text": "POST /shipments",
+          "target": "/products/16",
+          "line": 25
+        },
+        {
+          "kind": "ordered_text",
+          "text": "GET /shipments/:id",
+          "line": 26
+        },
+        {
+          "kind": "link",
+          "text": "GET /shipments/:id",
+          "target": "/products/17",
+          "line": 26
+        },
+        {
+          "kind": "ordered_text",
+          "text": "GET /returns",
+          "line": 27
+        },
+        {
+          "kind": "link",
+          "text": "GET /returns",
+          "target": "/products/18",
+          "line": 27
+        },
+        {
+          "kind": "ordered_text",
+          "text": "POST /returns",
+          "line": 28
+        },
+        {
+          "kind": "link",
+          "text": "POST /returns",
+          "target": "/products/19",
+          "line": 28
+        },
+        {
+          "kind": "ordered_text",
+          "text": "GET /returns/:id",
+          "line": 29
+        },
+        {
+          "kind": "link",
+          "text": "GET /returns/:id",
+          "target": "/products/20",
+          "line": 29
+        },
+        {
+          "kind": "ordered_text",
+          "text": "GET /payments",
+          "line": 30
+        },
+        {
+          "kind": "link",
+          "text": "GET /payments",
+          "target": "/products/21",
+          "line": 30
+        },
+        {
+          "kind": "ordered_text",
+          "text": "POST /payments",
+          "line": 31
+        },
+        {
+          "kind": "link",
+          "text": "POST /payments",
+          "target": "/products/22",
+          "line": 31
+        },
+        {
+          "kind": "ordered_text",
+          "text": "GET /payments/:id",
+          "line": 32
+        },
+        {
+          "kind": "link",
+          "text": "GET /payments/:id",
+          "target": "/products/23",
+          "line": 32
+        }
+      ]
+    },
+    {
+      "fixture": "listings/news_index.html",
+      "source_sha256": "46a3280dbfc3124c5115e912bc495adbe4fbaa58eb62bf2212b4d2c6f590fda4",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Latest news",
+          "level": 1,
+          "line": 7
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 0",
+          "line": 9
+        },
+        {
+          "kind": "link",
+          "text": "Story 0",
+          "target": "/products/0",
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 1",
+          "line": 10
+        },
+        {
+          "kind": "link",
+          "text": "Story 1",
+          "target": "/products/1",
+          "line": 10
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 2",
+          "line": 11
+        },
+        {
+          "kind": "link",
+          "text": "Story 2",
+          "target": "/products/2",
+          "line": 11
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 3",
+          "line": 12
+        },
+        {
+          "kind": "link",
+          "text": "Story 3",
+          "target": "/products/3",
+          "line": 12
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 4",
+          "line": 13
+        },
+        {
+          "kind": "link",
+          "text": "Story 4",
+          "target": "/products/4",
+          "line": 13
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 5",
+          "line": 14
+        },
+        {
+          "kind": "link",
+          "text": "Story 5",
+          "target": "/products/5",
+          "line": 14
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 6",
+          "line": 15
+        },
+        {
+          "kind": "link",
+          "text": "Story 6",
+          "target": "/products/6",
+          "line": 15
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 7",
+          "line": 16
+        },
+        {
+          "kind": "link",
+          "text": "Story 7",
+          "target": "/products/7",
+          "line": 16
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 8",
+          "line": 17
+        },
+        {
+          "kind": "link",
+          "text": "Story 8",
+          "target": "/products/8",
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 9",
+          "line": 18
+        },
+        {
+          "kind": "link",
+          "text": "Story 9",
+          "target": "/products/9",
+          "line": 18
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 10",
+          "line": 19
+        },
+        {
+          "kind": "link",
+          "text": "Story 10",
+          "target": "/products/10",
+          "line": 19
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 11",
+          "line": 20
+        },
+        {
+          "kind": "link",
+          "text": "Story 11",
+          "target": "/products/11",
+          "line": 20
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 12",
+          "line": 21
+        },
+        {
+          "kind": "link",
+          "text": "Story 12",
+          "target": "/products/12",
+          "line": 21
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 13",
+          "line": 22
+        },
+        {
+          "kind": "link",
+          "text": "Story 13",
+          "target": "/products/13",
+          "line": 22
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 14",
+          "line": 23
+        },
+        {
+          "kind": "link",
+          "text": "Story 14",
+          "target": "/products/14",
+          "line": 23
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 15",
+          "line": 24
+        },
+        {
+          "kind": "link",
+          "text": "Story 15",
+          "target": "/products/15",
+          "line": 24
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 16",
+          "line": 25
+        },
+        {
+          "kind": "link",
+          "text": "Story 16",
+          "target": "/products/16",
+          "line": 25
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 17",
+          "line": 26
+        },
+        {
+          "kind": "link",
+          "text": "Story 17",
+          "target": "/products/17",
+          "line": 26
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 18",
+          "line": 27
+        },
+        {
+          "kind": "link",
+          "text": "Story 18",
+          "target": "/products/18",
+          "line": 27
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 19",
+          "line": 28
+        },
+        {
+          "kind": "link",
+          "text": "Story 19",
+          "target": "/products/19",
+          "line": 28
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 20",
+          "line": 29
+        },
+        {
+          "kind": "link",
+          "text": "Story 20",
+          "target": "/products/20",
+          "line": 29
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 21",
+          "line": 30
+        },
+        {
+          "kind": "link",
+          "text": "Story 21",
+          "target": "/products/21",
+          "line": 30
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 22",
+          "line": 31
+        },
+        {
+          "kind": "link",
+          "text": "Story 22",
+          "target": "/products/22",
+          "line": 31
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 23",
+          "line": 32
+        },
+        {
+          "kind": "link",
+          "text": "Story 23",
+          "target": "/products/23",
+          "line": 32
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 24",
+          "line": 33
+        },
+        {
+          "kind": "link",
+          "text": "Story 24",
+          "target": "/products/24",
+          "line": 33
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 25",
+          "line": 34
+        },
+        {
+          "kind": "link",
+          "text": "Story 25",
+          "target": "/products/25",
+          "line": 34
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 26",
+          "line": 35
+        },
+        {
+          "kind": "link",
+          "text": "Story 26",
+          "target": "/products/26",
+          "line": 35
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 27",
+          "line": 36
+        },
+        {
+          "kind": "link",
+          "text": "Story 27",
+          "target": "/products/27",
+          "line": 36
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 28",
+          "line": 37
+        },
+        {
+          "kind": "link",
+          "text": "Story 28",
+          "target": "/products/28",
+          "line": 37
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 29",
+          "line": 38
+        },
+        {
+          "kind": "link",
+          "text": "Story 29",
+          "target": "/products/29",
+          "line": 38
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 30",
+          "line": 39
+        },
+        {
+          "kind": "link",
+          "text": "Story 30",
+          "target": "/products/30",
+          "line": 39
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 31",
+          "line": 40
+        },
+        {
+          "kind": "link",
+          "text": "Story 31",
+          "target": "/products/31",
+          "line": 40
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 32",
+          "line": 41
+        },
+        {
+          "kind": "link",
+          "text": "Story 32",
+          "target": "/products/32",
+          "line": 41
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 33",
+          "line": 42
+        },
+        {
+          "kind": "link",
+          "text": "Story 33",
+          "target": "/products/33",
+          "line": 42
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 34",
+          "line": 43
+        },
+        {
+          "kind": "link",
+          "text": "Story 34",
+          "target": "/products/34",
+          "line": 43
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 35",
+          "line": 44
+        },
+        {
+          "kind": "link",
+          "text": "Story 35",
+          "target": "/products/35",
+          "line": 44
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 36",
+          "line": 45
+        },
+        {
+          "kind": "link",
+          "text": "Story 36",
+          "target": "/products/36",
+          "line": 45
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 37",
+          "line": 46
+        },
+        {
+          "kind": "link",
+          "text": "Story 37",
+          "target": "/products/37",
+          "line": 46
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 38",
+          "line": 47
+        },
+        {
+          "kind": "link",
+          "text": "Story 38",
+          "target": "/products/38",
+          "line": 47
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 39",
+          "line": 48
+        },
+        {
+          "kind": "link",
+          "text": "Story 39",
+          "target": "/products/39",
+          "line": 48
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 40",
+          "line": 49
+        },
+        {
+          "kind": "link",
+          "text": "Story 40",
+          "target": "/products/40",
+          "line": 49
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 41",
+          "line": 50
+        },
+        {
+          "kind": "link",
+          "text": "Story 41",
+          "target": "/products/41",
+          "line": 50
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 42",
+          "line": 51
+        },
+        {
+          "kind": "link",
+          "text": "Story 42",
+          "target": "/products/42",
+          "line": 51
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 43",
+          "line": 52
+        },
+        {
+          "kind": "link",
+          "text": "Story 43",
+          "target": "/products/43",
+          "line": 52
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 44",
+          "line": 53
+        },
+        {
+          "kind": "link",
+          "text": "Story 44",
+          "target": "/products/44",
+          "line": 53
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 45",
+          "line": 54
+        },
+        {
+          "kind": "link",
+          "text": "Story 45",
+          "target": "/products/45",
+          "line": 54
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 46",
+          "line": 55
+        },
+        {
+          "kind": "link",
+          "text": "Story 46",
+          "target": "/products/46",
+          "line": 55
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 47",
+          "line": 56
+        },
+        {
+          "kind": "link",
+          "text": "Story 47",
+          "target": "/products/47",
+          "line": 56
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 48",
+          "line": 57
+        },
+        {
+          "kind": "link",
+          "text": "Story 48",
+          "target": "/products/48",
+          "line": 57
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Story 49",
+          "line": 58
+        },
+        {
+          "kind": "link",
+          "text": "Story 49",
+          "target": "/products/49",
+          "line": 58
+        }
+      ]
+    },
+    {
+      "fixture": "listings/search_results.html",
+      "source_sha256": "01008276432d08c671caee800bc9880a980c556dbf1728f09700296cd1b805ba",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Search results for: desk lamp",
+          "level": 1,
+          "line": 7
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Brass lamp",
+          "line": 9
+        },
+        {
+          "kind": "link",
+          "text": "Brass lamp",
+          "target": "/products/0",
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Steel lamp",
+          "line": 10
+        },
+        {
+          "kind": "link",
+          "text": "Steel lamp",
+          "target": "/products/1",
+          "line": 10
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Ceramic lamp",
+          "line": 11
+        },
+        {
+          "kind": "link",
+          "text": "Ceramic lamp",
+          "target": "/products/2",
+          "line": 11
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Glass lamp",
+          "line": 12
+        },
+        {
+          "kind": "link",
+          "text": "Glass lamp",
+          "target": "/products/3",
+          "line": 12
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Wood lamp",
+          "line": 13
+        },
+        {
+          "kind": "link",
+          "text": "Wood lamp",
+          "target": "/products/4",
+          "line": 13
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Iron lamp",
+          "line": 14
+        },
+        {
+          "kind": "link",
+          "text": "Iron lamp",
+          "target": "/products/5",
+          "line": 14
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Copper lamp",
+          "line": 15
+        },
+        {
+          "kind": "link",
+          "text": "Copper lamp",
+          "target": "/products/6",
+          "line": 15
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Aluminum lamp",
+          "line": 16
+        },
+        {
+          "kind": "link",
+          "text": "Aluminum lamp",
+          "target": "/products/7",
+          "line": 16
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Bamboo lamp",
+          "line": 17
+        },
+        {
+          "kind": "link",
+          "text": "Bamboo lamp",
+          "target": "/products/8",
+          "line": 17
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Concrete lamp",
+          "line": 18
+        },
+        {
+          "kind": "link",
+          "text": "Concrete lamp",
+          "target": "/products/9",
+          "line": 18
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Brass lamp",
+          "line": 19
+        },
+        {
+          "kind": "link",
+          "text": "Brass lamp",
+          "target": "/products/10",
+          "line": 19
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Steel lamp",
+          "line": 20
+        },
+        {
+          "kind": "link",
+          "text": "Steel lamp",
+          "target": "/products/11",
+          "line": 20
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Ceramic lamp",
+          "line": 21
+        },
+        {
+          "kind": "link",
+          "text": "Ceramic lamp",
+          "target": "/products/12",
+          "line": 21
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Glass lamp",
+          "line": 22
+        },
+        {
+          "kind": "link",
+          "text": "Glass lamp",
+          "target": "/products/13",
+          "line": 22
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Wood lamp",
+          "line": 23
+        },
+        {
+          "kind": "link",
+          "text": "Wood lamp",
+          "target": "/products/14",
+          "line": 23
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Iron lamp",
+          "line": 24
+        },
+        {
+          "kind": "link",
+          "text": "Iron lamp",
+          "target": "/products/15",
+          "line": 24
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Copper lamp",
+          "line": 25
+        },
+        {
+          "kind": "link",
+          "text": "Copper lamp",
+          "target": "/products/16",
+          "line": 25
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Aluminum lamp",
+          "line": 26
+        },
+        {
+          "kind": "link",
+          "text": "Aluminum lamp",
+          "target": "/products/17",
+          "line": 26
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Bamboo lamp",
+          "line": 27
+        },
+        {
+          "kind": "link",
+          "text": "Bamboo lamp",
+          "target": "/products/18",
+          "line": 27
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Concrete lamp",
+          "line": 28
+        },
+        {
+          "kind": "link",
+          "text": "Concrete lamp",
+          "target": "/products/19",
+          "line": 28
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Brass lamp",
+          "line": 29
+        },
+        {
+          "kind": "link",
+          "text": "Brass lamp",
+          "target": "/products/20",
+          "line": 29
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Steel lamp",
+          "line": 30
+        },
+        {
+          "kind": "link",
+          "text": "Steel lamp",
+          "target": "/products/21",
+          "line": 30
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Ceramic lamp",
+          "line": 31
+        },
+        {
+          "kind": "link",
+          "text": "Ceramic lamp",
+          "target": "/products/22",
+          "line": 31
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Glass lamp",
+          "line": 32
+        },
+        {
+          "kind": "link",
+          "text": "Glass lamp",
+          "target": "/products/23",
+          "line": 32
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Wood lamp",
+          "line": 33
+        },
+        {
+          "kind": "link",
+          "text": "Wood lamp",
+          "target": "/products/24",
+          "line": 33
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Iron lamp",
+          "line": 34
+        },
+        {
+          "kind": "link",
+          "text": "Iron lamp",
+          "target": "/products/25",
+          "line": 34
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Copper lamp",
+          "line": 35
+        },
+        {
+          "kind": "link",
+          "text": "Copper lamp",
+          "target": "/products/26",
+          "line": 35
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Aluminum lamp",
+          "line": 36
+        },
+        {
+          "kind": "link",
+          "text": "Aluminum lamp",
+          "target": "/products/27",
+          "line": 36
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Bamboo lamp",
+          "line": 37
+        },
+        {
+          "kind": "link",
+          "text": "Bamboo lamp",
+          "target": "/products/28",
+          "line": 37
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Concrete lamp",
+          "line": 38
+        },
+        {
+          "kind": "link",
+          "text": "Concrete lamp",
+          "target": "/products/29",
+          "line": 38
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Brass lamp",
+          "line": 39
+        },
+        {
+          "kind": "link",
+          "text": "Brass lamp",
+          "target": "/products/30",
+          "line": 39
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Steel lamp",
+          "line": 40
+        },
+        {
+          "kind": "link",
+          "text": "Steel lamp",
+          "target": "/products/31",
+          "line": 40
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Ceramic lamp",
+          "line": 41
+        },
+        {
+          "kind": "link",
+          "text": "Ceramic lamp",
+          "target": "/products/32",
+          "line": 41
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Glass lamp",
+          "line": 42
+        },
+        {
+          "kind": "link",
+          "text": "Glass lamp",
+          "target": "/products/33",
+          "line": 42
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Wood lamp",
+          "line": 43
+        },
+        {
+          "kind": "link",
+          "text": "Wood lamp",
+          "target": "/products/34",
+          "line": 43
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Iron lamp",
+          "line": 44
+        },
+        {
+          "kind": "link",
+          "text": "Iron lamp",
+          "target": "/products/35",
+          "line": 44
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Copper lamp",
+          "line": 45
+        },
+        {
+          "kind": "link",
+          "text": "Copper lamp",
+          "target": "/products/36",
+          "line": 45
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Aluminum lamp",
+          "line": 46
+        },
+        {
+          "kind": "link",
+          "text": "Aluminum lamp",
+          "target": "/products/37",
+          "line": 46
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Bamboo lamp",
+          "line": 47
+        },
+        {
+          "kind": "link",
+          "text": "Bamboo lamp",
+          "target": "/products/38",
+          "line": 47
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Concrete lamp",
+          "line": 48
+        },
+        {
+          "kind": "link",
+          "text": "Concrete lamp",
+          "target": "/products/39",
+          "line": 48
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Brass lamp",
+          "line": 49
+        },
+        {
+          "kind": "link",
+          "text": "Brass lamp",
+          "target": "/products/40",
+          "line": 49
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Steel lamp",
+          "line": 50
+        },
+        {
+          "kind": "link",
+          "text": "Steel lamp",
+          "target": "/products/41",
+          "line": 50
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Ceramic lamp",
+          "line": 51
+        },
+        {
+          "kind": "link",
+          "text": "Ceramic lamp",
+          "target": "/products/42",
+          "line": 51
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Glass lamp",
+          "line": 52
+        },
+        {
+          "kind": "link",
+          "text": "Glass lamp",
+          "target": "/products/43",
+          "line": 52
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Wood lamp",
+          "line": 53
+        },
+        {
+          "kind": "link",
+          "text": "Wood lamp",
+          "target": "/products/44",
+          "line": 53
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Iron lamp",
+          "line": 54
+        },
+        {
+          "kind": "link",
+          "text": "Iron lamp",
+          "target": "/products/45",
+          "line": 54
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Copper lamp",
+          "line": 55
+        },
+        {
+          "kind": "link",
+          "text": "Copper lamp",
+          "target": "/products/46",
+          "line": 55
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Aluminum lamp",
+          "line": 56
+        },
+        {
+          "kind": "link",
+          "text": "Aluminum lamp",
+          "target": "/products/47",
+          "line": 56
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Bamboo lamp",
+          "line": 57
+        },
+        {
+          "kind": "link",
+          "text": "Bamboo lamp",
+          "target": "/products/48",
+          "line": 57
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Concrete lamp",
+          "line": 58
+        },
+        {
+          "kind": "link",
+          "text": "Concrete lamp",
+          "target": "/products/49",
+          "line": 58
+        }
+      ]
+    },
+    {
+      "fixture": "products/amazon_001.html",
+      "source_sha256": "76736b889abefac54c294eb9fba523db3ce9d54518552af74a825e016d8a505c",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Wool work socks (3-pack)",
+          "level": 1,
+          "line": 12
+        },
+        {
+          "kind": "ordered_text",
+          "text": "$18.5",
+          "line": 13
+        },
+        {
+          "kind": "heading",
+          "text": "Description",
+          "level": 2,
+          "line": 15
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Three pairs of cushioned wool blend socks suited for boots and outdoor work. Reinforced heel and toe panels for durability over long days.",
+          "line": 16
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Available in three sizes.",
+          "line": 16
+        },
+        {
+          "kind": "table",
+          "rows": [
+            [
+              "Material",
+              "Merino blend"
+            ],
+            [
+              "Color",
+              "Charcoal"
+            ],
+            [
+              "Weight",
+              "180g"
+            ]
+          ],
+          "line": 19
+        }
+      ]
+    },
+    {
+      "fixture": "products/bigcom_001.html",
+      "source_sha256": "c0d1d181cae10b10938fa096a16f88a7b5151dc58c28d0300f4d39577dc46562",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Brass desk lamp",
+          "level": 1,
+          "line": 12
+        },
+        {
+          "kind": "ordered_text",
+          "text": "$89.0",
+          "line": 13
+        },
+        {
+          "kind": "heading",
+          "text": "Description",
+          "level": 2,
+          "line": 15
+        },
+        {
+          "kind": "ordered_text",
+          "text": "A small swivelling desk lamp with an articulated arm and a warm-toned bulb included. Suited for tight bookshelves or kitchen counters.",
+          "line": 16
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Includes a 1.5 m fabric-covered cord.",
+          "line": 16
+        },
+        {
+          "kind": "table",
+          "rows": [
+            [
+              "Material",
+              "Brass + steel"
+            ],
+            [
+              "Color",
+              "Natural brass"
+            ],
+            [
+              "Weight",
+              "1.1kg"
+            ]
+          ],
+          "line": 19
+        }
+      ]
+    },
+    {
+      "fixture": "products/etsy_001.html",
+      "source_sha256": "2a4479ab7972952203dc98724ce91da3ec8513fe5dbfc9c458e616303bf85182",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Linen tea towel set",
+          "level": 1,
+          "line": 12
+        },
+        {
+          "kind": "ordered_text",
+          "text": "$32.0",
+          "line": 13
+        },
+        {
+          "kind": "heading",
+          "text": "Description",
+          "level": 2,
+          "line": 15
+        },
+        {
+          "kind": "ordered_text",
+          "text": "A set of two heavyweight linen tea towels woven on a small loom in Lithuania. Pre-washed for softness and finished with hand-rolled hems.",
+          "line": 16
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Each towel measures 45 × 70 cm.",
+          "line": 16
+        },
+        {
+          "kind": "table",
+          "rows": [
+            [
+              "Material",
+              "Linen"
+            ],
+            [
+              "Color",
+              "Natural / Indigo"
+            ],
+            [
+              "Weight",
+              "220g"
+            ]
+          ],
+          "line": 19
+        }
+      ]
+    },
+    {
+      "fixture": "products/shopify_001.html",
+      "source_sha256": "a191b4116bccdebdd4cfe4c696a8df8f670c07c7232c6a01812628e71780a424",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Hand-thrown ceramic mug",
+          "level": 1,
+          "line": 12
+        },
+        {
+          "kind": "ordered_text",
+          "text": "$24.0",
+          "line": 13
+        },
+        {
+          "kind": "heading",
+          "text": "Description",
+          "level": 2,
+          "line": 15
+        },
+        {
+          "kind": "ordered_text",
+          "text": "A weighty everyday mug for cold mornings and rainy afternoons. Slip-cast in our small studio outside town, each piece is finished by hand.",
+          "line": 16
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Holds 350 ml and is dishwasher safe.",
+          "line": 16
+        },
+        {
+          "kind": "table",
+          "rows": [
+            [
+              "Material",
+              "Stoneware"
+            ],
+            [
+              "Color",
+              "Slate"
+            ],
+            [
+              "Weight",
+              "320g"
+            ]
+          ],
+          "line": 19
+        }
+      ]
+    },
+    {
+      "fixture": "products/woocom_001.html",
+      "source_sha256": "8263266ae98348073e494f1a020d275dde98c614d86ca0ecd4ac5f4f1d4ec7d7",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Cast iron bread pan",
+          "level": 1,
+          "line": 12
+        },
+        {
+          "kind": "ordered_text",
+          "text": "$48.0",
+          "line": 13
+        },
+        {
+          "kind": "heading",
+          "text": "Description",
+          "level": 2,
+          "line": 15
+        },
+        {
+          "kind": "ordered_text",
+          "text": "A seasoned cast iron loaf pan that bakes bread with a deep brown crust. Heirloom-grade and oven-safe to 230°C.",
+          "line": 16
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Dimensions 24 × 13 × 7 cm.",
+          "line": 16
+        },
+        {
+          "kind": "table",
+          "rows": [
+            [
+              "Material",
+              "Cast iron"
+            ],
+            [
+              "Color",
+              "Black"
+            ],
+            [
+              "Weight",
+              "1.4kg"
+            ]
+          ],
+          "line": 19
+        }
+      ]
+    },
+    {
+      "fixture": "service/about_001.html",
+      "source_sha256": "b270efba9d9cc373c1e12596ac5e23ed922b382a1e4f8f86ac458108aa65a3d4",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "About Example",
+          "level": 1,
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Example was founded in 2018 by a small team of engineers and designers who wanted to build better internal tools.",
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Our team is fully distributed across six countries, and we have been profitable since 2021. Our customers include small teams and large enterprises alike.",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "fixture": "service/contact_001.html",
+      "source_sha256": "f86a910daaf89baa8062b9ff5b92fa58e8e8b39ce5315a5a10917f52246bd067",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Contact us",
+          "level": 1,
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Our support team is available Monday through Friday, nine to five Pacific time.",
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "For sales enquiries, email sales@example.com. For technical support, email support@example.com or open a ticket from your dashboard.",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "fixture": "service/pricing_001.html",
+      "source_sha256": "40782046a1ed6847a8343a9e8ae9a9ecaf8e864d3819b36cae0b56450a42aa04",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Pricing plans",
+          "level": 1,
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "We offer three plans suited to different team sizes.",
+          "line": 9
+        },
+        {
+          "kind": "heading",
+          "text": "Starter",
+          "level": 2,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Five seats and 50GB of storage for ten dollars a month, billed monthly or annually.",
+          "line": 9
+        },
+        {
+          "kind": "heading",
+          "text": "Team",
+          "level": 2,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Twenty seats and 500GB of storage for forty dollars a month, with usage-based scaling for teams that grow.",
+          "line": 9
+        },
+        {
+          "kind": "heading",
+          "text": "Enterprise",
+          "level": 2,
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Custom seat counts, dedicated support, and on-premise deployment options. Contact our sales team for a quote.",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "fixture": "service/privacy_001.html",
+      "source_sha256": "885117cbe19b457acab732ac4acfeab131f1372587d197263c4d3f770319ae55",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Privacy policy",
+          "level": 1,
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "We collect personal information only when necessary to provide and improve our service. The categories of information we collect are described in detail below.",
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "We do not sell or rent your personal information to third parties, and we never share data with advertisers without your explicit consent.",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "fixture": "service/terms_001.html",
+      "source_sha256": "b92905bf3ec143be8cb5c5e40e126e85e3da03199d897f3002ace9b06379211e",
+      "checks": [
+        {
+          "kind": "heading",
+          "text": "Terms of service",
+          "level": 1,
+          "line": 8
+        },
+        {
+          "kind": "ordered_text",
+          "text": "These terms govern your use of our software and services. By using the service, you agree to be bound by these terms.",
+          "line": 9
+        },
+        {
+          "kind": "ordered_text",
+          "text": "Account holders are responsible for maintaining the confidentiality of their credentials and for all activity that occurs under their account.",
+          "line": 9
+        }
+      ]
+    }
+  ],
+  "checkpoint_version": 2,
+  "revision": "v2 adds non-vacuous heading-order, table-group and code-whitespace checks; v1 retained unchanged"
+}

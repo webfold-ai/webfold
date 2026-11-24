@@ -1,0 +1,74 @@
+{
+  "webfold-cli": {
+    "query_peak_rss_kib_median": 8484.0,
+    "samples": [
+      8488,
+      8452,
+      8508,
+      8244,
+      8420,
+      8488,
+      8544,
+      8480,
+      8288,
+      8544
+    ]
+  },
+  "aise-cli": {
+    "query_peak_rss_kib_median": 32798.0,
+    "samples": [
+      32708,
+      32648,
+      33248,
+      32876,
+      32716,
+      33360,
+      32440,
+      33600,
+      32764,
+      32832
+    ]
+  },
+  "index_file_bytes": {
+    "webfold": 372552,
+    "aise_sqlite": 3137536,
+    "aise_wal": 0
+  },
+  "aise_workflow_checks": {
+    "list": {
+      "exit": 0,
+      "json_type": "list",
+      "count": 200,
+      "keys": null
+    },
+    "user_messages": {
+      "exit": 0,
+      "json_type": "dict",
+      "count": 5,
+      "keys": [
+        "response_schema_version",
+        "coordinate_unit",
+        "effective_request",
+        "results",
+        "page"
+      ]
+    }
+  },
+  "orca_live_read": {
+    "p50_ms": 6784.710078994976,
+    "samples_ms": [
+      6373.692747991299,
+      6784.710078994976,
+      9217.689668003004,
+      6447.0694749907125,
+      6042.291177000152,
+      8109.5876100007445,
+      7542.386918998091
+    ],
+    "positive_canary": true,
+    "absent_canary": true,
+    "not_comparable_to_ranked_search": true,
+    "input_send_ack_verified": true,
+    "cleanup": "close returned tab_not_found; subsequent terminal list for own benchmark worktree was empty; worktree stop reported zero remaining"
+  }
+}

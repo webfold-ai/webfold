@@ -1,0 +1,115 @@
+{
+ "when": "2026-11-13T05:04:01.322Z",
+ "results": [
+  {
+   "name": "header chips rendered",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "replay: titles found equals expected (46)",
+   "ok": true,
+   "detail": "found=46"
+  },
+  {
+   "name": "replay: documents downloaded = 180",
+   "ok": true,
+   "detail": "180"
+  },
+  {
+   "name": "replay: failures include the real 403/404/no-response probes",
+   "ok": true,
+   "detail": "11"
+  },
+  {
+   "name": "replay: processing routes shown",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "replay: fixture card labelled FIXTURE",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "view B: three panes",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "view B: round trip reported",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "view B: evidence panel opens with hash and licence",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "view B: original page image present",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "view B xlsx: cell grid with A1 coordinates",
+   "ok": true,
+   "detail": "B40 cells: 1"
+  },
+  {
+   "name": "view B xlsx: evidence shows sheet!cell",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "view B scanned: OCR route tag visible",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "view C: six tasks",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "view C: every task has a hand-verification record",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "view C: link opens the block in view B",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "view D: two scenarios",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "view D: highlighted change present",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "history: items rendered",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "sources: excluded sources listed",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mobile: no horizontal overflow of the page body",
+   "ok": true,
+   "detail": "390"
+  },
+  {
+   "name": "no console errors",
+   "ok": true,
+   "detail": ""
+  }
+ ]
+}

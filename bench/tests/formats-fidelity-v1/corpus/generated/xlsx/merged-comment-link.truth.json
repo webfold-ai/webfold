@@ -1,0 +1,35 @@
+{
+ "text": "Quarterly summary\nMetric\nValue\nLink\nDocs\n42\ndetails",
+ "tables": [
+  [
+   [
+    "Quarterly summary"
+   ],
+   [
+    "Metric",
+    "Value",
+    "Link"
+   ],
+   [
+    "Docs",
+    "42",
+    "details"
+   ]
+  ]
+ ],
+ "links": [
+  [
+   "details",
+   "https://example.org/docs"
+  ]
+ ],
+ "extra_text": "checked against ledger audit",
+ "category": "merged+links",
+ "headings": [],
+ "items": [],
+ "notes": [],
+ "images": 0,
+ "comments": [
+  "checked against ledger"
+ ]
+}

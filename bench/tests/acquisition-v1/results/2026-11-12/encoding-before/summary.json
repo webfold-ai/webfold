@@ -1,0 +1,1010 @@
+{
+ "cases": {
+  "conflict-header-1252-meta-utf8": {
+   "ctype": "text/html; charset=windows-1252",
+   "desc": "header windows-1252 (correct), meta says utf-8",
+   "klass": "conflict",
+   "truth": [
+    "Séan Ó Súilleabháin",
+    "Bjørn Åkesson",
+    "Müller",
+    "Nuñez",
+    "“reasonable grounds”",
+    "‘the Act’",
+    "s 18(1)(a) – (c)",
+    "§ 12",
+    "—",
+    "…"
+   ]
+  },
+  "conflict-header-utf8-meta-1250": {
+   "ctype": "text/html; charset=utf-8",
+   "desc": "header utf-8, meta windows-1250, body windows-1250 (meta is the truth)",
+   "klass": "conflict",
+   "truth": [
+    "Dvořák",
+    "Łukasz Żółkiewski",
+    "Šimek",
+    "Škoda Auto",
+    "Příliš žluťoučký kůň",
+    "„citát“",
+    "§ 12 odst. 3",
+    "–"
+   ]
+  },
+  "cp1250-as-latin1": {
+   "ctype": "text/html; charset=iso-8859-1",
+   "desc": "windows-1250 body labelled iso-8859-1 (indistinguishable from windows-1252 by label)",
+   "klass": "mislabelled",
+   "truth": [
+    "Dvořák",
+    "Łukasz Żółkiewski",
+    "Šimek",
+    "Škoda Auto",
+    "Příliš žluťoučký kůň",
+    "„citát“",
+    "§ 12 odst. 3",
+    "–"
+   ]
+  },
+  "cp1250-as-utf8": {
+   "ctype": "text/html; charset=utf-8",
+   "desc": "windows-1250 body wrongly labelled utf-8",
+   "klass": "mislabelled",
+   "truth": [
+    "Dvořák",
+    "Łukasz Żółkiewski",
+    "Šimek",
+    "Škoda Auto",
+    "Příliš žluťoučký kůň",
+    "„citát“",
+    "§ 12 odst. 3",
+    "–"
+   ]
+  },
+  "cp1250-header": {
+   "ctype": "text/html; charset=windows-1250",
+   "desc": "windows-1250 body, header windows-1250",
+   "klass": "declared",
+   "truth": [
+    "Dvořák",
+    "Łukasz Żółkiewski",
+    "Šimek",
+    "Škoda Auto",
+    "Příliš žluťoučký kůň",
+    "„citát“",
+    "§ 12 odst. 3",
+    "–"
+   ]
+  },
+  "cp1250-meta-only": {
+   "ctype": "text/html",
+   "desc": "windows-1250 body, no header charset, meta charset",
+   "klass": "declared",
+   "truth": [
+    "Dvořák",
+    "Łukasz Żółkiewski",
+    "Šimek",
+    "Škoda Auto",
+    "Příliš žluťoučký kůň",
+    "„citát“",
+    "§ 12 odst. 3",
+    "–"
+   ]
+  },
+  "cp1250-no-label": {
+   "ctype": "text/html",
+   "desc": "windows-1250 body, no header, no meta",
+   "klass": "unlabelled",
+   "truth": [
+    "Dvořák",
+    "Łukasz Żółkiewski",
+    "Šimek",
+    "Škoda Auto",
+    "Příliš žluťoučký kůň",
+    "„citát“",
+    "§ 12 odst. 3",
+    "–"
+   ]
+  },
+  "cp1252-as-latin1": {
+   "ctype": "text/html; charset=iso-8859-1",
+   "desc": "windows-1252 body labelled ISO-8859-1 (browsers treat it as windows-1252)",
+   "klass": "mislabelled",
+   "truth": [
+    "Séan Ó Súilleabháin",
+    "Bjørn Åkesson",
+    "Müller",
+    "Nuñez",
+    "“reasonable grounds”",
+    "‘the Act’",
+    "s 18(1)(a) – (c)",
+    "§ 12",
+    "—",
+    "…"
+   ]
+  },
+  "cp1252-as-utf8": {
+   "ctype": "text/html; charset=utf-8",
+   "desc": "windows-1252 body wrongly labelled utf-8",
+   "klass": "mislabelled",
+   "truth": [
+    "Séan Ó Súilleabháin",
+    "Bjørn Åkesson",
+    "Müller",
+    "Nuñez",
+    "“reasonable grounds”",
+    "‘the Act’",
+    "s 18(1)(a) – (c)",
+    "§ 12",
+    "—",
+    "…"
+   ]
+  },
+  "cp1252-header": {
+   "ctype": "text/html; charset=windows-1252",
+   "desc": "windows-1252 body, header windows-1252",
+   "klass": "declared",
+   "truth": [
+    "Séan Ó Súilleabháin",
+    "Bjørn Åkesson",
+    "Müller",
+    "Nuñez",
+    "“reasonable grounds”",
+    "‘the Act’",
+    "s 18(1)(a) – (c)",
+    "§ 12",
+    "—",
+    "…"
+   ]
+  },
+  "cp1252-meta-httpequiv": {
+   "ctype": "text/html",
+   "desc": "windows-1252 body, http-equiv content-type meta only",
+   "klass": "declared",
+   "truth": [
+    "Séan Ó Súilleabháin",
+    "Bjørn Åkesson",
+    "Müller",
+    "Nuñez",
+    "“reasonable grounds”",
+    "‘the Act’",
+    "s 18(1)(a) – (c)",
+    "§ 12",
+    "—",
+    "…"
+   ]
+  },
+  "cp1252-meta-only": {
+   "ctype": "text/html",
+   "desc": "windows-1252 body, no header charset, meta charset",
+   "klass": "declared",
+   "truth": [
+    "Séan Ó Súilleabháin",
+    "Bjørn Åkesson",
+    "Müller",
+    "Nuñez",
+    "“reasonable grounds”",
+    "‘the Act’",
+    "s 18(1)(a) – (c)",
+    "§ 12",
+    "—",
+    "…"
+   ]
+  },
+  "cp1252-no-label": {
+   "ctype": "text/html",
+   "desc": "windows-1252 body, no header, no meta",
+   "klass": "unlabelled",
+   "truth": [
+    "Séan Ó Súilleabháin",
+    "Bjørn Åkesson",
+    "Müller",
+    "Nuñez",
+    "“reasonable grounds”",
+    "‘the Act’",
+    "s 18(1)(a) – (c)",
+    "§ 12",
+    "—",
+    "…"
+   ]
+  },
+  "double-utf8-cz": {
+   "ctype": "text/html; charset=utf-8",
+   "desc": "same, Czech/Polish text",
+   "klass": "double",
+   "truth": [
+    "Dvořák",
+    "Łukasz Żółkiewski",
+    "Šimek",
+    "Škoda Auto",
+    "Příliš žluťoučký kůň",
+    "„citát“",
+    "§ 12 odst. 3",
+    "–"
+   ]
+  },
+  "double-utf8-header-utf8": {
+   "ctype": "text/html; charset=utf-8",
+   "desc": "UTF-8 read as windows-1252 and re-encoded; header utf-8",
+   "klass": "double",
+   "truth": [
+    "Séan Ó Súilleabháin",
+    "Bjørn Åkesson",
+    "Müller",
+    "Nuñez",
+    "“reasonable grounds”",
+    "‘the Act’",
+    "s 18(1)(a) – (c)",
+    "§ 12",
+    "—",
+    "…"
+   ]
+  },
+  "heldout-fr-cp1252-no-label": {
+   "ctype": "text/html",
+   "desc": "French/Spanish windows-1252, no label",
+   "klass": "heldout",
+   "truth": [
+    "Françoise Müller",
+    "señor Núñez",
+    "l’œuvre de Gaëtan Éluard",
+    "« conditions générales »",
+    "art. 5 § 2…"
+   ]
+  },
+  "heldout-fr-double-utf8": {
+   "ctype": "text/html; charset=utf-8",
+   "desc": "French/Spanish double-encoded",
+   "klass": "heldout",
+   "truth": [
+    "Françoise Müller",
+    "señor Núñez",
+    "l’œuvre de Gaëtan Éluard",
+    "« conditions générales »",
+    "art. 5 § 2…"
+   ]
+  },
+  "heldout-hu-cp1250-as-utf8": {
+   "ctype": "text/html; charset=utf-8",
+   "desc": "Hungarian windows-1250 labelled utf-8",
+   "klass": "heldout",
+   "truth": [
+    "Kovács Árpád",
+    "Őri Ferenc",
+    "„szerződés”",
+    "12. § (3)"
+   ]
+  },
+  "heldout-pl-cp1250-no-label": {
+   "ctype": "text/html",
+   "desc": "Polish windows-1250, no label",
+   "klass": "heldout",
+   "truth": [
+    "Bogusław Wałęsa",
+    "Łodzi",
+    "„wyrok”",
+    "art. 12 § 3"
+   ]
+  },
+  "heldout-sk-cp1250-as-latin1": {
+   "ctype": "text/html; charset=iso-8859-1",
+   "desc": "Slovak windows-1250 labelled iso-8859-1",
+   "klass": "heldout",
+   "truth": [
+    "Ľudovít Štúr",
+    "Dušan Hrubý",
+    "„rozsudok“",
+    "§ 7 ods. 2",
+    "ťažkosti s ňou"
+   ]
+  },
+  "mixed-utf8-and-cp1252": {
+   "ctype": "text/html; charset=utf-8",
+   "desc": "UTF-8 results list plus a windows-1252 excerpt in the same document",
+   "klass": "mixed",
+   "truth": [
+    "Dvořák",
+    "Müller",
+    "Séan Ó Súilleabháin",
+    "Nuñez",
+    "“reasonable grounds”",
+    "s 18(1)(a) – § 12 —",
+    "Bjørn Åkesson’s",
+    "…"
+   ]
+  },
+  "rtf-cp1250": {
+   "ctype": "application/rtf",
+   "desc": "RTF with \\ansicpg1250 hex escapes",
+   "klass": "document",
+   "truth": [
+    "Škoda Auto",
+    "Dvořák",
+    "Łukasz Żółkiewski",
+    "„citát“",
+    "§ 12 odst. 3",
+    "–"
+   ]
+  },
+  "txt-cp1250-header": {
+   "ctype": "text/plain; charset=windows-1250",
+   "desc": "text/plain windows-1250, header",
+   "klass": "document",
+   "truth": [
+    "Škoda Auto",
+    "Dvořák",
+    "Łukasz Żółkiewski",
+    "„citát“",
+    "§ 12 odst. 3",
+    "–"
+   ]
+  },
+  "txt-cp1252-header": {
+   "ctype": "text/plain; charset=windows-1252",
+   "desc": "text/plain windows-1252, header",
+   "klass": "document",
+   "truth": [
+    "Séan Ó Súilleabháin",
+    "Bjørn Åkesson",
+    "“reasonable grounds”",
+    "‘the Act’",
+    "§ 12",
+    "—",
+    "…"
+   ]
+  },
+  "txt-cp1252-no-label": {
+   "ctype": "text/plain",
+   "desc": "text/plain windows-1252, no charset",
+   "klass": "document",
+   "truth": [
+    "Séan Ó Súilleabháin",
+    "Bjørn Åkesson",
+    "“reasonable grounds”",
+    "‘the Act’",
+    "§ 12",
+    "—",
+    "…"
+   ]
+  },
+  "utf8-no-label": {
+   "ctype": "text/html",
+   "desc": "UTF-8 body, no header, no meta",
+   "klass": "unlabelled",
+   "truth": [
+    "Séan Ó Súilleabháin",
+    "Bjørn Åkesson",
+    "Müller",
+    "Nuñez",
+    "“reasonable grounds”",
+    "‘the Act’",
+    "s 18(1)(a) – (c)",
+    "§ 12",
+    "—",
+    "…"
+   ]
+  }
+ },
+ "date": "2026-11-12",
+ "label": "webfold-base ede592c",
+ "summary": {
+  "bs4(bytes)": {
+   "by_klass": {
+    "conflict": [
+     1,
+     2
+    ],
+    "declared": [
+     4,
+     5
+    ],
+    "double": [
+     0,
+     2
+    ],
+    "heldout": [
+     3,
+     5
+    ],
+    "mislabelled": [
+     2,
+     4
+    ],
+    "mixed": [
+     0,
+     1
+    ],
+    "unlabelled": [
+     2,
+     3
+    ]
+   },
+   "cases_full": 12,
+   "cases_scored": 22,
+   "empty_cases": 0,
+   "fffd_cases": 6,
+   "moji_cases": 3,
+   "tok": {
+    "name": [
+     55,
+     88
+    ],
+    "punct": [
+     28,
+     58
+    ],
+    "ref": [
+     18,
+     31
+    ]
+   }
+  },
+  "chardet+bs4": {
+   "by_klass": {
+    "conflict": [
+     2,
+     2
+    ],
+    "declared": [
+     4,
+     5
+    ],
+    "document": [
+     3,
+     4
+    ],
+    "double": [
+     0,
+     2
+    ],
+    "heldout": [
+     3,
+     5
+    ],
+    "mislabelled": [
+     2,
+     4
+    ],
+    "mixed": [
+     0,
+     1
+    ],
+    "unlabelled": [
+     2,
+     3
+    ]
+   },
+   "cases_full": 16,
+   "cases_scored": 26,
+   "empty_cases": 0,
+   "fffd_cases": 0,
+   "moji_cases": 3,
+   "tok": {
+    "name": [
+     62,
+     98
+    ],
+    "punct": [
+     42,
+     70
+    ],
+    "ref": [
+     23,
+     35
+    ]
+   }
+  },
+  "charset-normalizer+bs4": {
+   "by_klass": {
+    "conflict": [
+     1,
+     2
+    ],
+    "declared": [
+     4,
+     5
+    ],
+    "document": [
+     0,
+     4
+    ],
+    "double": [
+     0,
+     2
+    ],
+    "heldout": [
+     3,
+     5
+    ],
+    "mislabelled": [
+     2,
+     4
+    ],
+    "mixed": [
+     0,
+     1
+    ],
+    "unlabelled": [
+     2,
+     3
+    ]
+   },
+   "cases_full": 12,
+   "cases_scored": 26,
+   "empty_cases": 0,
+   "fffd_cases": 0,
+   "moji_cases": 3,
+   "tok": {
+    "name": [
+     64,
+     98
+    ],
+    "punct": [
+     60,
+     70
+    ],
+    "ref": [
+     32,
+     35
+    ]
+   }
+  },
+  "inscriptis(r.text)": {
+   "by_klass": {
+    "conflict": [
+     1,
+     2
+    ],
+    "declared": [
+     2,
+     5
+    ],
+    "double": [
+     0,
+     2
+    ],
+    "heldout": [
+     0,
+     5
+    ],
+    "mislabelled": [
+     0,
+     4
+    ],
+    "mixed": [
+     0,
+     1
+    ],
+    "unlabelled": [
+     0,
+     3
+    ]
+   },
+   "cases_full": 3,
+   "cases_scored": 22,
+   "empty_cases": 0,
+   "fffd_cases": 5,
+   "moji_cases": 4,
+   "tok": {
+    "name": [
+     36,
+     88
+    ],
+    "punct": [
+     11,
+     58
+    ],
+    "ref": [
+     17,
+     31
+    ]
+   }
+  },
+  "playwright-chromium": {
+   "by_klass": {
+    "conflict": [
+     1,
+     2
+    ],
+    "declared": [
+     5,
+     5
+    ],
+    "document": [
+     3,
+     4
+    ],
+    "double": [
+     0,
+     2
+    ],
+    "heldout": [
+     2,
+     5
+    ],
+    "mislabelled": [
+     1,
+     4
+    ],
+    "mixed": [
+     0,
+     1
+    ],
+    "unlabelled": [
+     2,
+     3
+    ]
+   },
+   "cases_full": 14,
+   "cases_scored": 26,
+   "empty_cases": 1,
+   "fffd_cases": 5,
+   "moji_cases": 4,
+   "tok": {
+    "name": [
+     58,
+     98
+    ],
+    "punct": [
+     47,
+     70
+    ],
+    "ref": [
+     25,
+     35
+    ]
+   }
+  },
+  "requests+bs4(r.text)": {
+   "by_klass": {
+    "conflict": [
+     1,
+     2
+    ],
+    "declared": [
+     2,
+     5
+    ],
+    "document": [
+     2,
+     4
+    ],
+    "double": [
+     0,
+     2
+    ],
+    "heldout": [
+     0,
+     5
+    ],
+    "mislabelled": [
+     0,
+     4
+    ],
+    "mixed": [
+     0,
+     1
+    ],
+    "unlabelled": [
+     0,
+     3
+    ]
+   },
+   "cases_full": 5,
+   "cases_scored": 26,
+   "empty_cases": 0,
+   "fffd_cases": 5,
+   "moji_cases": 4,
+   "tok": {
+    "name": [
+     43,
+     98
+    ],
+    "punct": [
+     17,
+     70
+    ],
+    "ref": [
+     20,
+     35
+    ]
+   }
+  },
+  "trafilatura(bytes)": {
+   "by_klass": {
+    "conflict": [
+     1,
+     2
+    ],
+    "declared": [
+     4,
+     5
+    ],
+    "double": [
+     0,
+     2
+    ],
+    "heldout": [
+     3,
+     5
+    ],
+    "mislabelled": [
+     2,
+     4
+    ],
+    "mixed": [
+     0,
+     1
+    ],
+    "unlabelled": [
+     2,
+     3
+    ]
+   },
+   "cases_full": 12,
+   "cases_scored": 22,
+   "empty_cases": 0,
+   "fffd_cases": 0,
+   "moji_cases": 3,
+   "tok": {
+    "name": [
+     61,
+     88
+    ],
+    "punct": [
+     50,
+     58
+    ],
+    "ref": [
+     29,
+     31
+    ]
+   }
+  },
+  "webfold-chunk": {
+   "by_klass": {
+    "conflict": [
+     0,
+     2
+    ],
+    "declared": [
+     0,
+     5
+    ],
+    "document": [
+     0,
+     4
+    ],
+    "double": [
+     0,
+     2
+    ],
+    "heldout": [
+     0,
+     5
+    ],
+    "mislabelled": [
+     0,
+     4
+    ],
+    "mixed": [
+     0,
+     1
+    ],
+    "unlabelled": [
+     1,
+     3
+    ]
+   },
+   "cases_full": 1,
+   "cases_scored": 26,
+   "empty_cases": 0,
+   "fffd_cases": 21,
+   "moji_cases": 3,
+   "tok": {
+    "name": [
+     8,
+     98
+    ],
+    "punct": [
+     5,
+     70
+    ],
+    "ref": [
+     4,
+     35
+    ]
+   }
+  },
+  "webfold-convert-file": {
+   "by_klass": {
+    "document": [
+     1,
+     4
+    ]
+   },
+   "cases_full": 1,
+   "cases_scored": 4,
+   "empty_cases": 3,
+   "fffd_cases": 0,
+   "moji_cases": 0,
+   "tok": {
+    "name": [
+     3,
+     10
+    ],
+    "punct": [
+     2,
+     12
+    ],
+    "ref": [
+     1,
+     4
+    ]
+   }
+  },
+  "webfold-fetch": {
+   "by_klass": {
+    "conflict": [
+     0,
+     2
+    ],
+    "declared": [
+     0,
+     5
+    ],
+    "document": [
+     0,
+     4
+    ],
+    "double": [
+     0,
+     2
+    ],
+    "heldout": [
+     0,
+     5
+    ],
+    "mislabelled": [
+     0,
+     4
+    ],
+    "mixed": [
+     0,
+     1
+    ],
+    "unlabelled": [
+     1,
+     3
+    ]
+   },
+   "cases_full": 1,
+   "cases_scored": 26,
+   "empty_cases": 0,
+   "fffd_cases": 21,
+   "moji_cases": 3,
+   "tok": {
+    "name": [
+     8,
+     98
+    ],
+    "punct": [
+     5,
+     70
+    ],
+    "ref": [
+     4,
+     35
+    ]
+   }
+  },
+  "webfold-scrape-file": {
+   "by_klass": {
+    "conflict": [
+     0,
+     2
+    ],
+    "declared": [
+     0,
+     5
+    ],
+    "double": [
+     0,
+     2
+    ],
+    "heldout": [
+     0,
+     5
+    ],
+    "mislabelled": [
+     0,
+     4
+    ],
+    "mixed": [
+     0,
+     1
+    ],
+    "unlabelled": [
+     1,
+     3
+    ]
+   },
+   "cases_full": 1,
+   "cases_scored": 22,
+   "empty_cases": 18,
+   "fffd_cases": 0,
+   "moji_cases": 3,
+   "tok": {
+    "name": [
+     4,
+     88
+    ],
+    "punct": [
+     5,
+     58
+    ],
+    "ref": [
+     4,
+     31
+    ]
+   }
+  },
+  "webfold-workflow": {
+   "by_klass": {
+    "conflict": [
+     1,
+     2
+    ],
+    "declared": [
+     5,
+     5
+    ],
+    "document": [
+     2,
+     4
+    ],
+    "double": [
+     0,
+     2
+    ],
+    "heldout": [
+     0,
+     5
+    ],
+    "mislabelled": [
+     1,
+     4
+    ],
+    "mixed": [
+     0,
+     1
+    ],
+    "unlabelled": [
+     1,
+     3
+    ]
+   },
+   "cases_full": 10,
+   "cases_scored": 26,
+   "empty_cases": 0,
+   "fffd_cases": 10,
+   "moji_cases": 3,
+   "tok": {
+    "name": [
+     46,
+     98
+    ],
+    "punct": [
+     38,
+     70
+    ],
+    "ref": [
+     20,
+     35
+    ]
+   }
+  }
+ },
+ "webfold": "/tmp/acq-bin/webfold-base"
+}

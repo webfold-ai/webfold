@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": -32601,
+    "message": "Page.captureScreenshot is not supported by webfold's CDP subset"
+  },
+  "id": 3
+}

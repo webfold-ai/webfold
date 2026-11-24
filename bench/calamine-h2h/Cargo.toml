@@ -1,0 +1,15 @@
+[package]
+name = "webfold-calamine-h2h"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+baseline = { package = "calamine", git = "https://github.com/tafia/calamine", rev = "0af05f4f6030351e3b8a999ea0810c8618368776" }
+apeiron_reader = { package = "calamine", git = "https://github.com/Ptyktos/calamine-apeiron", rev = "ec31d2d5a6b15f55988a5e90bb08494a800d421a" }
+serde_json = "1"
+sha2 = "0.10"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

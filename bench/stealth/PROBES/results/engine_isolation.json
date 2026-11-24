@@ -1,0 +1,182 @@
+{
+  "no_webdriver.html": {
+    "webfold_stealth": {
+      "navigate": {
+        "id": 5,
+        "result": {
+          "errorText": null,
+          "frameId": "10",
+          "loaderId": "loader-1",
+          "responseCode": 200,
+          "responseHeaders": [
+            {
+              "name": "content-length",
+              "value": "164"
+            },
+            {
+              "name": "server",
+              "value": "SimpleHTTP/0.6 Python/3.13.7"
+            },
+            {
+              "name": "content-type",
+              "value": "text/html"
+            },
+            {
+              "name": "last-modified",
+              "value": "Tue, 29 Sep 2026 09:47:42 GMT"
+            },
+            {
+              "name": "date",
+              "value": "Tue, 29 Sep 2026 09:49:40 GMT"
+            }
+          ]
+        },
+        "sessionId": "10"
+      },
+      "title_after": {
+        "id": 6,
+        "result": {
+          "exceptionDetails": null,
+          "result": {
+            "type": "string",
+            "value": "OK_NO_WEBDRIVER"
+          }
+        },
+        "sessionId": "10"
+      }
+    },
+    "webfold_nostealth": {
+      "navigate": {
+        "id": 5,
+        "result": {
+          "errorText": null,
+          "frameId": "16",
+          "loaderId": "loader-1",
+          "responseCode": 200,
+          "responseHeaders": [
+            {
+              "name": "content-length",
+              "value": "164"
+            },
+            {
+              "name": "server",
+              "value": "SimpleHTTP/0.6 Python/3.13.7"
+            },
+            {
+              "name": "content-type",
+              "value": "text/html"
+            },
+            {
+              "name": "last-modified",
+              "value": "Tue, 29 Sep 2026 09:47:42 GMT"
+            },
+            {
+              "name": "date",
+              "value": "Tue, 29 Sep 2026 09:49:41 GMT"
+            }
+          ]
+        },
+        "sessionId": "16"
+      },
+      "title_after": {
+        "id": 6,
+        "result": {
+          "exceptionDetails": null,
+          "result": {
+            "type": "string",
+            "value": "OK_NO_WEBDRIVER"
+          }
+        },
+        "sessionId": "16"
+      }
+    }
+  },
+  "read_webdriver.html": {
+    "webfold_stealth": {
+      "navigate": {
+        "error": {
+          "code": -32000,
+          "message": "script error: lift stmt: unsupported DOM assignment value for document.title"
+        },
+        "id": 5,
+        "sessionId": "11"
+      },
+      "title_after": {
+        "id": 6,
+        "result": {
+          "exceptionDetails": null,
+          "result": {
+            "type": "string",
+            "value": "probe"
+          }
+        },
+        "sessionId": "11"
+      }
+    },
+    "webfold_nostealth": {
+      "navigate": {
+        "error": {
+          "code": -32000,
+          "message": "script error: lift stmt: unsupported DOM assignment value for document.title"
+        },
+        "id": 5,
+        "sessionId": "17"
+      },
+      "title_after": {
+        "id": 6,
+        "result": {
+          "exceptionDetails": null,
+          "result": {
+            "type": "string",
+            "value": "probe"
+          }
+        },
+        "sessionId": "17"
+      }
+    }
+  },
+  "define_webdriver.html": {
+    "webfold_stealth": {
+      "navigate": {
+        "error": {
+          "code": -32000,
+          "message": "script error: eval stmt: cannot apply function to Str(\"navigator\")"
+        },
+        "id": 5,
+        "sessionId": "12"
+      },
+      "title_after": {
+        "id": 6,
+        "result": {
+          "exceptionDetails": null,
+          "result": {
+            "type": "string",
+            "value": "probe"
+          }
+        },
+        "sessionId": "12"
+      }
+    },
+    "webfold_nostealth": {
+      "navigate": {
+        "error": {
+          "code": -32000,
+          "message": "script error: eval stmt: cannot apply function to Str(\"navigator\")"
+        },
+        "id": 5,
+        "sessionId": "18"
+      },
+      "title_after": {
+        "id": 6,
+        "result": {
+          "exceptionDetails": null,
+          "result": {
+            "type": "string",
+            "value": "probe"
+          }
+        },
+        "sessionId": "18"
+      }
+    }
+  }
+}

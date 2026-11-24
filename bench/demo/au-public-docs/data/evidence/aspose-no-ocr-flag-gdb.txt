@@ -1,0 +1,19 @@
+# gdb backtrace of 'webfold pdf <C1930A00018 as-made PDF (Aspose.Pdf 10.1.0)> --no-ocr', 3 s after start, release binary 4933595814c98e63
+Thread 2 (Thread 0x7f0f0b3ff6c0 (LWP 13138) "webfold"):
+#0  __GI___clock_nanosleep (clock_id=1, flags=0, req=0x7f0f0b3fe8d8, rem=0x7f0f0b3fe8d8) at ../sysdeps/unix/sysv/linux/clock_nanosleep.c:78
+#1  std::thread::functions::sleep ()
+#2  superdocuments::pdf::run_bounded ()
+#3  std::sys::backtrace::__rust_begin_short_backtrace::<…>::{closure#3}>::{closure#11}::{closure#0}::{closure#0}::{closure#0}, core::result::Result<(u32, f64, alloc::string::String), std::io::error::Error>> ()
+#4  <…>::{closure#3}>::{closure#11}::{closure#0}::{closure#0}::{closure#0}, core::result::Result<(u32, f64, alloc::string::String), std::io::error::Error>>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtabl
+#5  <std::sys::thread::unix::Thread>::new::thread_start ()
+#6  start_thread (arg=<optimized out>) at ./nptl/pthread_create.c:447
+#7  clone3 () at ../sysdeps/unix/sysv/linux/x86_64/clone3.S:78
+Thread 1 (Thread 0x7f0f0b6d8d80 (LWP 13110) "webfold"):
+#0  __futex_abstimed_wait_common64 (private=128, cancel=true, abstime=0x0, op=265, expected=13138, futex_word=0x7f0f0b3ff990) at ./nptl/futex-internal.c:57
+#1  __futex_abstimed_wait_common (cancel=true, private=128, abstime=0x0, clockid=0, expected=13138, futex_word=0x7f0f0b3ff990) at ./nptl/futex-internal.c:87
+#2  __GI___futex_abstimed_wait_cancelable64 (futex_word=futex_word@entry=0x7f0f0b3ff990, expected=13138, clockid=clockid@entry=0, abstime=abstime@entry=0x0, private=private@entry=128) at ./nptl/futex-internal.c:139
+#3  __pthread_clockjoin_ex (threadid=139702589978304, thread_return=0x0, clockid=0, abstime=0x0, block=<optimized out>) at ./nptl/pthread_join_common.c:102
+#4  <std::sys::thread::unix::Thread>::join ()
+#5  <…>>>::join ()
+#6  <…>>>, superdocuments::pdf::tesseract_ocr_pages<&std::path::Path, &mut superdocuments::pdf::extract_file_with_ocr_options<&str>::{closure#3}>::{closure#11}::{closure#0}::{closure#1}> as core::iter::traits::iterator::Iterator
+#7  <…>> as alloc::vec::spec_from_iter::SpecFromIter<core::result::Result<(u32, f64, alloc::string::String), std::io::error::Error>, core::iter::adapters::map::Map<…>>>, superdocuments::pdf::tesseract_ocr_pages<&std::path::Pat

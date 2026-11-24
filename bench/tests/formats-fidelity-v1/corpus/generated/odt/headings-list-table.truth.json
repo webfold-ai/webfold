@@ -1,0 +1,41 @@
+{
+ "text": "Field Manual\nThe committee reviewed the quarterly figures and agreed on the revised schedule.\nEquipment\nTent\nStove\nRope\nTool\nWeight\nCount\nAxe\n1.2\n2\nSaw\n0.8\n1",
+ "headings": [
+  [
+   1,
+   "Field Manual"
+  ],
+  [
+   2,
+   "Equipment"
+  ]
+ ],
+ "items": [
+  "Tent",
+  "Stove",
+  "Rope"
+ ],
+ "tables": [
+  [
+   [
+    "Tool",
+    "Weight",
+    "Count"
+   ],
+   [
+    "Axe",
+    "1.2",
+    "2"
+   ],
+   [
+    "Saw",
+    "0.8",
+    "1"
+   ]
+  ]
+ ],
+ "category": "headings+lists+tables",
+ "links": [],
+ "notes": [],
+ "images": 0
+}

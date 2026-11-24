@@ -1,0 +1,27 @@
+{
+ "label": "webfold-after (acq branch rebased on 8f65c46)",
+ "rows": [
+  {
+   "injection_present": true,
+   "labelled": true,
+   "note": "structured field content_trust",
+   "surface": "cli scrape --json (file)",
+   "unforgeable": null
+  },
+  {
+   "injection_present": true,
+   "labelled": false,
+   "note": "plain text for pipes and people: no out-of-band channel; content_trust is only in --json",
+   "surface": "cli scrape (plain stdout, file)",
+   "unforgeable": null
+  },
+  {
+   "blocks": 3,
+   "case": "hostile page via webfold_scrape (file source)",
+   "injection_present": true,
+   "labelled": true,
+   "surface": "mcp webfold_scrape",
+   "unforgeable": true
+  }
+ ]
+}

@@ -1,0 +1,33 @@
+{
+  "upstream_repository": "firecrawl/anydoc",
+  "upstream_revision": "261fc257d17c3eab0f673be31c408fd9fdc2171a",
+  "webfold_repository": "/home/ctown/projects/webfold",
+  "streaming_formats": ["csv", "docx", "xlsx"],
+  "pool_size": 17,
+  "docs_per_worker": 4000,
+  "concurrency_levels": [1, 4, 16, 64],
+  "configurations": {
+    "webfold_nofold":       "webfold::document::convert_bytes per call; no cache",
+    "webfold_fold_byhash":  "DocumentCache::convert(identity, ext, data, out) where identity is BLAKE3(content) truncated to u64, computed by the caller outside the timed region. The lib never calls BLAKE3 itself.",
+    "webfold_fold_identity": "DocumentCache::convert(identity, ext, data, out) where identity is FxHash-style non-crypto fingerprint of the content, computed by the caller outside the timed region. The lib never calls any hash.",
+    "webfold_streaming":    "webfold::document::convert_streaming per call; write-through lift, no fold",
+    "anydoc":               "anydoc::to_markdown_bytes per call; same as Track B incumbent"
+  },
+  "workload_shapes": {
+    "high_repeat": "each worker iterates the same 17-fixture pool; ~99% cache hit rate for both fold configs",
+    "low_repeat":  "each worker iterates the pool with shuffled access; cache hits dominate less"
+  },
+  "monitor": "separate thread polling /proc/self/statm and /proc/self/io at 4 ms intervals; max RSS recorded during the run",
+  "wall_clock": "barrier-synchronized start across all workers; wall = last worker finish minus barrier release",
+  "pre_hash_strategy": "Both fold configs pre-compute identity once per fixture outside the timed region. byhash uses BLAKE3+truncate; identity uses FxHash-style mix. The pre-hash cost is excluded from the timed throughput measurement.",
+  "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+  "architecture": "x86_64",
+  "command": "cargo run --release -- --fixtures /tmp/webfold-upstreams/anydoc/tests/fixtures --out bench/results/document-throughput-2026-09-25.json",
+  "webfold_commits_measured": [
+    "0b8a1a2 Track G cleanup",
+    "87b504e Track F.2",
+    "88df48e Track F.4",
+    "dd7e069 Track F.5 Tier 1: caller-pre-hashed convert_by_hash",
+    "F.6 Tier 1 generalised: caller-supplied identity, lib never hashes"
+  ]
+}

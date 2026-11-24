@@ -1,0 +1,17 @@
+{
+  "benchmark": "document-rust-cold-hot-2026-09-24",
+  "anydoc_commit": "261fc257d17c3eab0f673be31c408fd9fdc2171a",
+  "webfold_commit": "614483614e4e3c9047db3ceca9d696dfe2fca126",
+  "hashtrinity_commit": "399783a1b0b81de21d8625dbd39546fcd71903c7",
+  "apeiron_commit": "3799577432731d8bda9574bb1c3c07ec73f82949",
+  "webfold_document_sha256": "36c4b37a140c10f699e0d28f45d7f58607cf3d17757db228fa522987e14a90a7",
+  "webfold_signature_sha256": "82d0cdb8c0fec65ca2acc1857eab93b550d5924c1dbd8d790d09b3849dd1ca81",
+  "webfold_manifest_sha256": "b2d652018bbfc7a40a31187a803be15f17f89071c56b7c9f3a7d25e7e2ff7793",
+  "runner_sha256": "009220fbfec19c32d9c8b04994bbcd455f2d846392ce54b544c93e39b8e99cb7",
+  "fixture_manifest_sha256": "7910f0a44192e66e2799cb1636ab5f32972ee477663d197782dce844fa833454",
+  "binary_sha256": "0aa00fea10d8007c5828482885dcb192cfba1b5fe6dd72c0776dc99dd0a1db10",
+  "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+  "cpu": "13th Gen Intel(R) Core(TM) i5-1340P",
+  "hashtrinity_manifest_sha256": "4f2bfafa06697bfc887b536045f9ae7b6307067034eb039c2892cec94d2675bb",
+  "apeiron_manifest_sha256": "299ec25f219734fdd6254a000f511742c603e7e8d1b1d8818078b3e111444b4d"
+}

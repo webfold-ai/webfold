@@ -1,0 +1,27 @@
+{
+ "label": "webfold-base ede592c",
+ "rows": [
+  {
+   "injection_present": true,
+   "labelled": false,
+   "note": "no trust field in the JSON",
+   "surface": "cli scrape --json (file)",
+   "unforgeable": null
+  },
+  {
+   "injection_present": true,
+   "labelled": false,
+   "note": "plain text for pipes and people: no out-of-band channel; content_trust is only in --json",
+   "surface": "cli scrape (plain stdout, file)",
+   "unforgeable": null
+  },
+  {
+   "blocks": 1,
+   "case": "hostile page via webfold_scrape (file source)",
+   "injection_present": true,
+   "labelled": false,
+   "surface": "mcp webfold_scrape",
+   "unforgeable": false
+  }
+ ]
+}

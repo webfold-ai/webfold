@@ -1,0 +1,2013 @@
+{
+ "summary": {
+  "docs": 200,
+  "pages": 200,
+  "spurious_breaks_per_page": 0.775,
+  "merged_lines_per_page": 0.105,
+  "spurious_per_1000_adjacent_pairs": 2.923866294423904,
+  "merged_per_1000_adjacent_pairs": 0.39613672376065795,
+  "coverage_mean": 0.899488316403555
+ },
+ "docs": {
+  "01030000000001": {
+   "ref_words": 451,
+   "out_words": 449,
+   "matched": 444,
+   "coverage": 0.9844789356984479,
+   "pairs": 440,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000002": {
+   "ref_words": 450,
+   "out_words": 449,
+   "matched": 437,
+   "coverage": 0.9711111111111111,
+   "pairs": 429,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000003": {
+   "ref_words": 435,
+   "out_words": 432,
+   "matched": 422,
+   "coverage": 0.9701149425287356,
+   "pairs": 414,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000004": {
+   "ref_words": 396,
+   "out_words": 390,
+   "matched": 383,
+   "coverage": 0.9671717171717171,
+   "pairs": 376,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000005": {
+   "ref_words": 38,
+   "out_words": 40,
+   "matched": 35,
+   "coverage": 0.9210526315789473,
+   "pairs": 31,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000006": {
+   "ref_words": 36,
+   "out_words": 37,
+   "matched": 35,
+   "coverage": 0.9722222222222222,
+   "pairs": 33,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000007": {
+   "ref_words": 358,
+   "out_words": 356,
+   "matched": 349,
+   "coverage": 0.9748603351955307,
+   "pairs": 341,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000008": {
+   "ref_words": 647,
+   "out_words": 625,
+   "matched": 512,
+   "coverage": 0.7913446676970634,
+   "pairs": 493,
+   "spurious": 3,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000009": {
+   "ref_words": 300,
+   "out_words": 285,
+   "matched": 225,
+   "coverage": 0.75,
+   "pairs": 216,
+   "spurious": 2,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000010": {
+   "ref_words": 307,
+   "out_words": 329,
+   "matched": 273,
+   "coverage": 0.8892508143322475,
+   "pairs": 257,
+   "spurious": 2,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000011": {
+   "ref_words": 483,
+   "out_words": 468,
+   "matched": 428,
+   "coverage": 0.8861283643892339,
+   "pairs": 410,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000012": {
+   "ref_words": 380,
+   "out_words": 371,
+   "matched": 362,
+   "coverage": 0.9526315789473684,
+   "pairs": 352,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000013": {
+   "ref_words": 395,
+   "out_words": 384,
+   "matched": 373,
+   "coverage": 0.9443037974683545,
+   "pairs": 361,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000014": {
+   "ref_words": 381,
+   "out_words": 389,
+   "matched": 357,
+   "coverage": 0.937007874015748,
+   "pairs": 345,
+   "spurious": 2,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000015": {
+   "ref_words": 224,
+   "out_words": 263,
+   "matched": 218,
+   "coverage": 0.9732142857142857,
+   "pairs": 213,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000016": {
+   "ref_words": 173,
+   "out_words": 4,
+   "matched": 4,
+   "coverage": 0.023121387283236993,
+   "pairs": 2,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000017": {
+   "ref_words": 301,
+   "out_words": 300,
+   "matched": 298,
+   "coverage": 0.9900332225913622,
+   "pairs": 295,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000018": {
+   "ref_words": 134,
+   "out_words": 1,
+   "matched": 1,
+   "coverage": 0.007462686567164179,
+   "pairs": 0,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000019": {
+   "ref_words": 320,
+   "out_words": 320,
+   "matched": 320,
+   "coverage": 1.0,
+   "pairs": 319,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000020": {
+   "ref_words": 227,
+   "out_words": 226,
+   "matched": 225,
+   "coverage": 0.9911894273127754,
+   "pairs": 223,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000021": {
+   "ref_words": 315,
+   "out_words": 315,
+   "matched": 315,
+   "coverage": 1.0,
+   "pairs": 314,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000022": {
+   "ref_words": 424,
+   "out_words": 424,
+   "matched": 421,
+   "coverage": 0.9929245283018868,
+   "pairs": 418,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000023": {
+   "ref_words": 432,
+   "out_words": 431,
+   "matched": 430,
+   "coverage": 0.9953703703703703,
+   "pairs": 428,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000024": {
+   "ref_words": 419,
+   "out_words": 417,
+   "matched": 415,
+   "coverage": 0.9904534606205251,
+   "pairs": 412,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000025": {
+   "ref_words": 374,
+   "out_words": 374,
+   "matched": 374,
+   "coverage": 1.0,
+   "pairs": 373,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000026": {
+   "ref_words": 371,
+   "out_words": 370,
+   "matched": 369,
+   "coverage": 0.9946091644204852,
+   "pairs": 367,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000027": {
+   "ref_words": 115,
+   "out_words": 139,
+   "matched": 79,
+   "coverage": 0.6869565217391305,
+   "pairs": 52,
+   "spurious": 2,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000028": {
+   "ref_words": 533,
+   "out_words": 528,
+   "matched": 522,
+   "coverage": 0.9793621013133208,
+   "pairs": 512,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000029": {
+   "ref_words": 609,
+   "out_words": 598,
+   "matched": 591,
+   "coverage": 0.9704433497536946,
+   "pairs": 578,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000030": {
+   "ref_words": 570,
+   "out_words": 560,
+   "matched": 530,
+   "coverage": 0.9298245614035088,
+   "pairs": 515,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000031": {
+   "ref_words": 527,
+   "out_words": 504,
+   "matched": 472,
+   "coverage": 0.8956356736242884,
+   "pairs": 459,
+   "spurious": 0,
+   "merged": 1,
+   "pages": 1
+  },
+  "01030000000032": {
+   "ref_words": 319,
+   "out_words": 316,
+   "matched": 303,
+   "coverage": 0.9498432601880877,
+   "pairs": 291,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000033": {
+   "ref_words": 367,
+   "out_words": 352,
+   "matched": 340,
+   "coverage": 0.9264305177111717,
+   "pairs": 321,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000034": {
+   "ref_words": 351,
+   "out_words": 329,
+   "matched": 313,
+   "coverage": 0.8917378917378918,
+   "pairs": 284,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000035": {
+   "ref_words": 340,
+   "out_words": 322,
+   "matched": 309,
+   "coverage": 0.9088235294117647,
+   "pairs": 285,
+   "spurious": 1,
+   "merged": 1,
+   "pages": 1
+  },
+  "01030000000036": {
+   "ref_words": 451,
+   "out_words": 462,
+   "matched": 398,
+   "coverage": 0.8824833702882483,
+   "pairs": 381,
+   "spurious": 0,
+   "merged": 1,
+   "pages": 1
+  },
+  "01030000000037": {
+   "ref_words": 383,
+   "out_words": 396,
+   "matched": 353,
+   "coverage": 0.9216710182767625,
+   "pairs": 330,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000038": {
+   "ref_words": 348,
+   "out_words": 386,
+   "matched": 344,
+   "coverage": 0.9885057471264368,
+   "pairs": 305,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000039": {
+   "ref_words": 256,
+   "out_words": 272,
+   "matched": 228,
+   "coverage": 0.890625,
+   "pairs": 208,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000040": {
+   "ref_words": 404,
+   "out_words": 411,
+   "matched": 404,
+   "coverage": 1.0,
+   "pairs": 396,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000041": {
+   "ref_words": 380,
+   "out_words": 389,
+   "matched": 320,
+   "coverage": 0.8421052631578947,
+   "pairs": 305,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000042": {
+   "ref_words": 445,
+   "out_words": 445,
+   "matched": 437,
+   "coverage": 0.9820224719101124,
+   "pairs": 428,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000043": {
+   "ref_words": 284,
+   "out_words": 308,
+   "matched": 284,
+   "coverage": 1.0,
+   "pairs": 259,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000044": {
+   "ref_words": 43,
+   "out_words": 3,
+   "matched": 3,
+   "coverage": 0.06976744186046512,
+   "pairs": 2,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000045": {
+   "ref_words": 49,
+   "out_words": 52,
+   "matched": 48,
+   "coverage": 0.9795918367346939,
+   "pairs": 46,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000046": {
+   "ref_words": 48,
+   "out_words": 54,
+   "matched": 46,
+   "coverage": 0.9583333333333334,
+   "pairs": 43,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000047": {
+   "ref_words": 7,
+   "out_words": 7,
+   "matched": 7,
+   "coverage": 1.0,
+   "pairs": 6,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000048": {
+   "ref_words": 386,
+   "out_words": 384,
+   "matched": 382,
+   "coverage": 0.9896373056994818,
+   "pairs": 379,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000049": {
+   "ref_words": 375,
+   "out_words": 375,
+   "matched": 375,
+   "coverage": 1.0,
+   "pairs": 374,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000050": {
+   "ref_words": 251,
+   "out_words": 251,
+   "matched": 251,
+   "coverage": 1.0,
+   "pairs": 250,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000051": {
+   "ref_words": 156,
+   "out_words": 155,
+   "matched": 154,
+   "coverage": 0.9871794871794872,
+   "pairs": 152,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000052": {
+   "ref_words": 192,
+   "out_words": 192,
+   "matched": 192,
+   "coverage": 1.0,
+   "pairs": 191,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000053": {
+   "ref_words": 184,
+   "out_words": 184,
+   "matched": 184,
+   "coverage": 1.0,
+   "pairs": 183,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000054": {
+   "ref_words": 353,
+   "out_words": 356,
+   "matched": 352,
+   "coverage": 0.9971671388101983,
+   "pairs": 350,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000055": {
+   "ref_words": 392,
+   "out_words": 414,
+   "matched": 373,
+   "coverage": 0.951530612244898,
+   "pairs": 363,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000056": {
+   "ref_words": 214,
+   "out_words": 226,
+   "matched": 209,
+   "coverage": 0.9766355140186916,
+   "pairs": 194,
+   "spurious": 7,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000057": {
+   "ref_words": 296,
+   "out_words": 310,
+   "matched": 287,
+   "coverage": 0.9695945945945946,
+   "pairs": 271,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000058": {
+   "ref_words": 175,
+   "out_words": 168,
+   "matched": 161,
+   "coverage": 0.92,
+   "pairs": 156,
+   "spurious": 2,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000059": {
+   "ref_words": 225,
+   "out_words": 254,
+   "matched": 210,
+   "coverage": 0.9333333333333333,
+   "pairs": 176,
+   "spurious": 2,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000060": {
+   "ref_words": 230,
+   "out_words": 248,
+   "matched": 217,
+   "coverage": 0.9434782608695652,
+   "pairs": 196,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000061": {
+   "ref_words": 162,
+   "out_words": 166,
+   "matched": 162,
+   "coverage": 1.0,
+   "pairs": 158,
+   "spurious": 2,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000062": {
+   "ref_words": 275,
+   "out_words": 339,
+   "matched": 273,
+   "coverage": 0.9927272727272727,
+   "pairs": 270,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000063": {
+   "ref_words": 131,
+   "out_words": 122,
+   "matched": 119,
+   "coverage": 0.9083969465648855,
+   "pairs": 117,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000064": {
+   "ref_words": 270,
+   "out_words": 267,
+   "matched": 266,
+   "coverage": 0.9851851851851852,
+   "pairs": 263,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000065": {
+   "ref_words": 214,
+   "out_words": 214,
+   "matched": 214,
+   "coverage": 1.0,
+   "pairs": 213,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000066": {
+   "ref_words": 349,
+   "out_words": 373,
+   "matched": 333,
+   "coverage": 0.9541547277936963,
+   "pairs": 324,
+   "spurious": 4,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000067": {
+   "ref_words": 303,
+   "out_words": 310,
+   "matched": 302,
+   "coverage": 0.9966996699669967,
+   "pairs": 293,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000068": {
+   "ref_words": 418,
+   "out_words": 411,
+   "matched": 410,
+   "coverage": 0.9808612440191388,
+   "pairs": 407,
+   "spurious": 2,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000069": {
+   "ref_words": 399,
+   "out_words": 402,
+   "matched": 398,
+   "coverage": 0.9974937343358395,
+   "pairs": 393,
+   "spurious": 3,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000070": {
+   "ref_words": 152,
+   "out_words": 188,
+   "matched": 130,
+   "coverage": 0.8552631578947368,
+   "pairs": 94,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000071": {
+   "ref_words": 337,
+   "out_words": 362,
+   "matched": 337,
+   "coverage": 1.0,
+   "pairs": 311,
+   "spurious": 2,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000072": {
+   "ref_words": 217,
+   "out_words": 197,
+   "matched": 139,
+   "coverage": 0.6405529953917051,
+   "pairs": 113,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000073": {
+   "ref_words": 203,
+   "out_words": 212,
+   "matched": 183,
+   "coverage": 0.9014778325123153,
+   "pairs": 164,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000074": {
+   "ref_words": 340,
+   "out_words": 344,
+   "matched": 325,
+   "coverage": 0.9558823529411765,
+   "pairs": 305,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000075": {
+   "ref_words": 399,
+   "out_words": 418,
+   "matched": 399,
+   "coverage": 1.0,
+   "pairs": 379,
+   "spurious": 2,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000076": {
+   "ref_words": 181,
+   "out_words": 215,
+   "matched": 181,
+   "coverage": 1.0,
+   "pairs": 146,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000077": {
+   "ref_words": 325,
+   "out_words": 343,
+   "matched": 325,
+   "coverage": 1.0,
+   "pairs": 306,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000078": {
+   "ref_words": 184,
+   "out_words": 207,
+   "matched": 182,
+   "coverage": 0.9891304347826086,
+   "pairs": 157,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000079": {
+   "ref_words": 212,
+   "out_words": 222,
+   "matched": 210,
+   "coverage": 0.9905660377358491,
+   "pairs": 206,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000080": {
+   "ref_words": 213,
+   "out_words": 221,
+   "matched": 210,
+   "coverage": 0.9859154929577465,
+   "pairs": 204,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000081": {
+   "ref_words": 68,
+   "out_words": 68,
+   "matched": 68,
+   "coverage": 1.0,
+   "pairs": 67,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000082": {
+   "ref_words": 40,
+   "out_words": 40,
+   "matched": 40,
+   "coverage": 1.0,
+   "pairs": 39,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000083": {
+   "ref_words": 46,
+   "out_words": 46,
+   "matched": 46,
+   "coverage": 1.0,
+   "pairs": 45,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000084": {
+   "ref_words": 33,
+   "out_words": 33,
+   "matched": 33,
+   "coverage": 1.0,
+   "pairs": 32,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000085": {
+   "ref_words": 44,
+   "out_words": 41,
+   "matched": 40,
+   "coverage": 0.9090909090909091,
+   "pairs": 38,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000086": {
+   "ref_words": 416,
+   "out_words": 421,
+   "matched": 414,
+   "coverage": 0.9951923076923077,
+   "pairs": 406,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000087": {
+   "ref_words": 323,
+   "out_words": 331,
+   "matched": 323,
+   "coverage": 1.0,
+   "pairs": 314,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000088": {
+   "ref_words": 18,
+   "out_words": 18,
+   "matched": 18,
+   "coverage": 1.0,
+   "pairs": 17,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000089": {
+   "ref_words": 15,
+   "out_words": 15,
+   "matched": 15,
+   "coverage": 1.0,
+   "pairs": 14,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000090": {
+   "ref_words": 15,
+   "out_words": 15,
+   "matched": 15,
+   "coverage": 1.0,
+   "pairs": 14,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000091": {
+   "ref_words": 571,
+   "out_words": 570,
+   "matched": 568,
+   "coverage": 0.9947460595446584,
+   "pairs": 564,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000092": {
+   "ref_words": 629,
+   "out_words": 629,
+   "matched": 628,
+   "coverage": 0.9984101748807631,
+   "pairs": 625,
+   "spurious": 0,
+   "merged": 1,
+   "pages": 1
+  },
+  "01030000000093": {
+   "ref_words": 552,
+   "out_words": 552,
+   "matched": 551,
+   "coverage": 0.9981884057971014,
+   "pairs": 548,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000094": {
+   "ref_words": 269,
+   "out_words": 296,
+   "matched": 266,
+   "coverage": 0.9888475836431226,
+   "pairs": 257,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000095": {
+   "ref_words": 382,
+   "out_words": 394,
+   "matched": 367,
+   "coverage": 0.9607329842931938,
+   "pairs": 347,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000096": {
+   "ref_words": 231,
+   "out_words": 242,
+   "matched": 229,
+   "coverage": 0.9913419913419913,
+   "pairs": 218,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000097": {
+   "ref_words": 387,
+   "out_words": 388,
+   "matched": 360,
+   "coverage": 0.9302325581395349,
+   "pairs": 354,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000098": {
+   "ref_words": 370,
+   "out_words": 362,
+   "matched": 276,
+   "coverage": 0.745945945945946,
+   "pairs": 257,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000099": {
+   "ref_words": 184,
+   "out_words": 192,
+   "matched": 166,
+   "coverage": 0.9021739130434783,
+   "pairs": 154,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000100": {
+   "ref_words": 139,
+   "out_words": 175,
+   "matched": 129,
+   "coverage": 0.9280575539568345,
+   "pairs": 107,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000101": {
+   "ref_words": 658,
+   "out_words": 656,
+   "matched": 654,
+   "coverage": 0.993920972644377,
+   "pairs": 651,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000102": {
+   "ref_words": 525,
+   "out_words": 532,
+   "matched": 501,
+   "coverage": 0.9542857142857143,
+   "pairs": 482,
+   "spurious": 0,
+   "merged": 1,
+   "pages": 1
+  },
+  "01030000000103": {
+   "ref_words": 185,
+   "out_words": 183,
+   "matched": 172,
+   "coverage": 0.9297297297297298,
+   "pairs": 167,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000104": {
+   "ref_words": 138,
+   "out_words": 141,
+   "matched": 137,
+   "coverage": 0.9927536231884058,
+   "pairs": 133,
+   "spurious": 3,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000105": {
+   "ref_words": 167,
+   "out_words": 178,
+   "matched": 156,
+   "coverage": 0.9341317365269461,
+   "pairs": 148,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000106": {
+   "ref_words": 308,
+   "out_words": 228,
+   "matched": 228,
+   "coverage": 0.7402597402597403,
+   "pairs": 227,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000107": {
+   "ref_words": 121,
+   "out_words": 119,
+   "matched": 97,
+   "coverage": 0.8016528925619835,
+   "pairs": 82,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000108": {
+   "ref_words": 87,
+   "out_words": 1,
+   "matched": 1,
+   "coverage": 0.011494252873563218,
+   "pairs": 0,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000109": {
+   "ref_words": 220,
+   "out_words": 175,
+   "matched": 168,
+   "coverage": 0.7636363636363637,
+   "pairs": 155,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000110": {
+   "ref_words": 198,
+   "out_words": 434,
+   "matched": 191,
+   "coverage": 0.9646464646464646,
+   "pairs": 188,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000111": {
+   "ref_words": 217,
+   "out_words": 170,
+   "matched": 170,
+   "coverage": 0.783410138248848,
+   "pairs": 166,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000112": {
+   "ref_words": 272,
+   "out_words": 281,
+   "matched": 272,
+   "coverage": 1.0,
+   "pairs": 270,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000113": {
+   "ref_words": 163,
+   "out_words": 8,
+   "matched": 8,
+   "coverage": 0.049079754601226995,
+   "pairs": 6,
+   "spurious": 0,
+   "merged": 1,
+   "pages": 1
+  },
+  "01030000000114": {
+   "ref_words": 63,
+   "out_words": 5,
+   "matched": 5,
+   "coverage": 0.07936507936507936,
+   "pairs": 3,
+   "spurious": 0,
+   "merged": 1,
+   "pages": 1
+  },
+  "01030000000115": {
+   "ref_words": 264,
+   "out_words": 263,
+   "matched": 263,
+   "coverage": 0.9962121212121212,
+   "pairs": 261,
+   "spurious": 12,
+   "merged": 1,
+   "pages": 1
+  },
+  "01030000000116": {
+   "ref_words": 78,
+   "out_words": 92,
+   "matched": 78,
+   "coverage": 1.0,
+   "pairs": 76,
+   "spurious": 10,
+   "merged": 1,
+   "pages": 1
+  },
+  "01030000000117": {
+   "ref_words": 282,
+   "out_words": 314,
+   "matched": 282,
+   "coverage": 1.0,
+   "pairs": 276,
+   "spurious": 2,
+   "merged": 1,
+   "pages": 1
+  },
+  "01030000000118": {
+   "ref_words": 198,
+   "out_words": 220,
+   "matched": 181,
+   "coverage": 0.9141414141414141,
+   "pairs": 172,
+   "spurious": 1,
+   "merged": 1,
+   "pages": 1
+  },
+  "01030000000119": {
+   "ref_words": 182,
+   "out_words": 183,
+   "matched": 181,
+   "coverage": 0.9945054945054945,
+   "pairs": 179,
+   "spurious": 0,
+   "merged": 1,
+   "pages": 1
+  },
+  "01030000000120": {
+   "ref_words": 139,
+   "out_words": 253,
+   "matched": 139,
+   "coverage": 1.0,
+   "pairs": 137,
+   "spurious": 1,
+   "merged": 1,
+   "pages": 1
+  },
+  "01030000000121": {
+   "ref_words": 361,
+   "out_words": 361,
+   "matched": 361,
+   "coverage": 1.0,
+   "pairs": 360,
+   "spurious": 0,
+   "merged": 1,
+   "pages": 1
+  },
+  "01030000000122": {
+   "ref_words": 266,
+   "out_words": 311,
+   "matched": 217,
+   "coverage": 0.8157894736842105,
+   "pairs": 201,
+   "spurious": 1,
+   "merged": 1,
+   "pages": 1
+  },
+  "01030000000123": {
+   "ref_words": 178,
+   "out_words": 175,
+   "matched": 149,
+   "coverage": 0.8370786516853933,
+   "pairs": 147,
+   "spurious": 5,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000124": {
+   "ref_words": 194,
+   "out_words": 206,
+   "matched": 173,
+   "coverage": 0.8917525773195877,
+   "pairs": 171,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000125": {
+   "ref_words": 120,
+   "out_words": 120,
+   "matched": 120,
+   "coverage": 1.0,
+   "pairs": 119,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000126": {
+   "ref_words": 171,
+   "out_words": 155,
+   "matched": 137,
+   "coverage": 0.8011695906432749,
+   "pairs": 133,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000127": {
+   "ref_words": 249,
+   "out_words": 249,
+   "matched": 249,
+   "coverage": 1.0,
+   "pairs": 248,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000128": {
+   "ref_words": 96,
+   "out_words": 109,
+   "matched": 94,
+   "coverage": 0.9791666666666666,
+   "pairs": 81,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000129": {
+   "ref_words": 419,
+   "out_words": 351,
+   "matched": 351,
+   "coverage": 0.837708830548926,
+   "pairs": 341,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000130": {
+   "ref_words": 180,
+   "out_words": 176,
+   "matched": 150,
+   "coverage": 0.8333333333333334,
+   "pairs": 141,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000131": {
+   "ref_words": 208,
+   "out_words": 225,
+   "matched": 150,
+   "coverage": 0.7211538461538461,
+   "pairs": 139,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000132": {
+   "ref_words": 316,
+   "out_words": 303,
+   "matched": 294,
+   "coverage": 0.930379746835443,
+   "pairs": 289,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000133": {
+   "ref_words": 520,
+   "out_words": 517,
+   "matched": 514,
+   "coverage": 0.9884615384615385,
+   "pairs": 510,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000134": {
+   "ref_words": 237,
+   "out_words": 266,
+   "matched": 208,
+   "coverage": 0.8776371308016878,
+   "pairs": 178,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000135": {
+   "ref_words": 562,
+   "out_words": 561,
+   "matched": 560,
+   "coverage": 0.99644128113879,
+   "pairs": 558,
+   "spurious": 0,
+   "merged": 1,
+   "pages": 1
+  },
+  "01030000000136": {
+   "ref_words": 235,
+   "out_words": 240,
+   "matched": 218,
+   "coverage": 0.9276595744680851,
+   "pairs": 202,
+   "spurious": 4,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000137": {
+   "ref_words": 411,
+   "out_words": 434,
+   "matched": 407,
+   "coverage": 0.9902676399026764,
+   "pairs": 394,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000138": {
+   "ref_words": 426,
+   "out_words": 427,
+   "matched": 425,
+   "coverage": 0.9976525821596244,
+   "pairs": 423,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000139": {
+   "ref_words": 434,
+   "out_words": 432,
+   "matched": 419,
+   "coverage": 0.9654377880184332,
+   "pairs": 413,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000140": {
+   "ref_words": 474,
+   "out_words": 489,
+   "matched": 464,
+   "coverage": 0.9789029535864979,
+   "pairs": 442,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000141": {
+   "ref_words": 392,
+   "out_words": 282,
+   "matched": 182,
+   "coverage": 0.4642857142857143,
+   "pairs": 143,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000142": {
+   "ref_words": 572,
+   "out_words": 555,
+   "matched": 528,
+   "coverage": 0.9230769230769231,
+   "pairs": 509,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000143": {
+   "ref_words": 421,
+   "out_words": 415,
+   "matched": 403,
+   "coverage": 0.9572446555819477,
+   "pairs": 392,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000144": {
+   "ref_words": 461,
+   "out_words": 438,
+   "matched": 396,
+   "coverage": 0.8590021691973969,
+   "pairs": 349,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000145": {
+   "ref_words": 318,
+   "out_words": 293,
+   "matched": 269,
+   "coverage": 0.8459119496855346,
+   "pairs": 254,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000146": {
+   "ref_words": 326,
+   "out_words": 335,
+   "matched": 326,
+   "coverage": 1.0,
+   "pairs": 317,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000147": {
+   "ref_words": 86,
+   "out_words": 88,
+   "matched": 85,
+   "coverage": 0.9883720930232558,
+   "pairs": 81,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000148": {
+   "ref_words": 248,
+   "out_words": 268,
+   "matched": 231,
+   "coverage": 0.9314516129032258,
+   "pairs": 209,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000149": {
+   "ref_words": 79,
+   "out_words": 80,
+   "matched": 76,
+   "coverage": 0.9620253164556962,
+   "pairs": 71,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000150": {
+   "ref_words": 61,
+   "out_words": 63,
+   "matched": 60,
+   "coverage": 0.9836065573770492,
+   "pairs": 56,
+   "spurious": 1,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000151": {
+   "ref_words": 226,
+   "out_words": 226,
+   "matched": 226,
+   "coverage": 1.0,
+   "pairs": 225,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000152": {
+   "ref_words": 333,
+   "out_words": 335,
+   "matched": 307,
+   "coverage": 0.9219219219219219,
+   "pairs": 293,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000153": {
+   "ref_words": 309,
+   "out_words": 315,
+   "matched": 308,
+   "coverage": 0.9967637540453075,
+   "pairs": 302,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000154": {
+   "ref_words": 127,
+   "out_words": 135,
+   "matched": 126,
+   "coverage": 0.9921259842519685,
+   "pairs": 118,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000155": {
+   "ref_words": 48,
+   "out_words": 1,
+   "matched": 1,
+   "coverage": 0.020833333333333332,
+   "pairs": 0,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000156": {
+   "ref_words": 220,
+   "out_words": 221,
+   "matched": 217,
+   "coverage": 0.9863636363636363,
+   "pairs": 212,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000157": {
+   "ref_words": 226,
+   "out_words": 228,
+   "matched": 226,
+   "coverage": 1.0,
+   "pairs": 223,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000158": {
+   "ref_words": 173,
+   "out_words": 177,
+   "matched": 173,
+   "coverage": 1.0,
+   "pairs": 168,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000159": {
+   "ref_words": 280,
+   "out_words": 280,
+   "matched": 280,
+   "coverage": 1.0,
+   "pairs": 279,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000160": {
+   "ref_words": 270,
+   "out_words": 270,
+   "matched": 270,
+   "coverage": 1.0,
+   "pairs": 269,
+   "spurious": 7,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000161": {
+   "ref_words": 237,
+   "out_words": 237,
+   "matched": 237,
+   "coverage": 1.0,
+   "pairs": 236,
+   "spurious": 4,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000162": {
+   "ref_words": 224,
+   "out_words": 226,
+   "matched": 224,
+   "coverage": 1.0,
+   "pairs": 221,
+   "spurious": 5,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000163": {
+   "ref_words": 196,
+   "out_words": 220,
+   "matched": 188,
+   "coverage": 0.9591836734693877,
+   "pairs": 185,
+   "spurious": 12,
+   "merged": 2,
+   "pages": 1
+  },
+  "01030000000164": {
+   "ref_words": 739,
+   "out_words": 739,
+   "matched": 739,
+   "coverage": 1.0,
+   "pairs": 738,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000165": {
+   "ref_words": 377,
+   "out_words": 311,
+   "matched": 292,
+   "coverage": 0.7745358090185677,
+   "pairs": 284,
+   "spurious": 2,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000166": {
+   "ref_words": 277,
+   "out_words": 242,
+   "matched": 242,
+   "coverage": 0.8736462093862816,
+   "pairs": 240,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000167": {
+   "ref_words": 571,
+   "out_words": 554,
+   "matched": 552,
+   "coverage": 0.9667250437828371,
+   "pairs": 548,
+   "spurious": 6,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000168": {
+   "ref_words": 428,
+   "out_words": 390,
+   "matched": 386,
+   "coverage": 0.9018691588785047,
+   "pairs": 382,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000169": {
+   "ref_words": 401,
+   "out_words": 370,
+   "matched": 370,
+   "coverage": 0.9226932668329177,
+   "pairs": 368,
+   "spurious": 12,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000170": {
+   "ref_words": 218,
+   "out_words": 201,
+   "matched": 201,
+   "coverage": 0.9220183486238532,
+   "pairs": 199,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000171": {
+   "ref_words": 209,
+   "out_words": 1,
+   "matched": 1,
+   "coverage": 0.004784688995215311,
+   "pairs": 0,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000172": {
+   "ref_words": 297,
+   "out_words": 9,
+   "matched": 9,
+   "coverage": 0.030303030303030304,
+   "pairs": 8,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000173": {
+   "ref_words": 169,
+   "out_words": 173,
+   "matched": 169,
+   "coverage": 1.0,
+   "pairs": 167,
+   "spurious": 2,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000174": {
+   "ref_words": 171,
+   "out_words": 180,
+   "matched": 168,
+   "coverage": 0.9824561403508771,
+   "pairs": 165,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000175": {
+   "ref_words": 260,
+   "out_words": 263,
+   "matched": 257,
+   "coverage": 0.9884615384615385,
+   "pairs": 251,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000176": {
+   "ref_words": 256,
+   "out_words": 252,
+   "matched": 250,
+   "coverage": 0.9765625,
+   "pairs": 246,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000177": {
+   "ref_words": 366,
+   "out_words": 376,
+   "matched": 360,
+   "coverage": 0.9836065573770492,
+   "pairs": 354,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000178": {
+   "ref_words": 332,
+   "out_words": 334,
+   "matched": 332,
+   "coverage": 1.0,
+   "pairs": 329,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000179": {
+   "ref_words": 199,
+   "out_words": 201,
+   "matched": 199,
+   "coverage": 1.0,
+   "pairs": 196,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000180": {
+   "ref_words": 142,
+   "out_words": 144,
+   "matched": 142,
+   "coverage": 1.0,
+   "pairs": 139,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000181": {
+   "ref_words": 77,
+   "out_words": 77,
+   "matched": 77,
+   "coverage": 1.0,
+   "pairs": 76,
+   "spurious": 3,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000182": {
+   "ref_words": 21,
+   "out_words": 21,
+   "matched": 21,
+   "coverage": 1.0,
+   "pairs": 20,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000183": {
+   "ref_words": 144,
+   "out_words": 162,
+   "matched": 85,
+   "coverage": 0.5902777777777778,
+   "pairs": 74,
+   "spurious": 0,
+   "merged": 3,
+   "pages": 1
+  },
+  "01030000000184": {
+   "ref_words": 201,
+   "out_words": 194,
+   "matched": 176,
+   "coverage": 0.8756218905472637,
+   "pairs": 165,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000185": {
+   "ref_words": 688,
+   "out_words": 672,
+   "matched": 628,
+   "coverage": 0.9127906976744186,
+   "pairs": 594,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000186": {
+   "ref_words": 646,
+   "out_words": 616,
+   "matched": 583,
+   "coverage": 0.9024767801857585,
+   "pairs": 569,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000187": {
+   "ref_words": 659,
+   "out_words": 647,
+   "matched": 635,
+   "coverage": 0.9635811836115327,
+   "pairs": 622,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000188": {
+   "ref_words": 627,
+   "out_words": 618,
+   "matched": 533,
+   "coverage": 0.8500797448165869,
+   "pairs": 520,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000189": {
+   "ref_words": 617,
+   "out_words": 611,
+   "matched": 605,
+   "coverage": 0.9805510534846029,
+   "pairs": 598,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000190": {
+   "ref_words": 696,
+   "out_words": 684,
+   "matched": 672,
+   "coverage": 0.9655172413793104,
+   "pairs": 659,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000191": {
+   "ref_words": 688,
+   "out_words": 661,
+   "matched": 631,
+   "coverage": 0.9171511627906976,
+   "pairs": 602,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000192": {
+   "ref_words": 719,
+   "out_words": 705,
+   "matched": 688,
+   "coverage": 0.9568845618915159,
+   "pairs": 671,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000193": {
+   "ref_words": 736,
+   "out_words": 712,
+   "matched": 679,
+   "coverage": 0.9225543478260869,
+   "pairs": 648,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000194": {
+   "ref_words": 555,
+   "out_words": 537,
+   "matched": 344,
+   "coverage": 0.6198198198198198,
+   "pairs": 325,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000195": {
+   "ref_words": 673,
+   "out_words": 645,
+   "matched": 617,
+   "coverage": 0.9167904903417533,
+   "pairs": 588,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000196": {
+   "ref_words": 701,
+   "out_words": 670,
+   "matched": 639,
+   "coverage": 0.9115549215406562,
+   "pairs": 607,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000197": {
+   "ref_words": 193,
+   "out_words": 232,
+   "matched": 185,
+   "coverage": 0.9585492227979274,
+   "pairs": 179,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000198": {
+   "ref_words": 24,
+   "out_words": 24,
+   "matched": 23,
+   "coverage": 0.9583333333333334,
+   "pairs": 21,
+   "spurious": 3,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000199": {
+   "ref_words": 231,
+   "out_words": 255,
+   "matched": 146,
+   "coverage": 0.6320346320346321,
+   "pairs": 123,
+   "spurious": 3,
+   "merged": 0,
+   "pages": 1
+  },
+  "01030000000200": {
+   "ref_words": 14,
+   "out_words": 15,
+   "matched": 14,
+   "coverage": 1.0,
+   "pairs": 13,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  }
+ }
+}

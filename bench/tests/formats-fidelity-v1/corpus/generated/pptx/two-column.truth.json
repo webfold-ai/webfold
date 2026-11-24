@@ -1,0 +1,20 @@
+{
+ "text": "Compare options\nOption A is cheaper\nOption A ships in May\nOption B is faster\nOption B needs training",
+ "headings": [
+  [
+   1,
+   "Compare options"
+  ]
+ ],
+ "items": [
+  "Option A is cheaper",
+  "Option A ships in May",
+  "Option B is faster",
+  "Option B needs training"
+ ],
+ "category": "multi-column",
+ "tables": [],
+ "links": [],
+ "notes": [],
+ "images": 0
+}

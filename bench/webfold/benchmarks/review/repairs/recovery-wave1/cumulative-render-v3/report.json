@@ -1,0 +1,343 @@
+{
+  "cases": [
+    {
+      "id": "8",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "37",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "39",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "58",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "81",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "107",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "111",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "125",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "155",
+      "reasons": [
+        "snapshot state is not Rendered"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "id": "197",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "222",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "224",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "232",
+      "reasons": [
+        "snapshot state is not Rendered"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "id": "257",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "295",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "341",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "345",
+      "reasons": [
+        "forbidden content present: related-star-map-card-section",
+        "forbidden content present: unrelated-card-example"
+      ],
+      "status": "rejected"
+    },
+    {
+      "id": "350",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "391",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "457",
+      "reasons": [
+        "snapshot state is not Rendered"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "id": "468",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "469",
+      "reasons": [
+        "snapshot state is not Rendered"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "id": "475",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "494",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "506",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "515",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "536",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "567",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "583",
+      "reasons": [
+        "snapshot state is not Rendered"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "id": "614",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "617",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "622",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "644",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "651",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "698",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "738",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "742",
+      "reasons": [
+        "missing required fact: fy2026_document_action_label"
+      ],
+      "status": "rejected"
+    },
+    {
+      "id": "811",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "830",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "865",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "897",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "916",
+      "reasons": [],
+      "status": "verified_requested_content"
+    },
+    {
+      "id": "938",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "943",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "953",
+      "reasons": [],
+      "status": "unestablished_contract"
+    },
+    {
+      "id": "977",
+      "reasons": [
+        "snapshot state is not Rendered",
+        "openapi_json source artifact",
+        "page_html source artifact"
+      ],
+      "status": "unavailable"
+    },
+    {
+      "id": "987",
+      "reasons": [],
+      "status": "unestablished_contract"
+    }
+  ],
+  "original_count": 58,
+  "original_remaining_count": 47,
+  "rejected": 2,
+  "unavailable": 6,
+  "unestablished_contract": 27,
+  "verified_requested_content": 12,
+  "zero_unresolved_target_met": false,
+  "scope_notes": {
+    "341": "Required Datrics facts are present in rendered Markdown and captured document after 16 bounded scroll steps plus navigation (action budget 17, remaining 0). The receipt says scrolling stopped before the document bottom; this verifies the requested facts only and does not claim whole-page completeness.",
+    "350": "All ten contracted FAQ panels were captured in order after ten observed disclosure clicks (action budget 11, remaining 0); all ten heading/body pairs are checked against Markdown and captured disclosure HTML/text.",
+    "runtime_identity": "Rows 341 and 350 use the byte-verified render-v3 build/source pin. Other rows retain cumulative-render-v2 receipts. Pin binding checks the build receipt, canonical source inventory, and source archive contents; it is not an authenticity or reproducible-build claim."
+  },
+  "runtime_pin_audit": {
+    "render-v2": {
+      "build_json_sha256": "cf5ab9b8601132203ffc3833a80dfcd6a60594d4fef7913b0cac45d4eb9aeafb",
+      "source_archive_sha256": "eaee79aeb4aca67d93279e23f071cf59192cc0512f223b1262f7a9e52f3b0a2a",
+      "binary_sha256": "84989d8b4caa2b4ee77e66a944f11f68e2d3f5b62ab7a6bab1f085d8b75b7891",
+      "binary_bytes": 25889536,
+      "source_set_sha256": "27c7c759608cfbedd2e927bf790a7b10cfdb0967800ee175706eca01080c91e4",
+      "row_count": 45,
+      "case_ids": [
+        "8",
+        "37",
+        "39",
+        "58",
+        "81",
+        "107",
+        "111",
+        "125",
+        "155",
+        "197",
+        "222",
+        "224",
+        "232",
+        "257",
+        "295",
+        "345",
+        "391",
+        "457",
+        "468",
+        "469",
+        "475",
+        "494",
+        "506",
+        "515",
+        "536",
+        "567",
+        "583",
+        "614",
+        "617",
+        "622",
+        "644",
+        "651",
+        "698",
+        "738",
+        "742",
+        "811",
+        "830",
+        "865",
+        "897",
+        "916",
+        "938",
+        "943",
+        "953",
+        "977",
+        "987"
+      ]
+    },
+    "render-v3": {
+      "build_json_sha256": "d294e1bb988a87e2bd1c1e0917ffea6d87324ebd5fd652e08e17b2bc7ac21866",
+      "source_archive_sha256": "5fc7256c9913658e8b28ff815f900de8eb72c685bf846008f0b08cb7a69cfe4a",
+      "binary_sha256": "8a992eabde48027d88953fb5917142dbf54e39972a272ed34b9a5e03c3f33adb",
+      "binary_bytes": 25980968,
+      "source_set_sha256": "52509f26048371c92dde33be18ed4e7035ede3717ae8bc8a1c403a5d28702125",
+      "row_count": 2,
+      "case_ids": [
+        "341",
+        "350"
+      ]
+    }
+  },
+  "cumulative_source": {
+    "path": "benchmarks/review/repairs/recovery-wave1/cumulative-render-v2/results.json",
+    "sha256": "37e168896e7b018c9a224bd7a9755f3a0efd881ae163c08e12b0dce7bb4a2897"
+  }
+}

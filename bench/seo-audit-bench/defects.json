@@ -1,0 +1,2297 @@
+{
+  "version": 1,
+  "notes": "Page-scope defects are planted on the control template by gen_fixtures.py. Site-scope defects use a 4-page site (5 where a page must exist). incumbent_ids use the form of bench/docs/seo/incumbents/*.txt; squirrelscan ids are written in incumbent form (accessibility/, performance/, agent-experience/, structured-data/, site-integrity/, reliability/).",
+  "defects": [
+    {
+      "id": "title-missing",
+      "family": "content",
+      "scope": "page",
+      "description": "The page has no title element.",
+      "incumbent_ids": [
+        "seomator:core-title-present",
+        "squirrelscan:core/meta-title"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<title>[^<]*</title>\\n",
+          "repl": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "title-too-long",
+      "family": "content",
+      "scope": "page",
+      "description": "The title is about 150 characters, far past the 60 character guidance.",
+      "incumbent_ids": [
+        "seomator:core-title-length",
+        "squirrelscan:core/meta-title"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<title>[^<]*</title>",
+          "repl": "<title>Raised bed gardening guide covering site planning, soil mixing, watering, pests, seasonal calendars and many other practical details for every yard</title>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "description-missing",
+      "family": "content",
+      "scope": "page",
+      "description": "The page has no meta description.",
+      "incumbent_ids": [
+        "seomator:core-description-present",
+        "squirrelscan:core/meta-description"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<meta name=\"description\" content=\"[^\"]*\">\\n",
+          "repl": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "description-too-long",
+      "family": "content",
+      "scope": "page",
+      "description": "The meta description is about 300 characters.",
+      "incumbent_ids": [
+        "seomator:core-description-length",
+        "squirrelscan:core/meta-description"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<meta name=\"description\" content=\"[^\"]*\">",
+          "repl": "<meta name=\"description\" content=\"Raised bed gardening covers site selection, soil mixing, drip watering, seasonal planting calendars, pest checks, companion planting, mulching routines, tool care, winter protection, and simple record keeping that helps small yards produce steady harvests for families in many climates and budgets.\">",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "h1-missing",
+      "family": "content",
+      "scope": "page",
+      "description": "The page's only h1 is replaced by a paragraph.",
+      "incumbent_ids": [
+        "seomator:core-h1-present",
+        "squirrelscan:core/h1"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<h1>([^<]*)</h1>",
+          "repl": "<p class=\"lead\">\\1</p>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "h1-duplicate",
+      "family": "content",
+      "scope": "page",
+      "description": "A second h1 is added at the start of main.",
+      "incumbent_ids": [
+        "seomator:core-h1-single",
+        "squirrelscan:core/h1"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<main id=\"main\">",
+          "new": "<main id=\"main\">\n<h1>Second heading on this page</h1>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "canonical-missing",
+      "family": "content",
+      "scope": "page",
+      "description": "No canonical link element.",
+      "incumbent_ids": [
+        "seomator:core-canonical-present",
+        "squirrelscan:core/canonical"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<link rel=\"canonical\" href=\"[^\"]*\">\\n",
+          "repl": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "canonical-other-host",
+      "family": "content",
+      "scope": "page",
+      "description": "The canonical points at a different host.",
+      "incumbent_ids": [
+        "seomator:core-canonical-external",
+        "squirrelscan:core/canonical"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<link rel=\"canonical\" href=\"[^\"]*\">",
+          "repl": "<link rel=\"canonical\" href=\"http://other-host.invalid/guides/page.html\">",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "canonical-fragment",
+      "family": "content",
+      "scope": "page",
+      "description": "The canonical URL carries a fragment.",
+      "incumbent_ids": [
+        "seomator:core-canonical-fragment",
+        "squirrelscan:core/canonical"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<link rel=\"canonical\" href=\"([^\"]*)\">",
+          "repl": "<link rel=\"canonical\" href=\"\\1#top\">",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "canonical-multiple",
+      "family": "content",
+      "scope": "page",
+      "description": "Two canonical link elements with different targets.",
+      "incumbent_ids": [
+        "seomator:core-canonical-multiple",
+        "squirrelscan:core/canonical"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<link rel=\"canonical\" href=\"__BASE__/control.html\">\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "noindex-meta",
+      "family": "content",
+      "scope": "page",
+      "description": "Meta robots noindex on the page.",
+      "incumbent_ids": [
+        "seomator:core-robots-meta",
+        "squirrelscan:core/robots-meta"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<meta name=\"viewport\"",
+          "new": "<meta name=\"robots\" content=\"noindex, nofollow\">\n<meta name=\"viewport\"",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "noindex-header",
+      "family": "crawl",
+      "scope": "page",
+      "description": "X-Robots-Tag: noindex sent as an HTTP header for this page.",
+      "incumbent_ids": [
+        "seomator:core-robots-meta",
+        "squirrelscan:core/robots-meta"
+      ],
+      "html": [],
+      "extra": {
+        "headers": {
+          "{page}": {
+            "X-Robots-Tag": "noindex"
+          }
+        }
+      }
+    },
+    {
+      "id": "viewport-missing",
+      "family": "content",
+      "scope": "page",
+      "description": "No viewport meta element.",
+      "incumbent_ids": [
+        "seomator:core-viewport-present",
+        "squirrelscan:mobile/viewport"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<meta name=\"viewport\"[^>]*>\\n",
+          "repl": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "lang-missing",
+      "family": "content",
+      "scope": "page",
+      "description": "The html element has no lang attribute.",
+      "incumbent_ids": [
+        "seomator:i18n-lang-attribute",
+        "squirrelscan:i18n/lang-attribute",
+        "squirrelscan:accessibility/html-lang-valid"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<html lang=\"en\">",
+          "new": "<html>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "doctype-missing",
+      "family": "content",
+      "scope": "page",
+      "description": "No DOCTYPE declaration.",
+      "incumbent_ids": [
+        "seomator:htmlval-missing-doctype",
+        "squirrelscan:core/doctype"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<!DOCTYPE html>\n",
+          "new": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "charset-missing",
+      "family": "content",
+      "scope": "page",
+      "description": "No meta charset declaration.",
+      "incumbent_ids": [
+        "seomator:htmlval-missing-charset",
+        "squirrelscan:core/charset"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<meta charset=\"utf-8\">\n",
+          "new": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "multiple-titles",
+      "family": "content",
+      "scope": "page",
+      "description": "A second title element sits in the body.",
+      "incumbent_ids": [
+        "seomator:htmlval-multiple-titles"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<main id=\"main\">",
+          "new": "<title>Duplicate title in body</title>\n<main id=\"main\">",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "multiple-descriptions",
+      "family": "content",
+      "scope": "page",
+      "description": "A second meta description element is added to the head.",
+      "incumbent_ids": [
+        "seomator:htmlval-multiple-descriptions"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<meta name=\"description\" content=\"A second description tag placed after the first one\">\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "meta-in-body",
+      "family": "content",
+      "scope": "page",
+      "description": "A meta description element is placed in the body.",
+      "incumbent_ids": [
+        "seomator:content-meta-in-body",
+        "squirrelscan:content/meta-in-body"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<main id=\"main\">",
+          "new": "<main id=\"main\">\n<meta name=\"description\" content=\"Body copy of the page description\">",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "favicon-missing",
+      "family": "content",
+      "scope": "page",
+      "description": "No icon link element, and no /favicon.ico on the site.",
+      "incumbent_ids": [
+        "seomator:core-favicon-present",
+        "squirrelscan:core/favicon"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<link rel=\"icon\"[^>]*>\\n",
+          "repl": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "og-title-missing",
+      "family": "content",
+      "scope": "page",
+      "description": "No og:title meta.",
+      "incumbent_ids": [
+        "seomator:social-og-title",
+        "squirrelscan:core/og-tags"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<meta property=\"og:title\"[^>]*>\\n",
+          "repl": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "og-description-missing",
+      "family": "content",
+      "scope": "page",
+      "description": "No og:description meta.",
+      "incumbent_ids": [
+        "seomator:social-og-description",
+        "squirrelscan:core/og-tags"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<meta property=\"og:description\"[^>]*>\\n",
+          "repl": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "og-image-missing",
+      "family": "content",
+      "scope": "page",
+      "description": "No og:image meta.",
+      "incumbent_ids": [
+        "seomator:social-og-image",
+        "squirrelscan:core/og-tags"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<meta property=\"og:image\"[^>]*>\\n",
+          "repl": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "twitter-card-missing",
+      "family": "content",
+      "scope": "page",
+      "description": "No twitter:card meta.",
+      "incumbent_ids": [
+        "seomator:social-twitter-card",
+        "squirrelscan:core/twitter-cards"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<meta name=\"twitter:card\"[^>]*>\\n",
+          "repl": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "og-url-mismatch",
+      "family": "content",
+      "scope": "page",
+      "description": "og:url names a different host than the page.",
+      "incumbent_ids": [
+        "seomator:social-og-url-canonical",
+        "squirrelscan:social/og-url-match"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<meta property=\"og:url\"[^>]*>",
+          "repl": "<meta property=\"og:url\" content=\"http://other-host.invalid/elsewhere.html\">",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "thin-content",
+      "family": "content",
+      "scope": "page",
+      "description": "The article body is reduced to one short sentence.",
+      "incumbent_ids": [
+        "seomator:content-word-count",
+        "squirrelscan:content/word-count"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<p>[^<]*</p>",
+          "repl": "",
+          "count": 0
+        },
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p>Short note on this topic.</p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "keyword-stuffing",
+      "family": "content",
+      "scope": "page",
+      "description": "A paragraph repeats one phrase many times.",
+      "incumbent_ids": [
+        "seomator:content-keyword-stuffing",
+        "squirrelscan:content/keyword-stuffing"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new_repeat": {
+            "text": "<p>cheap garden tools cheap garden tools cheap garden tools</p>\n",
+            "n": 30
+          },
+          "new": "</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "lorem-ipsum",
+      "family": "content",
+      "scope": "page",
+      "description": "A lorem ipsum paragraph is left in the article.",
+      "incumbent_ids": [
+        "seomator:htmlval-lorem-ipsum",
+        "seomator:content-placeholder-text",
+        "squirrelscan:content/placeholder-text"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "broken-html",
+      "family": "content",
+      "scope": "page",
+      "description": "Mis-nested inline tags.",
+      "incumbent_ids": [
+        "seomator:content-broken-html",
+        "squirrelscan:content/broken-html"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<footer>",
+          "new": "<p><b>Mismatched <i>tags</b></i></p>\n<footer>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "mojibake",
+      "family": "content",
+      "scope": "page",
+      "description": "UTF-8 text decoded as Latin-1 (mojibake).",
+      "incumbent_ids": [
+        "seomator:content-mojibake",
+        "squirrelscan:content/mojibake"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p>CafÃ© au lait and naÃ¯ve pricing.</p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "unrendered-template-markup",
+      "family": "content",
+      "scope": "page",
+      "description": "A template placeholder was never rendered.",
+      "incumbent_ids": [
+        "seomator:content-unrendered-markup",
+        "squirrelscan:content/unrendered-markup",
+        "seomator:content-placeholder-text",
+        "squirrelscan:content/placeholder-text"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p>Price: {{ product.price }} per bed</p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "stale-copyright",
+      "family": "content",
+      "scope": "page",
+      "description": "Footer copyright year is 2011 while the content is dated 2026.",
+      "incumbent_ids": [
+        "seomator:content-stale-copyright",
+        "squirrelscan:content/stale-copyright"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "&copy; 2026",
+          "new": "&copy; 2011",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "dev-leakage",
+      "family": "content",
+      "scope": "page",
+      "description": "A link and an image point at a staging host, next to a staging note.",
+      "incumbent_ids": [
+        "squirrelscan:content/dev-leakage"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p>Staging preview build. Internal notes: remove before launch. <a href=\"https://staging.northbridge-beds.invalid/preview/beds\">Preview copy</a> <img src=\"https://staging.northbridge-beds.invalid/img/bed.png\" alt=\"Bed on the staging server\" width=\"320\" height=\"200\"></p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "heading-level-skip",
+      "family": "content",
+      "scope": "page",
+      "description": "An h4 follows the h1 with no h2 or h3 in between.",
+      "incumbent_ids": [
+        "seomator:content-heading-hierarchy",
+        "seomator:a11y-heading-order",
+        "squirrelscan:content/heading-hierarchy",
+        "squirrelscan:accessibility/heading-order"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<h2>Getting started</h2>",
+          "new": "<h4>Getting started</h4>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "hidden-text",
+      "family": "content",
+      "scope": "page",
+      "description": "Keyword text hidden with display:none.",
+      "incumbent_ids": [
+        "seomator:content-hidden-text",
+        "squirrelscan:content/hidden-text"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<div style=\"display:none\">cheap loans buy now cheap loans best cheap loans online apply today for cheap loans with instant approval and the lowest rates on cheap loans</div>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "meta-refresh-redirect",
+      "family": "crawl",
+      "scope": "page",
+      "description": "A meta refresh redirects the page after five seconds.",
+      "incumbent_ids": [
+        "seomator:redirect-meta-refresh",
+        "squirrelscan:accessibility/meta-refresh"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<meta http-equiv=\"refresh\" content=\"5; url=/clean/4.html\">\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "canonical-redirect-target",
+      "family": "crawl",
+      "scope": "page",
+      "description": "The canonical points at a URL that 301-redirects to another page.",
+      "incumbent_ids": [
+        "seomator:crawl-canonical-redirect",
+        "squirrelscan:crawl/canonical-chain"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<link rel=\"canonical\" href=\"[^\"]*\">",
+          "repl": "<link rel=\"canonical\" href=\"__BASE__/redirects/canonical-target.html\">",
+          "count": 1
+        }
+      ],
+      "extra": {
+        "routes": {
+          "/redirects/canonical-target.html": {
+            "status": 301,
+            "location": "/clean/3.html"
+          }
+        }
+      }
+    },
+    {
+      "id": "html-size-large",
+      "family": "crawl",
+      "scope": "page",
+      "description": "The HTML document is about 1.4 MB of comments.",
+      "incumbent_ids": [
+        "seomator:htmlval-size-limit",
+        "squirrelscan:crawl/html-size"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</body>",
+          "new_repeat": {
+            "text": "<!-- filler filler filler filler filler filler filler filler filler filler filler -->\n",
+            "n": 13000
+          },
+          "new": "</body>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "image-alt-missing",
+      "family": "links",
+      "scope": "page",
+      "description": "The hero image has no alt attribute.",
+      "incumbent_ids": [
+        "seomator:images-alt-present",
+        "squirrelscan:images/alt-text"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": " alt=\"[^\"]*\"",
+          "repl": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "image-dimensions-missing",
+      "family": "links",
+      "scope": "page",
+      "description": "The hero image has no width or height attributes.",
+      "incumbent_ids": [
+        "seomator:images-dimensions",
+        "squirrelscan:images/dimensions"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": " width=\"360\" height=\"202\"",
+          "new": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "image-broken",
+      "family": "links",
+      "scope": "page",
+      "description": "The hero image source does not exist (404).",
+      "incumbent_ids": [
+        "seomator:images-broken",
+        "squirrelscan:images/broken-images"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "src=\"__BASE__/images/hero.webp\"",
+          "new": "src=\"/images/missing-hero.png\"",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "image-filename-quality",
+      "family": "links",
+      "scope": "page",
+      "description": "The hero image file is named IMG_0001.png.",
+      "incumbent_ids": [
+        "seomator:images-filename-quality",
+        "squirrelscan:images/filename-quality"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "src=\"__BASE__/images/hero.webp\"",
+          "new": "src=\"/images/IMG_0001.png\"",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "excessive-links",
+      "family": "links",
+      "scope": "page",
+      "description": "About 400 internal links are added to one paragraph.",
+      "incumbent_ids": [
+        "seomator:links-excessive",
+        "squirrelscan:links/internal-links"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new_prefix": "<p>",
+          "new_repeat": {
+            "text": "<a href=\"/control.html\">Raised bed guide</a> ",
+            "n": 400
+          },
+          "new": "</p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "broken-internal-link",
+      "family": "links",
+      "scope": "page",
+      "description": "Internal link to a page that does not exist.",
+      "incumbent_ids": [
+        "seomator:links-broken-internal",
+        "squirrelscan:reliability/broken-links"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p><a href=\"/guides/retired-page.html\">Retired guide</a></p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "broken-fragment",
+      "family": "links",
+      "scope": "page",
+      "description": "Link to a fragment that no element has.",
+      "incumbent_ids": [
+        "seomator:links-broken-fragment",
+        "squirrelscan:reliability/broken-anchors"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p><a href=\"#nowhere\">Jump to missing section</a></p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "redirect-chain-link",
+      "family": "links",
+      "scope": "page",
+      "description": "Internal link goes through a two-hop 301 chain.",
+      "incumbent_ids": [
+        "seomator:links-redirect-chains",
+        "squirrelscan:links/redirect-chains",
+        "squirrelscan:crawl/redirect-chain"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p><a href=\"/old/step-one.html\">Older guide</a></p>\n</article>",
+          "count": 1
+        }
+      ],
+      "extra": {
+        "routes": {
+          "/old/step-one.html": {
+            "status": 301,
+            "location": "/old/step-two.html"
+          },
+          "/old/step-two.html": {
+            "status": 301,
+            "location": "/clean/5.html"
+          }
+        }
+      }
+    },
+    {
+      "id": "nofollow-internal",
+      "family": "links",
+      "scope": "page",
+      "description": "Internal link marked rel=nofollow.",
+      "incumbent_ids": [
+        "seomator:links-nofollow-internal",
+        "squirrelscan:links/nofollow-internal"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p><a href=\"/d/nofollow-internal.html\" rel=\"nofollow\">Companion guide</a></p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "localhost-link",
+      "family": "links",
+      "scope": "page",
+      "description": "Link to localhost left in the content.",
+      "incumbent_ids": [
+        "seomator:links-localhost"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p><a href=\"http://localhost:3000/preview\">Local preview</a></p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "external-broken-link",
+      "family": "links",
+      "scope": "page",
+      "description": "External link to a host that does not resolve.",
+      "incumbent_ids": [
+        "seomator:links-external-valid",
+        "squirrelscan:reliability/broken-external-links"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p><a href=\"http://broken-external.invalid/page\">External reference</a></p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "hreflang-no-return",
+      "family": "links",
+      "scope": "page",
+      "description": "hreflang points at a page that does not link back.",
+      "incumbent_ids": [
+        "seomator:i18n-hreflang-return-links",
+        "squirrelscan:i18n/hreflang"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<link rel=\"alternate\" hreflang=\"de\" href=\"__BASE__/de/guide.html\">\n</head>",
+          "count": 1
+        }
+      ],
+      "extra": {
+        "files": {
+          "de/guide.html": "<!DOCTYPE html>\n<html lang=\"de\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Gartenfuehrer fuer Hochbeete im Hausgarten</title>\n<meta name=\"description\" content=\"Ein kurzer Leitfaden fuer Hochbeete im Hausgarten mit Pflanzplan und Checkliste fuer jede Saison.\">\n<link rel=\"canonical\" href=\"__BASE__/de/guide.html\">\n</head>\n<body>\n<main><h1>Hochbeete</h1><p>Kurzer Leitfaden fuer Anfaenger.</p></main>\n</body>\n</html>\n"
+        }
+      }
+    },
+    {
+      "id": "hreflang-invalid-code",
+      "family": "links",
+      "scope": "page",
+      "description": "hreflang uses the invalid language code xx-YYYYYY.",
+      "incumbent_ids": [
+        "seomator:i18n-hreflang",
+        "squirrelscan:i18n/hreflang-targets"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<link rel=\"alternate\" hreflang=\"xx-YYYYYY\" href=\"__BASE__/d/hreflang-no-return.html\">\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "skip-link-missing",
+      "family": "links",
+      "scope": "page",
+      "description": "No skip link at the top of the page.",
+      "incumbent_ids": [
+        "seomator:a11y-skip-link",
+        "squirrelscan:accessibility/skip-link"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<a class=\"skip-link\" href=\"#main\">Skip to main content</a>\\n",
+          "repl": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "main-landmark-missing",
+      "family": "a11y",
+      "scope": "page",
+      "description": "main element replaced with a div.",
+      "incumbent_ids": [
+        "seomator:a11y-main-landmark",
+        "squirrelscan:accessibility/landmark-one-main"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<main id=\"main\">",
+          "new": "<div id=\"main\">",
+          "count": 1
+        },
+        {
+          "op": "sub",
+          "old": "</main>",
+          "new": "</div>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "button-no-name",
+      "family": "a11y",
+      "scope": "page",
+      "description": "Submit button has only an aria-hidden icon, no accessible name.",
+      "incumbent_ids": [
+        "seomator:a11y-button-name",
+        "squirrelscan:accessibility/button-name"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<button type=\"submit\">Search</button>",
+          "new": "<button type=\"submit\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M0 0h16v16H0z\"/></svg></button>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "input-no-label",
+      "family": "a11y",
+      "scope": "page",
+      "description": "Search input has no associated label.",
+      "incumbent_ids": [
+        "seomator:a11y-form-labels",
+        "squirrelscan:accessibility/form-labels"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<label for=\"q\">Search the guides</label>\\n",
+          "repl": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "select-no-name",
+      "family": "a11y",
+      "scope": "page",
+      "description": "A select element with no label or name.",
+      "incumbent_ids": [
+        "seomator:a11y-form-labels",
+        "squirrelscan:accessibility/select-name"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</form>",
+          "new": "<select><option>Pick a bed size</option></select>\n</form>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "low-contrast-text",
+      "family": "a11y",
+      "scope": "page",
+      "description": "Light grey text on white set inline (contrast about 1.1:1).",
+      "incumbent_ids": [
+        "seomator:a11y-color-contrast",
+        "squirrelscan:accessibility/color-contrast"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p style=\"color:#eeeeee;background-color:#ffffff\">Low contrast sentence used to test colour contrast.</p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "tiny-tap-target",
+      "family": "a11y",
+      "scope": "page",
+      "description": "A link sized 8 by 8 pixels.",
+      "incumbent_ids": [
+        "seomator:a11y-touch-targets",
+        "squirrelscan:accessibility/touch-targets",
+        "squirrelscan:mobile/tap-targets"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p><a href=\"/control.html\" style=\"display:inline-block;width:8px;height:8px;font-size:4px\">Tiny link</a></p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "positive-tabindex",
+      "family": "a11y",
+      "scope": "page",
+      "description": "tabindex of 5 on the skip link.",
+      "incumbent_ids": [
+        "seomator:a11y-tabindex-positive",
+        "squirrelscan:accessibility/tabindex"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<a class=\"skip-link\"",
+          "new": "<a tabindex=\"5\" class=\"skip-link\"",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "duplicate-id",
+      "family": "a11y",
+      "scope": "page",
+      "description": "Two elements share id intro.",
+      "incumbent_ids": [
+        "seomator:a11y-duplicate-id",
+        "squirrelscan:accessibility/duplicate-id-active"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p id=\"intro\">Duplicate anchor.</p>\n<p id=\"intro\">Second element with the same id.</p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "iframe-no-title",
+      "family": "a11y",
+      "scope": "page",
+      "description": "iframe with no title attribute.",
+      "incumbent_ids": [
+        "seomator:a11y-iframe-title",
+        "squirrelscan:accessibility/frame-title"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<iframe src=\"/clean/1.html\" width=\"300\" height=\"150\"></iframe>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "empty-heading",
+      "family": "a11y",
+      "scope": "page",
+      "description": "An empty h2 element.",
+      "incumbent_ids": [
+        "seomator:a11y-empty-heading",
+        "squirrelscan:accessibility/empty-heading"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<h2></h2>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "table-no-headers",
+      "family": "a11y",
+      "scope": "page",
+      "description": "Data table with no th header cells.",
+      "incumbent_ids": [
+        "seomator:a11y-table-headers",
+        "squirrelscan:accessibility/table-headers"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<table><tr><td>Bed</td><td>Depth</td></tr><tr><td>Raised</td><td>30 cm</td></tr></table>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "aria-invalid-role",
+      "family": "a11y",
+      "scope": "page",
+      "description": "An invalid ARIA role value (buton).",
+      "incumbent_ids": [
+        "seomator:a11y-aria-valid",
+        "squirrelscan:accessibility/aria-roles"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<div role=\"buton\">Not a real role</div>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "aria-hidden-focusable",
+      "family": "a11y",
+      "scope": "page",
+      "description": "A focusable skip link hidden with aria-hidden.",
+      "incumbent_ids": [
+        "seomator:a11y-aria-hidden-focusable",
+        "squirrelscan:accessibility/aria-hidden-focus"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<a class=\"skip-link\" href=\"#main\">",
+          "new": "<a class=\"skip-link\" href=\"#main\" aria-hidden=\"true\">",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "focus-outline-removed",
+      "family": "a11y",
+      "scope": "page",
+      "description": "Focus outline removed for links and buttons.",
+      "incumbent_ids": [
+        "seomator:a11y-focus-visible",
+        "squirrelscan:accessibility/focus-visible"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<style>a:focus,button:focus{outline:none}</style>\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "zoom-disabled",
+      "family": "a11y",
+      "scope": "page",
+      "description": "Viewport forbids zoom (maximum-scale=1, user-scalable=no).",
+      "incumbent_ids": [
+        "seomator:a11y-zoom-disabled",
+        "squirrelscan:accessibility/zoom-disabled",
+        "squirrelscan:mobile/viewport-zoom"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<meta name=\"viewport\"[^>]*>",
+          "repl": "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no\">",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "empty-link-text",
+      "family": "a11y",
+      "scope": "page",
+      "description": "A link with no text and no accessible name.",
+      "incumbent_ids": [
+        "seomator:a11y-aria-labels",
+        "squirrelscan:accessibility/aria-labels"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p><a href=\"/clean/2.html\"></a></p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "lang-invalid",
+      "family": "a11y",
+      "scope": "page",
+      "description": "The lang attribute of the html element is not a valid language tag.",
+      "incumbent_ids": [
+        "seomator:a11y-axe-language",
+        "squirrelscan:accessibility/html-lang-valid"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<html lang=\"en\">",
+          "new": "<html lang=\"english please\">",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "generic-link-text",
+      "family": "a11y",
+      "scope": "page",
+      "description": "Link text is click here.",
+      "incumbent_ids": [
+        "seomator:a11y-link-text",
+        "squirrelscan:accessibility/link-text"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p>Read more about this in <a href=\"/clean/3.html\">click here</a>.</p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "input-image-no-alt",
+      "family": "a11y",
+      "scope": "page",
+      "description": "An image input without an alt attribute.",
+      "incumbent_ids": [
+        "seomator:a11y-input-image-alt",
+        "squirrelscan:accessibility/input-image-alt"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</form>",
+          "new": "<input type=\"image\" src=\"__BASE__/images/hero.webp\">\n</form>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "svg-no-name",
+      "family": "a11y",
+      "scope": "page",
+      "description": "Inline SVG with role img and no name.",
+      "incumbent_ids": [
+        "seomator:a11y-svg-img-alt",
+        "squirrelscan:accessibility/svg-img-alt"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<svg role=\"img\" width=\"20\" height=\"20\"><circle cx=\"10\" cy=\"10\" r=\"8\"/></svg>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "aria-hidden-body",
+      "family": "a11y",
+      "scope": "page",
+      "description": "aria-hidden set on the body element.",
+      "incumbent_ids": [
+        "seomator:a11y-aria-hidden-body",
+        "squirrelscan:accessibility/aria-hidden-body"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<body>",
+          "new": "<body aria-hidden=\"true\">",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "list-structure",
+      "family": "a11y",
+      "scope": "page",
+      "description": "A div placed directly inside a ul.",
+      "incumbent_ids": [
+        "seomator:a11y-list-structure",
+        "squirrelscan:accessibility/list-structure"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<ul><div>bad</div><li>Item</li></ul>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "dom-size-large",
+      "family": "perf",
+      "scope": "page",
+      "description": "About 6000 extra span elements in the article.",
+      "incumbent_ids": [
+        "seomator:perf-dom-size",
+        "squirrelscan:performance/dom-size"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new_repeat": {
+            "text": "<span class=\"pad\">x</span>",
+            "n": 6000
+          },
+          "new": "</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "lazy-above-fold",
+      "family": "perf",
+      "scope": "page",
+      "description": "The hero image above the fold is lazy loaded.",
+      "incumbent_ids": [
+        "seomator:perf-lazy-above-fold",
+        "squirrelscan:performance/lazy-above-fold",
+        "squirrelscan:images/offscreen-lazy"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<img src=\"__BASE__/images/hero.webp\"",
+          "new": "<img loading=\"lazy\" src=\"__BASE__/images/hero.webp\"",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "font-display-missing",
+      "family": "perf",
+      "scope": "page",
+      "description": "A font face declared without a font-display strategy.",
+      "incumbent_ids": [
+        "seomator:perf-font-loading",
+        "squirrelscan:performance/font-loading"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<style>@font-face{font-family:\"Brand\";src:local(\"Georgia\")}</style>\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "render-blocking-script",
+      "family": "perf",
+      "scope": "page",
+      "description": "A synchronous script in the head with no defer or async.",
+      "incumbent_ids": [
+        "seomator:perf-render-blocking",
+        "squirrelscan:performance/render-blocking"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<script src=\"/js/heavy.js\"></script>\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "huge-inline-script",
+      "family": "perf",
+      "scope": "page",
+      "description": "About 1 MB of inline JavaScript at the end of the body.",
+      "incumbent_ids": [
+        "seomator:perf-js-file-size",
+        "squirrelscan:performance/js-file-size"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</body>",
+          "new_prefix": "<script>\n",
+          "new_repeat": {
+            "text": "var padding_value = 12345; ",
+            "n": 40000
+          },
+          "new": "</script>\n</body>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "security-form-action-http",
+      "family": "security",
+      "scope": "page",
+      "description": "A post form sends its fields to an http URL.",
+      "incumbent_ids": [
+        "seomator:security-form-https",
+        "squirrelscan:security/form-https"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<form action=\"http://forms.invalid/subscribe\" method=\"post\"><label for=\"em\">Email</label><input id=\"em\" type=\"email\" name=\"email\"><button type=\"submit\">Subscribe</button></form>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "password-field-http-form",
+      "family": "security",
+      "scope": "page",
+      "description": "Password field in a form that submits to http with GET.",
+      "incumbent_ids": [
+        "seomator:security-password-http",
+        "squirrelscan:security/password-form-get"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<form action=\"http://forms.invalid/login\" method=\"get\"><label for=\"pw\">Password</label><input id=\"pw\" type=\"password\" name=\"pw\"><button type=\"submit\">Log in</button></form>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "mixed-content-image",
+      "family": "security",
+      "scope": "page",
+      "description": "An https page loads an image over http.",
+      "incumbent_ids": [
+        "seomator:security-mixed-content",
+        "squirrelscan:security/mixed-content"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p><img src=\"http://images.invalid/banner.png\" width=\"10\" height=\"10\" alt=\"Banner\"></p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "protocol-relative-script",
+      "family": "security",
+      "scope": "page",
+      "description": "A protocol-relative script URL.",
+      "incumbent_ids": [
+        "seomator:security-protocol-relative"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<script src=\"//cdn-assets.invalid/lib.js\"></script>\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "sri-missing-external-script",
+      "family": "security",
+      "scope": "page",
+      "description": "Third-party script from another host with no integrity attribute.",
+      "incumbent_ids": [
+        "seomator:security-sri",
+        "squirrelscan:security/sri"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<script src=\"https://cdn-assets.invalid/widget.js\"></script>\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "target-blank-no-rel",
+      "family": "security",
+      "scope": "page",
+      "description": "target=_blank link without rel=noopener.",
+      "incumbent_ids": [
+        "seomator:security-external-links",
+        "squirrelscan:security/new-tab"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p><a href=\"https://vendor-docs.invalid/raised-beds\" target=\"_blank\">Vendor documentation</a></p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "inline-secret-key",
+      "family": "security",
+      "scope": "page",
+      "description": "An AWS-style access key ID written into an inline onclick handler.",
+      "incumbent_ids": [
+        "seomator:security-leaked-secrets",
+        "squirrelscan:security/leaked-secrets"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</article>",
+          "new": "<p><button type=\"button\" onclick=\"sendKey('AKIAIOSFODNN7EXAMPLE')\">Send</button></p>\n</article>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "token-in-localstorage",
+      "family": "security",
+      "scope": "page",
+      "description": "An auth token written to localStorage by page script.",
+      "incumbent_ids": [
+        "squirrelscan:security/token-storage"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<script>localStorage.setItem(\"auth_token\", \"e3c0a9f1d2\");</script>\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "generator-version-disclosure",
+      "family": "security",
+      "scope": "page",
+      "description": "A generator meta tag discloses the CMS version.",
+      "incumbent_ids": [
+        "squirrelscan:security/version-disclosure",
+        "seomator:security-info-disclosure"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<meta name=\"generator\" content=\"WordPress 6.2.1\">\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "obfuscated-script",
+      "family": "security",
+      "scope": "page",
+      "description": "An eval of base64 decoded text in an inline script.",
+      "incumbent_ids": [
+        "seomator:security-obfuscated-script",
+        "squirrelscan:site-integrity/obfuscated-script"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<script>eval(atob(\"YWxlcnQoMSk=\"))</script>\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "cookie-flags-missing",
+      "family": "security",
+      "scope": "page",
+      "description": "Set-Cookie without Secure, HttpOnly or SameSite.",
+      "incumbent_ids": [
+        "seomator:security-cookie-flags",
+        "squirrelscan:security/cookie-flags"
+      ],
+      "html": [],
+      "extra": {
+        "headers": {
+          "{page}": {
+            "Set-Cookie": "session_id=abc123; Path=/"
+          }
+        }
+      }
+    },
+    {
+      "id": "privacy-link-missing",
+      "family": "geo",
+      "scope": "page",
+      "description": "The page footer has no link to the privacy policy.",
+      "incumbent_ids": [
+        "seomator:eeat-privacy-policy",
+        "squirrelscan:eeat/privacy-policy"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<a href=\"/privacy.html\">Privacy</a> ",
+          "repl": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "author-byline-missing",
+      "family": "geo",
+      "scope": "page",
+      "description": "No author byline and no author in the Article data.",
+      "incumbent_ids": [
+        "seomator:eeat-author-byline",
+        "squirrelscan:eeat/author-byline"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<p class=\"byline\">[^\\n]*</p>\\n",
+          "repl": "",
+          "count": 1
+        },
+        {
+          "op": "re",
+          "pattern": "\"author\":[^}]*},",
+          "repl": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "content-dates-missing",
+      "family": "geo",
+      "scope": "page",
+      "description": "No published or modified date in the page or the Article data.",
+      "incumbent_ids": [
+        "seomator:eeat-content-dates",
+        "squirrelscan:eeat/content-dates"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<time datetime=\"[^\"]*\">[^<]*</time>",
+          "repl": "",
+          "count": 1
+        },
+        {
+          "op": "re",
+          "pattern": "\"datePublished\":\"[^\"]*\",",
+          "repl": "",
+          "count": 1
+        },
+        {
+          "op": "re",
+          "pattern": "\"dateModified\":\"[^\"]*\",",
+          "repl": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "geo-meta-invalid",
+      "family": "geo",
+      "scope": "page",
+      "description": "Geo position meta tags with out-of-range coordinates.",
+      "incumbent_ids": [
+        "seomator:eeat-geo-meta",
+        "squirrelscan:local/geo-meta"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<meta name=\"geo.position\" content=\"999;999\">\n<meta name=\"ICBM\" content=\"999, 999\">\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "json-ld-invalid",
+      "family": "schema",
+      "scope": "page",
+      "description": "The JSON-LD block is not valid JSON (unclosed object).",
+      "incumbent_ids": [
+        "seomator:schema-valid",
+        "squirrelscan:structured-data/json-ld-valid"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<script type=\"application/ld.json\">[^\\n]*</script>",
+          "repl": "<script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@type\":\"Article\",\"headline\":\"broken\"</script>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "article-headline-missing",
+      "family": "schema",
+      "scope": "page",
+      "description": "The Article JSON-LD has no headline property.",
+      "incumbent_ids": [
+        "seomator:schema-article",
+        "seomator:schema-required-fields",
+        "squirrelscan:structured-data/article"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "\"headline\":\"[^\"]*\",",
+          "repl": "",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "product-no-offers",
+      "family": "schema",
+      "scope": "page",
+      "description": "Product JSON-LD without an offers property.",
+      "incumbent_ids": [
+        "seomator:schema-product",
+        "squirrelscan:structured-data/product"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@type\":\"Product\",\"name\":\"Raised bed kit\",\"description\":\"A steel frame kit for a small garden bed.\"}</script>\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "breadcrumb-malformed",
+      "family": "schema",
+      "scope": "page",
+      "description": "BreadcrumbList items missing position and item.",
+      "incumbent_ids": [
+        "seomator:schema-breadcrumb",
+        "squirrelscan:structured-data/breadcrumb"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"name\":\"Home\"},{\"@type\":\"ListItem\",\"name\":\"Guides\"}]}</script>\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "jsonld-missing-type",
+      "family": "schema",
+      "scope": "page",
+      "description": "A JSON-LD object without @type.",
+      "incumbent_ids": [
+        "seomator:schema-type",
+        "squirrelscan:structured-data/expected-type"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"name\":\"Harbor Garden Guides\"}</script>\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "local-business-no-address",
+      "family": "schema",
+      "scope": "page",
+      "description": "LocalBusiness JSON-LD without an address.",
+      "incumbent_ids": [
+        "seomator:schema-local-business",
+        "squirrelscan:structured-data/local-business"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@type\":\"LocalBusiness\",\"name\":\"Harbor Garden Supply\"}</script>\n</head>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "js-article-content",
+      "family": "content",
+      "scope": "page",
+      "description": "The article body is inserted by a script after DOMContentLoaded; the static HTML has an empty article.",
+      "incumbent_ids": [
+        "seomator:js-rendered-content",
+        "squirrelscan:crawl/rendered-signal-mismatch"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<h2>Getting started</h2>.*?(?=</article>)",
+          "repl": "",
+          "count": 1,
+          "flags": "s"
+        },
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<script src=\"/js/defect-article.js\" defer></script>\n</head>",
+          "count": 1
+        }
+      ],
+      "extra": {
+        "files": {
+          "js/defect-article.js": "// The article body is added after the DOM is ready. The static HTML has an empty article.\n// Built with createElement and textContent, which the page's Trusted Types policy allows.\ndocument.addEventListener('DOMContentLoaded', function () {\n  var article = document.querySelector('article');\n  var blocks = __PAGE_BLOCKS_JSON__;\n  blocks.forEach(function (block) {\n    var el = document.createElement(block[0]);\n    el.textContent = block[1];\n    article.appendChild(el);\n  });\n});\n"
+        }
+      }
+    },
+    {
+      "id": "js-title-description",
+      "family": "content",
+      "scope": "page",
+      "description": "The title and meta description are set by a script; the static HTML has neither.",
+      "incumbent_ids": [
+        "seomator:js-rendered-title",
+        "seomator:js-rendered-description",
+        "squirrelscan:crawl/rendered-signal-mismatch"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<title>[^<]*</title>\\n",
+          "repl": "",
+          "count": 1
+        },
+        {
+          "op": "re",
+          "pattern": "<meta name=\"description\" content=\"[^\"]*\">\\n",
+          "repl": "",
+          "count": 1
+        },
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<script src=\"/js/defect-title.js\" defer></script>\n</head>",
+          "count": 1
+        }
+      ],
+      "extra": {
+        "files": {
+          "js/defect-title.js": "// The title and description are set by script. The static HTML has neither.\ndocument.title = __PAGE_TITLE_JSON__;\nvar meta = document.createElement('meta');\nmeta.setAttribute('name', 'description');\nmeta.setAttribute('content', __PAGE_DESC_JSON__);\ndocument.head.appendChild(meta);\n"
+        }
+      }
+    },
+    {
+      "id": "js-noindex-added",
+      "family": "crawl",
+      "scope": "page",
+      "description": "A script adds a noindex robots meta tag after load; the static HTML is indexable.",
+      "incumbent_ids": [
+        "seomator:js-noindex-mismatch",
+        "squirrelscan:crawl/rendered-signal-mismatch"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<script src=\"/js/defect-robots-tag.js\" defer></script>\n</head>",
+          "count": 1
+        }
+      ],
+      "extra": {
+        "files": {
+          "js/defect-robots-tag.js": "// Adds a noindex robots tag. The static HTML carries none.\nvar robots = document.createElement('meta');\nrobots.setAttribute('name', 'robots');\nrobots.setAttribute('content', 'noindex');\ndocument.head.appendChild(robots);\n"
+        }
+      }
+    },
+    {
+      "id": "js-canonical-changed",
+      "family": "crawl",
+      "scope": "page",
+      "description": "A script changes the canonical link to another URL; the static canonical is this page.",
+      "incumbent_ids": [
+        "seomator:js-canonical-mismatch",
+        "seomator:js-rendered-canonical",
+        "squirrelscan:crawl/rendered-signal-mismatch"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "</head>",
+          "new": "<script src=\"/js/defect-canonical.js\" defer></script>\n</head>",
+          "count": 1
+        }
+      ],
+      "extra": {
+        "files": {
+          "js/defect-canonical.js": "// Changes the canonical URL after load. The static canonical is this page.\ndocument.querySelector('link[rel=\"canonical\"]').setAttribute('href', '__BASE__/clean/4.html');\n"
+        }
+      }
+    },
+    {
+      "id": "robots-missing",
+      "family": "crawl",
+      "scope": "site",
+      "description": "No robots.txt (returns 404).",
+      "incumbent_ids": [
+        "seomator:technical-robots-txt-exists",
+        "squirrelscan:crawl/robots-txt"
+      ],
+      "site": {
+        "remove": [
+          "robots.txt"
+        ]
+      }
+    },
+    {
+      "id": "robots-disallow-all",
+      "family": "crawl",
+      "scope": "site",
+      "description": "robots.txt disallows every path for every agent.",
+      "incumbent_ids": [
+        "squirrelscan:crawl/indexability",
+        "seomator:crawl-sitemap-disallowed"
+      ],
+      "site": {
+        "robots": "User-agent: *\nDisallow: /\n\nSitemap: __BASE__/sitemap.xml\n"
+      }
+    },
+    {
+      "id": "robots-blocks-ai-crawlers",
+      "family": "geo",
+      "scope": "site",
+      "description": "robots.txt disallows GPTBot for the whole site.",
+      "incumbent_ids": [
+        "seomator:geo-ai-bot-access",
+        "squirrelscan:agent-experience/ai-crawlers"
+      ],
+      "site": {
+        "robots": "User-agent: *\nAllow: /\n\nUser-agent: GPTBot\nDisallow: /\n\nSitemap: __BASE__/sitemap.xml\n"
+      }
+    },
+    {
+      "id": "sitemap-missing",
+      "family": "crawl",
+      "scope": "site",
+      "description": "No sitemap.xml and no Sitemap line in robots.txt.",
+      "incumbent_ids": [
+        "seomator:technical-sitemap-exists",
+        "squirrelscan:crawl/sitemap-exists"
+      ],
+      "site": {
+        "remove": [
+          "sitemap.xml"
+        ],
+        "robots": "User-agent: *\nAllow: /\n"
+      }
+    },
+    {
+      "id": "sitemap-lists-404",
+      "family": "crawl",
+      "scope": "site",
+      "description": "sitemap.xml lists /gone.html, which returns 404.",
+      "incumbent_ids": [
+        "seomator:crawl-sitemap-non-200",
+        "squirrelscan:crawl/sitemap-4xx"
+      ],
+      "site": {
+        "sitemap_add": [
+          "/gone.html"
+        ]
+      }
+    },
+    {
+      "id": "sitemap-lists-noindex",
+      "family": "crawl",
+      "scope": "site",
+      "description": "sitemap.xml lists a page that is marked noindex.",
+      "incumbent_ids": [
+        "seomator:crawl-noindex-in-sitemap",
+        "squirrelscan:crawl/noindex-in-sitemap"
+      ],
+      "site": {
+        "sitemap_add": [
+          "/hidden.html"
+        ],
+        "pages": {
+          "/hidden.html": {
+            "noindex": true,
+            "linked": false,
+            "clean": false,
+            "html_ops": [
+              {
+                "op": "sub",
+                "old": "<meta name=\"viewport\"",
+                "new": "<meta name=\"robots\" content=\"noindex\">\n<meta name=\"viewport\"",
+                "count": 1
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "llms-txt-missing",
+      "family": "geo",
+      "scope": "site",
+      "description": "No llms.txt at the site root.",
+      "incumbent_ids": [
+        "seomator:geo-llms-txt",
+        "squirrelscan:agent-experience/llms-txt"
+      ],
+      "site": {
+        "remove": [
+          "llms.txt"
+        ]
+      }
+    },
+    {
+      "id": "security-headers-missing",
+      "family": "security",
+      "scope": "site",
+      "description": "No CSP, HSTS, X-Frame-Options, Referrer-Policy or Permissions-Policy headers.",
+      "incumbent_ids": [
+        "seomator:security-csp",
+        "seomator:security-hsts",
+        "seomator:security-x-frame-options",
+        "squirrelscan:security/csp",
+        "squirrelscan:security/hsts",
+        "squirrelscan:security/x-frame-options"
+      ],
+      "site": {
+        "headers_remove": [
+          "Strict-Transport-Security",
+          "Content-Security-Policy",
+          "X-Frame-Options",
+          "Referrer-Policy",
+          "Permissions-Policy"
+        ]
+      }
+    },
+    {
+      "id": "soft-404",
+      "family": "crawl",
+      "scope": "site",
+      "description": "Unknown URLs return 200 with the home page instead of 404.",
+      "incumbent_ids": [
+        "seomator:technical-soft-404",
+        "seomator:technical-404-page",
+        "squirrelscan:crawl/soft-404"
+      ],
+      "site": {
+        "routes": {
+          "_fallback": {
+            "status": 200,
+            "file": "index.html"
+          }
+        }
+      },
+      "mapping_notes": "Added seomator:technical-404-page after the first dry run. SEOmator reports this defect under that rule (message \"Non-existent page returned 200 instead of 404 (soft 404 issue)\"), while technical-soft-404 passes on the same pages. This is a mapping correction from the rule list, not a fixture change."
+    },
+    {
+      "id": "orphan-page",
+      "family": "links",
+      "scope": "site",
+      "description": "/orphan.html is listed in the sitemap but no page links to it.",
+      "incumbent_ids": [
+        "seomator:links-orphan-pages",
+        "squirrelscan:links/orphan-pages",
+        "seomator:crawl-isolated-url"
+      ],
+      "site": {
+        "pages": {
+          "/orphan.html": {
+            "linked": false,
+            "clean": false,
+            "in_sitemap": true
+          }
+        }
+      }
+    },
+    {
+      "id": "duplicate-titles",
+      "family": "content",
+      "scope": "site",
+      "description": "Two pages share the same title.",
+      "incumbent_ids": [
+        "seomator:core-title-unique",
+        "squirrelscan:content/duplicate-title",
+        "squirrelscan:core/title-unique"
+      ],
+      "site": {
+        "page_ops": {
+          "/contact.html": [
+            {
+              "op": "re",
+              "pattern": "<title>[^<]*</title>",
+              "repl": "<title>Harbor Garden Guides: Contact and Subscriptions</title>",
+              "count": 1
+            }
+          ],
+          "/privacy.html": [
+            {
+              "op": "re",
+              "pattern": "<title>[^<]*</title>",
+              "repl": "<title>Harbor Garden Guides: Contact and Subscriptions</title>",
+              "count": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "duplicate-descriptions",
+      "family": "content",
+      "scope": "site",
+      "description": "Two pages share the same meta description.",
+      "incumbent_ids": [
+        "seomator:content-duplicate-description",
+        "squirrelscan:content/duplicate-description"
+      ],
+      "site": {
+        "page_ops": {
+          "/contact.html": [
+            {
+              "op": "re",
+              "pattern": "<meta name=\"description\" content=\"[^\"]*\">",
+              "repl": "<meta name=\"description\" content=\"Shared description text used on two different pages of this demo site.\">",
+              "count": 1
+            }
+          ],
+          "/privacy.html": [
+            {
+              "op": "re",
+              "pattern": "<meta name=\"description\" content=\"[^\"]*\">",
+              "repl": "<meta name=\"description\" content=\"Shared description text used on two different pages of this demo site.\">",
+              "count": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "server-error-page",
+      "family": "crawl",
+      "scope": "site",
+      "description": "/broken.html returns HTTP 500 and is linked from the home page.",
+      "incumbent_ids": [
+        "seomator:technical-server-error",
+        "squirrelscan:crawl/server-errors"
+      ],
+      "site": {
+        "routes": {
+          "/broken.html": {
+            "status": 500,
+            "body": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Server error</title></head><body><h1>Server error</h1></body></html>"
+          }
+        },
+        "index_extra_links": [
+          [
+            "/broken.html",
+            "Broken page"
+          ]
+        ],
+        "sitemap_add": [
+          "/broken.html"
+        ]
+      }
+    },
+    {
+      "id": "redirect-loop",
+      "family": "crawl",
+      "scope": "site",
+      "description": "/loop-a.html and /loop-b.html redirect to each other.",
+      "incumbent_ids": [
+        "seomator:redirect-loop",
+        "squirrelscan:crawl/redirect-chain"
+      ],
+      "site": {
+        "routes": {
+          "/loop-a.html": {
+            "status": 301,
+            "location": "/loop-b.html"
+          },
+          "/loop-b.html": {
+            "status": 301,
+            "location": "/loop-a.html"
+          }
+        },
+        "index_extra_links": [
+          [
+            "/loop-a.html",
+            "Loop guide"
+          ]
+        ]
+      }
+    }
+  ]
+}

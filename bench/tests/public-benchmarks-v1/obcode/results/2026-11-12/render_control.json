@@ -1,0 +1,15 @@
+{
+ "plain": {
+  "exit": 0,
+  "markdown": "Loading application...",
+  "elapsed_ms": 0.250996,
+  "hydrated": false
+ },
+ "render": {
+  "exit": 0,
+  "markdown": "Loading application...",
+  "elapsed_ms": 0.228969,
+  "hydrated": false
+ },
+ "conclusion": "--render without a browser endpoint did NOT execute the page script"
+}

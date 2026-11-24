@@ -1,0 +1,24 @@
+[package]
+name = "webfold-memory-h2h"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Head-to-head harness for crawl->archive->search and screenshot-memory systems (memvid, maw, screenshot-memory, then iotaDB/memoryfold/.seed/PageIndex) behind one adapter trait."
+
+[features]
+default = []
+# memvid-core is heavy to build, so it stays opt-in: cargo build --features memvid
+memvid = ["dep:memvid-core"]
+# pii-core (Apache-2.0) redaction before persist, for the redacted screenshot pipeline and the leak check
+redact = ["dep:pii-core"]
+
+[dependencies]
+serde_json = "1"
+libc = "0.2"
+scraper = "0.20"
+memvid-core = { version = "=2.0.140", optional = true, default-features = false, features = ["lex"] }
+pii-core = { git = "https://github.com/sanguinehost/pii-svc", rev = "7e272b2b78d460a7f8422595e9c5c376e542aaab", optional = true, default-features = false }
+
+[[bin]]
+name = "memory-h2h"
+path = "src/main.rs"
