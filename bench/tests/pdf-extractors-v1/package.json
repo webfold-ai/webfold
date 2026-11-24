@@ -1,0 +1,1 @@
+{ "private": true, "dependencies": { "@llamaindex/liteparse": "2.18.0", "katex": "0.19.1" } }

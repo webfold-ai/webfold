@@ -1,0 +1,19 @@
+[package]
+name = "webfold-document-vs-incumbents"
+version = "0.0.1"
+edition = "2021"
+
+[dependencies]
+# Pinned: the numbers this crate produces describe this webfold revision. For local iteration
+# against a sibling checkout, override with `[patch."https://github.com/Ptyktos/webfold"]`.
+webfold = { git = "https://github.com/Ptyktos/webfold", rev = "391c3e290b19ebc6d16047c12d38104273956d6a" }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+# Same one-hashtrinity redirect as webfold's own Cargo.toml (patches apply only at a root).
+[patch."https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git"]
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0" }

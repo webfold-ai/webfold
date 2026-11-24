@@ -1,0 +1,11 @@
+requests
+beautifulsoup4
+lxml
+charset-normalizer
+chardet
+trafilatura
+inscriptis
+scrapy
+pypdf
+python-docx
+openpyxl

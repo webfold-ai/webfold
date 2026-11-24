@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "status": "FIRECRAWL_COMPONENT_AND_MAXUN_CORE_MEASURED",
+  "firecrawl": {
+    "repo": "firecrawl/firecrawl",
+    "revision": "51bdd34f1ae5983dde2fedb66a867e048d0886d5",
+    "track": "T1 conversion component only",
+    "samples_per_arm": 25,
+    "webfold_median_ns": 15475,
+    "firecrawl_median_ns": 521299,
+    "component_ratio_firecrawl_over_webfold": 33.687,
+    "quality": "UNMEASURED independent-gold gate",
+    "whole_stack_memory": "UNMEASURED",
+    "cost": "UNMEASURED"
+  },
+  "maxun": {
+    "repo": "getmaxun/maxun",
+    "revision": "5b946a3d7c0676e53da92900c311e5ab21af4772",
+    "status": "MEASURED_CORE_WORKFLOW_ONLY",
+    "reason": "Pinned maxun-core built with local TypeScript/rimraf additions; full application stack not run",
+    "quality": "smoke exact Page 2 status; independent gold unmeasured",
+    "performance": "directional core workflow only",
+    "runs": 5,
+    "exact_successes": 5,
+    "median_workflow_s": 6.08,
+    "p95_max_workflow_s": 6.49,
+    "median_sampled_rss_kib": 214120,
+    "webfold_same_job": "IMPLEMENTATION_UNDER_REVIEW",
+    "webfold_headless_output": "Page 1 only",
+    "webfold_workflow_raw": "raw/webfold-t3-workflow.json",
+    "webfold_workflow_boundary": "Status-only local observation; complete dynamic record extraction and Maxun semantics require verification."
+  }
+}

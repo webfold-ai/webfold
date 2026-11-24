@@ -1,0 +1,95 @@
+{
+ "intro": "Every failure met while building this collection, with cause, change and the measured result. Fixes to webfold or superdocuments were made in separate worktrees with a regression test that fails before and passes after, and are merged (superdocuments #32 and #37, webfold #144); no webfold release contains them yet, and the binary this demo ran is the unfixed 0.1.0. Items marked open were not fixed, and the page says so.",
+ "items": [
+  {
+   "title": "1. Native PDF text missing for 34 of 60 Federal Register PDFs (indirect /Contents array)",
+   "failure": "webfold 0.1.0's <code>pdf</code> command did not finish within 45 s on 29 of the 60 acquired PDFs (a gdb stack taken 3 s in shows the OCR fallback running: <code>tesseract_ocr_pages</code>, <code>run_bounded</code>), and on 5 more it returned only about 15% of the text (page stamps). Across all 60, poppler finds a text layer in 57; the native route recovered under half of those words for 34 files. Files: Aspose.Pdf 10.1.0 output (the Register's own compilations and as-made scans).",
+   "cause": "The page dictionary says <code>/Contents 13 0 R</code> and object 13 is an <b>array</b> of stream references (<code>[14 0 R 15 0 R 16 0 R]</code>), which ISO 32000-1 7.7.3.3 allows. superdocuments' <code>page_content</code> handled a reference to a stream and a direct array, but not a reference to an array, so every such page had empty content and the pipeline fell back to OCR (found by instrumenting <code>page_content</code>: <code>len=0 contents=Ref(13,0)</code>).",
+   "change": "superdocuments: resolve the reference and read the array (18 lines in <code>src/pdf/parser/parse.rs</code>); regression tests <code>bench/tests/pdf_contents_indirect_array.rs</code> (4 tests: direct array, single stream, indirect array, indirect array with a missing member). PR: https://github.com/webfold-ai/superdocuments/pull/32 (merged 2026-11-12).",
+   "before": "Library level (superdocuments de7f73a, native route only), word recall against poppler on the 34 affected files: mean 0.04; files with recall below 0.5: 34 of 57. The 2 of 4 new tests that exercise the indirect array fail. webfold release binary: 29 timeouts at 45 s plus 5 partial results.",
+   "after": "Same files with the fix: mean recall 0.96; files below 0.5: 0 of 57; all 4 new tests pass; the existing <code>pdf</code> unit tests give the same results as before the fix (logs in data/evidence). Measured with a debug build of superdocuments origin/main de7f73a (the webfold release binary pins 2aaec13 and was not rebuilt), so timings are not comparable with the 45 s figures. The 29 timeouts were measured at a 45 s limit on a machine at load average about 80, so some of those runs may have finished with more time; the gdb stack shows OCR running, which is the cause, not the time limit.",
+   "status": "fixed and merged: superdocuments #32 (merged 2026-11-12); webfold main pins it since webfold #144 (merged 2026-11-13, superdocuments 68c216f). Not yet in a webfold release (the latest release is still v0.1.0). This page's view B shows the after-fix extraction for those PDFs and labels it so.",
+   "artifacts": "data/fix-measurement.json, data/evidence/aspose-no-ocr-flag-gdb.txt, data/evidence/superdocuments-tests-regression.txt, data/evidence/superdocuments-lib-tests-before.txt, data/evidence/superdocuments-lib-tests-after.txt, process-results.json (baseline) vs process-results-after.json"
+  },
+  {
+   "title": "2. <code>webfold pdf --no-ocr</code> does not stop OCR (fixed, merged)",
+   "failure": "webfold 0.1.0 (the demo binary, built from webfold ede592c) has no <code>--no-ocr</code> option: neither its source, its usage text nor the binary contains the flag, so after the file it is silently ignored (OCR runs, as the gdb stack in data/evidence shows) and before the file it is taken for the file name (\"No such file or directory\"). The demo's baseline run of the 60 PDFs used the command <code>webfold pdf &lt;file&gt; --no-ocr</code>, so the flag was ignored there and the OCR fallback was enabled.",
+   "cause": "<code>pdf</code> read the file as <code>args[2]</code> and passed no OCR switch to <code>pdf_to_markdown</code>, which falls back to OCR whenever native text is not readable.",
+   "change": "webfold: <code>pdf</code> takes the file wherever the flags stand; <code>--no-ocr</code> (also on <code>convert</code>) starts neither pdftoppm nor tesseract and says on stderr which pages it did not read. Regression test: bench/tests/cli_document_defects.rs (PATH stand-ins count process starts). The gdb stack in data/evidence (taken with the flag after the file on a 1-page 1930 PDF) shows <code>tesseract_ocr_pages</code> running, which is what an ignored flag looks like; this pipeline kills the whole process group on timeout.",
+   "before": "image-only PDF with the flag after the file: 21 tool starts; flag before the file: exit 1",
+   "after": "0 tool starts with the flag in either position (exit 0, note on stderr); without the flag OCR still runs (21 stand-in starts)",
+   "status": "fixed and merged on 2026-11-13: superdocuments https://github.com/webfold-ai/superdocuments/pull/37, webfold https://github.com/webfold-ai/webfold/pull/144. The binary used for this demo is unchanged (0.1.0 at ede592c); the fixes reach users with the next webfold release (the latest release is still v0.1.0).",
+   "artifacts": "data/defect-fix-measurement.json, data/evidence/defect-fixes/, data/evidence/webfold-0.1.0-no-ocr-check.txt, data/evidence/aspose-no-ocr-flag-gdb.txt"
+  },
+  {
+   "title": "3. Scanned PDFs whose only text layer is a one-line stamp (3 files; fixed, merged)",
+   "failure": "For three Register PDFs (Census and Statistics Ordinance 1961 and two amending ordinances) every page is an image and the only text is a stamp ('Federal Register of Legislative Instruments F2006B00…'). webfold's native route returned that stamp as the document (728, 363 and 217 characters for 10, 5 and 3 pages) and did not OCR.",
+   "cause": "The route decision was 'native text present or not' for the whole file (webfold) and, in superdocuments, per page 'no text at all'; a stamp counted as text.",
+   "change": "superdocuments <code>pdf::page_profile</code>: a page goes to OCR when it has no alphanumeric text, or when images cover at least half of it and its text is under 0.4 alphanumeric characters per 1000 pt² (about 200 on A4). Mixed documents OCR only those pages and keep the stamp after the OCR text. webfold passes its repaired bytes to this path. Dry run over all 60 PDFs: exactly 18 stamp pages in 3 files flagged, none in the other 57 files (5 blank pages in 2 files are 'no text' as before). Earlier workaround in this demo's pipeline (still in use until the fix ships): this pipeline detects the case (all pages are images and poppler finds under 150 characters per page) and runs a labelled forced-OCR route (pdftoppm 200 dpi + tesseract --psm 3), recording the page of every line. No webfold change was made. Result then: OCR route: F2006B00779 20579 chars, F2006B00784 5808 chars, F2006B00783 10858 chars (quality not scored; sample in view B)",
+   "before": "native text only: F2006B00779 580 alphanumerics, F2006B00783 290 alphanumerics, F2006B00784 174 alphanumerics",
+   "after": "page-level OCR with Tesseract 5.3.4 (default limits): F2006B00779 16707 alphanumerics in 10 pages, 20.2 s, F2006B00783 8850 alphanumerics in 5 pages, 10.2 s, F2006B00784 4855 alphanumerics in 3 pages, 5.7 s (quality not scored; the earlier forced-OCR workaround gave 20598/10867/5813 characters). Separate finding: Tesseract's OpenMP threads made one page take over twelve minutes of CPU on the busy machine (1.7 s with OMP_THREAD_LIMIT=1); the library now sets 1 unless the caller does.",
+   "status": "fixed and merged on 2026-11-13: superdocuments https://github.com/webfold-ai/superdocuments/pull/37, webfold https://github.com/webfold-ai/webfold/pull/144. The binary used for this demo is unchanged (0.1.0 at ede592c); the fixes reach users with the next webfold release (the latest release is still v0.1.0).",
+   "artifacts": "data/defect-fix-measurement.json, data/evidence/defect-fixes/, process-results-after.json (the old workaround; attempts and ocr_page_chars)"
+  },
+  {
+   "title": "4. Legacy .doc files (21 files; fixed, merged)",
+   "failure": "<code>webfold convert</code> on the Register's .doc downloads stopped with 'stream did not contain valid UTF-8'. The earlier text of this page said the inputs were OLE2 binaries superdocuments cannot read. That was wrong for two thirds: <b>14 of the 21 are OOXML packages under a .doc name</b> and only 7 are OLE Word files.",
+   "cause": "webfold sent unknown extensions to the text path, and superdocuments had no .doc reader.",
+   "change": "superdocuments: native reader for the Word binary text stream (OLE/CFB, FIB, piece table; text only, no styles) and content sniffing; webfold: <code>doc</code>/<code>dot</code> routed to it, OLE files recognised without an extension, errors name the format. The soffice fallback of this pipeline is no longer needed. Earlier workaround in this demo's pipeline: pipeline fallback labelled 'other:soffice-docx+native': LibreOffice converts to .docx, then the same webfold convert runs; derived-file hashes are kept. Converted 21 of 21 in 30.6 s.",
+   "before": "21 of 21 failed",
+   "after": "21 of 21 convert (ole: 7, ooxml-zip: 14); word recall against LibreOffice's text export 1.0 (minimum 1.0)",
+   "status": "fixed and merged on 2026-11-13: superdocuments https://github.com/webfold-ai/superdocuments/pull/37, webfold https://github.com/webfold-ai/webfold/pull/144. The binary used for this demo is unchanged (0.1.0 at ede592c); the fixes reach users with the next webfold release (the latest release is still v0.1.0).",
+   "artifacts": "data/defect-fix-measurement.json, data/evidence/defect-fixes/, data/doc-fallback.json"
+  },
+  {
+   "title": "5. Spreadsheet values: dates and floating-point noise (fixed, merged)",
+   "failure": "In the ABS workbook webfold wrote dates as ISO (<code>2026-09-01</code>) although the sheet shows <code>Sep-2026</code>, and doubles as stored (<code>4.0999999999999996</code>, or <code>96.4</code> where the sheet shows <code>96.40</code>). Measured against LibreOffice's 'cell content as shown' CSV of Data1: 205 of 1002 cells differ (84 dates, 121 numbers). The earlier page said 38 numbers; that counted only the long-fraction ones.",
+   "cause": "number formats were not applied.",
+   "change": "superdocuments applies the cell's number format (General and fixed decimals on Excel's 15-digit value, thousands, percent, literals, sections, date and time codes); unimplemented codes keep the old output; <code>xlsx::read_workbook_typed</code> keeps the typed values and the stored text. Locale-dependent built-in date ids stay ISO. Earlier approach on this page: none to webfold; this page compares each cell with the XLSX XML and flags the difference per cell. Earlier measurement: cpi-aug-2026_640101.xlsx: 172 of 1264 cells flagged (137 dates, 35 numbers); cpi-sep-2026_640101.xlsx: 176 of 1292 cells flagged (138 dates, 38 numbers).",
+   "before": "205 cells differ",
+   "after": "0 of 1002 cells differ",
+   "status": "fixed and merged on 2026-11-13: superdocuments https://github.com/webfold-ai/superdocuments/pull/37, webfold https://github.com/webfold-ai/webfold/pull/144. The binary used for this demo is unchanged (0.1.0 at ede592c); the fixes reach users with the next webfold release (the latest release is still v0.1.0).",
+   "artifacts": "data/defect-fix-measurement.json, data/evidence/defect-fixes/, site/data/docs/cpi-*.xlsx.json"
+  },
+  {
+   "title": "6. Text artifacts in DOCX, EPUB and ABS HTML (fixed, merged)",
+   "failure": "8 of 8 DOCX conversions began with 'Embedded object: Word.Picture.8' (the Coat of Arms); 229 empty links <code>[]()</code> across 19 of 19 EPUB conversions; 40 of 51 links of the ABS release page became <code>file:///statistics/…</code>.",
+   "cause": "picture objects were emitted as text; empty-anchor EPUB markup was written as links by the pinned older reader (superdocuments main's EPUB reader already drops them); a saved page had no base URL, so root-relative links resolved against the filesystem root.",
+   "change": "superdocuments: picture-class ProgIDs emit nothing, other embedded objects keep their attribution. webfold: pin bump (EPUB); local HTML links resolve against --base, then <code>&lt;base href&gt;</code>, then the page's canonical/og:url, otherwise stay as written. Earlier approach on this page: none to webfold; flagged as per-block warnings. Earlier measurement: 8 of 34 DOCX conversions began with the stray line; image references stay as epub:/// URLs with no pixels.",
+   "before": "DOCX stray line 8; EPUB empty links 229; file:/// links 40",
+   "after": "DOCX stray line 0; EPUB empty links 0; file:/// links 0, https://www.abs.gov.au links 45 of 51",
+   "status": "fixed and merged on 2026-11-13: superdocuments https://github.com/webfold-ai/superdocuments/pull/37, webfold https://github.com/webfold-ai/webfold/pull/144. The binary used for this demo is unchanged (0.1.0 at ede592c); the fixes reach users with the next webfold release (the latest release is still v0.1.0).",
+   "artifacts": "data/defect-fix-measurement.json, data/evidence/defect-fixes/, data/evidence/defect-fixes/file-url-rewrite-check.txt, pipeline/rewrite_file_urls.py (the two ABS HTML pages in out/md and the site were rewritten file:/// to https://www.abs.gov.au/ with it; see the README)"
+  },
+  {
+   "title": "7. The publisher's own OCR text layer contains errors",
+   "failure": "In the scanned 1908 regulation the embedded text layer reads 'to coma into operation forthwith'; the page image reads 'to come into operation forthwith' (looked at by hand).",
+   "cause": "OCR errors in the Register's PDF; a 'native' extraction inherits them.",
+   "change": "none possible in webfold; scanned sources carry a warning and task answers are checked against the image.",
+   "before": "n/a",
+   "after": "task 6 verified on the image",
+   "status": "documented",
+   "artifacts": "tasks.json (task 6)"
+  },
+  {
+   "title": "8. Pipeline robustness: a full disk corrupted the results file",
+   "failure": "During the run the shared disk filled; the monolithic results JSON was truncated and the processing stage crashed with 'No space left on device'.",
+   "cause": "one JSON file rewritten after every document, no resume.",
+   "change": "per-document atomic records (write temp then rename) with resume, whole process-group kill on timeout.",
+   "before": "run lost (the crash log was not kept)",
+   "after": "re-run completed (190 documents)",
+   "status": "fixed in this pipeline",
+   "artifacts": "pipeline/process.py"
+  },
+  {
+   "title": "9. Acquisition notes (not defects)",
+   "failure": "The Register's published terms-of-service URL (<code>/Content/Disclaimer</code>) now serves the same single-page application shell as every path and the real terms live at <code>/terms-of-use</code>; the API's lowercase <code>/v1/content</code> path 404s. Seven candidate sources were excluded on robots.txt or blocking (see Sources).",
+   "cause": "site restructure / access policy",
+   "change": "recorded in sources.json with the observed status codes; nothing worked around.",
+   "before": "",
+   "after": "",
+   "status": "recorded",
+   "artifacts": "data/sources.json, data/acquisition-log.jsonl"
+  }
+ ]
+}

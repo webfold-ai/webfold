@@ -1,0 +1,68 @@
+{
+ "text": "Table one follows.\nRegion\nQ1\nQ2\nQ3\nNorth\n12\n14\n19\nSouth\n7\n8\n11\nEast\n21\n23\n27\nMerged header table.\nCombined\nSolo\na1\nb1\nc1\na2\nb2\nc2\nTable with nested table.\nOuter left\ni1\ni2\ni3\ni4",
+ "tables": [
+  [
+   [
+    "Region",
+    "Q1",
+    "Q2",
+    "Q3"
+   ],
+   [
+    "North",
+    "12",
+    "14",
+    "19"
+   ],
+   [
+    "South",
+    "7",
+    "8",
+    "11"
+   ],
+   [
+    "East",
+    "21",
+    "23",
+    "27"
+   ]
+  ],
+  [
+   [
+    "Combined",
+    "Solo"
+   ],
+   [
+    "a1",
+    "b1",
+    "c1"
+   ],
+   [
+    "a2",
+    "b2",
+    "c2"
+   ]
+  ],
+  [
+   [
+    "Outer left"
+   ]
+  ],
+  [
+   [
+    "i1",
+    "i2"
+   ],
+   [
+    "i3",
+    "i4"
+   ]
+  ]
+ ],
+ "category": "tables",
+ "headings": [],
+ "items": [],
+ "links": [],
+ "notes": [],
+ "images": 0
+}

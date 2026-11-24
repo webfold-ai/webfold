@@ -1,0 +1,10 @@
+{
+ "text": "Bold italic struck monospace\nLiteral * stars _ underscores # hash | pipe < angle > and `ticks` stay text.\n1. Not a list, 2) neither - just text; # not a heading",
+ "category": "formatting",
+ "headings": [],
+ "items": [],
+ "tables": [],
+ "links": [],
+ "notes": [],
+ "images": 0
+}

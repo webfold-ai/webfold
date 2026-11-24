@@ -1,0 +1,22 @@
+{
+ "text": "See the specification and the user guide for details.\nA claim that needs support and a second claim.\nSource: the 2019 field survey, table 4.\nCompare the appendix for the raw counts.",
+ "links": [
+  [
+   "specification",
+   "https://example.org/spec"
+  ],
+  [
+   "user guide",
+   "https://example.net/guide?a=1&b=2"
+  ]
+ ],
+ "notes": [
+  "Source: the 2019 field survey, table 4.",
+  "Compare the appendix for the raw counts."
+ ],
+ "category": "links+footnotes",
+ "headings": [],
+ "items": [],
+ "tables": [],
+ "images": 0
+}

@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "evidence_grade": "tested",
+  "workspace_test_count": 411,
+  "axiom_audit_declarations": 105,
+  "axiom_dependencies": 0,
+  "gates": {
+    "./tools/webfold/check.sh": 0,
+    "./tools/webfold/controls.sh": 0
+  },
+  "corpus": {
+    "fixtures": 54,
+    "paired_outputs_per_capture": 108,
+    "original_assertions": 211,
+    "version_2_checkpoints": 785,
+    "webfold_changed_outputs": 7,
+    "comparator_changed_outputs": 0
+  },
+  "archives": "per-file hashes independently verified against both capture manifests; compressed executable hashes checked by capture verifier",
+  "scope": "Public development fixtures and selected model declarations; no human gold, held-out accuracy or fresh performance claim",
+  "files": {
+    "baseline/manifest.json": {
+      "sha256": "1d12fbeee223fe226eab6e2d796b9549d7bb24543e5528c054dc9d794fb8235d",
+      "bytes": 232707
+    },
+    "final/manifest.json": {
+      "sha256": "a4f2e5dacc229de34d4d9ff2d67618ffcb2eaf41e5076657e6cc8d25199af6ab",
+      "bytes": 232142
+    },
+    "contracts.json": {
+      "sha256": "0ac086ed4e4ff7d3bd12c48f54159e1a0b98329367fe1e3edd1bd81c2c59ef80",
+      "bytes": 125010
+    },
+    "contracts-v2.json": {
+      "sha256": "84c5c9880cacdadfc87fea03d52adfdece6e57af42cc2fec0fddb3f6a10fba06",
+      "bytes": 125260
+    },
+    "source-review.json": {
+      "sha256": "36a97d69aa5c6ef085b84126fc1f3347d9b4e7dd9f90bb70493a3e3389de9e9c",
+      "bytes": 392377
+    },
+    "output-review.json": {
+      "sha256": "606c3dec774b2497e8f7fd032c2ef09f0974c0a1bb4d4044f3af429f4a9e3902",
+      "bytes": 281676
+    },
+    "review-mapping.json": {
+      "sha256": "cb226d941749d0cdb28d62cff8364ceeb23c5c188529ba1019f5b3956f82ae37",
+      "bytes": 4515
+    },
+    "table-controls.json": {
+      "sha256": "41f2ad0a910158842907cdaab60a87817eab88a77199dc9dd71f8596672ffa12",
+      "bytes": 70956
+    },
+    "adapter-controls.json": {
+      "sha256": "d1bd14d23653dd4e1a97c7f4bb9f141153adba7dc49864fa41c8fab594acbf69",
+      "bytes": 6489
+    },
+    "baseline-webfold-sources.zip": {
+      "sha256": "b7cca99642325e3c7869d3930bcdfb2ab158fa4d02c2ec86d1be5b8dd881c2a5",
+      "bytes": 520226
+    },
+    "final-webfold-sources.zip": {
+      "sha256": "99bfaa020ff4539b74f40b4d1e7ca2d68fb62fad1b61a31e1ac207aabd6506f4",
+      "bytes": 525751
+    },
+    "logs/adapter-build.log": {
+      "sha256": "eedd8f3a64a69bd35f245853f0c96355015b184a633fb79202f052dff6eda7ca",
+      "bytes": 217
+    },
+    "logs/adapter-clippy.log": {
+      "sha256": "88addf33d0095b3b406ad2982e05e1ec2dc0746c580db0e018b33a52ea6d772a",
+      "bytes": 5237
+    },
+    "logs/adapter-tests.log": {
+      "sha256": "5fc111a298b9b77b285545f223905202415416d6c4cd2560d8375ef9f4c5242a",
+      "bytes": 687
+    },
+    "logs/aggregate-check.log": {
+      "sha256": "316dece43adcc147a926424965dd124915b775a40ed1d4accac8514df6e871a8",
+      "bytes": 32580
+    },
+    "logs/aggregate-controls.log": {
+      "sha256": "13372c90fdf5a0377444d6de61c50004764d023705a13b3b008e9a408b278d73",
+      "bytes": 9051
+    },
+    "logs/baseline-table-red.log": {
+      "sha256": "e0153db2b41ffef46c5baef01796e95772e91dedd558fe2b6c534ea2bf089444",
+      "bytes": 6110
+    },
+    "logs/capture-controls.log": {
+      "sha256": "c2090a7c0a34b6680289f0878f51ab8fc54470c30917fa279cea317237e37488",
+      "bytes": 203
+    },
+    "logs/capture.log": {
+      "sha256": "dfbd2761792e7499aabe3db35c2df0f21cd3ea3cad7b23b38f07e2a12940af68",
+      "bytes": 3920
+    },
+    "logs/cell-markers-green.log": {
+      "sha256": "3964fdfb7c4a26f50fbd7650c7aa9bc3dcae216e8b85155559a756c4984cca19",
+      "bytes": 2280
+    },
+    "logs/cell-markers-red.log": {
+      "sha256": "3371e59e2619605e3c59da9cebf8883ffdad5edcba441d3cbc2dcb8f11d210ca",
+      "bytes": 2377
+    },
+    "logs/checkpoint-controls.log": {
+      "sha256": "45e10c0f96c516b3467dceada1f1ad64d6cb9b71e979c6095c3fb63aa09b6e75",
+      "bytes": 713
+    },
+    "logs/final-source-verify.log": {
+      "sha256": "8a323dc761a2414310ad1cf91aaccdf64e7a1e4379117a07af5f192b62ebff20",
+      "bytes": 1202
+    },
+    "logs/layout-heading-regression.log": {
+      "sha256": "fb89a4f3e6ff567a38a32365b9884e6fbecca452fba106fd8ef7f5a64940f4b7",
+      "bytes": 29701
+    },
+    "logs/table-controls.log": {
+      "sha256": "f96918ec6485d6fdd1aa7f5978df269c3d6f4f32175da616f7b7d617f20f3dff",
+      "bytes": 513
+    },
+    "review-tools.zip": {
+      "sha256": "591115c6ce5e1af491d1b9dffe39c346f14586e941b06d51842f5a7d40a553ce",
+      "bytes": 36928
+    }
+  },
+  "review_tools": {
+    "tools/corpus_review/Cargo.lock": "8a899e4d9b59734643934d4ffe5d336ca38061d9300c6df93f455c16f6f046c8",
+    "tools/corpus_review/Cargo.toml": "99e27b1dc2d90c3cf92241e8b84494f1ff29327f8c233eb79c717237de5a865b",
+    "tools/corpus_review/capture.py": "e66e1f3c3df87fa5b9efbede4d31d2e390475a5f777b3502b80580dad469bdc5",
+    "tools/corpus_review/check_review.py": "fe9e0337c2bafface17ec4d8ad3c3c12e3af18278712fb4b62a5ac3ed76f6bd9",
+    "tools/corpus_review/controls.py": "b1e77710157ee76298fc986c6e92cda69e703bc9478b257a31c3ae9aea6cd3a1",
+    "tools/corpus_review/main.rs": "bba9dfd58a02fba2c9a21f70f97cbdf7e81dcf747a227a0d16c43a19d17ddf37",
+    "tools/corpus_review/table_controls.py": "a83292f67439653b7331d30d06bf97ce9295a298f8af491f3e7376f1232a0992"
+  }
+}

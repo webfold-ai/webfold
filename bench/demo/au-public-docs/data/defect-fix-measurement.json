@@ -1,0 +1,175 @@
+{
+ "recorded": "2026-11-13",
+ "protocol": "Each defect: reproduce on the demo's prebuilt webfold 0.1.0 binary (sha256 4933595814c9...), regression test that fails before and passes after, fix in the worktrees, re-measure the original files (re-downloaded from the Register and ABS, SHA-256 checked against documents-meta.json). Nothing was merged when this was measured; see \"merged\" for the later merges.",
+ "binaries": {
+  "before": "data/webfold-binary.sha256 (webfold ede592c, superdocuments 2aaec13)",
+  "after": "webfold ccr-11c60241-defects 99ecc10 built with a path patch to superdocuments ccr-11c60241-defects (same library source as pin 5253682); release build, sha256 b6ed4822e262..."
+ },
+ "prs": {
+  "superdocuments": "https://github.com/webfold-ai/superdocuments/pull/37",
+  "webfold": "https://github.com/webfold-ai/webfold/pull/144"
+ },
+ "merged": {
+  "superdocuments": {
+   "pr": 37,
+   "merged_at": "2026-11-13T04:30:35Z",
+   "merge_commit": "68c216f70c1cb72a23773e4d68d37430d9e1b4b7"
+  },
+  "webfold": {
+   "pr": 144,
+   "merged_at": "2026-11-13T04:41:56Z",
+   "merge_commit": "da5ec84a3a169fa87a73393f4e0e732df363f417"
+  },
+  "release_containing_the_fixes": "none yet (latest webfold release is v0.1.0)"
+ },
+ "no_ocr": {
+  "before": {
+   "image_only_pdf_default": {
+    "rc": 0,
+    "tool_starts": 21,
+    "stdout_has_ocr_text": true
+   },
+   "image_only_file_then_flag": {
+    "rc": 0,
+    "tool_starts": 21,
+    "stdout_has_ocr_text": true
+   },
+   "image_only_flag_then_file": {
+    "rc": 1,
+    "tool_starts": 0,
+    "stdout_has_ocr_text": false
+   }
+  },
+  "after": {
+   "image_only_pdf_default": {
+    "rc": 0,
+    "tool_starts": 21,
+    "stdout_has_ocr_text": true
+   },
+   "image_only_file_then_flag": {
+    "rc": 0,
+    "tool_starts": 0,
+    "stdout_has_ocr_text": false
+   },
+   "image_only_flag_then_file": {
+    "rc": 0,
+    "tool_starts": 0,
+    "stdout_has_ocr_text": false
+   }
+  },
+  "note": "image-only one-page PDF, PATH stand-ins for pdftoppm/tesseract count starts (the stand-in renders up to the page limit, hence 21 starts when OCR runs)"
+ },
+ "stamp_pdfs": {
+  "F2006B00779_1961-04-27_r0_pdf.pdf": {
+   "before_alnum": 580,
+   "after_alnum": 16707,
+   "after_seconds": 20.2,
+   "pages_marked_after": 10
+  },
+  "F2006B00783_1980-03-27_r0_pdf.pdf": {
+   "before_alnum": 290,
+   "after_alnum": 8850,
+   "after_seconds": 10.2,
+   "pages_marked_after": 5
+  },
+  "F2006B00784_1981-06-09_r0_pdf.pdf": {
+   "before_alnum": 174,
+   "after_alnum": 4855,
+   "after_seconds": 5.7,
+   "pages_marked_after": 3
+  }
+ },
+ "page_rule_dry_run_60_pdfs": {
+  "files_with_stamp_pages": 3,
+  "stamp_pages_flagged": 18,
+  "other_pages_flagged_no_text": 5
+ },
+ "doc": {
+  "before": {
+   "containers": {
+    "ole": 7,
+    "ooxml-zip": 14
+   },
+   "files": 21,
+   "converted": 0,
+   "failed": 21
+  },
+  "after": {
+   "containers": {
+    "ole": 7,
+    "ooxml-zip": 14
+   },
+   "files": 21,
+   "converted": 21,
+   "failed": 0,
+   "converted_by_container": {
+    "ole": 7,
+    "ooxml-zip": 14
+   },
+   "mean_word_recall": 1.0,
+   "min_word_recall": 1.0
+  }
+ },
+ "xlsx_abs_cpi_data1": {
+  "before": {
+   "rows_mine": 40,
+   "rows_libreoffice": 40,
+   "cells_compared": 1002,
+   "cells_differing_from_libreoffice": 205,
+   "date_cells_differing": 84,
+   "number_cells_differing": 121,
+   "other_differing": 0
+  },
+  "after": {
+   "rows_mine": 40,
+   "rows_libreoffice": 40,
+   "cells_compared": 1002,
+   "cells_differing_from_libreoffice": 0,
+   "date_cells_differing": 0,
+   "number_cells_differing": 0,
+   "other_differing": 0
+  }
+ },
+ "docx": {
+  "before": {
+   "files": 8,
+   "with_embedded_object_line": 8,
+   "starting_with_it": 8
+  },
+  "after": {
+   "files": 8,
+   "with_embedded_object_line": 0,
+   "starting_with_it": 0
+  }
+ },
+ "epub": {
+  "before": {
+   "files": 19,
+   "files_with_empty_links": 19,
+   "empty_links_total": 229
+  },
+  "after": {
+   "files": 19,
+   "files_with_empty_links": 0,
+   "empty_links_total": 0
+  }
+ },
+ "abs_html": {
+  "before": {
+   "links": 51,
+   "file_urls": 40,
+   "abs_gov_au_urls": 5,
+   "relative_links": 0
+  },
+  "after": {
+   "links": 51,
+   "file_urls": 0,
+   "abs_gov_au_urls": 45,
+   "relative_links": 0
+  }
+ },
+ "tests": {
+  "webfold_cli_tests": "17 in bench/tests/cli_document_defects.rs: before 2 pass / 15 fail, after 17 pass",
+  "superdocuments": "see data/evidence/defect-fixes/superdocuments-defects-tests-*.txt"
+ }
+}

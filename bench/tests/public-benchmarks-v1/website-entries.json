@@ -1,0 +1,133 @@
+[
+ {
+  "id": "ob-code-page-reading-proxy",
+  "title": "Openbenchmarks coding tickets: can the 30 public gold pages be read? (PROXY, not the study's metric)",
+  "date": "2026-11-12",
+  "question": "For the 30 public tickets of the Openbenchmarks coding-agent benchmark, how many gold source pages can a polite, robots.txt-compliant client fetch, and does the page text survive an extractor?",
+  "corpus": "openbenchmarks/OB-Code-Websearch, 30 tickets (10 SAP, 10 ServiceNow, 10 Workday), 30 gold source URLs; scored set is private (100 tickets) and is not used.",
+  "tools": [
+   "webfold (prebuilt release, ede592c)",
+   "trafilatura 2.3.1",
+   "readability-lxml 0.9",
+   "html2text 2025.4.15",
+   "raw HTML"
+  ],
+  "metrics": [
+   {
+    "name": "Fetch status",
+    "definition": "HTTP 200 with a body (ok), robots.txt disallow (not fetched), HTTP error."
+   },
+   {
+    "name": "Ceiling pages",
+    "definition": "Pages whose raw HTML contains every derived gold token; extractors can only be scored on these."
+   }
+  ],
+  "head": [
+   "Outcome",
+   "Pages"
+  ],
+  "rows": [
+   [
+    "http_error",
+    8
+   ],
+   [
+    "ok",
+    12
+   ],
+   [
+    "robots_disallow",
+    10
+   ],
+   [
+    "Pages whose raw HTML contains all derived gold tokens (ceiling)",
+    0
+   ],
+   [
+    "ServiceNow pages returning a JavaScript shell (8.4 KB, no documentation text)",
+    10
+   ]
+  ],
+  "reproduce": "sh bench/tests/public-benchmarks-v1/obcode/run.sh",
+  "limits": "Proxy: no agent, no LLM, no task completion, no token totals of the study, no rank on any board; 30 public tickets only; gold tokens are derived (the real ones are private); no webfold recall figure exists from this run because no page was scorable.",
+  "source": "bench/tests/public-benchmarks-v1/obcode/results/2026-11-12/report.md"
+ },
+ {
+  "id": "devdex-docs-survival-derived",
+  "title": "DevDex docs-track public records: do the answer's checkable details survive page extraction? (OUR derived metric, not DevDex's)",
+  "date": "2026-11-12",
+  "question": "On documentation pages whose own text contains a record's expected-answer anchors (code spans, numbers, identifiers), how often does each extractor's output still contain all of them, and how many tokens does it deliver?",
+  "corpus": "firecrawl/benchmark-devdex docs_public.jsonl (201 public records); 38 records scored (page resolved by sitemap stem match and at least one anchor), 35 on pages where the anchors are in the page's own text.",
+  "tools": [
+   "webfold (prebuilt release, ede592c)",
+   "trafilatura 2.3.1",
+   "readability-lxml 0.9",
+   "html2text 2025.4.15",
+   "raw HTML"
+  ],
+  "metrics": [
+   {
+    "name": "All anchors survive",
+    "definition": "Records (ceiling pages) for which every anchor occurs in the output."
+   },
+   {
+    "name": "Median o200k tokens",
+    "definition": "tiktoken o200k_base tokens of the delivered text, ceiling records."
+   }
+  ],
+  "head": [
+   "Tool",
+   "All anchors survive",
+   "Ceiling records",
+   "Median o200k tokens",
+   "After fix: survive"
+  ],
+  "rows": [
+   [
+    "raw_html",
+    29,
+    35,
+    65394,
+    29
+   ],
+   [
+    "webfold",
+    31,
+    35,
+    2162,
+    32
+   ],
+   [
+    "trafilatura",
+    29,
+    35,
+    1754,
+    29
+   ],
+   [
+    "readability",
+    29,
+    35,
+    1811,
+    29
+   ],
+   [
+    "html2text",
+    35,
+    35,
+    4653,
+    35
+   ],
+   [
+    "webfold_live",
+    31,
+    35,
+    2197,
+    ""
+   ]
+  ],
+  "reproduce": "sh bench/tests/public-benchmarks-v1/devdex-docs/run.sh",
+  "limits": "Differences of a few records between tools are not significant (35 ceiling records; the false-positive control shows 4 to 12 of 88 spurious all-present cases); not DevDex recall@10 or MRR@10; no agent or search; anchors are weak discriminators (false-positive control in the report), so survival is an upper bound; 38 of 201 records scored; page resolution is ours.",
+  "source": "bench/tests/public-benchmarks-v1/devdex-docs/results/2026-11-12/report.md"
+ }
+]

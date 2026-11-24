@@ -1,0 +1,719 @@
+{
+  "schema": 1,
+  "date": "2026-10-01",
+  "grade": "tested",
+  "meaning": "Typed selector used by real acquisition dispatcher; three executing acquisition kernels extracted through Charon/Aeneas, with constructive complete-table and budget contracts. Full gates and source/call-site faults pass; saved-input conversion parity unchanged.",
+  "source_set_sha256": "358c7934ed36a32713663bd4dd7112c64fd9745c2855df8b2c6a32b818288865",
+  "source_members": 97,
+  "environment": {
+    "host": "leviathan",
+    "cpu": "Intel Core i9-14900KF",
+    "scheduling": "Default inherited environment; no speedup claimed"
+  },
+  "gates": [
+    {
+      "command": [
+        "timeout",
+        "2100",
+        "./tools/webfold/check.sh"
+      ],
+      "cwd": "/home/socol/Workspace/webfold",
+      "exit_code": 0,
+      "wall_seconds": 23.6174,
+      "log": {
+        "path": "benchmarks/review/repairs/coordinator-wave1/cut/aggregate-check.log",
+        "bytes": 72138,
+        "sha256": "3b0a3a563a38b63c506b1681befab12f12289fc29b6c1d34b319d9fe45f28168"
+      }
+    },
+    {
+      "command": [
+        "timeout",
+        "2100",
+        "./tools/webfold/controls.sh"
+      ],
+      "cwd": "/home/socol/Workspace/webfold",
+      "exit_code": 0,
+      "wall_seconds": 841.1842,
+      "log": {
+        "path": "benchmarks/review/repairs/coordinator-wave1/cut/aggregate-control-run.log",
+        "bytes": 24534,
+        "sha256": "7df211935924474b32d0dd3be2cfa4350fa7d1bde84b5e7353dc7b06db305671"
+      }
+    }
+  ],
+  "counts": {
+    "total_rust_test_executions": 796,
+    "lean_source_declarations": 149,
+    "transitive_axioms": 0,
+    "required_public_theorem_names": 64,
+    "extracted_kernel_roots": 13,
+    "new_selector_contracts": 9,
+    "registered_repair_mutants": 138,
+    "acquisition_mutants": 12,
+    "new_formal_controls": 5,
+    "fixture_cases": 54,
+    "original_assertions": 211,
+    "structural_checks_passed": 785,
+    "structural_checks_total": 785,
+    "replay_records": 1048,
+    "replay_html_inputs": 694,
+    "replay_converter_calls": 1388,
+    "empty_tracker_corruption_controls": 6
+  },
+  "zero_empty_target": {
+    "command": [
+      "python3",
+      "tools/corpus_review/check_empty_cases.py",
+      "--require-zero-empty"
+    ],
+    "exit_code": 1,
+    "target_met": false,
+    "original_count": 58,
+    "remaining_empty_count": 47,
+    "recovered_nonempty_count": 11,
+    "newly_recovered_this_wave": [],
+    "log": {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/zero-empty-target.log",
+      "bytes": 1880,
+      "sha256": "a2150c3bcb153cc590d2645626356b259723bfd16b6568e09df6a5d3105d319b"
+    }
+  },
+  "live_acquisition": {
+    "receipt": {
+      "path": "benchmarks/review/repairs/coordinator-wave1/case977-cli.json",
+      "bytes": 1592,
+      "sha256": "e4fbc97ed379504a8080f754efb0d0f79eabfae6b94b9954b5351748240a0dcb"
+    },
+    "output": {
+      "path": "benchmarks/review/repairs/coordinator-wave1/case977-cli.md",
+      "bytes": 12012,
+      "sha256": "442dec1b6d08993e54e70f704b8dd0479902e0c7e6fdb0a121149e529084f157"
+    },
+    "finite_selected_operation_checks": 4
+  },
+  "saved_input_parity": {
+    "path": "benchmarks/review/repairs/coordinator-wave1/cut/prior-output-parity.json",
+    "bytes": 1022411,
+    "sha256": "1cb006d4ca437b58b7c654fcb0896892d2e348e75e3ae9e113ffe8bda008b8c4"
+  },
+  "reviewed_adapter_extension": "Exactly three numeric-discriminant annotations removed; named constructors/order and all generated function bodies retained. Numeric enum reads/casts and unaccounted generated body text rejected. No integer enum representation or translator theorem.",
+  "retained_initial_gate_failure": {
+    "receipt": {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/aggregate-check-attempt1.execution.json",
+      "bytes": 370,
+      "sha256": "be50136757a03e2a14f2cc621a004ce4812fbc9ee8d3c4ac296c7051999b4d64"
+    },
+    "reason": "Existing 5MB debug extraction 507.366478ms exceeded unchanged500ms threshold; isolated gate and full acceptance retry passed. No runtime modification or threshold change."
+  },
+  "quality_or_accuracy_score": null,
+  "performance_claim": null,
+  "receipts": [
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/case977-cli.json",
+      "bytes": 1592,
+      "sha256": "e4fbc97ed379504a8080f754efb0d0f79eabfae6b94b9954b5351748240a0dcb"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/case977-cli.md",
+      "bytes": 12012,
+      "sha256": "442dec1b6d08993e54e70f704b8dd0479902e0c7e6fdb0a121149e529084f157"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/case977-cli.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json",
+      "bytes": 42810,
+      "sha256": "077b79628cd77879517e9e2684a3c1300b378734745d7f9bbe12c8a99da24356"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/00-clean-before:redoc_acquisition_review.log",
+      "bytes": 1569,
+      "sha256": "b16ba6673ae35b22849e445afa2abe411bce8a60738433c3d60c5d345576ee77"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/01-clean-before:acquisition_core_review.log",
+      "bytes": 824,
+      "sha256": "477f3f72a4be0416588c14370cd87b7ee9d4f9e9a86009b8726f397a1b34255a"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/02-clean-before:cli_acquisition_review.log",
+      "bytes": 653,
+      "sha256": "1038554fbf6b5416caa0d9993b5fcd89572b3f256707bd5bbf5cafdfd3e87cbb"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/03-clean-before:cli_review.log",
+      "bytes": 457,
+      "sha256": "a5d9bafb8510c727b97186be416812795d19f2c46ef192cee39e8c1a60f2589f"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/04-selector-empty-prefers-specification.log",
+      "bytes": 990,
+      "sha256": "512387e73392a1527a6804cd8bf0dcc3b8bab60512b8fa8318e6ad3697c49478"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/05-selector-conversion-only-refuses-navigation.log",
+      "bytes": 979,
+      "sha256": "cd7a25fff4e8c557abf1720a0a35c69891fe0bf87a3f291dd977e905f7e03f5e"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/06-actual-dispatch-bypasses-selector.log",
+      "bytes": 932,
+      "sha256": "8854b653dccf0b515a54596211ffe2b49ee396c5002cea98e83b94fe689b661e"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/07-budget-zero-threshold.log",
+      "bytes": 917,
+      "sha256": "1c0c6402097eab7831f97b4522ce2af7bf7063f6d4254206bf072f5be2553d3d"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/08-budget-reservation-charge.log",
+      "bytes": 927,
+      "sha256": "10e39d3d73edfefed84e116249cd7f5d1ed4b279d2dc95ced1317913138654ab"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/09-initial-budget-guard-placement.log",
+      "bytes": 918,
+      "sha256": "75c746cbf03c2593646282442991d11e461aa5e7906da14929b43f500743757f"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/10-empty-fallback-budget-guard-placement.log",
+      "bytes": 1197,
+      "sha256": "bb28caa8fdfa4abf31b5cb117b4dba341007c64ff695ef08da7316e81ea1d180"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/11-blocked-fallback-budget-guard-placement.log",
+      "bytes": 1198,
+      "sha256": "520063c485d795cf55b5aaa64e260b1eb0d0583e762c8d63f9721d0954e69464"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/12-redoc-secondary-budget-guard.log",
+      "bytes": 926,
+      "sha256": "77c4cf0fc259f91aac70dbb5241928dc6bf0537eb20d3d1b54696071409d91bd"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/13-initial-request-fragment-strip.log",
+      "bytes": 949,
+      "sha256": "d7ced834b58cde083cef0ca44f7ae4da4e8c17bf81a55456af81301ea69f107c"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/14-cli-tiered-url-route.log",
+      "bytes": 919,
+      "sha256": "2ff27621100b8ce6b731ad6a8f3febcf1258982b61d17fcb01e51195f8431acf"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/15-cli-deadline-plus-five-seconds.log",
+      "bytes": 1039,
+      "sha256": "51eb9c8e2a66a73c3bf882bcef94d40ddbe0a9de350779568af08443395d059f"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/16-clean-restored:redoc_acquisition_review.log",
+      "bytes": 1569,
+      "sha256": "be414fa5155b3c8d1e331246dec48a3b254f0189fa191aefce704f5e9451b0ab"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/17-clean-restored:acquisition_core_review.log",
+      "bytes": 824,
+      "sha256": "deef952ded4e554a61de2a993a8f28563be8ea80ee24976af8f597a2550e1153"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/18-clean-restored:cli_acquisition_review.log",
+      "bytes": 593,
+      "sha256": "f6d9001f6e2fa91866095ea6e7c41cf53babf986b2c6399878e19c8f0b04e026"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/acquisition-controls.json.logs/19-clean-restored:cli_review.log",
+      "bytes": 457,
+      "sha256": "98c3f98b5478d380022d421a01b3f809ca72f1d529e50a21d1a080a92252f73f"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/adapter.gz",
+      "bytes": 1318831,
+      "sha256": "1ce2bd996f79ad7f3eb398471d2f80740c5bb2a0711cd7abfa641e93b8e28f59"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/aggregate-adapter-controls.json",
+      "bytes": 6143,
+      "sha256": "c980aba8611611451a2088711ed63eb136eae316ed0cac831be7f1924dd80b35"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/aggregate-check-attempt1.execution.json",
+      "bytes": 370,
+      "sha256": "be50136757a03e2a14f2cc621a004ce4812fbc9ee8d3c4ac296c7051999b4d64"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/aggregate-check-attempt1.log",
+      "bytes": 43541,
+      "sha256": "4545fa0b6bfd60db8a3591ce6f37a5ee90e18b3ab490e05fa41a6da3296849cc"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/aggregate-check.execution.json",
+      "bytes": 368,
+      "sha256": "ac537b2abb50230808b9a3ddb68728d499c17182df61f8aaf272a1c450a00a94"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/aggregate-check.log",
+      "bytes": 72138,
+      "sha256": "3b0a3a563a38b63c506b1681befab12f12289fc29b6c1d34b319d9fe45f28168"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/aggregate-control-run.execution.json",
+      "bytes": 378,
+      "sha256": "9fe0c9443fcbcadd3939008402bfc3865f0d5818a3c7bcf1f8f8e37ed3f0200b"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/aggregate-control-run.log",
+      "bytes": 24534,
+      "sha256": "7df211935924474b32d0dd3be2cfa4350fa7d1bde84b5e7353dc7b06db305671"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/aggregate-controls.json",
+      "bytes": 636214,
+      "sha256": "37b75f31617f71fcf6b2830ae9bcefc677f0548beaaf89e41bb6aa06865064d2"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/aggregate-forms-controls.json",
+      "bytes": 3688,
+      "sha256": "95726dbc72365b0366aba70203ae44921cf506efe7cde4f82aafa1600bf67838"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/capture-validation.json",
+      "bytes": 15455,
+      "sha256": "051a7adb078151300f9b46c1bc467dc03a393bc6572817dbea25212117cfd03c"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/corpus/manifest.json",
+      "bytes": 162759,
+      "sha256": "54ed77bc05592b1ed237e391b185060d10609e63b2e6b73eaa8a7898ed52292c"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/corpus-checkpoints.json",
+      "bytes": 586683,
+      "sha256": "fd341267bea80bf041dbd67cb2be5e085657d44bb8700ce37025025ab0da5256"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-receipt-preservation.json",
+      "bytes": 7630,
+      "sha256": "852659bb643f8ed7e788509c8305f55b3ed0731f03442a303b3525ee801cf7b5"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/ARCHITECTURE.md",
+      "bytes": 6232,
+      "sha256": "874f66b438bc1cfb607e908edc5ff0f2892587be46a4c9a8d72c916ec9872903"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/benchmarks/review/repairs/acquisition-pilot/PLAN.md",
+      "bytes": 6113,
+      "sha256": "739d23d1b3efff1770908422357283bf3f24cf22e866a0aa9fa1b66dafa507c0"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/benchmarks/review/repairs/acquisition-pilot/README.md",
+      "bytes": 2163,
+      "sha256": "3c6871a06306c83441457fe8e4808f94e222e7a9b2950a799ea8fef0a0ef2dfc"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/docs/EXTRACTION-PIPELINE.md",
+      "bytes": 5535,
+      "sha256": "32c4687e9302553cda7697e0c70955a080324238d58e4670a3c1fd92ef9a69cf"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/docs/REPAIR-LEDGER.md",
+      "bytes": 54382,
+      "sha256": "f5303bd0e400484ca0920e42e71a8883fa05fba8bd6fbe05f08b6323aeae2a5b"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/docs/VERIFIED-RECOVERY-ENGINE.md",
+      "bytes": 26952,
+      "sha256": "fa56d3ded62312927a0805c67e6aa911c5c2a0d7bcb56c08999d751907baa031"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/paper/webfold.md",
+      "bytes": 44571,
+      "sha256": "3bc0afb2dc4d8f7d94990d42a22b4e42d90967343b620531dfc37f9cf84b36e7"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/proof/AcquisitionAudit.lean",
+      "bytes": 1583,
+      "sha256": "6e2e91cdf545eb209c08242bdb6023bb567435e4d703dc45a8832ec2d3b9193d"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/proof/AcquisitionMath.lean",
+      "bytes": 1086,
+      "sha256": "5994e4626afa2101a8cde3eb1b21e6328400f12a4c807aa19c8f835e7b4f23b1"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/proof/AcquisitionProofs.lean",
+      "bytes": 7020,
+      "sha256": "065969eee1a98b2ad1bb54550bedd1f50b3ec7e4dd2cdd4af4c177afcbe1cc8f"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/proof/README.md",
+      "bytes": 9205,
+      "sha256": "b5a1736d5e3587cf8b40a718584765dc18d20cd6207ad534d5c11cdf2af4cab7"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/proof/audit.py",
+      "bytes": 3877,
+      "sha256": "4300cac4453b5a6c298a1ca5cbb23d4716faab1f19044f6c2b989dfcfd7e583f"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/proof/controls.py",
+      "bytes": 7350,
+      "sha256": "2c27f4b2a8c0fef8d3848afb513a657664b3f37f5b6ec4fb01871660b2c8041b"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/proof/extract_acquisition.rs",
+      "bytes": 276,
+      "sha256": "75627f2afd251d4dbf3475491264932f289db2549593c08258054ea09ebdf110"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/proof/lakefile.lean",
+      "bytes": 359,
+      "sha256": "382d87b2a8b5b9866d8d8447c8dccbf20f2bcdf792ddb36f020401a8f51b3e40"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/proof/regen_acquisition.sh",
+      "bytes": 3156,
+      "sha256": "47c3fb36c3c622dbe5dd8c6b50826c2ed942d0d60822edc3e8e290dc2e5c0070"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/tests/acquisition_core_review.rs",
+      "bytes": 8060,
+      "sha256": "77b8df6a19a39b3d30dcb1ae17d9015bb894990df4bac966958d28fdf8236d24"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/tests/cli_acquisition_review.rs",
+      "bytes": 12917,
+      "sha256": "e1b2acabd06c6b54f3fe2cd53ca3e3cf05b92c6aeca9b6190efb489220627e09"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/tests/cli_review.rs",
+      "bytes": 1900,
+      "sha256": "6c347ba70580f0577feb8717f170ce05fc43352c2cc3b9f4233c0dafc42b133a"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/tools/webfold/acquisition_controls.py",
+      "bytes": 13530,
+      "sha256": "e90b509703b2c7cffcaa1ebc0d27022e920b484e1a7579a906219705a09b5133"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/tools/webfold/check.sh",
+      "bytes": 4477,
+      "sha256": "b71e0068c259ef63a196a59a76d78c22c549afa9594f598f22fd0cd454293f11"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-snapshots/tools/webfold/controls.sh",
+      "bytes": 12245,
+      "sha256": "8f5d01259f08c53b98bcc6be77394c36d74f3987ada41c459c1f1e96bc3fe75d"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/historical-validation.json",
+      "bytes": 30595,
+      "sha256": "f60f23c5c7ca8aa748ff535d5e4af6c32ff6d667c784e4065f07b24b49af9d24"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/live-replay/manifest.json",
+      "bytes": 1976997,
+      "sha256": "938a90a7edd856c5e79ee85ba938ec2ef0a1f9aa0e86d642825c44c1fce192d9"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/logs/empty-adapter-build.log",
+      "bytes": 217,
+      "sha256": "27ddd636735ee91f904b3cdb6fa941b5047bc1b691f1b6244fe4f2ed37b4704b"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/logs/empty-corpus-capture.log",
+      "bytes": 3920,
+      "sha256": "dfbd2761792e7499aabe3db35c2df0f21cd3ea3cad7b23b38f07e2a12940af68"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/logs/empty-corpus-checkpoints.log",
+      "bytes": 381,
+      "sha256": "5e90dfb0dd177563a981bc0f3549a9fd0097dce85491a19b7d4b679485f4e3b1"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/logs/empty-corpus-source-verify.log",
+      "bytes": 1219,
+      "sha256": "a666afeb44ecd449eb272c5990e7604f0942e8968e597d2dd5fb3151a28f9dfb"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/logs/empty-live-replay-controls.log",
+      "bytes": 96,
+      "sha256": "39a32cf9fffe81558d6b939297d11f51873f2e40cdb73a9486b878bdcfb4c4e0"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/logs/empty-live-replay.log",
+      "bytes": 746,
+      "sha256": "feb5d853ce08ef73056c10b891665debbacdcb7164c514acc6df1f548d61354c"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/logs/empty-provenance-controls.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/logs/empty-provenance-validation.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/logs/original58-controls.log",
+      "bytes": 2843,
+      "sha256": "cb1777a714777247d2f464f0294c9198b093131159bcc1d000d3822ea0119263"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/original58.json",
+      "bytes": 47825,
+      "sha256": "67803bb29b9b670fa1a16ad06c612f9a5d07eac50e60f4e42a91f7fa9e2ef207"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/parser-controls.json",
+      "bytes": 33699,
+      "sha256": "f564a866f96a2eb33addba178cb2e3e46b63a96d66300d9d5939e368f3042566"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/predecessor-provenance.json",
+      "bytes": 32874,
+      "sha256": "9a96f0e6471c16887a7b25cd8d170670e9556aba256fc4cf37f837982d109009"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/predecessor-validation.json",
+      "bytes": 5057,
+      "sha256": "36918b79e92032906782f455ae310b4f112f36b7c7fed845ca7b202ce8a3627d"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/prior-output-parity.json",
+      "bytes": 1022411,
+      "sha256": "1cb006d4ca437b58b7c654fcb0896892d2e348e75e3ae9e113ffe8bda008b8c4"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/provenance-controls.json",
+      "bytes": 3057,
+      "sha256": "0bf52416425cc6ca4510c24b8335f878c405cf4879a2f822d7f8d113ca9776a1"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/provenance-validation.json",
+      "bytes": 630,
+      "sha256": "f6c13bdf32999ad6a6c7febaad0b13bd9a5dd263e3e9de354fb5ca36cc715d38"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/provenance.json",
+      "bytes": 33360,
+      "sha256": "c6399b9cff976eda84bc50f3c58fecd532b18272142d047ba956aa14002d6a9c"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/sources.zip",
+      "bytes": 559835,
+      "sha256": "5a4a8c1b11106aebcf78cbb78f5e7f21cdbaa1c96faca10d1b6e4826b5493c62"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/cut/zero-empty-target.log",
+      "bytes": 1880,
+      "sha256": "a2150c3bcb153cc590d2645626356b259723bfd16b6568e09df6a5d3105d319b"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/extraction/extra-definition-isolated.log",
+      "bytes": 333,
+      "sha256": "72570b696417966822f54a06ed821015eae7410ad66739f0cdea80bd91e89545"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/extraction/numeric-discriminant-isolated.log",
+      "bytes": 330,
+      "sha256": "e44e8558c6e71bbe6cf062748b60fb43e4dfde06ea61b031bb3a61f378ad1dd4"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/extraction/unregistered-command-isolated.log",
+      "bytes": 340,
+      "sha256": "5bd1a23f18ed089e54e37419f11856dd18de8024ce971ac39a66d3c582d8693a"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/isolated-control-artifacts.json",
+      "bytes": 1608,
+      "sha256": "68a7dcbf03599fa50285bb82ecf4964ba364be7b95818fc965f2720a8a8388dc"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/ledger-before-coordinator.json",
+      "bytes": 418684,
+      "sha256": "088781aea60e4762df675d4e1c1bc5b0f619571240090b7ecc7a367fcde89417"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/proof/permanent/numeric-discriminant-mutant.log",
+      "bytes": 330,
+      "sha256": "807b23caf44f66834ccb2bfd7d9f7602bb1ff0d5e1cf0564f994577336dcd871"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/proof/permanent/required-selector-witness-deletion.log",
+      "bytes": 1450,
+      "sha256": "5bb4ba2d000c0a7aeb96ba9b6d97bdbb71e25d07725d4588b0e3150c75da08b4"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/proof/permanent/selector-source-mutant.log",
+      "bytes": 2176,
+      "sha256": "a3d23a162d4ead94faf56b01318f22f0446ca0314c5a88ea7f40c0a2f9234f85"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/proof/permanent/trailing-command.log",
+      "bytes": 340,
+      "sha256": "d0fe0fd0995d4337cb618cdc04271c3a778ad7bfd8270b330483602b569388c6"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/proof/permanent/unregistered-abbrev.log",
+      "bytes": 340,
+      "sha256": "31b6a009a3e81f5b5aca882432e720efe8942a11a8cb6fea2187288f099cc865"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/proof/selector-restored-green-isolated.log",
+      "bytes": 224,
+      "sha256": "5f7d4a2c3d754dc18221077703b6cbbeb8c700e0dc0c7a6058d4c8c232c2cbce"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/proof/selector-source-mutant-isolated.log",
+      "bytes": 1750,
+      "sha256": "f3a5e0df92c533b99356afd5153f3af5cb06ca1542047e62b8fd1a946cb3920a"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/runtime/interface-red.log",
+      "bytes": 471,
+      "sha256": "1819b26af6a40e0def801b6a2b96e4286c71174e3379af408ac6bd736371dea9"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/runtime/strategy-control-receipt.json",
+      "bytes": 1454,
+      "sha256": "d50e978b471541b3fe7530a2c4c91ec6276c08200015be603deece35f508735f"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/runtime/strategy-green.log",
+      "bytes": 2272,
+      "sha256": "d4d8d091e6d098337b05f9b2c33b67948898c9d5982343c42b82a539e342cfdf"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/runtime/strategy-mutant-red.log",
+      "bytes": 986,
+      "sha256": "0f9cd125e22a9349e93c5d1b0205b91112022826914d71ff78626dadfbcd74af"
+    },
+    {
+      "path": "benchmarks/review/repairs/coordinator-wave1/runtime/strategy-restored-green.log",
+      "bytes": 2272,
+      "sha256": "468eed1fec822ad800a2978ad3724ecaab63cd8b7df38e70278885f9b87befb7"
+    },
+    {
+      "path": "proof/AcquisitionAudit.lean",
+      "bytes": 2138,
+      "sha256": "c25a57d031e1b9b56e91bf1fff9841a740a3c532e26dc50e4aa5f805e1d896e3"
+    },
+    {
+      "path": "proof/AcquisitionMath.lean",
+      "bytes": 3193,
+      "sha256": "ec3d6c96ee801dd88c2d8cede61478c114f02779654ec73607310d9198091799"
+    },
+    {
+      "path": "proof/AcquisitionProofs.lean",
+      "bytes": 10267,
+      "sha256": "289258a663d7044fc95381ac4c3c1e42b4d18b9b28cd3b79de6660c43db657ab"
+    },
+    {
+      "path": "proof/Constructive.lean",
+      "bytes": 1829,
+      "sha256": "a7770c7b5f3a820221a330ae51c8486e11f53265fdc5bf4fbc736d9969962f2c"
+    },
+    {
+      "path": "proof/WebExtractionFlow.lean",
+      "bytes": 20971,
+      "sha256": "8b48d078b31455f4139a243c194f5ba8a035d62ead68075b15121e1106bd876d"
+    },
+    {
+      "path": "proof/WebfoldMath.lean",
+      "bytes": 6382,
+      "sha256": "c8e38946a13d6ec85b8a26b73fb439eadb24fd13452218f99aa23e2bc5d570ab"
+    },
+    {
+      "path": "proof/WebfoldProofs.lean",
+      "bytes": 8324,
+      "sha256": "e536de68113e3e5333cef6632c23ccd13fcc629337a03c08af8850669df73c89"
+    },
+    {
+      "path": "proof/audit.py",
+      "bytes": 3877,
+      "sha256": "4300cac4453b5a6c298a1ca5cbb23d4716faab1f19044f6c2b989dfcfd7e583f"
+    },
+    {
+      "path": "proof/controls.py",
+      "bytes": 11316,
+      "sha256": "03dcb41031e803119714c4b79700f5340adef4c02ce293098950e769a611307c"
+    },
+    {
+      "path": "proof/extract_acquisition.rs",
+      "bytes": 445,
+      "sha256": "c6e84f0af6aafe035f88ec5049d6f71d15f5a379147d30d4e551fc6689b341b8"
+    },
+    {
+      "path": "proof/lakefile.lean",
+      "bytes": 359,
+      "sha256": "382d87b2a8b5b9866d8d8447c8dccbf20f2bcdf792ddb36f020401a8f51b3e40"
+    },
+    {
+      "path": "proof/lean-toolchain",
+      "bytes": 25,
+      "sha256": "efac0b94923b2d8b6840cd35be9177ad0fc5ab2332f4f4311c98712cee92fdee"
+    },
+    {
+      "path": "proof/regen.sh",
+      "bytes": 2608,
+      "sha256": "34d3c7924b417998ab3b4820a2c2ecad1943033a558343a5210876e348317edb"
+    },
+    {
+      "path": "proof/regen_acquisition.sh",
+      "bytes": 7484,
+      "sha256": "6fc115bfa32bbee0b1c855d6a5b6c5c6e55037cf8bb1b1887493e92df99b5784"
+    },
+    {
+      "path": "bench/tests/acquisition_core_review.rs",
+      "bytes": 8060,
+      "sha256": "77b8df6a19a39b3d30dcb1ae17d9015bb894990df4bac966958d28fdf8236d24"
+    },
+    {
+      "path": "bench/tests/cli_acquisition_review.rs",
+      "bytes": 12917,
+      "sha256": "e1b2acabd06c6b54f3fe2cd53ca3e3cf05b92c6aeca9b6190efb489220627e09"
+    },
+    {
+      "path": "bench/tests/cli_review.rs",
+      "bytes": 1900,
+      "sha256": "6c347ba70580f0577feb8717f170ce05fc43352c2cc3b9f4233c0dafc42b133a"
+    },
+    {
+      "path": "bench/tests/redoc_acquisition_review.rs",
+      "bytes": 17736,
+      "sha256": "316f20c6111ed4426f686c3a7182d2c9fd57c4d9463967b5343baa55d3876ae9"
+    },
+    {
+      "path": "tools/corpus_review/check_empty_cases.py",
+      "bytes": 7973,
+      "sha256": "84870847faf4dbf5d48b57dd3c80fe5213811b10fd1ff12d23826a05574bd44b"
+    },
+    {
+      "path": "tools/webfold/acquisition_controls.py",
+      "bytes": 14713,
+      "sha256": "12f0e9ec540631c4d04fbab6e8f461dbfad72e9d54e026b2dcc6bab1e7acd57c"
+    },
+    {
+      "path": "tools/webfold/check.sh",
+      "bytes": 4477,
+      "sha256": "d5e8cf48d70e1fb7bccebce2553a9813fffc2f4e5b9c184bb2a1cedac71d8817"
+    },
+    {
+      "path": "tools/webfold/controls.sh",
+      "bytes": 12245,
+      "sha256": "f732f235c5ce6b8039e7a33cdc00f9ea6a4b898206e5a09e882b0ad7115efd94"
+    }
+  ],
+  "residuals": [
+    "Original frozen58 remains47empty/11nonempty; nonempty does not certify full requested-content recovery.",
+    "Current Page navigation fetches and buildsDOM; Engine JavaScript/readiness integration is separate work.",
+    "Formal scope is extracted finite decisions; IO placement and CLI are tested, without whole-parser/transport/scheduler/machine-code refinement.",
+    "Action budget excludes redirect/retry/robots counts; post-buffer response limit is not a network allocation bound."
+  ]
+}

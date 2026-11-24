@@ -1,0 +1,37 @@
+{
+ "text": "a\nb\nc\nd\n1\n\n\n4\n\n2\n\n\nx\n\nz\n",
+ "tables": [
+  [
+   [
+    "a",
+    "b",
+    "c",
+    "d"
+   ],
+   [
+    "1",
+    "",
+    "",
+    "4"
+   ],
+   [
+    "",
+    "2",
+    "",
+    ""
+   ],
+   [
+    "x",
+    "",
+    "z",
+    ""
+   ]
+  ]
+ ],
+ "category": "empty-cells",
+ "headings": [],
+ "items": [],
+ "links": [],
+ "notes": [],
+ "images": 0
+}

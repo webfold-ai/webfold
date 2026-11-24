@@ -1,0 +1,9 @@
+webfold-native: 850 truth rows, 481 covered, 369 not covered
+  site_refused_all    152  e.g. [9, 20, 40, 42, 52, 70, 77, 79]
+  low_both             71  e.g. [10, 11, 13, 35, 62, 73, 113, 114]
+  js_required          43  e.g. [30, 33, 76, 83, 109, 111, 124, 133]
+  other                40  e.g. [4, 19, 37, 39, 75, 81, 156, 178]
+  robots_gate          37  e.g. [7, 8, 36, 55, 91, 95, 99, 148]
+  extractor            15  e.g. [53, 94, 168, 206, 254, 401, 464, 471]
+  document              6  e.g. [71, 626, 810, 926, 944, 999]
+  sandbox_egress        5  e.g. [189, 417, 727, 826, 979]

@@ -1,0 +1,18 @@
+CODEX REVIEW FAILED — 2026-10-07T01:54:45 UTC
+
+The Codex CLI 0.160.1 invocation failed with:
+  ERROR: You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro),
+  visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at
+  Oct 10th, 2026 3:38 PM.
+
+Additional MCP transport errors (not the cause of the failure):
+  rmcp::transport::worker: worker quit with fatal: Transport channel closed, when AuthRequired
+    for AuthRequiredError { www_authenticate_header: "Bearer realm=\"OAuth\"" }
+  on cloudflare / observability.mcp.cloudflare.com / builds.mcp.cloudflare.com MCP servers.
+
+Per the brief's explicit fall-back: "If codex exec fails (auth, quota, sandbox), record the
+exact error and fall back to a second independent Pi pass instructed adversarially, clearly
+labelled as NOT Codex."
+
+This fall-back is documented in codex-review.md (which is the second Pi pass adversarially
+labelled) and in responses.md (where the Pi pass findings are addressed).

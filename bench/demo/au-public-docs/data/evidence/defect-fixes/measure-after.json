@@ -1,0 +1,372 @@
+{
+ "label": "after",
+ "binary": "/home/user/au-fixtures/bin/webfold-after",
+ "doc": {
+  "containers": {
+   "ole": 7,
+   "ooxml-zip": 14
+  },
+  "converted_by_container": {
+   "ole": 7,
+   "ooxml-zip": 14
+  },
+  "files": 21,
+  "converted": 21,
+  "failed": 0,
+  "mean_word_recall": 1.0,
+  "min_word_recall": 1.0,
+  "error_samples": [],
+  "per_file": [
+   {
+    "file": "C1905A00015_2006-04-20_r0_word.doc",
+    "container": "ole",
+    "rc": 0,
+    "chars": 23748,
+    "alnum": 17471,
+    "ref_alnum": 17445,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "C1908L00037_1908-03-12_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 0,
+    "chars": 1965,
+    "alnum": 1541,
+    "ref_alnum": 1541,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "C1908L00066_1908-05-29_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 0,
+    "chars": 1302,
+    "alnum": 1012,
+    "ref_alnum": 1011,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "C1908L00076_1908-06-22_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 0,
+    "chars": 1823,
+    "alnum": 1428,
+    "ref_alnum": 1428,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "C1908L00095_1908-08-13_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 0,
+    "chars": 1173,
+    "alnum": 906,
+    "ref_alnum": 905,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "C1909L00060_1909-05-26_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 0,
+    "chars": 1560,
+    "alnum": 1250,
+    "ref_alnum": 1250,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "C1909L00121_1909-10-08_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 0,
+    "chars": 1430,
+    "alnum": 1148,
+    "ref_alnum": 1148,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "C1912L00118_1912-06-13_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 0,
+    "chars": 2618,
+    "alnum": 1829,
+    "ref_alnum": 1829,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "C1912L00137_1912-07-04_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 0,
+    "chars": 14378,
+    "alnum": 8961,
+    "ref_alnum": 8954,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "C1912L00184_1912-09-05_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 0,
+    "chars": 2454,
+    "alnum": 1826,
+    "ref_alnum": 1826,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "C1912L00216_1912-10-23_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 0,
+    "chars": 15585,
+    "alnum": 8952,
+    "ref_alnum": 8950,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "C1912L00227_1912-11-27_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 0,
+    "chars": 12138,
+    "alnum": 9041,
+    "ref_alnum": 9033,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "C1913L00008_1913-01-08_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 0,
+    "chars": 12050,
+    "alnum": 8140,
+    "ref_alnum": 8106,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "C1913L00032_1913-02-05_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 0,
+    "chars": 11664,
+    "alnum": 8023,
+    "ref_alnum": 8011,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "C1913L00033_1913-02-05_r0_word.doc",
+    "container": "ooxml-zip",
+    "rc": 0,
+    "chars": 17053,
+    "alnum": 11731,
+    "ref_alnum": 11718,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "C2015Q00096_2015-06-18_r0_word.doc",
+    "container": "ole",
+    "rc": 0,
+    "chars": 33784,
+    "alnum": 25076,
+    "ref_alnum": 25050,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "C2015Q00271_2015-06-18_r0_word.doc",
+    "container": "ole",
+    "rc": 0,
+    "chars": 1467,
+    "alnum": 1077,
+    "ref_alnum": 1065,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "F2005L03411_2005-11-15_r0_word.doc",
+    "container": "ole",
+    "rc": 0,
+    "chars": 5930,
+    "alnum": 4580,
+    "ref_alnum": 4580,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "F2005L03411_2009-11-14_r0_word.doc",
+    "container": "ole",
+    "rc": 0,
+    "chars": 6980,
+    "alnum": 5247,
+    "ref_alnum": 5141,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "F2006B00779_1981-06-16_r0_word.doc",
+    "container": "ole",
+    "rc": 0,
+    "chars": 31412,
+    "alnum": 24395,
+    "ref_alnum": 24395,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   },
+   {
+    "file": "F2006L01731_2006-06-05_r0_word.doc",
+    "container": "ole",
+    "rc": 0,
+    "chars": 479,
+    "alnum": 386,
+    "ref_alnum": 386,
+    "word_recall_vs_soffice_txt": 1.0,
+    "stderr": ""
+   }
+  ]
+ },
+ "docx": {
+  "files": 8,
+  "with_embedded_object_line": 0,
+  "starting_with_it": 0
+ },
+ "epub": {
+  "files": 19,
+  "files_with_empty_links": 0,
+  "empty_links_total": 0,
+  "per_file": {
+   "C1905A00015_2020-10-01_r0_epub.epub": 0,
+   "C2015Q00096_2015-06-18_r0_epub.epub": 0,
+   "F2005L03411_2005-11-15_r0_epub.epub": 0,
+   "F2006B00779_1961-04-27_r0_epub.epub": 0,
+   "F2006B00779_1981-06-16_r0_epub.epub": 0,
+   "F2006B00783_1980-03-27_r0_epub.epub": 0,
+   "F2015L01249_2015-08-11_r0_epub.epub": 0,
+   "F2015L02028_2015-12-16_r0_epub.epub": 0,
+   "F2016L00706_2016-05-09_r0_epub.epub": 0,
+   "F2016L00706_2020-02-11_r0_epub.epub": 0,
+   "F2016L00706_2024-10-29_r0_epub.epub": 0,
+   "F2016N00003_2016-04-11_r0_epub.epub": 0,
+   "F2016N00003_2026-04-10_r0_epub.epub": 0,
+   "F2016N00003_2026-04-10_r1_epub.epub": 0,
+   "F2017L01006_2017-08-17_r0_epub.epub": 0,
+   "F2018L01114_2018-08-14_r0_epub.epub": 0,
+   "F2020L00098_2020-02-07_r0_epub.epub": 0,
+   "F2020L00109_2020-02-10_r0_epub.epub": 0,
+   "F2026L01090_2026-08-21_r0_epub.epub": 0
+  }
+ },
+ "abs_html": {
+  "links": 51,
+  "file_urls": 0,
+  "abs_gov_au_urls": 45,
+  "relative_links": 0,
+  "sample": [
+   "https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/sep-2026/print",
+   "https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/sep-2026/print"
+  ]
+ },
+ "xlsx": {
+  "rows_mine": 40,
+  "rows_libreoffice": 40,
+  "cells_compared": 1002,
+  "cells_differing_from_libreoffice": 0,
+  "date_cells_differing": 0,
+  "number_cells_differing": 0,
+  "other_differing": 0,
+  "samples": []
+ },
+ "no_ocr_flag": {
+  "image_only_pdf_default": {
+   "args": "pdf imageonly.pdf",
+   "rc": 0,
+   "tool_starts": 21,
+   "stdout_alnum": 423,
+   "stdout_has_ocr_text": true,
+   "stderr": ""
+  },
+  "image_only_file_then_flag": {
+   "args": "pdf imageonly.pdf --no-ocr",
+   "rc": 0,
+   "tool_starts": 0,
+   "stdout_alnum": 7,
+   "stdout_has_ocr_text": false,
+   "stderr": "webfold: OCR is off (--no-ocr); 1 page(s) have no usable text layer and were not read: 1"
+  },
+  "image_only_flag_then_file": {
+   "args": "pdf --no-ocr imageonly.pdf",
+   "rc": 0,
+   "tool_starts": 0,
+   "stdout_alnum": 7,
+   "stdout_has_ocr_text": false,
+   "stderr": "webfold: OCR is off (--no-ocr); 1 page(s) have no usable text layer and were not read: 1"
+  },
+  "stamp_pdf_default": {
+   "args": "pdf F2006B00784_1981-06-09_r0_pdf.pdf",
+   "rc": 0,
+   "tool_starts": 4,
+   "stdout_alnum": 262,
+   "stdout_has_ocr_text": true,
+   "stderr": ""
+  },
+  "stamp_pdf_file_then_flag": {
+   "args": "pdf F2006B00784_1981-06-09_r0_pdf.pdf --no-ocr",
+   "rc": 0,
+   "tool_starts": 0,
+   "stdout_alnum": 174,
+   "stdout_has_ocr_text": false,
+   "stderr": "webfold: OCR is off (--no-ocr); 3 page(s) have no usable text layer and were not read: 1, 2, 3"
+  }
+ },
+ "stamp_pdfs": {
+  "F2006B00779_1961-04-27_r0_pdf.pdf": {
+   "no_ocr": {
+    "rc": 0,
+    "chars": 731,
+    "alnum": 580
+   },
+   "default": {
+    "rc": 0,
+    "chars": 21403,
+    "alnum": 16707,
+    "seconds": 20.2,
+    "stderr": "",
+    "pages_marked": 10
+   }
+  },
+  "F2006B00783_1980-03-27_r0_pdf.pdf": {
+   "no_ocr": {
+    "rc": 0,
+    "chars": 366,
+    "alnum": 290
+   },
+   "default": {
+    "rc": 0,
+    "chars": 11332,
+    "alnum": 8850,
+    "seconds": 10.2,
+    "stderr": "",
+    "pages_marked": 5
+   }
+  },
+  "F2006B00784_1981-06-09_r0_pdf.pdf": {
+   "no_ocr": {
+    "rc": 0,
+    "chars": 220,
+    "alnum": 174
+   },
+   "default": {
+    "rc": 0,
+    "chars": 6314,
+    "alnum": 4855,
+    "seconds": 5.7,
+    "stderr": "",
+    "pages_marked": 3
+   }
+  }
+ }
+}

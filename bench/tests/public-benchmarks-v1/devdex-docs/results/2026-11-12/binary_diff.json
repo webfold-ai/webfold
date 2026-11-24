@@ -1,0 +1,233 @@
+{
+ "old_sha256": "0e0778e0e51821209bbb96e131e0c522078ce2d6bfc88a2403edfee818692239",
+ "new_sha256": "c3e57a40506e386db6b0e598c9f73b5c5081147521a770339987d4eacdc52bfc",
+ "pages": 63,
+ "changed": [
+  {
+   "page": "data/0.html",
+   "chars_old": 3545,
+   "chars_new": 3765,
+   "added": 4,
+   "removed": 4,
+   "diff_head": [
+    "-[Go to **Account home** \u2197](https://dash.cloudflare.com/?to=/:account/home)",
+    "-",
+    "+Note",
+    "+",
+    "+For more detailed guidance, refer to [DNSSEC](/dns/dnssec/). If during [Phase 1](/learning-paths/dns-best-practices/concepts/phase-1/#4-dnssec-strategy-critica",
+    "+",
+    "-",
+    "-Was this helpful?"
+   ]
+  },
+  {
+   "page": "data/10.html",
+   "chars_old": 8696,
+   "chars_new": 8759,
+   "added": 84,
+   "removed": 21,
+   "diff_head": [
+    "-@strawberry.inputclass UpdateUserInput:    name: str | None = None  # Traditional optional field    phone: strawberry.Maybe[str | None]  # Maybe field",
+    "-",
+    "-@strawberry.typeclass User:    name: str    phone: str | None",
+    "-",
+    "-@strawberry.typeclass Mutation:    @strawberry.mutation    def update_user(self, user_id: str, input: UpdateUserInput) -> User:        user = get_user(user_id)",
+    "-        # Traditional optional field - only update if provided        if input.name is not None:            user.name = input.name",
+    "-        # Maybe field - check if field was provided at all        if input.phone is not None:  # Field was provided            user.phone = input.phone.value  ",
+    "-        return user  ",
+    "+",
+    "+@strawberry.input",
+    "+class UpdateUserInput:",
+    "+    name: str | None = None  # Traditional optional field"
+   ]
+  },
+  {
+   "page": "data/15.html",
+   "chars_old": 942,
+   "chars_new": 1194,
+   "added": 4,
+   "removed": 2,
+   "diff_head": [
+    "-[Skip to content](#main-content)",
+    "-",
+    "+Note",
+    "+",
+    "+To provide a reliable and fast experience, viewing aggregate data is limited to 1,000 websites in parallel in the dashboard. Customers with large volumes of tr",
+    "+"
+   ]
+  },
+  {
+   "page": "data/18.html",
+   "chars_old": 6969,
+   "chars_new": 6996,
+   "added": 32,
+   "removed": 5,
+   "diff_head": [
+    "-let config = PostHogConfig(apiKey: \"<ph_project_api_key>\")// Both default to true, shown here for clarity:config.capturePushNotificationSubscriptions = true //",
+    "+let config = PostHogConfig(apiKey: \"<ph_project_api_key>\")",
+    "+// Both default to true, shown here for clarity:",
+    "+config.capturePushNotificationSubscriptions = true // register the device token with PostHog",
+    "+config.capturePushNotificationOpened = true        // capture `$push_notification_opened` on tap",
+    "+PostHogSDK.shared.setup(config)",
+    "-class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {  func application(    _ application: UIApplication,    didFinishLaunc",
+    "+",
+    "+class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {",
+    "+  func application(",
+    "+    _ application: UIApplication,",
+    "+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?"
+   ]
+  },
+  {
+   "page": "data/22.html",
+   "chars_old": 11020,
+   "chars_new": 11034,
+   "added": 16,
+   "removed": 2,
+   "diff_head": [
+    "-curl -OfsSL https://github.com/PostHog/posthog/releases/download/hobby-latest/hobby-installerchmod +x hobby-installer./hobby-installer",
+    "+curl -OfsSL https://github.com/PostHog/posthog/releases/download/hobby-latest/hobby-installer",
+    "+chmod +x hobby-installer",
+    "+./hobby-installer",
+    "+",
+    "-CONTAINER ID   IMAGE                               COMMAND     CREATED    STATUS    PORTS   NAMES21a2f62d6e50   posthog/posthog:release-1.39.1      ...        ",
+    "+",
+    "+CONTAINER ID   IMAGE                               COMMAND     CREATED    STATUS    PORTS   NAMES",
+    "+21a2f62d6e50   posthog/posthog:release-1.39.1      ...         1m ago     Up 1m     ...     ...",
+    "+77face12d3e2   posthog/posthog:release-1.39.1      ...         1m ago     Up 1m     ...     ...",
+    "+3b4bc7394049   posthog/posthog:release-1.39.1      ...         1m ago     Up 1m     ...     ...",
+    "+03f393c7aa84   caddy:2.6.1                         ...         1m ago     Up 1m     ...     ..."
+   ]
+  },
+  {
+   "page": "data/29.html",
+   "chars_old": 27148,
+   "chars_new": 27497,
+   "added": 4,
+   "removed": 0,
+   "diff_head": [
+    "+",
+    "+[Currently in: Public Preview](/evaluate/product-release-stages#public-preview)",
+    "+",
+    "+Temporal Proxy is under active development and evolving quickly. Behavior and configuration can change between releases. See the [temporal-proxy repository](ht"
+   ]
+  },
+  {
+   "page": "data/3.html",
+   "chars_old": 991,
+   "chars_new": 1009,
+   "added": 24,
+   "removed": 6,
+   "diff_head": [
+    "-import strawberryfrom strawberry import relay",
+    "+import strawberry",
+    "+from strawberry import relay",
+    "-@strawberry.typeclass Fruit(relay.Node):    code: str    name: str  ",
+    "+",
+    "+@strawberry.type",
+    "+class Fruit(relay.Node):",
+    "+    code: str",
+    "+    name: str",
+    "+  ",
+    "-import strawberryfrom strawberry import relay",
+    "+import strawberry"
+   ]
+  },
+  {
+   "page": "data/31.html",
+   "chars_old": 10406,
+   "chars_new": 11925,
+   "added": 36,
+   "removed": 0,
+   "diff_head": [
+    "+[Skip to content](#main-content)",
+    "+",
+    "+",
+    "+Note",
+    "+",
+    "+Only available as an add-on to Zero Trust Enterprise plans.",
+    "+Fallback egress IPs",
+    "+",
+    "+If the location for your primary egress IPs goes down and there is no secondary backup IP address configured in the egress policy, Gateway will not properly ro",
+    "+",
+    "+",
+    "+Note"
+   ]
+  },
+  {
+   "page": "data/35.html",
+   "chars_old": 5913,
+   "chars_new": 5970,
+   "added": 78,
+   "removed": 21,
+   "diff_head": [
+    "-from flask import Flaskfrom strawberry.flask.views import GraphQLView",
+    "+from flask import Flask",
+    "+from strawberry.flask.views import GraphQLView",
+    "+",
+    "+",
+    "-app.add_url_rule(    \"/graphql\",    view_func=GraphQLView.as_view(\"graphql_view\", schema=schema),)",
+    "-if __name__ == \"__main__\":    app.run()  ",
+    "+",
+    "+app.add_url_rule(",
+    "+    \"/graphql\",",
+    "+    view_func=GraphQLView.as_view(\"graphql_view\", schema=schema),",
+    "+)"
+   ]
+  },
+  {
+   "page": "data/36.html",
+   "chars_old": 1139,
+   "chars_new": 1248,
+   "added": 4,
+   "removed": 4,
+   "diff_head": [
+    "-[Skip to content](#main-content)",
+    "-",
+    "+Note",
+    "+",
+    "+Enterprise customers can preview this product as a [non-contract service](/billing/understand/preview-services/), which provides full access, free of metered u",
+    "+",
+    "-[Go to **Web3** \u2197](https://dash.cloudflare.com/?to=/:account/:zone/web3)",
+    "-"
+   ]
+  },
+  {
+   "page": "data/9.html",
+   "chars_old": 15443,
+   "chars_new": 15540,
+   "added": 118,
+   "removed": 21,
+   "diff_head": [
+    "-composer require \"posthog/posthog-laravel:^0.4\"php artisan posthog:install",
+    "+composer require \"posthog/posthog-laravel:^0.4\"",
+    "+php artisan posthog:install",
+    "-POSTHOG_PROJECT_TOKEN=<ph_project_token>POSTHOG_HOST=https://us.i.posthog.com",
+    "+POSTHOG_PROJECT_TOKEN=<ph_project_token>",
+    "+POSTHOG_HOST=https://us.i.posthog.com",
+    "-PostHog::capture(\"checkout_completed\", [\"items\" => 2]);PostHog::capture(\"import_completed\", [\"rows\" => 42], \"account-123\");PostHog::identify([    \"distinctId\" ",
+    "+",
+    "+PostHog::capture(\"checkout_completed\", [\"items\" => 2]);",
+    "+PostHog::capture(\"import_completed\", [\"rows\" => 42], \"account-123\");",
+    "+PostHog::identify([",
+    "+    \"distinctId\" => \"account-123\","
+   ]
+  },
+  {
+   "page": "pb/openbenchmarks.com_web-search.html",
+   "chars_old": 41360,
+   "chars_new": 41745,
+   "added": 6,
+   "removed": 2,
+   "diff_head": [
+    "+",
+    "+Issue \u00b7 bias found \u00b7 fix in progress",
+    "+",
+    "+**These results come from the Company News benchmark, which has a known bias.** Vendors benchmarked later tend to score higher, for reasons unrelated to qualit",
+    "+",
+    "+Until the re-run, factual-lookup rankings may not reflect true performance and should not be used to compare vendors.",
+    "-[03.c] scoring",
+    "-"
+   ]
+  }
+ ]
+}

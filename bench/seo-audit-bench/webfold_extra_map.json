@@ -1,0 +1,57 @@
+{
+  "_comment": "Hand-written map from defect id to webfold finding codes that are emitted outside the COVERAGE tables. A webfold finding with one of these codes counts as detecting the defect. Each code was checked to exist as a string literal in /home/user/webfold/src.",
+  "title-missing": [
+    "MISSING_TITLE"
+  ],
+  "description-missing": [
+    "MISSING_DESC"
+  ],
+  "canonical-missing": [
+    "NO_CANONICAL"
+  ],
+  "noindex-meta": [
+    "NOINDEX"
+  ],
+  "noindex-header": [
+    "NOINDEX"
+  ],
+  "lang-missing": [
+    "LANG_MISSING"
+  ],
+  "og-title-missing": [
+    "OG_TITLE_MISSING"
+  ],
+  "broken-internal-link": [
+    "LINK_BROKEN"
+  ],
+  "external-broken-link": [
+    "LINK_BROKEN"
+  ],
+  "redirect-chain-link": [
+    "LINK_REDIRECT_CHAIN"
+  ],
+  "server-error-page": [
+    "PAGE_HTTP_ERROR"
+  ],
+  "sitemap-lists-404": [
+    "PAGE_HTTP_ERROR"
+  ],
+  "robots-missing": [
+    "ROBOTS_MISSING"
+  ],
+  "sitemap-missing": [
+    "SITEMAP_MISSING"
+  ],
+  "llms-txt-missing": [
+    "AI_LLMS_TXT_MISSING"
+  ],
+  "redirect-loop": [
+    "LINK_REDIRECT_CHAIN"
+  ],
+  "duplicate-titles": [
+    "DUPLICATE_TITLE"
+  ],
+  "geo-meta-invalid": [
+    "LOCAL_GEO_META_INVALID"
+  ]
+}

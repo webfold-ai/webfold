@@ -1,0 +1,494 @@
+{
+ "summary": {
+  "docs": 48,
+  "skipped_no_docx_reference": 12,
+  "pages": 348,
+  "spurious_breaks_per_page": 1.1781609195402298,
+  "merged_lines_per_page": 4.454022988505747,
+  "spurious_per_1000_adjacent_pairs": 8.185920217226371,
+  "merged_per_1000_adjacent_pairs": 30.94677155292896,
+  "coverage_mean": 0.8213908627908807
+ },
+ "docs": {
+  "C1905A00015_1905-12-08_r0_pdf.pdf": {
+   "ref_words": 1905,
+   "out_words": 1901,
+   "matched": 1704,
+   "coverage": 0.8944881889763779,
+   "pairs": 1642,
+   "spurious": 9,
+   "merged": 17,
+   "pages": 5
+  },
+  "C1905A00015_2015-05-27_r0_pdf.pdf": {
+   "ref_words": 4586,
+   "out_words": 4425,
+   "matched": 3918,
+   "coverage": 0.8543392935019625,
+   "pairs": 3843,
+   "spurious": 43,
+   "merged": 140,
+   "pages": 24
+  },
+  "C1905A00015_2016-10-21_r0_pdf.pdf": {
+   "ref_words": 4717,
+   "out_words": 4569,
+   "matched": 4013,
+   "coverage": 0.850752596989612,
+   "pairs": 3931,
+   "spurious": 42,
+   "merged": 129,
+   "pages": 25
+  },
+  "C1905A00015_2020-10-01_r0_pdf.pdf": {
+   "ref_words": 4754,
+   "out_words": 4593,
+   "matched": 3974,
+   "coverage": 0.8359276398822044,
+   "pairs": 3876,
+   "spurious": 42,
+   "merged": 103,
+   "pages": 25
+  },
+  "C1908L00037_1908-03-12_r0_pdf.pdf": {
+   "ref_words": 321,
+   "out_words": 320,
+   "matched": 304,
+   "coverage": 0.9470404984423676,
+   "pairs": 288,
+   "spurious": 3,
+   "merged": 4,
+   "pages": 1
+  },
+  "C1908L00066_1908-05-29_r0_pdf.pdf": {
+   "ref_words": 198,
+   "out_words": 201,
+   "matched": 195,
+   "coverage": 0.9848484848484849,
+   "pairs": 191,
+   "spurious": 3,
+   "merged": 4,
+   "pages": 1
+  },
+  "C1908L00076_1908-06-22_r0_pdf.pdf": {
+   "ref_words": 302,
+   "out_words": 305,
+   "matched": 295,
+   "coverage": 0.9768211920529801,
+   "pairs": 288,
+   "spurious": 1,
+   "merged": 7,
+   "pages": 1
+  },
+  "C1908L00095_1908-08-13_r0_pdf.pdf": {
+   "ref_words": 179,
+   "out_words": 182,
+   "matched": 175,
+   "coverage": 0.9776536312849162,
+   "pairs": 170,
+   "spurious": 3,
+   "merged": 4,
+   "pages": 1
+  },
+  "C1909L00060_1909-05-26_r0_pdf.pdf": {
+   "ref_words": 247,
+   "out_words": 260,
+   "matched": 244,
+   "coverage": 0.9878542510121457,
+   "pairs": 242,
+   "spurious": 2,
+   "merged": 4,
+   "pages": 1
+  },
+  "C1909L00121_1909-10-08_r0_pdf.pdf": {
+   "ref_words": 229,
+   "out_words": 221,
+   "matched": 188,
+   "coverage": 0.8209606986899564,
+   "pairs": 181,
+   "spurious": 1,
+   "merged": 4,
+   "pages": 1
+  },
+  "C1912L00118_1912-06-13_r0_pdf.pdf": {
+   "ref_words": 401,
+   "out_words": 507,
+   "matched": 307,
+   "coverage": 0.7655860349127181,
+   "pairs": 264,
+   "spurious": 0,
+   "merged": 5,
+   "pages": 2
+  },
+  "C1912L00137_1912-07-04_r0_pdf.pdf": {
+   "ref_words": 1929,
+   "out_words": 1996,
+   "matched": 1801,
+   "coverage": 0.933644375324002,
+   "pairs": 1712,
+   "spurious": 10,
+   "merged": 71,
+   "pages": 7
+  },
+  "C1912L00184_1912-09-05_r0_pdf.pdf": {
+   "ref_words": 400,
+   "out_words": 482,
+   "matched": 286,
+   "coverage": 0.715,
+   "pairs": 236,
+   "spurious": 2,
+   "merged": 4,
+   "pages": 2
+  },
+  "C1912L00216_1912-10-23_r0_pdf.pdf": {
+   "ref_words": 1932,
+   "out_words": 1936,
+   "matched": 1787,
+   "coverage": 0.9249482401656315,
+   "pairs": 1720,
+   "spurious": 15,
+   "merged": 88,
+   "pages": 7
+  },
+  "C1912L00227_1912-11-27_r0_pdf.pdf": {
+   "ref_words": 1871,
+   "out_words": 1881,
+   "matched": 1763,
+   "coverage": 0.9422768572955639,
+   "pairs": 1695,
+   "spurious": 16,
+   "merged": 62,
+   "pages": 5
+  },
+  "C1913L00008_1913-01-08_r0_pdf.pdf": {
+   "ref_words": 1628,
+   "out_words": 1665,
+   "matched": 1400,
+   "coverage": 0.85995085995086,
+   "pairs": 1322,
+   "spurious": 13,
+   "merged": 46,
+   "pages": 6
+  },
+  "C1913L00032_1913-02-05_r0_pdf.pdf": {
+   "ref_words": 1671,
+   "out_words": 1541,
+   "matched": 1213,
+   "coverage": 0.7259126271693597,
+   "pairs": 1067,
+   "spurious": 21,
+   "merged": 38,
+   "pages": 6
+  },
+  "C1913L00033_1913-02-05_r0_pdf.pdf": {
+   "ref_words": 2422,
+   "out_words": 3845,
+   "matched": 1323,
+   "coverage": 0.546242774566474,
+   "pairs": 1101,
+   "spurious": 8,
+   "merged": 24,
+   "pages": 8
+  },
+  "C1920A00033_1920-10-11_r0_pdf.pdf": {
+   "ref_words": 465,
+   "out_words": 106,
+   "matched": 79,
+   "coverage": 0.16989247311827957,
+   "pairs": 59,
+   "spurious": 0,
+   "merged": 1,
+   "pages": 2
+  },
+  "C1930A00018_1930-07-21_r0_pdf.pdf": {
+   "ref_words": 126,
+   "out_words": 142,
+   "matched": 115,
+   "coverage": 0.9126984126984127,
+   "pairs": 105,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 1
+  },
+  "C1938A00017_1938-07-05_r0_pdf.pdf": {
+   "ref_words": 203,
+   "out_words": 225,
+   "matched": 174,
+   "coverage": 0.8571428571428571,
+   "pairs": 161,
+   "spurious": 1,
+   "merged": 1,
+   "pages": 2
+  },
+  "C1946A00074_1946-12-14_r0_pdf.pdf": {
+   "ref_words": 132,
+   "out_words": 146,
+   "matched": 113,
+   "coverage": 0.8560606060606061,
+   "pairs": 102,
+   "spurious": 1,
+   "merged": 1,
+   "pages": 2
+  },
+  "C1949A00034_1949-07-12_r0_pdf.pdf": {
+   "ref_words": 363,
+   "out_words": 394,
+   "matched": 342,
+   "coverage": 0.9421487603305785,
+   "pairs": 325,
+   "spurious": 3,
+   "merged": 3,
+   "pages": 2
+  },
+  "C2004A01653_1977-02-28_r0_pdf.pdf": {
+   "ref_words": 405,
+   "out_words": 468,
+   "matched": 371,
+   "coverage": 0.9160493827160494,
+   "pairs": 344,
+   "spurious": 1,
+   "merged": 7,
+   "pages": 2
+  },
+  "C2004A02426_1981-05-25_r0_pdf.pdf": {
+   "ref_words": 523,
+   "out_words": 482,
+   "matched": 469,
+   "coverage": 0.8967495219885278,
+   "pairs": 464,
+   "spurious": 7,
+   "merged": 8,
+   "pages": 3
+  },
+  "C2004A02554_1981-12-08_r0_pdf.pdf": {
+   "ref_words": 2905,
+   "out_words": 2934,
+   "matched": 2779,
+   "coverage": 0.9566265060240964,
+   "pairs": 2748,
+   "spurious": 7,
+   "merged": 31,
+   "pages": 10
+  },
+  "C2004A03234_1985-12-16_r0_pdf.pdf": {
+   "ref_words": 238,
+   "out_words": 245,
+   "matched": 238,
+   "coverage": 1.0,
+   "pairs": 236,
+   "spurious": 1,
+   "merged": 3,
+   "pages": 2
+  },
+  "F2006B00779_1961-04-27_r0_pdf.pdf": {
+   "ref_words": 3432,
+   "out_words": 0,
+   "matched": 0,
+   "coverage": 0.0,
+   "pairs": 0,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 10
+  },
+  "F2006B00783_1980-03-27_r0_pdf.pdf": {
+   "ref_words": 1622,
+   "out_words": 0,
+   "matched": 0,
+   "coverage": 0.0,
+   "pairs": 0,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 5
+  },
+  "F2006B00784_1981-06-09_r0_pdf.pdf": {
+   "ref_words": 916,
+   "out_words": 0,
+   "matched": 0,
+   "coverage": 0.0,
+   "pairs": 0,
+   "spurious": 0,
+   "merged": 0,
+   "pages": 3
+  },
+  "F2015L01249_2015-08-11_r0_pdf.pdf": {
+   "ref_words": 262,
+   "out_words": 254,
+   "matched": 234,
+   "coverage": 0.8931297709923665,
+   "pairs": 230,
+   "spurious": 3,
+   "merged": 5,
+   "pages": 5
+  },
+  "F2015L02028_2015-12-16_r0_pdf.pdf": {
+   "ref_words": 1376,
+   "out_words": 1337,
+   "matched": 1207,
+   "coverage": 0.8771802325581395,
+   "pairs": 1184,
+   "spurious": 10,
+   "merged": 63,
+   "pages": 11
+  },
+  "F2016L00706_2016-05-09_r0_pdf.pdf": {
+   "ref_words": 2931,
+   "out_words": 2277,
+   "matched": 2134,
+   "coverage": 0.7280791538723985,
+   "pairs": 2082,
+   "spurious": 16,
+   "merged": 130,
+   "pages": 17
+  },
+  "F2016L00706_2020-02-11_r0_pdf.pdf": {
+   "ref_words": 3555,
+   "out_words": 2964,
+   "matched": 2727,
+   "coverage": 0.7670886075949367,
+   "pairs": 2663,
+   "spurious": 11,
+   "merged": 157,
+   "pages": 20
+  },
+  "F2016L00706_2024-10-29_r0_pdf.pdf": {
+   "ref_words": 3548,
+   "out_words": 3443,
+   "matched": 3104,
+   "coverage": 0.874859075535513,
+   "pairs": 2990,
+   "spurious": 12,
+   "merged": 88,
+   "pages": 20
+  },
+  "F2016N00003_2016-04-11_r0_pdf.pdf": {
+   "ref_words": 1179,
+   "out_words": 1223,
+   "matched": 1152,
+   "coverage": 0.9770992366412213,
+   "pairs": 1142,
+   "spurious": 14,
+   "merged": 12,
+   "pages": 8
+  },
+  "F2016N00003_2026-04-10_r0_pdf.pdf": {
+   "ref_words": 1847,
+   "out_words": 1888,
+   "matched": 1746,
+   "coverage": 0.9453167298321603,
+   "pairs": 1715,
+   "spurious": 13,
+   "merged": 45,
+   "pages": 12
+  },
+  "F2016N00003_2026-04-10_r1_pdf.pdf": {
+   "ref_words": 1847,
+   "out_words": 1887,
+   "matched": 1750,
+   "coverage": 0.9474824038982134,
+   "pairs": 1721,
+   "spurious": 14,
+   "merged": 44,
+   "pages": 12
+  },
+  "F2017L01006_2017-08-09_r0_pdf.pdf": {
+   "ref_words": 290,
+   "out_words": 311,
+   "matched": 290,
+   "coverage": 1.0,
+   "pairs": 282,
+   "spurious": 6,
+   "merged": 1,
+   "pages": 2
+  },
+  "F2017L01006_2017-08-17_r0_pdf.pdf": {
+   "ref_words": 1214,
+   "out_words": 1280,
+   "matched": 1133,
+   "coverage": 0.9332784184514004,
+   "pairs": 1106,
+   "spurious": 1,
+   "merged": 45,
+   "pages": 9
+  },
+  "F2017L01041_2017-08-16_r0_pdf.pdf": {
+   "ref_words": 271,
+   "out_words": 291,
+   "matched": 271,
+   "coverage": 1.0,
+   "pairs": 264,
+   "spurious": 1,
+   "merged": 2,
+   "pages": 2
+  },
+  "F2018L01114_2018-08-14_r0_pdf.pdf": {
+   "ref_words": 2410,
+   "out_words": 2499,
+   "matched": 2396,
+   "coverage": 0.9941908713692946,
+   "pairs": 2381,
+   "spurious": 18,
+   "merged": 26,
+   "pages": 13
+  },
+  "F2020L00098_2020-02-07_r0_pdf.pdf": {
+   "ref_words": 260,
+   "out_words": 254,
+   "matched": 230,
+   "coverage": 0.8846153846153846,
+   "pairs": 224,
+   "spurious": 3,
+   "merged": 5,
+   "pages": 5
+  },
+  "F2020L00109_2020-02-10_r0_pdf.pdf": {
+   "ref_words": 345,
+   "out_words": 349,
+   "matched": 313,
+   "coverage": 0.9072463768115943,
+   "pairs": 305,
+   "spurious": 3,
+   "merged": 5,
+   "pages": 6
+  },
+  "F2024L01356_2024-10-28_r0_pdf.pdf": {
+   "ref_words": 366,
+   "out_words": 374,
+   "matched": 335,
+   "coverage": 0.9153005464480874,
+   "pairs": 325,
+   "spurious": 3,
+   "merged": 5,
+   "pages": 6
+  },
+  "F2025L00840_2025-07-10_r0_pdf.pdf": {
+   "ref_words": 265,
+   "out_words": 263,
+   "matched": 237,
+   "coverage": 0.8943396226415095,
+   "pairs": 229,
+   "spurious": 3,
+   "merged": 5,
+   "pages": 5
+  },
+  "F2026L01090_2026-08-21_r0_pdf.pdf": {
+   "ref_words": 2936,
+   "out_words": 2801,
+   "matched": 2644,
+   "coverage": 0.9005449591280654,
+   "pairs": 2604,
+   "spurious": 19,
+   "merged": 98,
+   "pages": 17
+  },
+  "F2026N00249_2026-04-09_r0_pdf.pdf": {
+   "ref_words": 356,
+   "out_words": 368,
+   "matched": 333,
+   "coverage": 0.9353932584269663,
+   "pairs": 326,
+   "spurious": 5,
+   "merged": 5,
+   "pages": 6
+  }
+ }
+}

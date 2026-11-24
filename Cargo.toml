@@ -13,6 +13,9 @@ license = "Apache-2.0"
 # search's own modules or iotadb's row face.
 # webfold is its own workspace root (a parent projects/ manifest must not claim it).
 [workspace]
+# The bench harnesses keep their own workspace (they pin a webfold revision and the private
+# hashtrinity dependency), so the nested manifest is excluded from this one.
+exclude = ["bench"]
 members = [
     ".",
     # The desktop lane (formerly the AT-SPI2-cua repository): see docs/desktop/README.md.

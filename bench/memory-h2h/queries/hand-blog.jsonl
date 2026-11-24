@@ -1,0 +1,16 @@
+{"qid":"blog-hand-1","site":"blog","kind":"hand","query":"point release 1.67.1 what was fixed","relevant":["blog:2023/02/09/Rust-1.67.1/index.html"]}
+{"qid":"blog-hand-2","site":"blog","kind":"hand","query":"async fn in traits and return position impl Trait stabilised in 1.75","relevant":["blog:2023/12/21/async-fn-rpit-in-traits/index.html"]}
+{"qid":"blog-hand-3","site":"blog","kind":"hand","query":"gccrs relationship with the Rust project and the GCC frontend","relevant":["blog:2024/11/07/gccrs-an-alternative-compiler-for-rust/index.html"]}
+{"qid":"blog-hand-4","site":"blog","kind":"hand","query":"Rust 1.88.0 release announcement","relevant":["blog:2025/06/26/Rust-1.88.0/index.html"]}
+{"qid":"blog-hand-5","site":"blog","kind":"hand","query":"welcome post for the Inside Rust blog from the core team","relevant":["blog:inside-rust/2019/09/25/Welcome/index.html"]}
+{"qid":"blog-hand-6","site":"blog","kind":"hand","query":"new Docs.rs team split off from the Rustdoc team","relevant":["blog:inside-rust/2019/12/09/announcing-the-docsrs-team/index.html"]}
+{"qid":"blog-hand-7","site":"blog","kind":"hand","query":"programs that never make forward progress miscompiled by LLVM","relevant":["blog:inside-rust/2020/03/19/terminating-rust/index.html"]}
+{"qid":"blog-hand-8","site":"blog","kind":"hand","query":"portable SIMD project group in the libs team","relevant":["blog:inside-rust/2020/09/29/Portable-SIMD-PG/index.html"]}
+{"qid":"blog-hand-9","site":"blog","kind":"hand","query":"welcoming Boxy and the8472 as compiler contributors","relevant":["blog:inside-rust/2021/06/15/boxyuwu-leseulartichaut-the8472-compiler-contributors/index.html"]}
+{"qid":"blog-hand-10","site":"blog","kind":"hand","query":"compiler team April 2022 steering cycle planning meeting","relevant":["blog:inside-rust/2022/04/15/apr-steering-cycle/index.html"]}
+{"qid":"blog-hand-11","site":"blog","kind":"hand","query":"Tyler Mandry joins the language team","relevant":["blog:inside-rust/2023/02/14/lang-team-membership-update/index.html"]}
+{"qid":"blog-hand-12","site":"blog","kind":"hand","query":"leadership council update on project director elections","relevant":["blog:inside-rust/2023/11/13/leadership-council-update/index.html"]}
+{"qid":"blog-hand-13","site":"blog","kind":"hand","query":"return type notation call for testing","relevant":["blog:inside-rust/2024/09/26/rtn-call-for-testing/index.html"]}
+{"qid":"blog-hand-14","site":"blog","kind":"hand","query":"five new members of the compiler team Kobzol ZuseZ4","relevant":["blog:inside-rust/2025/05/30/compiler-team-new-members/index.html"]}
+{"qid":"blog-hand-15","site":"blog","kind":"hand","query":"submit proposals for the 2026 project goal period","relevant":["blog:inside-rust/2025/12/16/please-submit-2026-project-goal-proposals/index.html"]}
+{"qid":"blog-hand-16","site":"blog","kind":"hand","query":"program management update June 2026 types meetings","relevant":["blog:inside-rust/2026/07/14/program-management-update--june-2026/index.html"]}

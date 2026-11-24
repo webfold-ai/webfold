@@ -1,0 +1,191 @@
+{
+  "bench": "wceb_google-trends-2017",
+  "scorer": "ROUGE-LSum: rouge_score 0.1.2 RougeScorer(split_summaries=True), punkt sentences, WCEB whitespace tokenizer",
+  "tools": {
+    "webfold": {
+      "n": 180,
+      "precision": 0.6168,
+      "recall": 0.9421,
+      "rougeLsum_f1": 0.7055,
+      "rougeLsum_f1_ci95": [
+        0.663,
+        0.7452
+      ],
+      "rougeLsum_f1_median": 0.8041,
+      "runtime": {
+        "median_ms_per_page": 8.93,
+        "mean_ms_per_page": 14.2,
+        "workers": 2,
+        "wall_s": 1.56,
+        "process_model": "2 pool workers",
+        "pages_per_s": 115.385,
+        "errors": 0
+      }
+    },
+    "trafilatura": {
+      "n": 180,
+      "precision": 0.8644,
+      "recall": 0.8411,
+      "rougeLsum_f1": 0.8179,
+      "rougeLsum_f1_ci95": [
+        0.783,
+        0.8552
+      ],
+      "rougeLsum_f1_median": 0.9297,
+      "runtime": {
+        "median_ms_per_page": 33.36,
+        "mean_ms_per_page": 70.34,
+        "workers": 2,
+        "wall_s": 6.74,
+        "process_model": "2 pool workers",
+        "pages_per_s": 26.706,
+        "errors": 0
+      }
+    },
+    "readability": {
+      "n": 180,
+      "precision": 0.8559,
+      "recall": 0.7617,
+      "rougeLsum_f1": 0.7644,
+      "rougeLsum_f1_ci95": [
+        0.7198,
+        0.8097
+      ],
+      "rougeLsum_f1_median": 0.9234,
+      "runtime": {
+        "median_ms_per_page": 31.92,
+        "mean_ms_per_page": 55.58,
+        "workers": 2,
+        "wall_s": 5.31,
+        "process_model": "2 pool workers",
+        "pages_per_s": 33.898,
+        "errors": 0
+      }
+    },
+    "justext": {
+      "n": 180,
+      "precision": 0.6986,
+      "recall": 0.6786,
+      "rougeLsum_f1": 0.6486,
+      "rougeLsum_f1_ci95": [
+        0.5944,
+        0.699
+      ],
+      "rougeLsum_f1_median": 0.8235,
+      "runtime": {
+        "median_ms_per_page": 21.6,
+        "mean_ms_per_page": 32.78,
+        "workers": 2,
+        "wall_s": 3.16,
+        "process_model": "2 pool workers",
+        "pages_per_s": 56.962,
+        "errors": 0
+      }
+    },
+    "boilerpy3": {
+      "n": 180,
+      "precision": 0.8095,
+      "recall": 0.6968,
+      "rougeLsum_f1": 0.7098,
+      "rougeLsum_f1_ci95": [
+        0.664,
+        0.7567
+      ],
+      "rougeLsum_f1_median": 0.873,
+      "runtime": {
+        "median_ms_per_page": 22.25,
+        "mean_ms_per_page": 34.28,
+        "workers": 2,
+        "wall_s": 3.31,
+        "process_model": "2 pool workers",
+        "pages_per_s": 54.381,
+        "errors": 0
+      }
+    },
+    "goose3": {
+      "n": 180,
+      "precision": 0.8316,
+      "recall": 0.6637,
+      "rougeLsum_f1": 0.6972,
+      "rougeLsum_f1_ci95": [
+        0.6449,
+        0.7492
+      ],
+      "rougeLsum_f1_median": 0.8867,
+      "runtime": {
+        "median_ms_per_page": 128.63,
+        "mean_ms_per_page": 237.65,
+        "workers": 2,
+        "wall_s": 21.91,
+        "process_model": "2 pool workers",
+        "pages_per_s": 8.215,
+        "errors": 0
+      }
+    },
+    "resiliparse": {
+      "n": 180,
+      "precision": 0.7782,
+      "recall": 0.8704,
+      "rougeLsum_f1": 0.7852,
+      "rougeLsum_f1_ci95": [
+        0.7471,
+        0.8231
+      ],
+      "rougeLsum_f1_median": 0.8857,
+      "runtime": {
+        "median_ms_per_page": 2.45,
+        "mean_ms_per_page": 4.0,
+        "workers": 2,
+        "wall_s": 0.6,
+        "process_model": "2 pool workers",
+        "pages_per_s": 300.0,
+        "errors": 0
+      }
+    },
+    "html_text": {
+      "n": 180,
+      "precision": 0.4819,
+      "recall": 0.9838,
+      "rougeLsum_f1": 0.6065,
+      "rougeLsum_f1_ci95": [
+        0.5689,
+        0.6431
+      ],
+      "rougeLsum_f1_median": 0.6616,
+      "runtime": {
+        "median_ms_per_page": 7.53,
+        "mean_ms_per_page": 11.34,
+        "workers": 2,
+        "wall_s": 1.29,
+        "process_model": "2 pool workers",
+        "pages_per_s": 139.535,
+        "errors": 0
+      }
+    },
+    "baseline": {
+      "n": 180,
+      "precision": 0.742,
+      "recall": 0.8489,
+      "rougeLsum_f1": 0.7467,
+      "rougeLsum_f1_ci95": [
+        0.7023,
+        0.7926
+      ],
+      "rougeLsum_f1_median": 0.8756,
+      "runtime": {
+        "median_ms_per_page": 11.72,
+        "mean_ms_per_page": 17.19,
+        "workers": 2,
+        "wall_s": 1.79,
+        "process_model": "2 pool workers",
+        "pages_per_s": 100.559,
+        "errors": 0
+      }
+    }
+  },
+  "webfold_raw": {
+    "pages": 180,
+    "rejected": 0,
+    "examples": []
+  }
+}

@@ -1,0 +1,11 @@
+[package]
+name = "js-expr-parity"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time", "io-util", "process", "fs"] }
+tokio-tungstenite = "0.24"
+futures-util = { version = "0.3", features = ["sink"] }
+serde_json = { version = "1", features = ["preserve_order"] }

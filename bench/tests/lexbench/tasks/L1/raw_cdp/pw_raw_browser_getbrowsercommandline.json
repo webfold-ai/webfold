@@ -1,0 +1,44 @@
+{
+  "artifact_profile": "l1_standard",
+  "description": "Verifies raw.browser.getBrowserCommandLine by issuing Browser.getBrowserCommandLine over the browser connection against an about:blank page. Chrome exposes this command only when launched with `--enable-automation`, so this task selects the browser-automation launch profile. It passes when the command completes without a protocol error; returned values are not graded.",
+  "driver": {
+    "kind": "raw_cdp",
+    "steps": [
+      {
+        "method": "Browser.getBrowserCommandLine",
+        "optional": false,
+        "params": {},
+        "save_as": "value"
+      }
+    ]
+  },
+  "features": [
+    "cdp.browser.get_browser_command_line"
+  ],
+  "grader": {
+    "checks": [
+      {
+        "kind": "no_error"
+      }
+    ],
+    "kind": "inline_assertions"
+  },
+  "layer": "L1",
+  "launch_profile": "browser_automation",
+  "scene": {
+    "kind": "about_blank"
+  },
+  "subset_id": "l1.raw_cdp",
+  "tags": [
+    "coverage.extended",
+    "purpose.diagnostic",
+    "version.v0_1"
+  ],
+  "task_id": "pw_raw_browser_getbrowsercommandline",
+  "task_version": 3,
+  "timeouts": {
+    "hard_kill_ms": 30000,
+    "task_ms": 15000
+  },
+  "title": "raw.browser.getBrowserCommandLine"
+}

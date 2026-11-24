@@ -1,0 +1,524 @@
+{
+ "pages": {
+  "fc_bench": {
+   "url": "https://www.firecrawl.dev/benchmarks",
+   "fetched_at": "2026-11-12T07:21:53Z",
+   "bytes": 499131,
+   "sha256": "5388ae0b2a978735cdc46e8789988a12584045e7c54dc58d3bd8c412cabd9335"
+  },
+  "fc_lift": {
+   "url": "https://www.firecrawl.dev/benchmarks/search-lift",
+   "fetched_at": "2026-11-12T07:21:56Z",
+   "bytes": 607705,
+   "sha256": "223b2624e49e0af0538a47e0ba108f066ebbc7870a3cc64f3964429946b4513d"
+  },
+  "fc_fable": {
+   "url": "https://www.firecrawl.dev/benchmarks/fable-5-2",
+   "fetched_at": "2026-11-12T07:21:58Z",
+   "bytes": 567251,
+   "sha256": "5e22974228376e06216ee5d080cef44d054eb635a77db2375c784bb500b77d96"
+  },
+  "fc_legal": {
+   "url": "https://www.firecrawl.dev/benchmarks/legal-retrieval",
+   "fetched_at": "2026-11-12T07:22:01Z",
+   "bytes": 720948,
+   "sha256": "624e8812ba7f4b452e84c7d54b5cfe181178e9eba76250ae0519a87b2df18724"
+  },
+  "fc_fantasy": {
+   "url": "https://www.firecrawl.dev/benchmarks/fantasy",
+   "fetched_at": "2026-11-12T07:22:03Z",
+   "bytes": 580955,
+   "sha256": "deb0a34b7ed89e41ec3301307ba2e9be77b499acae9f0cdf53eb36280edde82e"
+  },
+  "fc_enrich": {
+   "url": "https://www.firecrawl.dev/benchmarks/company-enrichment",
+   "fetched_at": "2026-11-12T07:22:06Z",
+   "bytes": 710270,
+   "sha256": "b2900b6e9feade84dfb96778ea67907c016d0cc740fc0d816efeeb234c7d7667"
+  },
+  "fc_devdex": {
+   "url": "https://www.firecrawl.dev/benchmarks/devdex",
+   "fetched_at": "2026-11-12T07:22:08Z",
+   "bytes": 640724,
+   "sha256": "2ecb74239cd1f6840b6e323e585ca0888deeffd22e700ae0f71db3098938ce24"
+  },
+  "alex": {
+   "url": "https://alexandria.firecrawl.dev/benchmarks",
+   "fetched_at": "2026-11-12T07:22:11Z",
+   "bytes": 744084,
+   "sha256": "61351afb52dedb0ab24727eb6db1f666794e8dcd0b87253ace02229c4c9ac6a0"
+  },
+  "ob_token": {
+   "url": "https://openbenchmarks.com/web-search-for-coding-agents/most-token-efficient-search-api",
+   "fetched_at": "2026-11-12T07:22:14Z",
+   "bytes": 112729,
+   "sha256": "7f2ff8086f29c200247d2d917c0519208fb35f2d49cfdb21994eb548ec50203b"
+  },
+  "ob_dev": {
+   "url": "https://openbenchmarks.com/web-search/best-web-search-api-for-developers",
+   "fetched_at": "2026-11-12T07:22:16Z",
+   "bytes": 253759,
+   "sha256": "7ec2be646ddddfcbbb40e640ff19cde2b1bc502dd0164b4ac184a857ff8c2d6c"
+  },
+  "aimult": {
+   "url": "https://aimultiple.com/agentic-search",
+   "fetched_at": "2026-11-12T07:22:18Z",
+   "bytes": 447932,
+   "sha256": "79e10cfa3c2b9fa3508ef4d0eb3b0589a3c4555eed9cce12dfb1510139bdeef7"
+  }
+ },
+ "figures": [
+  {
+   "entry": "firecrawl-scrape-content-v1",
+   "claim": "Coverage (success rate)",
+   "value": "96%",
+   "url": "https://www.firecrawl.dev/benchmarks",
+   "needle": "96%",
+   "page_sha256": "5388ae0b2a978735cdc46e8789988a12584045e7c54dc58d3bd8c412cabd9335",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-scrape-content-v1",
+   "claim": "Extraction accuracy (F1)",
+   "value": "0.638",
+   "url": "https://www.firecrawl.dev/benchmarks",
+   "needle": "0.638",
+   "page_sha256": "5388ae0b2a978735cdc46e8789988a12584045e7c54dc58d3bd8c412cabd9335",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-scrape-content-v1",
+   "claim": "Content recall",
+   "value": "0.639",
+   "url": "https://www.firecrawl.dev/benchmarks",
+   "needle": "0.639",
+   "page_sha256": "5388ae0b2a978735cdc46e8789988a12584045e7c54dc58d3bd8c412cabd9335",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-scrape-content-v1",
+   "claim": "Latency (P95)",
+   "value": "3,387 ms",
+   "url": "https://www.firecrawl.dev/benchmarks",
+   "needle": "3,387",
+   "page_sha256": "5388ae0b2a978735cdc46e8789988a12584045e7c54dc58d3bd8c412cabd9335",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "openbenchmarks-coding-tickets",
+   "claim": "Search-only, median task tokens, Firecrawl (rank 1)",
+   "value": "7,456",
+   "url": "https://openbenchmarks.com/web-search-for-coding-agents/most-token-efficient-search-api",
+   "needle": "7,456",
+   "page_sha256": "7f2ff8086f29c200247d2d917c0519208fb35f2d49cfdb21994eb548ec50203b",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "openbenchmarks-coding-tickets",
+   "claim": "Search-only, median task tokens, TinyFish (rank 2)",
+   "value": "7,469",
+   "url": "https://openbenchmarks.com/web-search-for-coding-agents/most-token-efficient-search-api",
+   "needle": "7,469",
+   "page_sha256": "7f2ff8086f29c200247d2d917c0519208fb35f2d49cfdb21994eb548ec50203b",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "openbenchmarks-coding-tickets",
+   "claim": "Search-only, task completion, Firecrawl",
+   "value": "70.3 +/- 1.5",
+   "url": "https://openbenchmarks.com/web-search-for-coding-agents/most-token-efficient-search-api",
+   "needle": "70.3",
+   "page_sha256": "7f2ff8086f29c200247d2d917c0519208fb35f2d49cfdb21994eb548ec50203b",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "openbenchmarks-coding-tickets",
+   "claim": "Search & fetch, median task tokens, TinyFish (rank 1)",
+   "value": "12,844",
+   "url": "https://openbenchmarks.com/web-search-for-coding-agents/most-token-efficient-search-api",
+   "needle": "12,844",
+   "page_sha256": "7f2ff8086f29c200247d2d917c0519208fb35f2d49cfdb21994eb548ec50203b",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "openbenchmarks-coding-tickets",
+   "claim": "Search & fetch, median task tokens, Firecrawl (rank 3)",
+   "value": "17,379",
+   "url": "https://openbenchmarks.com/web-search-for-coding-agents/most-token-efficient-search-api",
+   "needle": "17,379",
+   "page_sha256": "7f2ff8086f29c200247d2d917c0519208fb35f2d49cfdb21994eb548ec50203b",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "openbenchmarks-coding-tickets",
+   "claim": "Search & fetch, task completion, Firecrawl",
+   "value": "76.0 +/- 1.0",
+   "url": "https://openbenchmarks.com/web-search-for-coding-agents/most-token-efficient-search-api",
+   "needle": "76.0",
+   "page_sha256": "7f2ff8086f29c200247d2d917c0519208fb35f2d49cfdb21994eb548ec50203b",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "openbenchmarks-coding-tickets",
+   "claim": "Search & fetch, median task tokens, Linkup standard (rank 14)",
+   "value": "57,791",
+   "url": "https://openbenchmarks.com/web-search-for-coding-agents/most-token-efficient-search-api",
+   "needle": "57,791",
+   "page_sha256": "7f2ff8086f29c200247d2d917c0519208fb35f2d49cfdb21994eb548ec50203b",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "openbenchmarks-coding-tickets",
+   "claim": "Developer search, task completion, Perplexity low (rank 1)",
+   "value": "77.3 +/- 2.1",
+   "url": "https://openbenchmarks.com/web-search/best-web-search-api-for-developers",
+   "needle": "77.3",
+   "page_sha256": "7ec2be646ddddfcbbb40e640ff19cde2b1bc502dd0164b4ac184a857ff8c2d6c",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "openbenchmarks-coding-tickets",
+   "claim": "Developer search, task completion, Firecrawl /v2/search (rank 2)",
+   "value": "70.3 +/- 1.5",
+   "url": "https://openbenchmarks.com/web-search/best-web-search-api-for-developers",
+   "needle": "70.3",
+   "page_sha256": "7ec2be646ddddfcbbb40e640ff19cde2b1bc502dd0164b4ac184a857ff8c2d6c",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "openbenchmarks-coding-tickets",
+   "claim": "Page date",
+   "value": "updated 21 Oct 2026",
+   "url": "https://openbenchmarks.com/web-search/best-web-search-api-for-developers",
+   "needle": "21 Oct 2026",
+   "page_sha256": "7ec2be646ddddfcbbb40e640ff19cde2b1bc502dd0164b4ac184a857ff8c2d6c",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "openbenchmarks-multi-hop-company",
+   "claim": "Multi-hop F1, Parallel basic (rank 1)",
+   "value": "46.5 +/- 1.9",
+   "url": "https://openbenchmarks.com/web-search/best-web-search-api-for-developers",
+   "needle": "46.5",
+   "page_sha256": "7ec2be646ddddfcbbb40e640ff19cde2b1bc502dd0164b4ac184a857ff8c2d6c",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "openbenchmarks-multi-hop-company",
+   "claim": "Multi-hop F1, Firecrawl (rank 15 of 20 on this page)",
+   "value": "30.4 +/- 1.1",
+   "url": "https://openbenchmarks.com/web-search/best-web-search-api-for-developers",
+   "needle": "30.4",
+   "page_sha256": "7ec2be646ddddfcbbb40e640ff19cde2b1bc502dd0164b4ac184a857ff8c2d6c",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "openbenchmarks-company-news",
+   "claim": "Grounding accuracy, Exa fast (rank 1)",
+   "value": "99.3%",
+   "url": "https://openbenchmarks.com/web-search/best-web-search-api-for-developers",
+   "needle": "99.3%",
+   "page_sha256": "7ec2be646ddddfcbbb40e640ff19cde2b1bc502dd0164b4ac184a857ff8c2d6c",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "openbenchmarks-company-news",
+   "claim": "Grounding accuracy, Firecrawl (rank 7)",
+   "value": "95.3%",
+   "url": "https://openbenchmarks.com/web-search/best-web-search-api-for-developers",
+   "needle": "95.3%",
+   "page_sha256": "7ec2be646ddddfcbbb40e640ff19cde2b1bc502dd0164b4ac184a857ff8c2d6c",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-legal-retrieval",
+   "claim": "gold@1 Firecrawl Government & Legal Index",
+   "value": "76.2%",
+   "url": "https://www.firecrawl.dev/benchmarks/legal-retrieval",
+   "needle": "76.2%",
+   "page_sha256": "624e8812ba7f4b452e84c7d54b5cfe181178e9eba76250ae0519a87b2df18724",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-legal-retrieval",
+   "claim": "gold@1 Claude Code + built-in search",
+   "value": "71.4%",
+   "url": "https://www.firecrawl.dev/benchmarks/legal-retrieval",
+   "needle": "71.4%",
+   "page_sha256": "624e8812ba7f4b452e84c7d54b5cfe181178e9eba76250ae0519a87b2df18724",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-legal-retrieval",
+   "claim": "gold@1 Exa",
+   "value": "59.6%",
+   "url": "https://www.firecrawl.dev/benchmarks/legal-retrieval",
+   "needle": "59.6%",
+   "page_sha256": "624e8812ba7f4b452e84c7d54b5cfe181178e9eba76250ae0519a87b2df18724",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-legal-retrieval",
+   "claim": "gold@1 Parallel",
+   "value": "54.2%",
+   "url": "https://www.firecrawl.dev/benchmarks/legal-retrieval",
+   "needle": "54.2%",
+   "page_sha256": "624e8812ba7f4b452e84c7d54b5cfe181178e9eba76250ae0519a87b2df18724",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-legal-retrieval",
+   "claim": "gold@1 Claude Code, no tools",
+   "value": "47.8%",
+   "url": "https://www.firecrawl.dev/benchmarks/legal-retrieval",
+   "needle": "47.8%",
+   "page_sha256": "624e8812ba7f4b452e84c7d54b5cfe181178e9eba76250ae0519a87b2df18724",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-fantasy",
+   "claim": "Success rate, Firecrawl Alexandria",
+   "value": "80.5%",
+   "url": "https://www.firecrawl.dev/benchmarks/fantasy",
+   "needle": "80.5%",
+   "page_sha256": "deb0a34b7ed89e41ec3301307ba2e9be77b499acae9f0cdf53eb36280edde82e",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-fantasy",
+   "claim": "Success rate, native web search",
+   "value": "71.7%",
+   "url": "https://www.firecrawl.dev/benchmarks/fantasy",
+   "needle": "71.7%",
+   "page_sha256": "deb0a34b7ed89e41ec3301307ba2e9be77b499acae9f0cdf53eb36280edde82e",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-fantasy",
+   "claim": "Success rate, Flaim",
+   "value": "71.3%",
+   "url": "https://www.firecrawl.dev/benchmarks/fantasy",
+   "needle": "71.3%",
+   "page_sha256": "deb0a34b7ed89e41ec3301307ba2e9be77b499acae9f0cdf53eb36280edde82e",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-company-enrichment",
+   "claim": "Common fields, Apollo.io",
+   "value": "89.3%",
+   "url": "https://www.firecrawl.dev/benchmarks/company-enrichment",
+   "needle": "89.3%",
+   "page_sha256": "b2900b6e9feade84dfb96778ea67907c016d0cc740fc0d816efeeb234c7d7667",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-company-enrichment",
+   "claim": "Common fields, People Data Labs",
+   "value": "80.6%",
+   "url": "https://www.firecrawl.dev/benchmarks/company-enrichment",
+   "needle": "80.6%",
+   "page_sha256": "b2900b6e9feade84dfb96778ea67907c016d0cc740fc0d816efeeb234c7d7667",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-company-enrichment",
+   "claim": "Common fields, Ocean.io",
+   "value": "78.7%",
+   "url": "https://www.firecrawl.dev/benchmarks/company-enrichment",
+   "needle": "78.7%",
+   "page_sha256": "b2900b6e9feade84dfb96778ea67907c016d0cc740fc0d816efeeb234c7d7667",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-company-enrichment",
+   "claim": "Common fields, FullEnrich",
+   "value": "72.7%",
+   "url": "https://www.firecrawl.dev/benchmarks/company-enrichment",
+   "needle": "72.7%",
+   "page_sha256": "b2900b6e9feade84dfb96778ea67907c016d0cc740fc0d816efeeb234c7d7667",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-company-enrichment",
+   "claim": "Common fields, ContactOut",
+   "value": "72.7%",
+   "url": "https://www.firecrawl.dev/benchmarks/company-enrichment",
+   "needle": "72.7%",
+   "page_sha256": "b2900b6e9feade84dfb96778ea67907c016d0cc740fc0d816efeeb234c7d7667",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-company-enrichment",
+   "claim": "Common fields, Data Legion",
+   "value": "52.2%",
+   "url": "https://www.firecrawl.dev/benchmarks/company-enrichment",
+   "needle": "52.2%",
+   "page_sha256": "b2900b6e9feade84dfb96778ea67907c016d0cc740fc0d816efeeb234c7d7667",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-devdex",
+   "claim": "Overall recall, Firecrawl Developer Index",
+   "value": "63.1%",
+   "url": "https://www.firecrawl.dev/benchmarks/devdex",
+   "needle": "63.1%",
+   "page_sha256": "2ecb74239cd1f6840b6e323e585ca0888deeffd22e700ae0f71db3098938ce24",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-devdex",
+   "claim": "Overall recall, Parallel",
+   "value": "57.7%",
+   "url": "https://www.firecrawl.dev/benchmarks/devdex",
+   "needle": "57.7%",
+   "page_sha256": "2ecb74239cd1f6840b6e323e585ca0888deeffd22e700ae0f71db3098938ce24",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-devdex",
+   "claim": "Overall recall, Mintlify",
+   "value": "54.6%",
+   "url": "https://www.firecrawl.dev/benchmarks/devdex",
+   "needle": "54.6%",
+   "page_sha256": "2ecb74239cd1f6840b6e323e585ca0888deeffd22e700ae0f71db3098938ce24",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-devdex",
+   "claim": "Overall recall, Exa",
+   "value": "53.7%",
+   "url": "https://www.firecrawl.dev/benchmarks/devdex",
+   "needle": "53.7%",
+   "page_sha256": "2ecb74239cd1f6840b6e323e585ca0888deeffd22e700ae0f71db3098938ce24",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-devdex",
+   "claim": "Overall recall, native web search (control)",
+   "value": "45.4%",
+   "url": "https://www.firecrawl.dev/benchmarks/devdex",
+   "needle": "45.4%",
+   "page_sha256": "2ecb74239cd1f6840b6e323e585ca0888deeffd22e700ae0f71db3098938ce24",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-search-lift",
+   "claim": "Claude Opus 5.5 with Alexandria, score",
+   "value": "79.0",
+   "url": "https://www.firecrawl.dev/benchmarks/search-lift",
+   "needle": "79.0",
+   "page_sha256": "223b2624e49e0af0538a47e0ba108f066ebbc7870a3cc64f3964429946b4513d",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-search-lift",
+   "claim": "Average lift, all models",
+   "value": "+40.6",
+   "url": "https://www.firecrawl.dev/benchmarks/search-lift",
+   "needle": "40.6",
+   "page_sha256": "223b2624e49e0af0538a47e0ba108f066ebbc7870a3cc64f3964429946b4513d",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-fable-5-2",
+   "claim": "Firecrawl MCP overall score",
+   "value": "84.7",
+   "url": "https://www.firecrawl.dev/benchmarks/fable-5-2",
+   "needle": "84.7",
+   "page_sha256": "5e22974228376e06216ee5d080cef44d054eb635a77db2375c784bb500b77d96",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "firecrawl-fable-5-2",
+   "claim": "Cost per row with Firecrawl MCP vs builtin tools",
+   "value": "$0.28 vs $0.53",
+   "url": "https://www.firecrawl.dev/benchmarks/fable-5-2",
+   "needle": "$0.28",
+   "page_sha256": "5e22974228376e06216ee5d080cef44d054eb635a77db2375c784bb500b77d96",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "alexandria-benchmarks",
+   "claim": "Header",
+   "value": "53 use cases",
+   "url": "https://alexandria.firecrawl.dev/benchmarks",
+   "needle": "53 use cases",
+   "page_sha256": "61351afb52dedb0ab24727eb6db1f666794e8dcd0b87253ace02229c4c9ac6a0",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "aimultiple-agentic-search",
+   "claim": "Dec 2025 edition as quoted by Firecrawl: Agent Score",
+   "value": "14.58",
+   "url": "https://www.firecrawl.dev/benchmarks",
+   "needle": "14.58",
+   "page_sha256": "5388ae0b2a978735cdc46e8789988a12584045e7c54dc58d3bd8c412cabd9335",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "aimultiple-agentic-search",
+   "claim": "Dec 2025 edition as quoted by Firecrawl: mean relevant results",
+   "value": "4.30",
+   "url": "https://www.firecrawl.dev/benchmarks",
+   "needle": "4.30",
+   "page_sha256": "5388ae0b2a978735cdc46e8789988a12584045e7c54dc58d3bd8c412cabd9335",
+   "found": true,
+   "page_error": null
+  },
+  {
+   "entry": "aimultiple-agentic-search",
+   "claim": "Current edition: 120 English questions, 24 configurations from six APIs",
+   "value": "24 configurations / 120 questions",
+   "url": "https://aimultiple.com/agentic-search",
+   "needle": "24 configurations",
+   "page_sha256": "79e10cfa3c2b9fa3508ef4d0eb3b0589a3c4555eed9cce12dfb1510139bdeef7",
+   "found": true,
+   "page_error": null
+  }
+ ],
+ "found": 45,
+ "total": 45
+}

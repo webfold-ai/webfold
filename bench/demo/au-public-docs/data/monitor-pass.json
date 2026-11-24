@@ -1,0 +1,13 @@
+{
+ "expected_titles": 46,
+ "found_titles": 46,
+ "documents_before": 225,
+ "documents_after": 225,
+ "new": [],
+ "withdrawn": [],
+ "changed": [],
+ "unchanged": 225,
+ "requests": 51,
+ "bytes": 128390,
+ "span_s": 99.0
+}

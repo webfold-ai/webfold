@@ -1,0 +1,20 @@
+# webfold-scanner internet-scan@v1 pass, 2026-09-30. Columns: repo | classes | confidence | evidence rows | cloned head. See bench/peer-lanes/INTERNET-SCAN-LANE.md §1.
+FoxIO-LLC/ja4|classes=[TLS_FINGERPRINT]|confidence=medium|evidence=6|16b96d9 2026-09-22
+d-Rickyy-b/certstream-server-go|classes=[CT_LOG]|confidence=high|evidence=4|6ae7d17 2026-09-14
+ivre/ivre|classes=[SCAN_PLATFORM+TLS_FINGERPRINT+PORT_SCANNER]|confidence=high|evidence=63|92f0c5d 2026-09-10
+maxmind/GeoIP2-python|classes=[GEOIP_ASN]|confidence=high|evidence=2|21dfc89 2026-09-28
+nmap/nmap|classes=[FINGERPRINT_DB]|confidence=high|evidence=2|11fd5e7 2026-09-28
+owasp-amass/amass|classes=[CT_LOG+DNS_ENUM]|confidence=high|evidence=2|79299dc 2026-04-06
+projectdiscovery/dnsx|classes=[DNS_ENUM+L7_GRABBER]|confidence=high|evidence=5|7228e47 2026-09-29
+projectdiscovery/httpx|classes=[CT_LOG+DNS_ENUM+TLS_FINGERPRINT+L7_GRABBER]|confidence=high|evidence=11|d3b9d3d 2026-09-11
+projectdiscovery/naabu|classes=[DNS_ENUM+PORT_SCANNER+L7_GRABBER]|confidence=high|evidence=10|88bbcd0 2026-09-28
+projectdiscovery/nuclei|classes=[CT_LOG+DNS_ENUM+TLS_FINGERPRINT+FINGERPRINT_DB+L7_GRABBER]|confidence=high|evidence=12|54f9310 2026-09-29
+projectdiscovery/tlsx|classes=[CT_LOG+DNS_ENUM+TLS_FINGERPRINT+L7_GRABBER]|confidence=high|evidence=11|ffe1cfe 2026-09-07
+rapid7/recog|classes=[FINGERPRINT_DB]|confidence=high|evidence=51|2d19677 2026-09-29
+robertdavidgraham/masscan|classes=[PORT_SCANNER]|confidence=medium|evidence=1|94e118c 2026-04-23
+salesforce/jarm|classes=[TLS_FINGERPRINT]|confidence=medium|evidence=1|e00ad79 2026-08-13
+smicallef/spiderfoot|classes=[CT_LOG+FINGERPRINT_DB]|confidence=high|evidence=2|0f815a2 2023-11-05
+stanford-esrg/lzr|classes=[L7_GRABBER]|confidence=high|evidence=2|fe26000 2026-01-06
+zmap/zdns|classes=[DNS_ENUM+L7_GRABBER]|confidence=high|evidence=17|ed0c479 2026-09-28
+zmap/zgrab2|classes=[TLS_FINGERPRINT+DNS_ENUM+L7_GRABBER]|confidence=high|evidence=15|a123179 2026-09-19
+zmap/zmap|classes=[PORT_SCANNER]|confidence=medium|evidence=7|9c28f45 2026-08-27

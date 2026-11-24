@@ -1,0 +1,13 @@
+# bench/tests/pdf_contents_indirect_array.rs BEFORE the fix
+test contents_as_single_stream_still_works ... ok
+test contents_as_direct_array_still_works ... ok
+test contents_as_indirect_array_is_read ... FAILED
+test indirect_array_may_hold_a_reference_to_a_missing_stream ... FAILED
+test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+
+# AFTER the fix
+test contents_as_direct_array_still_works ... ok
+test contents_as_indirect_array_is_read ... ok
+test contents_as_single_stream_still_works ... ok
+test indirect_array_may_hold_a_reference_to_a_missing_stream ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

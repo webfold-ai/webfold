@@ -1,0 +1,8 @@
+{
+  "meta": {"name": "T4 local structured fields", "desc": "New authored deterministic selector conformance fixture; not an official Maxun benchmark."},
+  "workflow": [
+    {"where": {"selectors": [".record"]}, "what": [{"action": "scrapeList", "name": "records", "args": [{"listSelector": ".record", "limit": 10, "fields": {"id": {"selector": ".record", "attribute": "data-id"}, "name": {"selector": "h2", "attribute": "innerText"}, "date": {"selector": "time", "attribute": "datetime"}, "price": {"selector": ".price", "attribute": "innerText"}}}]}]},
+    {"where": {"selectors": ["#next"]}, "what": [{"action": "click", "args": ["#next"]}]},
+    {"where": {"url": {"$regex": ".*"}}, "what": [{"action": "goto", "args": ["{$param: baseUrl}/t3_dynamic.html"]}]}
+  ]
+}

@@ -1,0 +1,6 @@
+.tools/
+fixtures/
+results/*/raw/
+__pycache__/
+*.pyc
+results/*/results.json

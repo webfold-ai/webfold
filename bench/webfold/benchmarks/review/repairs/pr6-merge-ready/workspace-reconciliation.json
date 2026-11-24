@@ -1,0 +1,545 @@
+{
+  "original_head": "ef0d2295b8f0d2975ce42d1e4540784a73799668",
+  "backed_paths": 81,
+  "backup": "/tmp/webfold-pr6-wip-20261003",
+  "meaning": "Original pending bytes are backed up before reconciliation. Older local versions matching earlier PR commits retain the newer upstream version. Novel changes are carried or three-way reconciled; explicit deletions are preserved. These dispositions do not claim every original byte is present unchanged in the final source.",
+  "dispositions": {
+    "already-in-PR": 30,
+    "superseded-by-PR": 11,
+    "reconcile": 37,
+    "deletion": 3
+  },
+  "paths": [
+    {
+      "path": ".cargo/audit.toml",
+      "exists": true,
+      "sha256": "50b005ddd7dbe195a03243d1fc1b1bf98a738b9d166288abdd9b2e9b9f63edd2",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "Cargo.lock",
+      "exists": true,
+      "sha256": "0055c8c96be3a36dcd83a99cf0b25b328c18c110d8065792cfe82c9a38e15cf6",
+      "disposition": "superseded-by-PR",
+      "historical_match": "396feb302fe9bbfee996ebfdc798810f646dd231"
+    },
+    {
+      "path": "Cargo.toml",
+      "exists": true,
+      "sha256": "76c5e564242608d681a558592a767e7ccfc7859c528e1f8b45221add4f7c20f1",
+      "disposition": "superseded-by-PR",
+      "historical_match": "d99b5fdd4ab1c940b00e4fb10071b675754eb4f0"
+    },
+    {
+      "path": "benchmarks/competitive/FAILURE-LEDGER.json",
+      "exists": true,
+      "sha256": "9aaf8fe2e58c173992342864f7b1be577e55e1cfb5537af11f89fcb24234feb5",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "benchmarks/competitive/capabilities/probe.py",
+      "exists": true,
+      "sha256": "b117e3e97e556631328d7eefc5a07c1d2831eacc539023a18e17f6932c2c9775",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "benchmarks/competitive/capabilities/summary.json",
+      "exists": true,
+      "sha256": "cd545016b7a8f008d7167b0687100f5dda9008039dc06f0a6856d77fd2ab6705",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "benchmarks/competitive/contract_checks/run_workflow_contracts.py",
+      "exists": true,
+      "sha256": "38883599a04100042d5a87b80fd62121ca6e49e8297c1ac03e780bc2294e9b4a",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "benchmarks/competitive/crawl4ai/scripts/run_content_adapter.py",
+      "exists": true,
+      "sha256": "ef3e2f88daa14f2a9ff99971e1dff65e0d6baa7b668c6b7c97502551bc1db67d",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "benchmarks/competitive/crawl4ai/scripts/run_crawl4ai_job.py",
+      "exists": true,
+      "sha256": "32c89ffb70872eac9f6bc8136a484463ff30a449be8e95e20bfd39c2c118c665",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "benchmarks/competitive/firecrawl_maxun/raw/maxun-t3.json",
+      "exists": true,
+      "sha256": "87a454fe0f44d8dbb9b3c7222310a5ee53899bb732c1b442dd6be43c933a52f8",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "benchmarks/competitive/firecrawl_maxun/raw/webfold-t3-headless.txt",
+      "exists": true,
+      "sha256": "82956995a5da5c946ba70e3fd84c2afd3c84d96134bb475ddf5b893a390c559f",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "benchmarks/competitive/firecrawl_maxun/raw/webfold-t3-workflow.json",
+      "exists": true,
+      "sha256": "516b07c841dcd8d04211f815b2c91d8f6880534b211070a1e90174efddf152db",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "benchmarks/competitive/firecrawl_maxun/summary.json",
+      "exists": true,
+      "sha256": "f7e3484375773b4b5bce055df52c85385b945b6f7315a06d60c4c9c798b57faa",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "benchmarks/competitive/openserp/raw/openserp-oracle.jsonl",
+      "exists": true,
+      "sha256": "78221dd1cfb914e3d9e07cb022d2adb743d6addf59f9ae0b52a1a17aae3b32cf",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "benchmarks/competitive/openserp/raw/webfold-serp-normalized.jsonl",
+      "exists": true,
+      "sha256": "87f577923a236772a0692e4d23cb941363a51ac41cedfef04bd86e1e5f7c4934",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "benchmarks/competitive/openserp/scripts/bench-openserp/main.go",
+      "exists": true,
+      "sha256": "4741ad6436f7c54b8a3117182c8316e0a157aabd808430e5a0e469d9828eb516",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "benchmarks/competitive/openserp/scripts/run_webfold_probe.py",
+      "exists": true,
+      "sha256": "0742ed513d5894c614b25bf7c12ecf43ae6c6c7c8f277d63bfb59229a64116e4",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "benchmarks/competitive/robustness/load/webfold_cdp.js",
+      "exists": true,
+      "sha256": "52c74c9b3ccd375b04a7a7df6a8819a505059fa50594ec1e86998ce96ac5c4ba",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "benchmarks/competitive/steel/scripts/run_t3.mjs",
+      "exists": true,
+      "sha256": "7bd2c5e0bd2cbceac28e958d1f7789b7f5e5ebc703e774acb9cdf922ada00194",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "benchmarks/review/repairs/merge-main-20261001/provenance.json",
+      "exists": true,
+      "sha256": "ea6cfcf051daea3983ddcc53bdfb26a03b9cd3ef31eb9c5e44e81fd50b3f6af8",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "deny.toml",
+      "exists": true,
+      "sha256": "aecd65cbd3bc2c0228ff8fe4af8fa85382708c4a2eaaa6017062e995dce0228e",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "bench/docs/VERIFIED-RECOVERY-ENGINE.md",
+      "exists": true,
+      "sha256": "85c7d3569628f23cf82fcb75fabfeb43543fd8df063cffef66dba05eaf43496e",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "bench/docs/cli-examples.md",
+      "exists": true,
+      "sha256": "d0265c8d1090188921b89845533676dac56a1ac15c850d4fc1cbe26690a24328",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "bench/docs/runtime-capability-manifest.json",
+      "exists": true,
+      "sha256": "727592e950931880dc7ed9bcdd7fc1a528a6031607d34cb259613842fe44ec3f",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "integrations/Cargo.toml",
+      "exists": true,
+      "sha256": "a7c9a3e9ffb6e328ea5e9b100d8966193a3912456f19fed8dd44081975fbc95f",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "integrations/src/fetch_tor.rs",
+      "exists": true,
+      "sha256": "8baf96470d0db6e4033c9992be5487e1a1ca551bc761291d047c3134875c5276",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "integrations/src/lib.rs",
+      "exists": true,
+      "sha256": "c55adea69d301201dab0bb2b9d5f0310b3d91efed4c1b76451a73d60a2490873",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "proof/SCAN-PROOF-STATUS.md",
+      "exists": true,
+      "sha256": "cec7e6242406b9fc189e3c315d9df6d415451545e3976b6bd6739ecd33c8a213",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "proof/ScanMath.lean",
+      "exists": true,
+      "sha256": "18a1f61d7b212757242aef2f470319a7979df257fec0c5134e768192cd9cc07f",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "proof/ScanProofs.lean",
+      "exists": true,
+      "sha256": "34f9d5151984dffb48252c834665d8e47c377fab73edc4807aa53ba959bbf9e2",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "proof/lake-manifest.json",
+      "exists": true,
+      "sha256": "dc246cdbab3e9b6f6d55e7b7eb65114533d98f5ed7c6c0794d8140dc5f10493d",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "src/acquisition/browser.rs",
+      "exists": true,
+      "sha256": "d919bb83e9054e905fd9384d8f65b9d947c8e71171723603a8a0dac08381d734",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "src/acquisition/cli.rs",
+      "exists": true,
+      "sha256": "feb3588ab8fbbcdee999a2b8f20e00aa03249e1ab015ec87ea3cc70439aa6912",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "src/acquisition/coordinator.rs",
+      "exists": true,
+      "sha256": "b5d4812f6cb81ee8c3ee0b8816c40300c185e08e730545364a838bf26ea08e8b",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "src/acquisition/evaluation.rs",
+      "exists": true,
+      "sha256": "f3cb941d8b7ec4c8cae833e61d31991472f4e01a1eae3989d529d0a4646e3510",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "src/acquisition/frames.rs",
+      "exists": true,
+      "sha256": "ae495b472243c56101a63ee344cb087a4582eba1604f309f6b5b94accc726d7f",
+      "disposition": "superseded-by-PR",
+      "historical_match": "c2823471f22b58184a54f5661868f41ed4f62fdd"
+    },
+    {
+      "path": "src/acquisition/plan.rs",
+      "exists": true,
+      "sha256": "3ae56db9571a7c33b0b77ad062c0c685e64d3fd1b7b676e0c6a0a32a2264faf3",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "src/acquisition/readiness.rs",
+      "exists": true,
+      "sha256": "39d33f31d019e51986c85573b2e206ad254e7c3bb3ddae1d243d4387e191c6a2",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "src/bin/webfold_mcp.rs",
+      "exists": true,
+      "sha256": "650d29d43982d63231d7e4bceb70d387720ce3e03139654492006535473d4bab",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "src/css.rs",
+      "exists": true,
+      "sha256": "7022293e1d52aa3fda723992ae19ee416c95aea13f6c76d34703c324dca539a2",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "src/engine.rs",
+      "exists": true,
+      "sha256": "62b98a0e3854ad427f1d97ebdfaa4183fa1a2752497dc4476ec20969f0dea1c6",
+      "disposition": "superseded-by-PR",
+      "historical_match": "cf46cf9b6fcdcd9691da27547e54e70dc6d238d2"
+    },
+    {
+      "path": "src/fetch.rs",
+      "exists": true,
+      "sha256": "5e4b2f06bf2c6e35000c254bf1b9cdf7a7ba29b2b621dcf1cdcd32cc7fcea42a",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "src/fetch_tor.rs",
+      "exists": false,
+      "disposition": "deletion"
+    },
+    {
+      "path": "src/html_extract.rs",
+      "exists": true,
+      "sha256": "c841f419684ecf1541fae647844f7521fc92fa310f47dbf9cff97ae97a8a1fde",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "src/html_extract/content.rs",
+      "exists": true,
+      "sha256": "c494636257224b68a2de15c24ed691721a7ce013738029258626d35023efb60c",
+      "disposition": "superseded-by-PR",
+      "historical_match": "0ef248b413ddd45bfb6ed46e5fb11986cd83f525"
+    },
+    {
+      "path": "src/html_extract/extraction_state.rs",
+      "exists": true,
+      "sha256": "1160d9644db47e803f60153fc098631e105fdd506e89ec527c9edd6edac5050f",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "src/lib.rs",
+      "exists": true,
+      "sha256": "7b69f2db515d53d6626ccbf42fa849c05fdbbebb409e06a62adc5b15d3d20f24",
+      "disposition": "superseded-by-PR",
+      "historical_match": "f73694bddac59758db608422793242fc4ecc31d6"
+    },
+    {
+      "path": "src/mcp.rs",
+      "exists": true,
+      "sha256": "081cbde4ed58723120bc0fe977d60ba82cea7d0f1b3eb0c7088b5c3a5a112ea7",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "src/net_policy.rs",
+      "exists": true,
+      "sha256": "4658ebe4b5f821c9a6de4144fd810831ae050ff1782fefaf05099c117f7bfc82",
+      "disposition": "superseded-by-PR",
+      "historical_match": "542ccfdc3dc316d9290ea8c278d0bdde02bed073"
+    },
+    {
+      "path": "src/promotion.rs",
+      "exists": true,
+      "sha256": "7d55db608a6ed6c114a52cb5060e09a8b135ea607834f5ef71783e7cfa4d9b21",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "src/sandbox.rs",
+      "exists": false,
+      "disposition": "deletion"
+    },
+    {
+      "path": "src/sandbox/mod.rs",
+      "exists": true,
+      "sha256": "b2f07fa78b0978fbb77dea8e26266be4eb9bc9c0f3a5ca2dfef4a486dd2eb07b",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "src/scan.rs",
+      "exists": false,
+      "disposition": "deletion"
+    },
+    {
+      "path": "src/scan/mod.rs",
+      "exists": true,
+      "sha256": "918cda6e6e8e9a79b2b7dccb2b8e4b7a4f3ba8c49639795233c9c9eefe446e01",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "src/sink/iceberg.rs",
+      "exists": true,
+      "sha256": "2c75c0fa0588107292bae34df84f50d699d2004c6ed20379334052202e9ce41c",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "src/sink/jsonl.rs",
+      "exists": true,
+      "sha256": "8ec6053f4a68ec22b82ef365f63be42e3ca69d1eff0e7a4a47e90c14fac1dce9",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "src/sink/parquet.rs",
+      "exists": true,
+      "sha256": "092626bee1a03eea641061a7836f7992058c608a1cdf1da5d3580aaebf84806b",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "bench/tests/browser_acquisition_review.rs",
+      "exists": true,
+      "sha256": "d4441616d1e3b227ae4521263b2bf3e0019c6e4a8201b33332ca47dd3f29bef9",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "bench/tests/capability_manifest_review.rs",
+      "exists": true,
+      "sha256": "f612144fdc5860ff35d005f44f0238c22274bb6b575095d635b46b4922165776",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "bench/tests/cli_ergonomics.rs",
+      "exists": true,
+      "sha256": "9c194d6402cd1b5d9b5569b625ab1d823b63c20bf4549c5e6c02996ca5e1e738",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "bench/tests/extraction_review.rs",
+      "exists": true,
+      "sha256": "f6184b9387d2599c58f95c45358904475740036ebac5362bfc4d3b93adffce31",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "bench/tests/fetch_metadata_review.rs",
+      "exists": true,
+      "sha256": "59b1f20e690a6f4d88ebecd44da86d91bdb46cc4887fc5532aacfd62ed15471a",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "bench/tests/fetch_transport_review.rs",
+      "exists": true,
+      "sha256": "79734e0cb129d9cf7d228cc8186e078e519088fe3b1f0c576a0e5973b8f1de43",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "bench/tests/frame_review.rs",
+      "exists": true,
+      "sha256": "ec1d831dc04fcd2d4d47382c482b4ac3ec0e1530576d178e2547a2ba88ab96bd",
+      "disposition": "superseded-by-PR",
+      "historical_match": "c2823471f22b58184a54f5661868f41ed4f62fdd"
+    },
+    {
+      "path": "bench/tests/headless_response_review.rs",
+      "exists": true,
+      "sha256": "ea7fa77b31cfe43046b7b9da6263dff5e4a3bf320fecb8113632eceecf94a414",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "bench/tests/mcp_acquisition_review.rs",
+      "exists": true,
+      "sha256": "0786fdb6b14e2862f68608f053955b29833571c7eea5fc3001df56b7db42f2f3",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "bench/tests/net_policy.rs",
+      "exists": true,
+      "sha256": "74b1595ca144db6d29f19c4ff339230b0c39ecd1f040cbeab22e4388860e05d9",
+      "disposition": "superseded-by-PR",
+      "historical_match": "542ccfdc3dc316d9290ea8c278d0bdde02bed073"
+    },
+    {
+      "path": "bench/tests/plan_review.rs",
+      "exists": true,
+      "sha256": "32f7076113c854e1c1c5ddf7d47b28b1f38f122d2ed7832ba2e7d89507536fee",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "bench/tests/policy_delivery_review.rs",
+      "exists": true,
+      "sha256": "f4bea63edf35e30c8f19eb13246b5c264c501f921d4856200b9b228e48390065",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "bench/tests/promotion_review.rs",
+      "exists": true,
+      "sha256": "6f3ae4f1455f61c3c5798ff44b08fad717bd16ec3add191b9a633d1095e83572",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "bench/tests/readiness_review.rs",
+      "exists": true,
+      "sha256": "7a0b181ce03751e6f1419448c4e7887da19953531a9ea1208829e247239a562d",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "bench/tests/runtime_parser_review.rs",
+      "exists": true,
+      "sha256": "08b46a6abf77a6f3387b5774f11a1a4df24778bb7d79298101e5476ec492854c",
+      "disposition": "superseded-by-PR",
+      "historical_match": "cf46cf9b6fcdcd9691da27547e54e70dc6d238d2"
+    },
+    {
+      "path": "bench/tests/selection_review.rs",
+      "exists": true,
+      "sha256": "60cfe86ed1fe7ebd2f26d0689f47fe03b9283f64faf9de59b4a41671e926f647",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "bench/tests/sink_cli.rs",
+      "exists": true,
+      "sha256": "f715ad7f8920d634d8b40da1646a2103a5461e1dd3dce82437661fa00ddcb1fd",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "bench/tests/visibility_policy_review.rs",
+      "exists": true,
+      "sha256": "eb3ec89918dca5752fc0da36fa1473b40800461deb8e3a6690ecd12df2b30ed3",
+      "disposition": "superseded-by-PR",
+      "historical_match": "0ef248b413ddd45bfb6ed46e5fb11986cd83f525"
+    },
+    {
+      "path": "tools/corpus_review/Cargo.lock",
+      "exists": true,
+      "sha256": "e0825010c2e33beb23c777131582d15f2cb24004d18825b4b3329ad167e0dd92",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "tools/webfold/check.sh",
+      "exists": true,
+      "sha256": "5febdfa5ff0ffdfde2ff65b98a4b5a6dfb2c172b1cb1bdcbee58ed71cc28a9d2",
+      "disposition": "reconcile",
+      "historical_match": null
+    },
+    {
+      "path": "tools/webfold/fetch_transport_controls.py",
+      "exists": true,
+      "sha256": "916a5fe5430b3ef9e144af743d4afe065bdaa0e7723d26e23c5049603d5a6e57",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "tools/webfold/mcp_controls.py",
+      "exists": true,
+      "sha256": "ea390c36d4be4d1e5599fa19a2bb698a336949835e2cdcdf64aba218a5490736",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "tools/webfold/net_policy_controls.py",
+      "exists": true,
+      "sha256": "80c3c0bed52f7b20680596bc24aecdd199fbe1fffd7f00b9edb7a1aee7ede1ab",
+      "disposition": "already-in-PR"
+    },
+    {
+      "path": "tools/webfold/repaired_controls.py",
+      "exists": true,
+      "sha256": "29336351f30705fe6fd06bb81a18d7b94adcaf8578943f3c54d740e823ec36a8",
+      "disposition": "reconcile",
+      "historical_match": null
+    }
+  ]
+}

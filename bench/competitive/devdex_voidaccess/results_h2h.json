@@ -1,0 +1,12 @@
+{
+ "arms": {
+  "voidaccess (regex pipeline on raw HTML)": [
+   0.688,
+   0.0
+  ],
+  "webfold scrape -> same regex extractor": [
+   0.688,
+   0.0
+  ]
+ }
+}

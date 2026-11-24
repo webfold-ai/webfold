@@ -1,0 +1,30 @@
+{
+ "revision": "aad2b002cd74147236ee6fb4fd7e2bcf28955c3c",
+ "sha256": "47c0b99d51a325c618ef0e14e3f6eb15d420a1eaa196be3dc2e4d4e0b7926889",
+ "rows": 1000,
+ "columns": [
+  "id",
+  "url",
+  "truth_text",
+  "lie_text",
+  "error"
+ ],
+ "rows_with_error": 133,
+ "empty_truth": 150,
+ "truth_words": {
+  "n": 850,
+  "mean": 242.9,
+  "mean_over_all_1000_rows": 206.5,
+  "median": 156.5,
+  "max": 5357
+ },
+ "lie_words": {
+  "n": 837,
+  "mean": 21.9,
+  "mean_over_all_1000_rows": 18.3,
+  "median": 15,
+  "max": 622
+ },
+ "card_says": "~100-word truth snippet, ~10-word lie snippet",
+ "unique_hosts": 1000
+}

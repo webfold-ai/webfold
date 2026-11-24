@@ -1,0 +1,14 @@
+{"qid":"rbe-hand-1","site":"rbe","kind":"hand","query":"how do I tell the compiler whether my crate is a library or a binary","relevant":["rbe:attribute/crate.html"]}
+{"qid":"rbe-hand-2","site":"rbe","kind":"hand","query":"writing a library crate with public and private functions and linking it from another crate","relevant":["rbe:crates/lib.html"]}
+{"qid":"rbe-hand-3","site":"rbe","kind":"hand","query":"handling an Option that contains a Result of parsing an integer","relevant":["rbe:error/multiple_error_types/option_result.html"]}
+{"qid":"rbe-hand-4","site":"rbe","kind":"hand","query":"using map on a Result to return errors to the caller instead of panicking","relevant":["rbe:error/result/result_map.html"]}
+{"qid":"rbe-hand-5","site":"rbe","kind":"hand","query":"difference between destructuring and dereferencing a pointer in a match","relevant":["rbe:flow_control/match/destructuring/destructure_pointers.html"]}
+{"qid":"rbe-hand-6","site":"rbe","kind":"hand","query":"closure passed as a function argument needs its full type annotated with which traits","relevant":["rbe:fn/closures/input_parameters.html"]}
+{"qid":"rbe-hand-7","site":"rbe","kind":"hand","query":"generic trait that lets a value drop itself along with another input","relevant":["rbe:generics/gen_trait.html"]}
+{"qid":"rbe-hand-8","site":"rbe","kind":"hand","query":"which macros print to stdout versus stderr or format into a string","relevant":["rbe:hello/print.html"]}
+{"qid":"rbe-hand-9","site":"rbe","kind":"hand","query":"how to split modules into separate files and directories","relevant":["rbe:mod/split.html"]}
+{"qid":"rbe-hand-10","site":"rbe","kind":"hand","query":"taking references to fields of a struct with the ref keyword in a let binding","relevant":["rbe:scope/borrow/ref.html"]}
+{"qid":"rbe-hand-11","site":"rbe","kind":"hand","query":"moving only part of a variable while another part stays","relevant":["rbe:scope/move/partial_move.html"]}
+{"qid":"rbe-hand-12","site":"rbe","kind":"hand","query":"difference between String and a string slice and their memory layout","relevant":["rbe:std/str.html"]}
+{"qid":"rbe-hand-13","site":"rbe","kind":"hand","query":"spawning a child process and writing to its stdin then reading stdout","relevant":["rbe:std_misc/process/pipe.html"]}
+{"qid":"rbe-hand-14","site":"rbe","kind":"hand","query":"two traits with the same method name how to call the right one","relevant":["rbe:trait/disambiguating.html"]}

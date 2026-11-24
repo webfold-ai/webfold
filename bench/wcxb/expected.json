@@ -1,0 +1,8 @@
+{
+  "runs": [
+    {"name": "webfold md before selection, held-out test", "split": "test",
+     "predictions": "webfold-md-before-test.text.json.gz", "f1": 0.815, "p": 0.743, "r": 0.968, "tolerance": 0.002},
+    {"name": "webfold md with trained selection, held-out test", "split": "test",
+     "predictions": "webfold-selection-test.text.json.gz", "f1": 0.8608, "p": 0.8341, "r": 0.9313, "tolerance": 0.0005}
+  ]
+}

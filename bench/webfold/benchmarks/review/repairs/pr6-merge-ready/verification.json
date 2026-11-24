@@ -1,0 +1,144 @@
+{
+  "schema": 1,
+  "grade": "tested",
+  "date_utc": "2026-10-03T04:57:47.273773+00:00",
+  "source_set_sha256": "8e61e02481e62b350b62d619b008eed96a86f6b767ddd3d92aaa84566fed4748",
+  "source_members": 125,
+  "gate_tree_before_review_commits": "76067163",
+  "gate_identity": "Executed gates apply to the exact captured source contents plus the current verification scripts. Commit metadata changes alone require a subsequent doctor revision check.",
+  "commands": [
+    {
+      "command": "./tools/webfold/check.sh",
+      "cwd": "/home/socol/.codex/worktrees/pr6-merge-review/webfold",
+      "exit": 0,
+      "budget_seconds": 2100,
+      "timing_seconds": {
+        "real": 73.46,
+        "user": 131.63,
+        "sys": 33.82
+      },
+      "log": {
+        "path": "benchmarks/review/repairs/pr6-merge-ready/check.log",
+        "bytes": 110578,
+        "sha256": "14d04a18748e59647427765bdf5e67315b2d390ca73b1f92f030da469aa82803"
+      }
+    },
+    {
+      "command": "./tools/webfold/controls.sh",
+      "cwd": "/home/socol/.codex/worktrees/pr6-merge-review/webfold",
+      "exit": 0,
+      "budget_seconds": 2100,
+      "timing_seconds": {
+        "real": 1722.08,
+        "user": 3095.69,
+        "sys": 520.03
+      },
+      "log": {
+        "path": "benchmarks/review/repairs/pr6-merge-ready/controls.log",
+        "bytes": 37276,
+        "sha256": "76633396c8818039c33404516eaaa23e4ccee58c148c32dfe1a6ef5e37c66a11"
+      }
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets --locked -- -D warnings",
+      "cwd": "/home/socol/.codex/worktrees/pr6-merge-review/webfold",
+      "exit": 0,
+      "budget_seconds": 600,
+      "log": {
+        "path": "benchmarks/review/repairs/pr6-merge-ready/clippy.log",
+        "bytes": 174,
+        "sha256": "33498972ac3dd9d879a8eb3323ec2ca5b6fae70d2b79cc2b8cc1a922d2071bdd"
+      }
+    }
+  ],
+  "rust_test_executions": 1095,
+  "ignored_test_executions": 5,
+  "test_result_blocks": 74,
+  "formal": {
+    "grade": "tested",
+    "audited_authored_declarations": 173,
+    "transitive_axioms": 0,
+    "sorries": 0,
+    "scope": "Source-connected core and acquisition models; scanner proofs build separately with standard Lean axioms and do not claim runtime refinement."
+  },
+  "development_evidence": {
+    "grade": "tested",
+    "fixtures": 54,
+    "original_assertions": 211,
+    "structural_checkpoints": 785,
+    "saved_acquisition_records": 1048,
+    "saved_html_inputs": 694,
+    "conversion_calls": 1388,
+    "original_58_cohort": {
+      "empty": 47,
+      "nonempty": 11
+    },
+    "current_empty_saved_inputs": 48,
+    "newly_refused_case": 45,
+    "meaning": "Over-depth case 45 is refused instead of publishing truncated content. Complete-output parity with the prior cut is not claimed. Independent accuracy and live recovery are separate; historical recovery remains 15 verified and 32 unresolved."
+  },
+  "controls": {
+    "grade": "tested",
+    "complete_suite_exit": 0,
+    "restored_exactly": true,
+    "rejected_attempt": "A prior full run stopped on a stale acquisition assertion-message marker. Its log is retained; it is not accepted. The marker repair requires focused and complete reruns.",
+    "repair_faults": 150,
+    "acquisition_faults": 12,
+    "browser_faults": 11,
+    "native_header_faults": 2,
+    "rendered_cli_faults": 1,
+    "native_trace_faults": 4,
+    "sink_faults": 3,
+    "search_faults": 3,
+    "named_assertion_admission_negative_checks": [
+      "compile-error rejected",
+      "timeout rejected",
+      "wrong-test rejected"
+    ],
+    "detail_archive": {
+      "path": "benchmarks/review/repairs/pr6-merge-ready/controls-details.zip",
+      "bytes": 129582,
+      "sha256": "b4def4a73493098743092dd3d7512ed24bd264f51252740636dbec3e256ef954"
+    }
+  },
+  "supply_chain": [
+    {
+      "command": "cargo audit --deny warnings",
+      "exit": 0,
+      "log": {
+        "path": "benchmarks/review/repairs/pr6-merge-ready/audit.log",
+        "bytes": 255,
+        "sha256": "b60f7aa605c913d30183820d1835574e11eb7c939592ce9c81605552129f56d6"
+      },
+      "scope": "381 locked dependencies; existing documented advisory exceptions retained."
+    },
+    {
+      "command": "cargo deny --all-features check",
+      "exit": 1,
+      "log": {
+        "path": "benchmarks/review/repairs/pr6-merge-ready/deny.log",
+        "bytes": 63512,
+        "sha256": "8f86b1b619677f01de2972509294fed1387ee9d585dd992a07ebcc0f2bad48dd"
+      },
+      "blockers": [
+        "Pinned Apeiron GPL-3.0-or-later rejected by the existing policy",
+        "Pinned transcode 0.2.0 has no licence grant at this revision"
+      ]
+    }
+  ],
+  "external_blockers": [
+    "Hosted Actions jobs cannot start because of account billing/spending limits; delegated to Clay",
+    "Dependency licence resolution still required; no policy waiver or licence invented"
+  ],
+  "scope_limits": [
+    "This finite regression result does not close all 184 retained ledger finding IDs",
+    "No release acceptance or zero outstanding security/correctness risk claim",
+    "No whole-engine proof or universal complexity/resource-bound claim",
+    "Optional integration package remains unverified because its private ai-gateway dependency is not cached"
+  ],
+  "workspace_reconciliation": {
+    "path": "benchmarks/review/repairs/pr6-merge-ready/workspace-reconciliation.json",
+    "bytes": 18725,
+    "sha256": "831a6181b16db92b131d968bc68ce41829d3e3df8ddd08b90e532ba56194b2fc"
+  }
+}

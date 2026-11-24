@@ -1,0 +1,69 @@
+{
+ "www.legislation.gov.au": {
+  "requests": 3,
+  "min_gap_s": 20.99,
+  "gaps_under_1s": 0,
+  "gaps_under_1.5s": 0,
+  "gaps_under_10s": 0
+ },
+ "api.prod.legislation.gov.au": {
+  "requests": 314,
+  "min_gap_s": 0.94,
+  "gaps_under_1s": 2,
+  "gaps_under_1.5s": 3
+ },
+ "www.abs.gov.au": {
+  "requests": 6,
+  "min_gap_s": 0.62,
+  "gaps_under_1s": 1,
+  "gaps_under_1.5s": 1
+ },
+ "www.legislation.act.gov.au": {
+  "requests": 1,
+  "min_gap_s": null,
+  "gaps_under_1s": 0,
+  "gaps_under_1.5s": 0
+ },
+ "data.gov.au": {
+  "requests": 1,
+  "min_gap_s": null,
+  "gaps_under_1s": 0,
+  "gaps_under_1.5s": 0
+ },
+ "www.fwc.gov.au": {
+  "requests": 1,
+  "min_gap_s": null,
+  "gaps_under_1s": 0,
+  "gaps_under_1.5s": 0
+ },
+ "www.aph.gov.au": {
+  "requests": 1,
+  "min_gap_s": null,
+  "gaps_under_1s": 0,
+  "gaps_under_1.5s": 0
+ },
+ "legislation.nsw.gov.au": {
+  "requests": 1,
+  "min_gap_s": null,
+  "gaps_under_1s": 0,
+  "gaps_under_1.5s": 0
+ },
+ "www.oaic.gov.au": {
+  "requests": 1,
+  "min_gap_s": null,
+  "gaps_under_1s": 0,
+  "gaps_under_1.5s": 0
+ },
+ "www.fairwork.gov.au": {
+  "requests": 3,
+  "min_gap_s": 33.45,
+  "gaps_under_1s": 0,
+  "gaps_under_1.5s": 0
+ },
+ "huggingface.co": {
+  "requests": 2,
+  "min_gap_s": 29.67,
+  "gaps_under_1s": 0,
+  "gaps_under_1.5s": 0
+ }
+}

@@ -1,0 +1,192 @@
+{
+  "concurrency_levels": [
+    1,
+    4,
+    16
+  ],
+  "configurations": [
+    "webfold (in-process, DocumentCache::convert_by_identity)",
+    "pandoc (subprocess, fresh process per call)",
+    "markitdown (subprocess, fresh process per call)"
+  ],
+  "corpus": "/tmp/webfold-upstreams/anydoc/tests/fixtures",
+  "definitions": {
+    "peak_rss_kib": "max RSS observed across the bench process during the run; for subprocess tools this includes parent + child via /proc polling",
+    "throughput_docs_per_sec": "total docs across all workers / wall_secs (mean across workers)",
+    "throughput_per_mib_sec": "throughput / peak_rss_in_mib — efficiency metric"
+  },
+  "docs_per_worker": 20,
+  "rows": [
+    {
+      "bytes": 38940,
+      "docs": 20,
+      "error_count": 0,
+      "max_worker_wall_secs": 0.0020614089999999993,
+      "n_workers": 1,
+      "peak_rss_kib": 3324,
+      "per_worker_docs_median": 20.0,
+      "per_worker_throughput_median": 9702.101814826658,
+      "throughput_docs_per_sec": 9702.101814826658,
+      "throughput_per_mib_sec": 2988.8544700308357,
+      "tool": "webfold",
+      "wall_secs": 0.0020614089999999993
+    },
+    {
+      "bytes": 155760,
+      "docs": 80,
+      "error_count": 0,
+      "max_worker_wall_secs": 0.004720857999999999,
+      "n_workers": 4,
+      "peak_rss_kib": 3936,
+      "per_worker_docs_median": 20.0,
+      "per_worker_throughput_median": 10266.18155536757,
+      "throughput_docs_per_sec": 30525.837116231804,
+      "throughput_per_mib_sec": 7941.681200970876,
+      "tool": "webfold",
+      "wall_secs": 0.0026207307499999995
+    },
+    {
+      "bytes": 623040,
+      "docs": 320,
+      "error_count": 0,
+      "max_worker_wall_secs": 0.010476808000000002,
+      "n_workers": 16,
+      "peak_rss_kib": 5784,
+      "per_worker_docs_median": 20.0,
+      "per_worker_throughput_median": 10255.763354414057,
+      "throughput_docs_per_sec": 128531.36795483046,
+      "throughput_per_mib_sec": 22755.207604727937,
+      "tool": "webfold",
+      "wall_secs": 0.002489664625
+    },
+    {
+      "bytes": 38940,
+      "docs": 20,
+      "error_count": 0,
+      "max_worker_wall_secs": 0.06013672,
+      "n_workers": 1,
+      "peak_rss_kib": 5132,
+      "per_worker_docs_median": 20.0,
+      "per_worker_throughput_median": 332.5755046168132,
+      "throughput_docs_per_sec": 332.5755046168132,
+      "throughput_per_mib_sec": 66.35957067958236,
+      "tool": "webfold_cli",
+      "wall_secs": 0.06013672
+    },
+    {
+      "bytes": 155760,
+      "docs": 80,
+      "error_count": 0,
+      "max_worker_wall_secs": 0.11317334599999998,
+      "n_workers": 4,
+      "peak_rss_kib": 5160,
+      "per_worker_docs_median": 20.0,
+      "per_worker_throughput_median": 185.836466288373,
+      "throughput_docs_per_sec": 739.5319893991048,
+      "throughput_per_mib_sec": 146.75983665594637,
+      "tool": "webfold_cli",
+      "wall_secs": 0.108176524
+    },
+    {
+      "bytes": 623040,
+      "docs": 320,
+      "error_count": 0,
+      "max_worker_wall_secs": 0.16314403600000002,
+      "n_workers": 16,
+      "peak_rss_kib": 5240,
+      "per_worker_docs_median": 20.0,
+      "per_worker_throughput_median": 137.30160510175966,
+      "throughput_docs_per_sec": 2172.8156829924924,
+      "throughput_per_mib_sec": 424.61130904280765,
+      "tool": "webfold_cli",
+      "wall_secs": 0.14727434200000003
+    },
+    {
+      "bytes": 30148,
+      "docs": 18,
+      "error_count": 5,
+      "max_worker_wall_secs": 0.45973565200000005,
+      "n_workers": 1,
+      "peak_rss_kib": 5184,
+      "per_worker_docs_median": 18.0,
+      "per_worker_throughput_median": 39.1529347826172,
+      "throughput_docs_per_sec": 39.1529347826172,
+      "throughput_per_mib_sec": 7.733913043479941,
+      "tool": "pandoc",
+      "wall_secs": 0.45973565200000005
+    },
+    {
+      "bytes": 120592,
+      "docs": 72,
+      "error_count": 20,
+      "max_worker_wall_secs": 0.47879902199999996,
+      "n_workers": 4,
+      "peak_rss_kib": 5204,
+      "per_worker_docs_median": 18.0,
+      "per_worker_throughput_median": 40.93514640888343,
+      "throughput_docs_per_sec": 159.1282041986822,
+      "throughput_per_mib_sec": 31.311929496435543,
+      "tool": "pandoc",
+      "wall_secs": 0.45246535875000005
+    },
+    {
+      "bytes": 482368,
+      "docs": 288,
+      "error_count": 80,
+      "max_worker_wall_secs": 0.954273615,
+      "n_workers": 16,
+      "peak_rss_kib": 5240,
+      "per_worker_docs_median": 18.0,
+      "per_worker_throughput_median": 20.773962023101557,
+      "throughput_docs_per_sec": 329.00668722063745,
+      "throughput_per_mib_sec": 64.2944365866284,
+      "tool": "pandoc",
+      "wall_secs": 0.8753621466874998
+    },
+    {
+      "bytes": 38940,
+      "docs": 20,
+      "error_count": 0,
+      "max_worker_wall_secs": 45.59758880899999,
+      "n_workers": 1,
+      "peak_rss_kib": 5180,
+      "per_worker_docs_median": 20.0,
+      "per_worker_throughput_median": 0.4386196841191837,
+      "throughput_docs_per_sec": 0.4386196841191837,
+      "throughput_per_mib_sec": 0.08670782944749886,
+      "tool": "markitdown",
+      "wall_secs": 45.59758880899999
+    },
+    {
+      "bytes": 155760,
+      "docs": 80,
+      "error_count": 0,
+      "max_worker_wall_secs": 59.977682371000014,
+      "n_workers": 4,
+      "peak_rss_kib": 5204,
+      "per_worker_docs_median": 20.0,
+      "per_worker_throughput_median": 0.3360370614984791,
+      "throughput_docs_per_sec": 1.3490996885374364,
+      "throughput_per_mib_sec": 0.26546465815955705,
+      "tool": "markitdown",
+      "wall_secs": 59.29880547725
+    },
+    {
+      "bytes": 623040,
+      "docs": 320,
+      "error_count": 0,
+      "max_worker_wall_secs": 118.887503821,
+      "n_workers": 16,
+      "peak_rss_kib": 5232,
+      "per_worker_docs_median": 20.0,
+      "per_worker_throughput_median": 0.17441962203321262,
+      "throughput_docs_per_sec": 2.7956669018374596,
+      "throughput_per_mib_sec": 0.5471641642739982,
+      "tool": "markitdown",
+      "wall_secs": 114.46284955825
+    }
+  ],
+  "tools_skipped_or_unavailable": {
+    "pandoc_xlsx": "pandoc 3.x has no native xlsx input format; xlsx fixtures are skipped for pandoc and recorded as error_count"
+  }
+}

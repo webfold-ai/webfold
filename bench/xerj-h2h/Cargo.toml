@@ -1,0 +1,9 @@
+[package]
+name = "webfold-xerj-h2h"
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[dependencies]
+serde_json = "1"
+libc = "0.2"

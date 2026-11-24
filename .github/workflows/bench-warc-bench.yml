@@ -1,0 +1,146 @@
+name: WARC bench
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: target
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
+jobs:
+  # Cheap smoke test — runs the warc_compare binary across all four
+  # WARC implementations (webfold::warc V1, webfold::warc V2 substrate,
+  # jedireza/warc 0.4, sbeckeriv/warc_parser 2.0) and asserts body
+  # byte-identity on write→read (fusion_round_trips wire-math contract).
+  # ~30 s wall time; runs on every push.
+  smoke:
+    name: warc_compare smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe for the private webfold checkout credential
+        id: probe
+        env:
+          SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
+        run: |
+          if [ -n "${SUBSTRATE_TOKEN:-}" ]; then
+            echo "have=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "have=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Not run::This job builds the private Ptyktos/webfold crate, which needs the CARGO_SUBSTRATE_TOKEN secret. The repository's own evidence is checked by the 'Evidence self-check' workflow, which needs no secret."
+          fi
+      - name: Check out webfold as a sibling
+        if: steps.probe.outputs.have == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: Ptyktos/webfold
+          path: webfold-src
+          token: ${{ secrets.CARGO_SUBSTRATE_TOKEN || github.token }}
+      - name: Place webfold next to this checkout and authenticate private pins
+        if: steps.probe.outputs.have == 'true'
+        env:
+          SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          # the committed `webfold` entry is a symlink to a developer's machine; replace it
+          rm -f webfold
+          mv webfold-src webfold
+          ln -sfn "$PWD/webfold" ../webfold
+          if [ -n "${SUBSTRATE_TOKEN:-}" ]; then
+            git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.probe.outputs.have == 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.probe.outputs.have == 'true'
+      - name: Build webfold (substrate impl)
+        if: steps.probe.outputs.have == 'true'
+        working-directory: ../webfold
+        run: cargo build --manifest-path bench/Cargo.toml --release --features native
+      - name: Run warc_compare binary
+        if: steps.probe.outputs.have == 'true'
+        working-directory: bench/benches/warc_bench
+        run: cargo run --manifest-path bench/Cargo.toml --release --bin warc_compare
+      - name: Assert substrate reader round-trip
+        if: steps.probe.outputs.have == 'true'
+        # After warc_compare prints its table, the body-SHA-256 column
+        # MUST be identical across webfold::warc v1 + v2. A diff means
+        # the substrate drifted away from the byte-identity contract.
+        run: |
+          output=$(cargo run --manifest-path bench/Cargo.toml --release --bin warc_compare)
+          # Count occurrences of the same SHA-256 prefix across the rows.
+          unique_sha=$(echo "$output" | grep -oE '`[0-9a-f]{16}`' | sort -u | wc -l)
+          if [[ "$unique_sha" -gt 1 ]]; then
+            echo "FAIL: warc_compare emitted multiple distinct SHA-256 prefixes"
+            echo "$output"
+            exit 1
+          fi
+          echo "OK — all writers produce the same on-disk SHA-256 prefix"
+
+  # Expensive criterion bench — runs on push to main only (NOT every PR
+  # — this is the operator-visible signal). ~5 min wall time.
+  bench:
+    name: criterion bench (push to main)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe for the private webfold checkout credential
+        id: probe
+        env:
+          SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
+        run: |
+          if [ -n "${SUBSTRATE_TOKEN:-}" ]; then
+            echo "have=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "have=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Not run::This job builds the private Ptyktos/webfold crate, which needs the CARGO_SUBSTRATE_TOKEN secret. The repository's own evidence is checked by the 'Evidence self-check' workflow, which needs no secret."
+          fi
+      - name: Check out webfold as a sibling
+        if: steps.probe.outputs.have == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: Ptyktos/webfold
+          path: webfold-src
+          token: ${{ secrets.CARGO_SUBSTRATE_TOKEN || github.token }}
+      - name: Place webfold next to this checkout and authenticate private pins
+        if: steps.probe.outputs.have == 'true'
+        env:
+          SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          # the committed `webfold` entry is a symlink to a developer's machine; replace it
+          rm -f webfold
+          mv webfold-src webfold
+          ln -sfn "$PWD/webfold" ../webfold
+          if [ -n "${SUBSTRATE_TOKEN:-}" ]; then
+            git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.probe.outputs.have == 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.probe.outputs.have == 'true'
+      - name: Build webfold
+        if: steps.probe.outputs.have == 'true'
+        working-directory: ../webfold
+        run: cargo build --manifest-path bench/Cargo.toml --release --features native
+      - name: Write-throughput bench (criterion)
+        if: steps.probe.outputs.have == 'true'
+        working-directory: bench/benches/warc_bench
+        run: |
+          cargo bench --bench warc_write_throughput -- --save-baseline main 2>&1 | tail -50
+      - name: Read-throughput bench (criterion)
+        if: steps.probe.outputs.have == 'true'
+        working-directory: bench/benches/warc_bench
+        run: |
+          cargo bench --bench warc_read_throughput -- --save-baseline main 2>&1 | tail -50
+      - name: Upload criterion results
+        if: steps.probe.outputs.have == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: warc-bench-criterion
+          path: warc_bench/target/criterion/

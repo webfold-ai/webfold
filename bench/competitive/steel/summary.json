@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "status": "MEASURED_T3_T8",
+  "upstream": {
+    "repo": "steel-dev/steel-browser",
+    "revision": "2b41124d8e2953b0afe355c534e3c9aa71edae26"
+  },
+  "applicable_tracks": [
+    "T3",
+    "T8"
+  ],
+  "not_applicable_tracks": [
+    "T5"
+  ],
+  "t3_cold": {
+    "runs": 5,
+    "exact_successes": 5,
+    "median_workflow_ms": 1542.5188620000008,
+    "p95_workflow_ms": 1931.74787,
+    "fixture": "local dynamic click then extract",
+    "server_startup_included": false,
+    "quality": "smoke exact status and IDs"
+  },
+  "t8_quick_actions": {
+    "scrape": {
+      "http_status": 200,
+      "output_bytes": 2246,
+      "client_wall_s": 0.18,
+      "client_rss_kib": 11952
+    },
+    "screenshot": {
+      "http_status": 200,
+      "output_bytes": 29075,
+      "client_wall_s": 0.18,
+      "client_rss_kib": 12072
+    },
+    "pdf": {
+      "http_status": 200,
+      "output_bytes": 21095,
+      "client_wall_s": 0.23,
+      "client_rss_kib": 12176
+    }
+  },
+  "quality": "Independent dynamic gold and browser rendering quality unmeasured",
+  "whole_stack_memory": "UNMEASURED; client RSS is not browser process-tree/cgroup peak",
+  "cost": "UNMEASURED",
+  "t3_warm": {
+    "runs": 5,
+    "exact_successes": 5,
+    "median_workflow_ms": 204.6504500000001,
+    "max_workflow_ms": 359.29730599999994,
+    "server_startup_included": false,
+    "quality": "smoke exact status and IDs"
+  }
+}

@@ -1,0 +1,38 @@
+{
+ "text": "Budget\nTeam\nPlan\nActual\nAlpha\n100\n94\nBeta\n80\n85\nGamma\n60\n58",
+ "headings": [
+  [
+   1,
+   "Budget"
+  ]
+ ],
+ "tables": [
+  [
+   [
+    "Team",
+    "Plan",
+    "Actual"
+   ],
+   [
+    "Alpha",
+    "100",
+    "94"
+   ],
+   [
+    "Beta",
+    "80",
+    "85"
+   ],
+   [
+    "Gamma",
+    "60",
+    "58"
+   ]
+  ]
+ ],
+ "category": "tables",
+ "items": [],
+ "links": [],
+ "notes": [],
+ "images": 0
+}

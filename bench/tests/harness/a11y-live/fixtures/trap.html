@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><head><meta charset=utf-8><title>trap</title><style>
+a:focus,button:focus{outline:3px solid #0050d0}
+a{display:inline-block;min-width:32px;min-height:32px}
+button{width:60px;height:32px}
+</style></head><body>
+<a id="a1" href="#x">first</a>
+<div id="dlg" role="dialog"><button id="t1">t1</button><button id="t2">t2</button></div>
+<button id="out1">outside</button>
+<script>
+document.getElementById('dlg').addEventListener('keydown',function(e){
+ if(e.key==='Tab'){e.preventDefault();var c=document.activeElement.id;document.getElementById(c==='t1'?'t2':'t1').focus();}
+});
+</script></body></html>

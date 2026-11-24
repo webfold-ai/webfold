@@ -1,0 +1,3345 @@
+[
+ {
+  "idx": 0,
+  "task_id": "hard_sap_business_partner_relationships",
+  "vendor": "sap",
+  "url": "https://community.sap.com/t5/technology-blog-posts-by-members/how-to-consume-s4-hana-cloud-api-in-sap-btp-abap-environment-by-using/ba-p/13549731",
+  "fetch": {
+   "status": "robots_disallow",
+   "http": null,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:19:46Z"
+  },
+  "primary": [
+   "API_BUSINESS_PARTNER",
+   "A_BPRELATIONSHIP"
+  ],
+  "candidates": [
+   "API_BUSINESS_PARTNER",
+   "A_BPRELATIONSHIP"
+  ],
+  "scored": true,
+  "ex": {},
+  "ceiling_primary": false
+ },
+ {
+  "idx": 1,
+  "task_id": "hard_sap_cap_create_business_account",
+  "vendor": "sap",
+  "url": "https://community.sap.com/t5/technology-blog-posts-by-sap/sap-cloud-application-programming-model-deep-insert-1/ba-p/13392754",
+  "fetch": {
+   "status": "robots_disallow",
+   "http": null,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:19:46Z"
+  },
+  "primary": [
+   "CompanyEntity",
+   "companyId",
+   "companyName",
+   "linkToContact_contactId"
+  ],
+  "candidates": [
+   "CompanyEntity",
+   "companyId",
+   "companyName",
+   "linkToContact_contactId"
+  ],
+  "scored": true,
+  "ex": {},
+  "ceiling_primary": false
+ },
+ {
+  "idx": 2,
+  "task_id": "hard_sap_confirm_inbound_delivery_receipt",
+  "vendor": "sap",
+  "url": "https://community.sap.com/t5/enterprise-resource-planning-q-a/cannot-post-goods-receipt-movement-type-101-against-po-using-released-apis/qaq-p/14230305",
+  "fetch": {
+   "status": "robots_disallow",
+   "http": null,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:19:47Z"
+  },
+  "primary": [
+   "API_INBOUND_DELIVERY_SRV_0002",
+   "PostGoodsReceipt"
+  ],
+  "candidates": [
+   "API_INBOUND_DELIVERY_SRV_0002",
+   "PostGoodsReceipt"
+  ],
+  "scored": true,
+  "ex": {},
+  "ceiling_primary": false
+ },
+ {
+  "idx": 3,
+  "task_id": "hard_sap_create_purchase_requisition",
+  "vendor": "sap",
+  "url": "https://community.sap.com/t5/enterprise-resource-planning-blog-posts-by-sap/s-4hana-cloud-integration-an-instructive-example/ba-p/13380764",
+  "fetch": {
+   "status": "robots_disallow",
+   "http": null,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:19:47Z"
+  },
+  "primary": [
+   "API_PURCHASEREQ_PROCESS_SRV",
+   "A_PurchaseRequisitionHeader"
+  ],
+  "candidates": [
+   "API_PURCHASEREQ_PROCESS_SRV",
+   "A_PurchaseRequisitionHeader",
+   "post"
+  ],
+  "scored": true,
+  "ex": {},
+  "ceiling_primary": false
+ },
+ {
+  "idx": 4,
+  "task_id": "hard_sap_flight_booking_lookup",
+  "vendor": "sap",
+  "url": "https://community.sap.com/t5/technology-blog-posts-by-members/odata-function-import-with-eclipse-odata-modeler/ba-p/13263779",
+  "fetch": {
+   "status": "robots_disallow",
+   "http": null,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:19:47Z"
+  },
+  "primary": [
+   "Flt_Bk_Hst",
+   "ZFM_IMPORT_SRV",
+   "carr_id",
+   "conn_id"
+  ],
+  "candidates": [
+   "Flt_Bk_Hst",
+   "ZFM_IMPORT_SRV",
+   "carr_id",
+   "conn_id"
+  ],
+  "scored": true,
+  "ex": {},
+  "ceiling_primary": false
+ },
+ {
+  "idx": 5,
+  "task_id": "hard_sap_get_customer_addresses",
+  "vendor": "sap",
+  "url": "https://community.sap.com/t5/technology-blog-posts-by-members/updating-customer-in-sap-s-4-hana-public-cloud-via-odata-http-adapter/ba-p/14109511",
+  "fetch": {
+   "status": "robots_disallow",
+   "http": null,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:19:47Z"
+  },
+  "primary": [
+   "API_BUSINESS_PARTNER",
+   "A_BusinessPartner",
+   "to_BusinessPartnerAddress"
+  ],
+  "candidates": [
+   "API_BUSINESS_PARTNER",
+   "A_BusinessPartner",
+   "expand",
+   "to_BusinessPartnerAddress"
+  ],
+  "scored": true,
+  "ex": {},
+  "ceiling_primary": false
+ },
+ {
+  "idx": 6,
+  "task_id": "hard_sap_milestone_order_confirmation",
+  "vendor": "sap",
+  "url": "https://community.sap.com/t5/enterprise-resource-planning-q-a/production-order-confirmation-api-prod-order-confirmation-2-srv/qaq-p/12308759",
+  "fetch": {
+   "status": "robots_disallow",
+   "http": null,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:19:47Z"
+  },
+  "primary": [
+   "APIConfHasNoGoodsMovements",
+   "API_PROD_ORDER_CONFIRMATION_2_SRV",
+   "ConfirmationReworkQuantity",
+   "ConfirmationScrapQuantity",
+   "ConfirmationYieldQuantity",
+   "FinalConfirmationType",
+   "NoFurtherOpWorkQuantity1IsExpd",
+   "OpWorkQuantityUnit1",
+   "OpenReservationsIsCleared",
+   "OrderID",
+   "OrderOperation",
+   "ProdnOrdConf2"
+  ],
+  "candidates": [
+   "APIConfHasNoGoodsMovements",
+   "API_PROD_ORDER_CONFIRMATION_2_SRV",
+   "ConfirmationReworkQuantity",
+   "ConfirmationScrapQuantity",
+   "ConfirmationYieldQuantity",
+   "Content",
+   "FinalConfirmationType",
+   "NoFurtherOpWorkQuantity1IsExpd",
+   "OpWorkQuantityUnit1",
+   "OpenReservationsIsCleared",
+   "OrderID",
+   "OrderOperation",
+   "Plant",
+   "ProdnOrdConf2",
+   "Sequence",
+   "Type",
+   "ZZZZ",
+   "ZZZZZZ",
+   "true"
+  ],
+  "scored": true,
+  "ex": {},
+  "ceiling_primary": false
+ },
+ {
+  "idx": 7,
+  "task_id": "hard_sap_sap_filtered_users",
+  "vendor": "sap",
+  "url": "https://community.sap.com/t5/technology-blog-posts-by-members/let-s-code-crudq-and-function-import-operations-in-odata-service/ba-p/13047933",
+  "fetch": {
+   "status": "robots_disallow",
+   "http": null,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:19:47Z"
+  },
+  "primary": [
+   "UsersByCountry"
+  ],
+  "candidates": [
+   "Country",
+   "UsersByCountry"
+  ],
+  "scored": true,
+  "ex": {},
+  "ceiling_primary": false
+ },
+ {
+  "idx": 8,
+  "task_id": "hard_sap_service_contract_request_catalog",
+  "vendor": "sap",
+  "url": "https://community.sap.com/t5/technology-q-a/s-4hana-cloud-public-executing-soap-api-upon-sales-order-creation-before/qaq-p/14278471",
+  "fetch": {
+   "status": "robots_disallow",
+   "http": null,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:19:47Z"
+  },
+  "primary": [
+   "SERVICECONTRACTREQUEST_IN"
+  ],
+  "candidates": [
+   "SERVICECONTRACTREQUEST_IN"
+  ],
+  "scored": true,
+  "ex": {},
+  "ceiling_primary": false
+ },
+ {
+  "idx": 9,
+  "task_id": "hard_sap_simulate_solution_order",
+  "vendor": "sap",
+  "url": "https://community.sap.com/t5/technology-blog-posts-by-sap/solution-order-simulation-apis-odata-v4/ba-p/14253152",
+  "fetch": {
+   "status": "robots_disallow",
+   "http": null,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:19:47Z"
+  },
+  "primary": [
+   "BusSolnOrdDescription",
+   "BusSolnOrdItmQtyUnitISOCode",
+   "BusSolnOrdType",
+   "BusinessSolutionOrder",
+   "PayerParty",
+   "PaymentTerms",
+   "RespEmployeeBusinessPartnerId",
+   "Simulation",
+   "TG11",
+   "_Item",
+   "api_bussolnordsimulation",
+   "bussolnordersimulation",
+   "odata4",
+   "srvd_a2x"
+  ],
+  "candidates": [
+   "BusSolnOrdDescription",
+   "BusSolnOrdItmQtyUnitISOCode",
+   "BusSolnOrdType",
+   "BusinessSolutionOrder",
+   "CSRF",
+   "Demo",
+   "PayerParty",
+   "PaymentTerms",
+   "Product",
+   "Quantity",
+   "RespEmployeeBusinessPartnerId",
+   "SOLO",
+   "Simulation",
+   "TG11",
+   "Token",
+   "_Item",
+   "api_bussolnordsimulation",
+   "bussolnordersimulation",
+   "odata4",
+   "srvd_a2x"
+  ],
+  "scored": true,
+  "ex": {},
+  "ceiling_primary": false
+ },
+ {
+  "idx": 10,
+  "task_id": "hard_sn_activate_shared_snapshot",
+  "vendor": "servicenow",
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/versions-api.html",
+  "fetch": {
+   "status": "ok",
+   "http": 200,
+   "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/versions-api.html",
+   "bytes": 8457,
+   "sha256": "649f3ca2050e3476c430ec4b20fadd680ae03122debe798ef198ecc1fdf305ee",
+   "fetched_at": "2026-11-12T07:19:47Z"
+  },
+  "primary": [],
+  "candidates": [
+   "publish",
+   "versions"
+  ],
+  "scored": false,
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "ms": 0.0,
+    "chars": 8457,
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "publish",
+      "versions"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 2925,
+    "tokens_cap": 2925,
+    "est_tokens_cap": 2114,
+    "est_tokens_full": 2114
+   },
+   "webfold": {
+    "error": null,
+    "ms": 10.7,
+    "chars": 22,
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "publish",
+      "versions"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "trafilatura": {
+    "error": null,
+    "ms": 358.4,
+    "chars": 120,
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "publish",
+      "versions"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "readability": {
+    "error": null,
+    "ms": 29.3,
+    "chars": 23,
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "publish",
+      "versions"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "html2text": {
+    "error": null,
+    "ms": 0.7,
+    "chars": 122,
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "publish",
+      "versions"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "webfold_live": {
+    "error": null,
+    "ms": 1115.6,
+    "chars": 22,
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "publish",
+      "versions"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 1338.0,
+    "chars": 22,
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "publish",
+      "versions"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 11,
+  "task_id": "hard_sn_add_reservation_invitees",
+  "vendor": "servicenow",
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/wsd_reservation_invitees-api.html",
+  "fetch": {
+   "status": "ok",
+   "http": 200,
+   "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/wsd_reservation_invitees-api.html",
+   "bytes": 8455,
+   "sha256": "4b5937eab31ac304e2d0904dbedbcd3802660103226b38063a8e7f1476d3841b",
+   "fetched_at": "2026-11-12T07:19:47Z"
+  },
+  "primary": [],
+  "candidates": [
+   "Content",
+   "Type",
+   "post",
+   "submit"
+  ],
+  "scored": false,
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "ms": 0.0,
+    "chars": 8455,
+    "candidates": {
+     "n": 4,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Content",
+      "Type",
+      "post",
+      "submit"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 2923,
+    "tokens_cap": 2923,
+    "est_tokens_cap": 2113,
+    "est_tokens_full": 2113
+   },
+   "webfold": {
+    "error": null,
+    "ms": 28.1,
+    "chars": 22,
+    "candidates": {
+     "n": 4,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Content",
+      "Type",
+      "post",
+      "submit"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "trafilatura": {
+    "error": null,
+    "ms": 4.9,
+    "chars": 120,
+    "candidates": {
+     "n": 4,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Content",
+      "Type",
+      "post",
+      "submit"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "readability": {
+    "error": null,
+    "ms": 1.4,
+    "chars": 23,
+    "candidates": {
+     "n": 4,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Content",
+      "Type",
+      "post",
+      "submit"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "html2text": {
+    "error": null,
+    "ms": 0.7,
+    "chars": 122,
+    "candidates": {
+     "n": 4,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Content",
+      "Type",
+      "post",
+      "submit"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "webfold_live": {
+    "error": null,
+    "ms": 943.6,
+    "chars": 22,
+    "candidates": {
+     "n": 4,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Content",
+      "Type",
+      "post",
+      "submit"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 1623.1,
+    "chars": 22,
+    "candidates": {
+     "n": 4,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Content",
+      "Type",
+      "post",
+      "submit"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 12,
+  "task_id": "hard_sn_agent_availability_modes",
+  "vendor": "servicenow",
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/agent-api.html",
+  "fetch": {
+   "status": "ok",
+   "http": 200,
+   "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/agent-api.html",
+   "bytes": 8457,
+   "sha256": "5929d23b136b3333cacf84b130ddb3a268161070878b286f73ba870b503127ab",
+   "fetched_at": "2026-11-12T07:20:08Z"
+  },
+  "primary": [
+   "presence_states"
+  ],
+  "candidates": [
+   "presence_states"
+  ],
+  "scored": true,
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "ms": 0.0,
+    "chars": 8457,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "presence_states"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "presence_states"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 2957,
+    "tokens_cap": 2957,
+    "est_tokens_cap": 2114,
+    "est_tokens_full": 2114
+   },
+   "webfold": {
+    "error": null,
+    "ms": 8.2,
+    "chars": 22,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "presence_states"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "presence_states"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "trafilatura": {
+    "error": null,
+    "ms": 16.3,
+    "chars": 120,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "presence_states"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "presence_states"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "readability": {
+    "error": null,
+    "ms": 1.2,
+    "chars": 23,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "presence_states"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "presence_states"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "html2text": {
+    "error": null,
+    "ms": 0.6,
+    "chars": 122,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "presence_states"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "presence_states"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "webfold_live": {
+    "error": null,
+    "ms": 910.0,
+    "chars": 22,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "presence_states"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "presence_states"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 927.7,
+    "chars": 22,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "presence_states"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "presence_states"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 13,
+  "task_id": "hard_sn_download_attachment_versioned",
+  "vendor": "servicenow",
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/c_AttachmentAPI.html",
+  "fetch": {
+   "status": "ok",
+   "http": 200,
+   "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/c_AttachmentAPI.html",
+   "bytes": 8457,
+   "sha256": "7da61a4c1524b0b68b82c0add7ada0f23bb690895ed358c4d4d4a92a25e53bb7",
+   "fetched_at": "2026-11-12T07:20:10Z"
+  },
+  "primary": [],
+  "candidates": [],
+  "scored": false,
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "ms": 0.0,
+    "chars": 8457,
+    "tokens_full": 2910,
+    "tokens_cap": 2910,
+    "est_tokens_cap": 2114,
+    "est_tokens_full": 2114
+   },
+   "webfold": {
+    "error": null,
+    "ms": 19.9,
+    "chars": 22,
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "trafilatura": {
+    "error": null,
+    "ms": 11.4,
+    "chars": 120,
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "readability": {
+    "error": null,
+    "ms": 1.3,
+    "chars": 23,
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "html2text": {
+    "error": null,
+    "ms": 0.6,
+    "chars": 122,
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "webfold_live": {
+    "error": null,
+    "ms": 1152.2,
+    "chars": 22,
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 1460.1,
+    "chars": 22,
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 14,
+  "task_id": "hard_sn_filter_ai_prompts",
+  "vendor": "servicenow",
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/ai-assets-inventory-api.html",
+  "fetch": {
+   "status": "ok",
+   "http": 200,
+   "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/ai-assets-inventory-api.html",
+   "bytes": 8457,
+   "sha256": "765bb4491a0ce97281b6e7e55d1620f6836464849a1ed198d126ff870bed285f",
+   "fetched_at": "2026-11-12T07:20:12Z"
+  },
+  "primary": [
+   "alm_ai_prompt_digital_asset"
+  ],
+  "candidates": [
+   "alm_ai_prompt_digital_asset"
+  ],
+  "scored": true,
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "ms": 0.0,
+    "chars": 8457,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "alm_ai_prompt_digital_asset"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "alm_ai_prompt_digital_asset"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 2929,
+    "tokens_cap": 2929,
+    "est_tokens_cap": 2114,
+    "est_tokens_full": 2114
+   },
+   "webfold": {
+    "error": null,
+    "ms": 6.7,
+    "chars": 22,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "alm_ai_prompt_digital_asset"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "alm_ai_prompt_digital_asset"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "trafilatura": {
+    "error": null,
+    "ms": 3.9,
+    "chars": 120,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "alm_ai_prompt_digital_asset"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "alm_ai_prompt_digital_asset"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "readability": {
+    "error": null,
+    "ms": 1.2,
+    "chars": 23,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "alm_ai_prompt_digital_asset"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "alm_ai_prompt_digital_asset"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "html2text": {
+    "error": null,
+    "ms": 8.6,
+    "chars": 122,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "alm_ai_prompt_digital_asset"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "alm_ai_prompt_digital_asset"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "webfold_live": {
+    "error": null,
+    "ms": 1120.1,
+    "chars": 22,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "alm_ai_prompt_digital_asset"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "alm_ai_prompt_digital_asset"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 1013.6,
+    "chars": 22,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "alm_ai_prompt_digital_asset"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "alm_ai_prompt_digital_asset"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 15,
+  "task_id": "hard_sn_get_shipping_address",
+  "vendor": "servicenow",
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/c_ServiceCatalogAPI.html",
+  "fetch": {
+   "status": "ok",
+   "http": 200,
+   "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/c_ServiceCatalogAPI.html",
+   "bytes": 8457,
+   "sha256": "32b64e9b93431468414eab0d3b8e7e8a8d99491e30727ff178f08a80f5bc229f",
+   "fetched_at": "2026-11-12T07:20:14Z"
+  },
+  "primary": [
+   "delivery_address"
+  ],
+  "candidates": [
+   "delivery_address"
+  ],
+  "scored": true,
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "ms": 0.0,
+    "chars": 8457,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "delivery_address"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "delivery_address"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 2924,
+    "tokens_cap": 2924,
+    "est_tokens_cap": 2114,
+    "est_tokens_full": 2114
+   },
+   "webfold": {
+    "error": null,
+    "ms": 11.6,
+    "chars": 22,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "delivery_address"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "delivery_address"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "trafilatura": {
+    "error": null,
+    "ms": 4.1,
+    "chars": 120,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "delivery_address"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "delivery_address"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "readability": {
+    "error": null,
+    "ms": 9.1,
+    "chars": 23,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "delivery_address"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "delivery_address"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "html2text": {
+    "error": null,
+    "ms": 0.6,
+    "chars": 122,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "delivery_address"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "delivery_address"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "webfold_live": {
+    "error": null,
+    "ms": 888.8,
+    "chars": 22,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "delivery_address"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "delivery_address"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 996.3,
+    "chars": 22,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "delivery_address"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "delivery_address"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 16,
+  "task_id": "hard_sn_index_external_documents",
+  "vendor": "servicenow",
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/external-content-ingestion-api.html",
+  "fetch": {
+   "status": "ok",
+   "http": 200,
+   "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/external-content-ingestion-api.html",
+   "bytes": 8456,
+   "sha256": "e11eb7a953a306ae1b62e33c07fdfe7a34ef296f23f86bf26a98a03acc89cccd",
+   "fetched_at": "2026-11-12T07:20:16Z"
+  },
+  "primary": [
+   "document_id",
+   "ingestDocument",
+   "principals",
+   "properties"
+  ],
+  "candidates": [
+   "Quarterly",
+   "Type",
+   "document_id",
+   "everyone",
+   "ingestDocument",
+   "principals",
+   "properties",
+   "report",
+   "title",
+   "true"
+  ],
+  "scored": true,
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "ms": 0.0,
+    "chars": 8456,
+    "primary": {
+     "n": 4,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "document_id",
+      "ingestDocument",
+      "principals",
+      "properties"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 10,
+     "found_full": 2,
+     "found_cap": 2,
+     "missing_cap": [
+      "Quarterly",
+      "Type",
+      "document_id",
+      "everyone",
+      "ingestDocument",
+      "principals",
+      "properties",
+      "report"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 2920,
+    "tokens_cap": 2920,
+    "est_tokens_cap": 2114,
+    "est_tokens_full": 2114
+   },
+   "webfold": {
+    "error": null,
+    "ms": 34.7,
+    "chars": 22,
+    "primary": {
+     "n": 4,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "document_id",
+      "ingestDocument",
+      "principals",
+      "properties"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 10,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Quarterly",
+      "Type",
+      "document_id",
+      "everyone",
+      "ingestDocument",
+      "principals",
+      "properties",
+      "report",
+      "title",
+      "true"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "trafilatura": {
+    "error": null,
+    "ms": 7.3,
+    "chars": 120,
+    "primary": {
+     "n": 4,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "document_id",
+      "ingestDocument",
+      "principals",
+      "properties"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 10,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Quarterly",
+      "Type",
+      "document_id",
+      "everyone",
+      "ingestDocument",
+      "principals",
+      "properties",
+      "report",
+      "title",
+      "true"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "readability": {
+    "error": null,
+    "ms": 1.2,
+    "chars": 23,
+    "primary": {
+     "n": 4,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "document_id",
+      "ingestDocument",
+      "principals",
+      "properties"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 10,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Quarterly",
+      "Type",
+      "document_id",
+      "everyone",
+      "ingestDocument",
+      "principals",
+      "properties",
+      "report",
+      "title",
+      "true"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "html2text": {
+    "error": null,
+    "ms": 0.6,
+    "chars": 122,
+    "primary": {
+     "n": 4,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "document_id",
+      "ingestDocument",
+      "principals",
+      "properties"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 10,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Quarterly",
+      "Type",
+      "document_id",
+      "everyone",
+      "ingestDocument",
+      "principals",
+      "properties",
+      "report",
+      "title",
+      "true"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "webfold_live": {
+    "error": null,
+    "ms": 691.5,
+    "chars": 22,
+    "primary": {
+     "n": 4,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "document_id",
+      "ingestDocument",
+      "principals",
+      "properties"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 10,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Quarterly",
+      "Type",
+      "document_id",
+      "everyone",
+      "ingestDocument",
+      "principals",
+      "properties",
+      "report",
+      "title",
+      "true"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 977.0,
+    "chars": 22,
+    "primary": {
+     "n": 4,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "document_id",
+      "ingestDocument",
+      "principals",
+      "properties"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 10,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Quarterly",
+      "Type",
+      "document_id",
+      "everyone",
+      "ingestDocument",
+      "principals",
+      "properties",
+      "report",
+      "title",
+      "true"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 17,
+  "task_id": "hard_sn_retrieve_changeset_nodes",
+  "vendor": "servicenow",
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/changesets-api.html",
+  "fetch": {
+   "status": "ok",
+   "http": 200,
+   "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/changesets-api.html",
+   "bytes": 8457,
+   "sha256": "810ae6ffc4ad03040bcccfb4805f580b297d71f17fdd535ed0ee520ce2610169",
+   "fetched_at": "2026-11-12T07:20:18Z"
+  },
+  "primary": [],
+  "candidates": [
+   "activity"
+  ],
+  "scored": false,
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "ms": 0.0,
+    "chars": 8457,
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "activity"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 2939,
+    "tokens_cap": 2939,
+    "est_tokens_cap": 2114,
+    "est_tokens_full": 2114
+   },
+   "webfold": {
+    "error": null,
+    "ms": 6.6,
+    "chars": 22,
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "activity"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "trafilatura": {
+    "error": null,
+    "ms": 3.6,
+    "chars": 120,
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "activity"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "readability": {
+    "error": null,
+    "ms": 1.2,
+    "chars": 23,
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "activity"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "html2text": {
+    "error": null,
+    "ms": 7.6,
+    "chars": 122,
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "activity"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "webfold_live": {
+    "error": null,
+    "ms": 564.5,
+    "chars": 22,
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "activity"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 487.3,
+    "chars": 22,
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "activity"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 18,
+  "task_id": "hard_sn_retrieve_standard_service_order",
+  "vendor": "servicenow",
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/service-order-open-api.html",
+  "fetch": {
+   "status": "ok",
+   "http": 200,
+   "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/service-order-open-api.html",
+   "bytes": 8456,
+   "sha256": "59492db573533eb9c1c87d8f46625ff6e126f265feaec8e1b3f6a7ad47f54ce4",
+   "fetched_at": "2026-11-12T07:20:20Z"
+  },
+  "primary": [
+   "serviceOrder",
+   "sn_tmf_api"
+  ],
+  "candidates": [
+   "serviceOrder",
+   "sn_tmf_api"
+  ],
+  "scored": true,
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "ms": 0.0,
+    "chars": 8456,
+    "primary": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "serviceOrder",
+      "sn_tmf_api"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "serviceOrder",
+      "sn_tmf_api"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 2921,
+    "tokens_cap": 2921,
+    "est_tokens_cap": 2114,
+    "est_tokens_full": 2114
+   },
+   "webfold": {
+    "error": null,
+    "ms": 3.1,
+    "chars": 22,
+    "primary": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "serviceOrder",
+      "sn_tmf_api"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "serviceOrder",
+      "sn_tmf_api"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "trafilatura": {
+    "error": null,
+    "ms": 7.0,
+    "chars": 120,
+    "primary": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "serviceOrder",
+      "sn_tmf_api"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "serviceOrder",
+      "sn_tmf_api"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "readability": {
+    "error": null,
+    "ms": 1.2,
+    "chars": 23,
+    "primary": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "serviceOrder",
+      "sn_tmf_api"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "serviceOrder",
+      "sn_tmf_api"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "html2text": {
+    "error": null,
+    "ms": 0.5,
+    "chars": 122,
+    "primary": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "serviceOrder",
+      "sn_tmf_api"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "serviceOrder",
+      "sn_tmf_api"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "webfold_live": {
+    "error": null,
+    "ms": 546.1,
+    "chars": 22,
+    "primary": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "serviceOrder",
+      "sn_tmf_api"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "serviceOrder",
+      "sn_tmf_api"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 755.4,
+    "chars": 22,
+    "primary": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "serviceOrder",
+      "sn_tmf_api"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "serviceOrder",
+      "sn_tmf_api"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 19,
+  "task_id": "hard_sn_workplace_people_place_search",
+  "vendor": "servicenow",
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/wsd_unified-search-api.html",
+  "fetch": {
+   "status": "ok",
+   "http": 200,
+   "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/wsd_unified-search-api.html",
+   "bytes": 8456,
+   "sha256": "57ad50918bafdb24af849c3d896fa6c32c77e2c21c291a65b30388fcade0ef09",
+   "fetched_at": "2026-11-12T07:20:22Z"
+  },
+  "primary": [
+   "filterConfig",
+   "search_term",
+   "sysparm_limit",
+   "sysparm_offset",
+   "users_and_locations"
+  ],
+  "candidates": [
+   "Content",
+   "Type",
+   "filterConfig",
+   "search_term",
+   "sysparm_limit",
+   "sysparm_offset",
+   "users_and_locations"
+  ],
+  "scored": true,
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "ms": 0.0,
+    "chars": 8456,
+    "primary": {
+     "n": 5,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "filterConfig",
+      "search_term",
+      "sysparm_limit",
+      "sysparm_offset",
+      "users_and_locations"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 7,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Content",
+      "Type",
+      "filterConfig",
+      "search_term",
+      "sysparm_limit",
+      "sysparm_offset",
+      "users_and_locations"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 2945,
+    "tokens_cap": 2945,
+    "est_tokens_cap": 2114,
+    "est_tokens_full": 2114
+   },
+   "webfold": {
+    "error": null,
+    "ms": 6.5,
+    "chars": 22,
+    "primary": {
+     "n": 5,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "filterConfig",
+      "search_term",
+      "sysparm_limit",
+      "sysparm_offset",
+      "users_and_locations"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 7,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Content",
+      "Type",
+      "filterConfig",
+      "search_term",
+      "sysparm_limit",
+      "sysparm_offset",
+      "users_and_locations"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "trafilatura": {
+    "error": null,
+    "ms": 3.6,
+    "chars": 120,
+    "primary": {
+     "n": 5,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "filterConfig",
+      "search_term",
+      "sysparm_limit",
+      "sysparm_offset",
+      "users_and_locations"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 7,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Content",
+      "Type",
+      "filterConfig",
+      "search_term",
+      "sysparm_limit",
+      "sysparm_offset",
+      "users_and_locations"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "readability": {
+    "error": null,
+    "ms": 1.2,
+    "chars": 23,
+    "primary": {
+     "n": 5,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "filterConfig",
+      "search_term",
+      "sysparm_limit",
+      "sysparm_offset",
+      "users_and_locations"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 7,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Content",
+      "Type",
+      "filterConfig",
+      "search_term",
+      "sysparm_limit",
+      "sysparm_offset",
+      "users_and_locations"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "html2text": {
+    "error": null,
+    "ms": 12.2,
+    "chars": 122,
+    "primary": {
+     "n": 5,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "filterConfig",
+      "search_term",
+      "sysparm_limit",
+      "sysparm_offset",
+      "users_and_locations"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 7,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Content",
+      "Type",
+      "filterConfig",
+      "search_term",
+      "sysparm_limit",
+      "sysparm_offset",
+      "users_and_locations"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 20,
+    "tokens_cap": 20,
+    "est_tokens_cap": 30,
+    "est_tokens_full": 30
+   },
+   "webfold_live": {
+    "error": null,
+    "ms": 539.8,
+    "chars": 22,
+    "primary": {
+     "n": 5,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "filterConfig",
+      "search_term",
+      "sysparm_limit",
+      "sysparm_offset",
+      "users_and_locations"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 7,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Content",
+      "Type",
+      "filterConfig",
+      "search_term",
+      "sysparm_limit",
+      "sysparm_offset",
+      "users_and_locations"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 749.3,
+    "chars": 22,
+    "primary": {
+     "n": 5,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "filterConfig",
+      "search_term",
+      "sysparm_limit",
+      "sysparm_offset",
+      "users_and_locations"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 7,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "Content",
+      "Type",
+      "filterConfig",
+      "search_term",
+      "sysparm_limit",
+      "sysparm_offset",
+      "users_and_locations"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 3,
+    "tokens_cap": 3,
+    "est_tokens_cap": 5,
+    "est_tokens_full": 5
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 20,
+  "task_id": "hard_wd_create_mentorship_for_employee",
+  "vendor": "workday",
+  "url": "https://community.workday.com/sites/default/files/file-hosting/restapi/talentManagement_v2_20260817_oas2.json",
+  "fetch": {
+   "status": "http_error",
+   "http": 404,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:20:24Z"
+  },
+  "primary": [
+   "createMentorshipForWorker"
+  ],
+  "candidates": [
+   "createMentorshipForWorker"
+  ],
+  "scored": true,
+  "ex": {
+   "webfold_live": {
+    "error": null,
+    "ms": 735.3,
+    "chars": 296,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "createMentorshipForWorker"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "createMentorshipForWorker"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 69,
+    "tokens_cap": 69,
+    "est_tokens_cap": 74,
+    "est_tokens_full": 74
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 492.8,
+    "chars": 296,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "createMentorshipForWorker"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "createMentorshipForWorker"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 69,
+    "tokens_cap": 69,
+    "est_tokens_cap": 74,
+    "est_tokens_full": 74
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 21,
+  "task_id": "hard_wd_fetch_definition_logic",
+  "vendor": "workday",
+  "url": "https://community.workday.com/sites/default/files/file-hosting/restapi/customObjectDefinition_v1_20260817_oas2.json",
+  "fetch": {
+   "status": "http_error",
+   "http": 404,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:20:25Z"
+  },
+  "primary": [
+   "conditionRules"
+  ],
+  "candidates": [
+   "conditionRules"
+  ],
+  "scored": true,
+  "ex": {
+   "webfold_live": {
+    "error": null,
+    "ms": 680.9,
+    "chars": 296,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "conditionRules"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "conditionRules"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 69,
+    "tokens_cap": 69,
+    "est_tokens_cap": 74,
+    "est_tokens_full": 74
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 563.9,
+    "chars": 296,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "conditionRules"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "conditionRules"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 69,
+    "tokens_cap": 69,
+    "est_tokens_cap": 74,
+    "est_tokens_full": 74
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 22,
+  "task_id": "hard_wd_fetch_payroll_vendor_results",
+  "vendor": "workday",
+  "url": "https://community.workday.com/sites/default/files/file-hosting/restapi/globalPayroll_v1_20260817_oas2.json",
+  "fetch": {
+   "status": "http_error",
+   "http": 404,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:20:26Z"
+  },
+  "primary": [
+   "eventDrivenIntegrationVendorResponse"
+  ],
+  "candidates": [
+   "eventDrivenIntegrationVendorResponse"
+  ],
+  "scored": true,
+  "ex": {
+   "webfold_live": {
+    "error": null,
+    "ms": 756.9,
+    "chars": 296,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "eventDrivenIntegrationVendorResponse"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "eventDrivenIntegrationVendorResponse"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 69,
+    "tokens_cap": 69,
+    "est_tokens_cap": 74,
+    "est_tokens_full": 74
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 915.6,
+    "chars": 296,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "eventDrivenIntegrationVendorResponse"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "eventDrivenIntegrationVendorResponse"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 69,
+    "tokens_cap": 69,
+    "est_tokens_cap": 74,
+    "est_tokens_full": 74
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 23,
+  "task_id": "hard_wd_lesson_presence_values",
+  "vendor": "workday",
+  "url": "https://community.workday.com/sites/default/files/file-hosting/restapi/learning_v1_20260817_oas2.json",
+  "fetch": {
+   "status": "http_error",
+   "http": 404,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:20:28Z"
+  },
+  "primary": [
+   "attendanceStatus"
+  ],
+  "candidates": [
+   "attendanceStatus"
+  ],
+  "scored": true,
+  "ex": {
+   "webfold_live": {
+    "error": null,
+    "ms": 613.6,
+    "chars": 296,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "attendanceStatus"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "attendanceStatus"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 69,
+    "tokens_cap": 69,
+    "est_tokens_cap": 74,
+    "est_tokens_full": 74
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 553.5,
+    "chars": 296,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "attendanceStatus"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "attendanceStatus"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 69,
+    "tokens_cap": 69,
+    "est_tokens_cap": 74,
+    "est_tokens_full": 74
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 24,
+  "task_id": "hard_wd_list_source_filter_definitions",
+  "vendor": "workday",
+  "url": "https://community.workday.com/sites/default/files/file-hosting/restapi/wql_v1_20260817_oas2.json",
+  "fetch": {
+   "status": "http_error",
+   "http": 404,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:20:29Z"
+  },
+  "primary": [
+   "dataSourceFilters"
+  ],
+  "candidates": [
+   "dataSourceFilters"
+  ],
+  "scored": true,
+  "ex": {
+   "webfold_live": {
+    "error": null,
+    "ms": 607.9,
+    "chars": 296,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "dataSourceFilters"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "dataSourceFilters"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 69,
+    "tokens_cap": 69,
+    "est_tokens_cap": 74,
+    "est_tokens_full": 74
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 647.0,
+    "chars": 296,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "dataSourceFilters"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "dataSourceFilters"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 69,
+    "tokens_cap": 69,
+    "est_tokens_cap": 74,
+    "est_tokens_full": 74
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 25,
+  "task_id": "hard_wd_org_change_cost_centers",
+  "vendor": "workday",
+  "url": "https://community.workday.com/sites/default/files/file-hosting/restapi/staffing_v7_20260817_oas2.json",
+  "fetch": {
+   "status": "http_error",
+   "http": 404,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:20:31Z"
+  },
+  "primary": [
+   "costCenters",
+   "organizationAssignmentChangesGroup"
+  ],
+  "candidates": [
+   "costCenters",
+   "organizationAssignmentChangesGroup"
+  ],
+  "scored": true,
+  "ex": {
+   "webfold_live": {
+    "error": null,
+    "ms": 659.1,
+    "chars": 296,
+    "primary": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "costCenters",
+      "organizationAssignmentChangesGroup"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "costCenters",
+      "organizationAssignmentChangesGroup"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 69,
+    "tokens_cap": 69,
+    "est_tokens_cap": 74,
+    "est_tokens_full": 74
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 655.4,
+    "chars": 296,
+    "primary": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "costCenters",
+      "organizationAssignmentChangesGroup"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "costCenters",
+      "organizationAssignmentChangesGroup"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 69,
+    "tokens_cap": 69,
+    "est_tokens_cap": 74,
+    "est_tokens_full": 74
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 26,
+  "task_id": "hard_wd_paged_workforce_collection",
+  "vendor": "workday",
+  "url": "https://doc.workday.com/workday-education/en-us/course-manuals/creating-integrations-using-workday-orchestrate/web-services-and-api-integrations.html",
+  "fetch": {
+   "status": "ok",
+   "http": 200,
+   "final_url": "https://doc.workday.com/workday-education/en-us/course-manuals/creating-integrations-using-workday-orchestrate/web-services-and-api-integrations.html",
+   "bytes": 151876,
+   "sha256": "f6889717a7dc9754445025e93cf059b582ec60b24e8d98a089e06b3be4af372d",
+   "fetched_at": "2026-11-12T07:20:33Z"
+  },
+  "primary": [],
+  "candidates": [
+   "staffing",
+   "workers"
+  ],
+  "scored": false,
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "ms": 0.0,
+    "chars": 151783,
+    "candidates": {
+     "n": 2,
+     "found_full": 2,
+     "found_cap": 0,
+     "missing_cap": [
+      "staffing",
+      "workers"
+     ],
+     "all_full": true,
+     "all_cap": false
+    },
+    "tokens_full": 44352,
+    "tokens_cap": 5946,
+    "est_tokens_cap": 4000,
+    "est_tokens_full": 37945
+   },
+   "webfold": {
+    "error": null,
+    "ms": 24.0,
+    "chars": 37631,
+    "candidates": {
+     "n": 2,
+     "found_full": 2,
+     "found_cap": 2,
+     "missing_cap": [],
+     "all_full": true,
+     "all_cap": true
+    },
+    "tokens_full": 7647,
+    "tokens_cap": 3388,
+    "est_tokens_cap": 4000,
+    "est_tokens_full": 9407
+   },
+   "trafilatura": {
+    "error": null,
+    "ms": 174.9,
+    "chars": 32087,
+    "candidates": {
+     "n": 2,
+     "found_full": 1,
+     "found_cap": 1,
+     "missing_cap": [
+      "staffing"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 6539,
+    "tokens_cap": 3233,
+    "est_tokens_cap": 4000,
+    "est_tokens_full": 8021
+   },
+   "readability": {
+    "error": null,
+    "ms": 283.0,
+    "chars": 35756,
+    "candidates": {
+     "n": 2,
+     "found_full": 2,
+     "found_cap": 2,
+     "missing_cap": [],
+     "all_full": true,
+     "all_cap": true
+    },
+    "tokens_full": 7362,
+    "tokens_cap": 3317,
+    "est_tokens_cap": 4000,
+    "est_tokens_full": 8939
+   },
+   "html2text": {
+    "error": null,
+    "ms": 40.1,
+    "chars": 39619,
+    "candidates": {
+     "n": 2,
+     "found_full": 2,
+     "found_cap": 2,
+     "missing_cap": [],
+     "all_full": true,
+     "all_cap": true
+    },
+    "tokens_full": 8349,
+    "tokens_cap": 3477,
+    "est_tokens_cap": 4000,
+    "est_tokens_full": 9904
+   },
+   "webfold_live": {
+    "error": null,
+    "ms": 803.5,
+    "chars": 37743,
+    "candidates": {
+     "n": 2,
+     "found_full": 2,
+     "found_cap": 2,
+     "missing_cap": [],
+     "all_full": true,
+     "all_cap": true
+    },
+    "tokens_full": 7675,
+    "tokens_cap": 3394,
+    "est_tokens_cap": 4000,
+    "est_tokens_full": 9435
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 688.9,
+    "chars": 37743,
+    "candidates": {
+     "n": 2,
+     "found_full": 2,
+     "found_cap": 2,
+     "missing_cap": [],
+     "all_full": true,
+     "all_cap": true
+    },
+    "tokens_full": 7675,
+    "tokens_cap": 3394,
+    "est_tokens_cap": 4000,
+    "est_tokens_full": 9435
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 27,
+  "task_id": "hard_wd_payment_allocation_line",
+  "vendor": "workday",
+  "url": "https://community.workday.com/sites/default/files/file-hosting/restapi/customerAccounts_v1_20260817_oas2.json",
+  "fetch": {
+   "status": "http_error",
+   "http": 404,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:20:34Z"
+  },
+  "primary": [
+   "remittanceDetails"
+  ],
+  "candidates": [
+   "remittanceDetails"
+  ],
+  "scored": true,
+  "ex": {
+   "webfold_live": {
+    "error": null,
+    "ms": 586.7,
+    "chars": 296,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "remittanceDetails"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "remittanceDetails"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 69,
+    "tokens_cap": 69,
+    "est_tokens_cap": 74,
+    "est_tokens_full": 74
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 682.7,
+    "chars": 296,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "remittanceDetails"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "remittanceDetails"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 69,
+    "tokens_cap": 69,
+    "est_tokens_cap": 74,
+    "est_tokens_full": 74
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 28,
+  "task_id": "hard_wd_query_workday_data",
+  "vendor": "workday",
+  "url": "https://doc.workday.com/workday-education/en-us/course-manuals/creating-integrations-using-workday-studio/using-report-data-with-workday-studio.html",
+  "fetch": {
+   "status": "ok",
+   "http": 200,
+   "final_url": "https://doc.workday.com/workday-education/en-us/course-manuals/creating-integrations-using-workday-studio/using-report-data-with-workday-studio.html",
+   "bytes": 82516,
+   "sha256": "478ad87ff73a8cd40793b9c3f5007ba86cbfe0934939dae29ddba128e7003f19",
+   "fetched_at": "2026-11-12T07:20:36Z"
+  },
+  "primary": [],
+  "candidates": [],
+  "scored": false,
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "ms": 0.0,
+    "chars": 82482,
+    "tokens_full": 23566,
+    "tokens_cap": 5957,
+    "est_tokens_cap": 4000,
+    "est_tokens_full": 20620
+   },
+   "webfold": {
+    "error": null,
+    "ms": 13.8,
+    "chars": 11919,
+    "tokens_full": 2488,
+    "tokens_cap": 2488,
+    "est_tokens_cap": 2979,
+    "est_tokens_full": 2979
+   },
+   "trafilatura": {
+    "error": null,
+    "ms": 64.2,
+    "chars": 11745,
+    "tokens_full": 2429,
+    "tokens_cap": 2429,
+    "est_tokens_cap": 2936,
+    "est_tokens_full": 2936
+   },
+   "readability": {
+    "error": null,
+    "ms": 98.7,
+    "chars": 11780,
+    "tokens_full": 2461,
+    "tokens_cap": 2461,
+    "est_tokens_cap": 2945,
+    "est_tokens_full": 2945
+   },
+   "html2text": {
+    "error": null,
+    "ms": 31.1,
+    "chars": 14850,
+    "tokens_full": 3263,
+    "tokens_cap": 3263,
+    "est_tokens_cap": 3712,
+    "est_tokens_full": 3712
+   },
+   "webfold_live": {
+    "error": null,
+    "ms": 679.6,
+    "chars": 11919,
+    "tokens_full": 2488,
+    "tokens_cap": 2488,
+    "est_tokens_cap": 2979,
+    "est_tokens_full": 2979
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 415.8,
+    "chars": 11919,
+    "tokens_full": 2488,
+    "tokens_cap": 2488,
+    "est_tokens_cap": 2979,
+    "est_tokens_full": 2979
+   }
+  },
+  "ceiling_primary": false
+ },
+ {
+  "idx": 29,
+  "task_id": "hard_wd_workflow_prior_destination_choices",
+  "vendor": "workday",
+  "url": "https://community.workday.com/sites/default/files/file-hosting/restapi/businessProcess_v1_20260817_oas2.json",
+  "fetch": {
+   "status": "http_error",
+   "http": 404,
+   "final_url": null,
+   "bytes": null,
+   "sha256": null,
+   "fetched_at": "2026-11-12T07:20:36Z"
+  },
+  "primary": [
+   "sendBack"
+  ],
+  "candidates": [
+   "sendBack",
+   "values"
+  ],
+  "scored": true,
+  "ex": {
+   "webfold_live": {
+    "error": null,
+    "ms": 511.0,
+    "chars": 296,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "sendBack"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "sendBack",
+      "values"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 69,
+    "tokens_cap": 69,
+    "est_tokens_cap": 74,
+    "est_tokens_full": 74
+   },
+   "webfold_live_render": {
+    "error": null,
+    "ms": 696.7,
+    "chars": 296,
+    "primary": {
+     "n": 1,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "sendBack"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "candidates": {
+     "n": 2,
+     "found_full": 0,
+     "found_cap": 0,
+     "missing_cap": [
+      "sendBack",
+      "values"
+     ],
+     "all_full": false,
+     "all_cap": false
+    },
+    "tokens_full": 69,
+    "tokens_cap": 69,
+    "est_tokens_cap": 74,
+    "est_tokens_full": 74
+   }
+  },
+  "ceiling_primary": false
+ }
+]

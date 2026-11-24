@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "track": "T3 Maxun core local workflow",
+  "runs": [
+    {
+      "run": 1,
+      "ok": true,
+      "status": "Page 2",
+      "elapsed_s": 5.84,
+      "rss_kib": 214816,
+      "result": [
+        {
+          "scrapeList": {},
+          "scrapeSchema": {
+            "status": [
+              {
+                "status": "Page 2"
+              }
+            ]
+          },
+          "crawl": {},
+          "search": {}
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "ok": true,
+      "status": "Page 2",
+      "elapsed_s": 6.08,
+      "rss_kib": 214120,
+      "result": [
+        {
+          "scrapeList": {},
+          "scrapeSchema": {
+            "status": [
+              {
+                "status": "Page 2"
+              }
+            ]
+          },
+          "crawl": {},
+          "search": {}
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "ok": true,
+      "status": "Page 2",
+      "elapsed_s": 5.83,
+      "rss_kib": 214960,
+      "result": [
+        {
+          "scrapeList": {},
+          "scrapeSchema": {
+            "status": [
+              {
+                "status": "Page 2"
+              }
+            ]
+          },
+          "crawl": {},
+          "search": {}
+        }
+      ]
+    },
+    {
+      "run": 4,
+      "ok": true,
+      "status": "Page 2",
+      "elapsed_s": 6.49,
+      "rss_kib": 212976,
+      "result": [
+        {
+          "scrapeList": {},
+          "scrapeSchema": {
+            "status": [
+              {
+                "status": "Page 2"
+              }
+            ]
+          },
+          "crawl": {},
+          "search": {}
+        }
+      ]
+    },
+    {
+      "run": 5,
+      "ok": true,
+      "status": "Page 2",
+      "elapsed_s": 6.48,
+      "rss_kib": 213696,
+      "result": [
+        {
+          "scrapeList": {},
+          "scrapeSchema": {
+            "status": [
+              {
+                "status": "Page 2"
+              }
+            ]
+          },
+          "crawl": {},
+          "search": {}
+        }
+      ]
+    }
+  ]
+}

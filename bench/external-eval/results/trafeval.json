@@ -1,0 +1,237 @@
+{
+  "bench": "trafeval",
+  "scorer": "trafilatura bench/tests/eval_common.py count_item, pooled snippet P/R/acc/F",
+  "tools": {
+    "webfold": {
+      "precision": 0.6224,
+      "recall": 0.9444,
+      "accuracy": 0.6865,
+      "f1": 0.7503,
+      "tp": 2787,
+      "fp": 1691,
+      "fn": 164,
+      "tn": 1275,
+      "n_docs": 990,
+      "runtime": {
+        "median_ms_per_page": 8.63,
+        "mean_ms_per_page": 10.19,
+        "workers": 2,
+        "wall_s": 5.69,
+        "process_model": "2 pool workers",
+        "pages_per_s": 173.989,
+        "errors": 0
+      }
+    },
+    "trafilatura": {
+      "precision": 0.9065,
+      "recall": 0.9465,
+      "accuracy": 0.9246,
+      "f1": 0.9261,
+      "tp": 2793,
+      "fp": 288,
+      "fn": 158,
+      "tn": 2678,
+      "n_docs": 990,
+      "runtime": {
+        "median_ms_per_page": 21.63,
+        "mean_ms_per_page": 32.24,
+        "workers": 2,
+        "wall_s": 16.61,
+        "process_model": "2 pool workers",
+        "pages_per_s": 59.603,
+        "errors": 0
+      }
+    },
+    "readability": {
+      "precision": 0.8917,
+      "recall": 0.8174,
+      "accuracy": 0.8594,
+      "f1": 0.8529,
+      "tp": 2412,
+      "fp": 293,
+      "fn": 539,
+      "tn": 2673,
+      "n_docs": 990,
+      "runtime": {
+        "median_ms_per_page": 22.25,
+        "mean_ms_per_page": 30.07,
+        "workers": 2,
+        "wall_s": 15.5,
+        "process_model": "2 pool workers",
+        "pages_per_s": 63.871,
+        "errors": 0
+      }
+    },
+    "justext": {
+      "precision": 0.8641,
+      "recall": 0.8594,
+      "accuracy": 0.8624,
+      "f1": 0.8617,
+      "tp": 2536,
+      "fp": 399,
+      "fn": 415,
+      "tn": 2567,
+      "n_docs": 990,
+      "runtime": {
+        "median_ms_per_page": 181.3,
+        "mean_ms_per_page": 196.59,
+        "workers": 2,
+        "wall_s": 98.13,
+        "process_model": "2 pool workers",
+        "pages_per_s": 10.089,
+        "errors": 0
+      }
+    },
+    "boilerpy3": {
+      "precision": 0.8176,
+      "recall": 0.796,
+      "accuracy": 0.8097,
+      "f1": 0.8067,
+      "tp": 2349,
+      "fp": 524,
+      "fn": 602,
+      "tn": 2442,
+      "n_docs": 990,
+      "runtime": {
+        "median_ms_per_page": 14.06,
+        "mean_ms_per_page": 17.21,
+        "workers": 2,
+        "wall_s": 8.99,
+        "process_model": "2 pool workers",
+        "pages_per_s": 110.122,
+        "errors": 17
+      }
+    },
+    "goose3": {
+      "precision": 0.9364,
+      "recall": 0.713,
+      "accuracy": 0.8327,
+      "f1": 0.8095,
+      "tp": 2104,
+      "fp": 143,
+      "fn": 847,
+      "tn": 2823,
+      "n_docs": 990,
+      "runtime": {
+        "median_ms_per_page": 83.32,
+        "mean_ms_per_page": 112.84,
+        "workers": 2,
+        "wall_s": 56.45,
+        "process_model": "2 pool workers",
+        "pages_per_s": 17.538,
+        "errors": 1
+      }
+    },
+    "resiliparse": {
+      "precision": 0.7048,
+      "recall": 0.9556,
+      "accuracy": 0.7783,
+      "f1": 0.8113,
+      "tp": 2820,
+      "fp": 1181,
+      "fn": 131,
+      "tn": 1785,
+      "n_docs": 990,
+      "runtime": {
+        "median_ms_per_page": 1.56,
+        "mean_ms_per_page": 2.14,
+        "workers": 2,
+        "wall_s": 1.47,
+        "process_model": "2 pool workers",
+        "pages_per_s": 673.469,
+        "errors": 0
+      }
+    },
+    "html_text": {
+      "precision": 0.5311,
+      "recall": 0.9885,
+      "accuracy": 0.5591,
+      "f1": 0.691,
+      "tp": 2917,
+      "fp": 2575,
+      "fn": 34,
+      "tn": 391,
+      "n_docs": 990,
+      "runtime": {
+        "median_ms_per_page": 6.19,
+        "mean_ms_per_page": 8.02,
+        "workers": 2,
+        "wall_s": 4.53,
+        "process_model": "2 pool workers",
+        "pages_per_s": 218.543,
+        "errors": 0
+      }
+    },
+    "baseline": {
+      "precision": 0.7667,
+      "recall": 0.8685,
+      "accuracy": 0.8026,
+      "f1": 0.8144,
+      "tp": 2563,
+      "fp": 780,
+      "fn": 388,
+      "tn": 2186,
+      "n_docs": 990,
+      "runtime": {
+        "median_ms_per_page": 7.08,
+        "mean_ms_per_page": 8.89,
+        "workers": 2,
+        "wall_s": 4.9,
+        "process_model": "2 pool workers",
+        "pages_per_s": 202.041,
+        "errors": 0
+      }
+    },
+    "newspaper4k": {
+      "precision": 0.9317,
+      "recall": 0.7394,
+      "accuracy": 0.843,
+      "f1": 0.8245,
+      "tp": 2182,
+      "fp": 160,
+      "fn": 769,
+      "tn": 2806,
+      "n_docs": 990,
+      "runtime": {
+        "median_ms_per_page": 1210.74,
+        "mean_ms_per_page": 5498.9,
+        "workers": 2,
+        "wall_s": 2768.73,
+        "process_model": "one process per page",
+        "pages_per_s": 0.358,
+        "errors": 30
+      }
+    }
+  },
+  "webfold_raw": {
+    "pages": 990,
+    "rejected": 27,
+    "examples": [
+      {
+        "id": "https://www.landwirt.com/Precision-Farming-Moderne-Sensortechnik-im-Kuhstall,,4229,,Bericht.html",
+        "exit": 1,
+        "stderr": "fetch error: could not read file \"/home/user/sdx/bench/external-eval/data/scratch/work/webfold_raw_27168.html\": stream did not contain valid UTF-8 — check the p"
+      },
+      {
+        "id": "http://www.cdu-fraktion-erfurt.de/inhalte/aktuelles/entwicklung-der-waldorfschule-ermoeglicht/index.html",
+        "exit": 1,
+        "stderr": "fetch error: could not read file \"/home/user/sdx/bench/external-eval/data/scratch/work/webfold_raw_27168.html\": stream did not contain valid UTF-8 — check the p"
+      },
+      {
+        "id": "https://shop.nmb-media.de/eBay-Template-Datenschutz-Google-Fonts-Fontawesome",
+        "exit": 1,
+        "stderr": "fetch error: could not read file \"/home/user/sdx/bench/external-eval/data/scratch/work/webfold_raw_27168.html\": stream did not contain valid UTF-8 — check the p"
+      },
+      {
+        "id": "http://www.singapur-reiseinfo.de/Reise-ABC/reise-abc.html",
+        "exit": 1,
+        "stderr": "fetch error: could not read file \"/home/user/sdx/bench/external-eval/data/scratch/work/webfold_raw_27168.html\": stream did not contain valid UTF-8 — check the p"
+      },
+      {
+        "id": "http://www.maescot.de/kleine-schafskunde/",
+        "exit": 1,
+        "stderr": "fetch error: could not read file \"/home/user/sdx/bench/external-eval/data/scratch/work/webfold_raw_27167.html\": stream did not contain valid UTF-8 — check the p"
+      }
+    ]
+  }
+}

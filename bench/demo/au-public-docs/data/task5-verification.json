@@ -1,0 +1,26 @@
+{
+ "query": "contains(name,'Census and Statistics') and collection eq 'Act' and isInForce eq true",
+ "api_count": 5,
+ "api_ids": [
+  "C1905A00015",
+  "C1938A00017",
+  "C1946A00074",
+  "C1949A00034",
+  "C2004A01653"
+ ],
+ "pipeline_ids": [
+  "C1905A00015",
+  "C1938A00017",
+  "C1946A00074",
+  "C1949A00034",
+  "C2004A01653"
+ ],
+ "match": true,
+ "titles": {
+  "C1905A00015": "Census and Statistics Act 1905",
+  "C1938A00017": "Census and Statistics Act 1938",
+  "C1946A00074": "Census and Statistics Act 1946",
+  "C1949A00034": "Census and Statistics Act 1949",
+  "C2004A01653": "Census and Statistics Amendment Act 1977"
+ }
+}

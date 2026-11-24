@@ -1,0 +1,11 @@
+{
+  "webfold_commit": "614483614e4e3c9047db3ceca9d696dfe2fca126",
+  "webfold_dirty_entries": 6,
+  "bench_commit": "01134941d75797af6c0fa67a39dc6f1a002aa568",
+  "bench_dirty_entries": 8,
+  "extractor_commit": "0a2b7432a20e356c2254f17e1b0acb2e79d88917",
+  "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+  "cpu": "13th Gen Intel(R) Core(TM) i5-1340P",
+  "fixture_manifest_sha256": "d8a88b25a2c844eaa2abf9f650bf390b0725ca5f697cd99f2da307af48d1f150",
+  "binary_sha256": "53cd06d41ad00141e37ac3ce25acc9566fc7c2bf2c2895284191325733f89aa1"
+}

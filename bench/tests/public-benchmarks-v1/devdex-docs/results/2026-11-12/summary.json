@@ -1,0 +1,143 @@
+{
+ "env": {
+  "date_utc": "2026-11-12T07:33:05Z",
+  "webfold": "/tmp/claude-0/-home-user/7140ace6-8c79-5e0b-862a-dcd7d087d66c/scratchpad/webfold-bin",
+  "tokenizer": "tiktoken 0.14.0 o200k_base",
+  "versions": {
+   "trafilatura": "2.3.1",
+   "readability-lxml": "0.9",
+   "html2text": "2025.4.15",
+   "lxml": "6.1.3"
+  }
+ },
+ "records_total": 201,
+ "excluded": {
+  "no_anchor": 90,
+  "unresolved": 59,
+  "ambiguous": 14
+ },
+ "scored_records": 38,
+ "fetch_status": {
+  "ok": 38
+ },
+ "pages_ok": 38,
+ "page_ceiling_true": 35,
+ "page_tokens_median_visible_text": 2208.5,
+ "summary": {
+  "raw_html": {
+   "ceiling_records": 35,
+   "survive_all": 29,
+   "mean_recall": 0.9048,
+   "gap_ids": [
+    "doc::content/docs/functions/math-abs.md#0",
+    "doc::apps/docs/content/troubleshooting/certain-operations-are-too-complex-to-perform-directly-using-the-client-libraries-8JaphH.mdx#0",
+    "doc::contents/docs/libraries/laravel.md#1",
+    "doc::contents/docs/workflows/push-notifications/ios.mdx#0",
+    "doc::bench/docs/guides/http/file-uploads.mdx#0",
+    "doc::bench/docs/test/configuration.mdx#3"
+   ],
+   "tokens_median_all_fetched": 61857.5,
+   "tokens_median_ceiling": 65394,
+   "errors": 0,
+   "empty": 0,
+   "fp": {
+    "trials": 88,
+    "all_present": 12
+   }
+  },
+  "webfold": {
+   "ceiling_records": 35,
+   "survive_all": 31,
+   "mean_recall": 0.919,
+   "gap_ids": [
+    "doc::bench/docs/errors/node-id-annotation.md#0",
+    "doc::contents/docs/libraries/laravel.md#1",
+    "doc::src/content/docs/web-analytics/limits.mdx#0",
+    "doc::bench/docs/test/configuration.mdx#3"
+   ],
+   "tokens_median_all_fetched": 2173.0,
+   "tokens_median_ceiling": 2162,
+   "errors": 0,
+   "empty": 0,
+   "fp": {
+    "trials": 88,
+    "all_present": 5
+   }
+  },
+  "trafilatura": {
+   "ceiling_records": 35,
+   "survive_all": 29,
+   "mean_recall": 0.8714,
+   "gap_ids": [
+    "doc::content/docs/functions/math-abs.md#0",
+    "doc::bench/docs/errors/node-id-annotation.md#0",
+    "doc::contents/docs/libraries/laravel.md#1",
+    "doc::src/content/docs/web-analytics/limits.mdx#0",
+    "doc::contents/docs/workflows/push-notifications/ios.mdx#0",
+    "doc::bench/docs/integrations/flask.md#2"
+   ],
+   "tokens_median_all_fetched": 1643.0,
+   "tokens_median_ceiling": 1754,
+   "errors": 0,
+   "empty": 0,
+   "fp": {
+    "trials": 88,
+    "all_present": 4
+   }
+  },
+  "readability": {
+   "ceiling_records": 35,
+   "survive_all": 29,
+   "mean_recall": 0.9048,
+   "gap_ids": [
+    "doc::bench/docs/errors/node-id-annotation.md#0",
+    "doc::contents/docs/libraries/laravel.md#1",
+    "doc::bench/docs/docs/genai/tracing/integrations/listing/claude_agent_sdk_typescript.mdx#1",
+    "doc::contents/docs/workflows/push-notifications/ios.mdx#0",
+    "doc::bench/docs/guides/http/file-uploads.mdx#0",
+    "doc::bench/docs/test/configuration.mdx#3"
+   ],
+   "tokens_median_all_fetched": 1877.5,
+   "tokens_median_ceiling": 1811,
+   "errors": 0,
+   "empty": 0,
+   "fp": {
+    "trials": 88,
+    "all_present": 4
+   }
+  },
+  "html2text": {
+   "ceiling_records": 35,
+   "survive_all": 35,
+   "mean_recall": 1.0,
+   "gap_ids": [],
+   "tokens_median_all_fetched": 4621.0,
+   "tokens_median_ceiling": 4653,
+   "errors": 0,
+   "empty": 0,
+   "fp": {
+    "trials": 88,
+    "all_present": 8
+   }
+  },
+  "webfold_live": {
+   "ceiling_records": 35,
+   "survive_all": 31,
+   "mean_recall": 0.919,
+   "gap_ids": [
+    "doc::bench/docs/errors/node-id-annotation.md#0",
+    "doc::contents/docs/libraries/laravel.md#1",
+    "doc::src/content/docs/web-analytics/limits.mdx#0",
+    "doc::bench/docs/test/configuration.mdx#3"
+   ],
+   "tokens_median_all_fetched": 2213.0,
+   "tokens_median_ceiling": 2197,
+   "errors": 0,
+   "empty": 0,
+   "fp": {
+    "trials": 88,
+    "all_present": 5
+   }
+  }
+ }
+}

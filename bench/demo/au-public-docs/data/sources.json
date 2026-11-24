@@ -1,0 +1,322 @@
+[
+ {
+  "id": "frl-api",
+  "name": "Federal Register of Legislation: Legislation Public API",
+  "operator": "Office of Parliamentary Counsel (Commonwealth)",
+  "status": "used",
+  "base_url": "https://api.prod.legislation.gov.au/v1/",
+  "access": "API (OData, no credentials, no key)",
+  "licence": {
+   "name": "Creative Commons Attribution 4.0 International",
+   "text_link": "https://www.legislation.gov.au/terms-of-use",
+   "legalcode": "https://creativecommons.org/licenses/by/4.0/",
+   "scope_note": "All content except the Commonwealth Coat of Arms and material identified as third-party copyright. The page was read on 2026-11-12 with a headless browser (three page loads: the home page for its links, a path that 404ed inside the application, and /terms-of-use; the Register is a JavaScript application, so curl returns an empty shell). Those loads and two earlier curl requests (the same application shell) are NOT in acquisition-log.jsonl, which starts with the logger; retained excerpt: data/licence-snapshots/frl-terms-of-use.2026-11-12.txt.",
+   "attribution_wording": "Sourced from the Federal Register of Legislation at [full date of download]. For the latest information on Australian Government law please go to https://www.legislation.gov.au. (if changed: 'Based on content from the Federal Register of Legislation at [date]. ...')"
+  },
+  "api_terms": {
+   "swagger_ui": {
+    "url": "https://api.prod.legislation.gov.au/swagger/index.html",
+    "status": 200,
+    "bytes": 735,
+    "sha256": "f487c68ed1c141ff127869a6c357dce38a9b1486ff37c9113ba04e96dc4fa812",
+    "ts": "2026-11-12T07:30:02.143Z",
+    "error": null
+   },
+   "swagger_json": {
+    "url": "https://api.prod.legislation.gov.au/swagger/v1/swagger.json",
+    "status": 200,
+    "bytes": 616265,
+    "sha256": "88b97ede1bc17b1dc2f5ee9f02ea0203f47def06c84d673ce4b9093a80669eed",
+    "ts": "2026-11-12T07:30:08.500Z",
+    "error": null
+   },
+   "statement": "The OpenAPI document is titled 'Legislation Public API' and names termsOfService https://www.legislation.gov.au/Content/Disclaimer (that URL now serves the same single-page application as every other path; the Register's current terms are at /terms-of-use). No request limit is published in the document. API requests were spaced >= 1.5 s inside each acquire.py process; across separate processes the logged minimum start-to-start gap was 0.94 s (3 gaps under 1.5 s; data/rate-spacing.json)."
+  },
+  "robots": {
+   "host": "www.legislation.gov.au",
+   "probe": {
+    "url": "https://www.legislation.gov.au/robots.txt",
+    "status": 200,
+    "bytes": 210,
+    "sha256": "ccee18ba778f81d2ee50e3f510029d801c25bcc202ae5673e1e2d57b95f995fd",
+    "ts": "2026-11-12T07:28:03.285Z",
+    "error": null
+   },
+   "rules": "User-agent: * / Crawl-delay: 10 / Disallow: /assets/ / Sitemap: /sitemap.xml",
+   "api_host_robots": {
+    "url": "https://api.prod.legislation.gov.au/robots.txt",
+    "status": 404,
+    "bytes": 0,
+    "sha256": null,
+    "ts": "2026-11-12T07:28:04.453Z",
+    "error": "HTTP 404"
+   },
+   "note": "api.prod.legislation.gov.au has no robots.txt (404). The three logged requests to www.legislation.gov.au (robots.txt, sitemap.xml, the /Content/Disclaimer URL) were at least 21 s apart; the headless loads and curl requests listed above were made outside the logger and their spacing was not measured."
+  },
+  "permission_required": false,
+  "permission_granted_by": "not applicable: published open licence (CC BY 4.0) and a public, unauthenticated API; no one was asked and no one granted anything beyond the published terms",
+  "date_checked": "2026-11-12",
+  "slice": "every Register title whose name contains 'Census and Statistics' (46 titles); Primary documents (PDF, Word, EPUB) of every version; Explanatory Statements not fetched",
+  "client": "webfold-demo-research/0.1 (public-documents provenance demo; contact via repository webfold-ai/webfold-bench)"
+ },
+ {
+  "id": "abs",
+  "name": "Australian Bureau of Statistics: Consumer Price Index, Australia (release pages and Table 1 workbook)",
+  "operator": "Australian Bureau of Statistics",
+  "status": "used",
+  "base_url": "https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/",
+  "access": "scrape of public release pages + direct download links printed on those pages (no API)",
+  "licence": {
+   "name": "Creative Commons Attribution 4.0 International",
+   "text_link": "https://www.abs.gov.au/website-privacy-copyright-and-disclaimer",
+   "probe": {
+    "url": "https://www.abs.gov.au/website-privacy-copyright-and-disclaimer",
+    "status": 200,
+    "bytes": 98430,
+    "sha256": "9720eccb51d10e99544e52b60f4608ab446b51a6895ab9d82f3dfc3c1facb191",
+    "ts": "2026-11-12T07:30:22.507Z",
+    "error": null
+   },
+   "scope_note": "All material on the website except the Coat of Arms, ABS logo, trade-marked material, unit record data, third-party content and some brand artwork.",
+   "attribution_wording": "Source: Australian Bureau of Statistics (attribute to the ABS, link to the licence, indicate changes)"
+  },
+  "robots": {
+   "host": "www.abs.gov.au",
+   "probe": {
+    "url": "https://www.abs.gov.au/robots.txt",
+    "status": 200,
+    "bytes": 641,
+    "sha256": "2de3e3cc8eed16090dd838b5daa903af5cd3156212ae0ae065274cf6be12d892",
+    "ts": "2026-11-12T07:28:05.113Z",
+    "error": null
+   },
+   "rules": "Allows pages and files; Disallow: /core/, /profiles/, /full, /section and URLs ending /print. None of those were requested. ABS publishes no crawl delay; the logged minimum start-to-start gap to this host was 0.62 s (separate processes)."
+  },
+  "permission_required": false,
+  "permission_granted_by": "not applicable: published CC BY 4.0",
+  "date_checked": "2026-11-12",
+  "slice": "release pages for the September 2026 and August 2026 reference periods and each release's Table 1 (640101.xlsx)",
+  "client": "webfold-demo-research/0.1 (public-documents provenance demo; contact via repository webfold-ai/webfold-bench)"
+ },
+ {
+  "id": "oalc",
+  "name": "Open Australian Legal Corpus (Hugging Face)",
+  "operator": "Umar Butler / Isaacus",
+  "status": "reviewed, not ingested",
+  "access": "dataset card read via the Hugging Face raw file URL",
+  "licence": {
+   "name": "'other': the corpus is CC BY 4.0 as a collection; each document keeps its source's licence (see its LICENCE.md)",
+   "text_link": "https://huggingface.co/datasets/isaacus/open-australian-legal-corpus/blob/main/LICENCE.md",
+   "probe": {
+    "url": "https://huggingface.co/datasets/umarbutler/open-australian-legal-corpus/raw/main/README.md",
+    "status": 200,
+    "bytes": 15664,
+    "sha256": "3d8a40f84f28ca59c35ef80941b95f4338d74ece0edec19e8ddc8f55054e7971",
+    "ts": "2026-11-12T07:30:23.404Z",
+    "error": null
+   }
+  },
+  "robots": {
+   "host": "huggingface.co",
+   "probe": {
+    "url": "https://huggingface.co/robots.txt",
+    "status": 200,
+    "bytes": 68,
+    "sha256": "045c12bc2b5f1820752a5c149d2c96030ecfb8f32c42dd034cead715be277193",
+    "ts": "2026-11-12T07:29:53.730Z",
+    "error": null
+   },
+   "rules": "User-agent: * Allow: /"
+  },
+  "permission_required": "per source (see the card)",
+  "permission_granted_by": "unknown for individual sources: not relied on",
+  "date_checked": "2026-11-12",
+  "why_not_used": "It holds plain text, not the original files, so it cannot demonstrate native/scanned PDF, DOCX/RTF or XLSX routes or an acquisition log; the demo's own acquisition from the Register avoids depending on a secondary copy. It is cited only as prior art on building such a collection (no claim here depends on it)."
+ },
+ {
+  "id": "excluded:data.gov.au",
+  "name": "data.gov.au",
+  "status": "excluded",
+  "robots": {
+   "host": "data.gov.au",
+   "probe": {
+    "url": "https://data.gov.au/robots.txt",
+    "status": 200,
+    "bytes": 552,
+    "sha256": "386123441968e1a8e8633f4226f026dfe42bfffc8e4b033972d47b7cfb37f8e7",
+    "ts": "2026-11-12T07:28:07.396Z",
+    "error": null
+   },
+   "observed": "robots.txt is 'User-agent: * Disallow: /' (every path, including its catalogue API on the same host)"
+  },
+  "permission_required": "unknown",
+  "permission_granted_by": "unknown (not asked)",
+  "date_checked": "2026-11-12",
+  "why_not_used": "excluded: robots forbids all crawling; no workaround (datasets hosted by agencies were not discovered through it)",
+  "content_fetched": false
+ },
+ {
+  "id": "excluded:www.legislation.act.gov.au",
+  "name": "www.legislation.act.gov.au",
+  "status": "excluded",
+  "robots": {
+   "host": "www.legislation.act.gov.au",
+   "probe": {
+    "url": "https://www.legislation.act.gov.au/robots.txt",
+    "status": 200,
+    "bytes": 249,
+    "sha256": "966d934f37297152ab2e06e3feb638c1186dc513e90f1df5d22c13410c030dde",
+    "ts": "2026-11-12T07:28:05.970Z",
+    "error": null
+   },
+   "observed": "Disallow: /View/ /html/ /Content/ /results (the document download paths); Crawl-delay 10"
+  },
+  "permission_required": "unknown",
+  "permission_granted_by": "unknown (not asked)",
+  "date_checked": "2026-11-12",
+  "why_not_used": "excluded: the document paths are disallowed for crawlers",
+  "content_fetched": false
+ },
+ {
+  "id": "excluded:www.fwc.gov.au",
+  "name": "www.fwc.gov.au",
+  "status": "excluded",
+  "robots": {
+   "host": "www.fwc.gov.au",
+   "probe": {
+    "url": "https://www.fwc.gov.au/robots.txt",
+    "status": 200,
+    "bytes": 1608,
+    "sha256": "404e4fe01fe3e8ff8ab1d3bfe2f280e3e151d521241710349c213d4d857b999b",
+    "ts": "2026-11-12T07:28:08.097Z",
+    "error": null
+   },
+   "observed": "Disallow: /documents/ (where decisions and awards are published)"
+  },
+  "permission_required": "unknown",
+  "permission_granted_by": "unknown (not asked)",
+  "date_checked": "2026-11-12",
+  "why_not_used": "excluded: the document path is disallowed",
+  "content_fetched": false
+ },
+ {
+  "id": "excluded:www.aph.gov.au",
+  "name": "www.aph.gov.au",
+  "status": "excluded",
+  "robots": {
+   "host": "www.aph.gov.au",
+   "probe": {
+    "url": "https://www.aph.gov.au/robots.txt",
+    "status": 403,
+    "bytes": 411,
+    "sha256": "00689f501c4e37bfc49160c1d14face650eec042c694135a1db9c4ac57c9886b",
+    "ts": "2026-11-12T07:28:08.900Z",
+    "error": "HTTP 403"
+   },
+   "observed": "HTTP 403 to this client on the robots.txt request"
+  },
+  "permission_required": "unknown",
+  "permission_granted_by": "unknown (not asked)",
+  "date_checked": "2026-11-12",
+  "why_not_used": "excluded: blocked; permission unknown; not circumvented",
+  "content_fetched": false
+ },
+ {
+  "id": "excluded:legislation.nsw.gov.au",
+  "name": "legislation.nsw.gov.au",
+  "status": "excluded",
+  "robots": {
+   "host": "legislation.nsw.gov.au",
+   "probe": {
+    "url": "https://legislation.nsw.gov.au/robots.txt",
+    "status": 403,
+    "bytes": 5667,
+    "sha256": "10c4cbfc13a61ca3f570c51a4b8b374deb920156f529b037bedc21ebfa82f514",
+    "ts": "2026-11-12T07:28:09.872Z",
+    "error": "HTTP 403"
+   },
+   "observed": "HTTP 403 to this client on the robots.txt request"
+  },
+  "permission_required": "unknown",
+  "permission_granted_by": "unknown (not asked)",
+  "date_checked": "2026-11-12",
+  "why_not_used": "excluded: blocked; permission unknown; not circumvented",
+  "content_fetched": false
+ },
+ {
+  "id": "excluded:www.oaic.gov.au",
+  "name": "www.oaic.gov.au",
+  "status": "excluded",
+  "robots": {
+   "host": "www.oaic.gov.au",
+   "probe": {
+    "url": "https://www.oaic.gov.au/robots.txt",
+    "status": 403,
+    "bytes": 5617,
+    "sha256": "eb8f3a57e1eb381589bc48e3b2db48650b5e767197fbd18f6aa923cb725fad3e",
+    "ts": "2026-11-12T07:28:10.385Z",
+    "error": "HTTP 403"
+   },
+   "observed": "robots.txt request failed (an earlier probe in this session met a Cloudflare challenge, HTTP 403; the logged request was cut off)"
+  },
+  "permission_required": "unknown",
+  "permission_granted_by": "unknown (not asked)",
+  "date_checked": "2026-11-12",
+  "why_not_used": "excluded: automated access challenged; permission unknown; not circumvented",
+  "content_fetched": false
+ },
+ {
+  "id": "excluded:www.fairwork.gov.au",
+  "name": "www.fairwork.gov.au",
+  "status": "excluded",
+  "robots": {
+   "host": "www.fairwork.gov.au",
+   "probe": {
+    "url": "https://www.fairwork.gov.au/robots.txt",
+    "status": null,
+    "bytes": 0,
+    "sha256": null,
+    "ts": "2026-11-12T07:28:12.236Z",
+    "error": "RemoteDisconnected: Remote end closed connection without response"
+   },
+   "observed": "no response (connection closed by the proxy tunnel)"
+  },
+  "permission_required": "unknown",
+  "permission_granted_by": "unknown (not asked)",
+  "date_checked": "2026-11-12",
+  "why_not_used": "excluded: unreachable; permission unknown",
+  "content_fetched": false
+ },
+ {
+  "id": "excluded:austlii",
+  "name": "AustLII (austlii.edu.au)",
+  "status": "excluded",
+  "why_not_used": "excluded by rule (the brief excludes AustLII); its terms were not read, nothing was probed or fetched",
+  "permission_required": "yes (unknown whether obtainable)",
+  "permission_granted_by": "unknown",
+  "date_checked": "2026-11-12",
+  "content_fetched": false
+ },
+ {
+  "id": "fixture:aspnet",
+  "name": "Controlled ASP.NET-Web-Forms-style portal fixture (acquisition-v1 track)",
+  "status": "FIXTURE, not a live source",
+  "access": "local fixture",
+  "licence": {
+   "name": "Apache-2.0 (this repository)"
+  },
+  "permission_required": false,
+  "date_checked": "2026-11-12",
+  "note": "see data/fixture-stateful.json"
+ },
+ {
+  "id": "gallery:generated",
+  "name": "Conversion gallery: files generated by bench/tests/formats-fidelity-v1/harness/gen_corpus.py",
+  "status": "synthetic, NOT Australian public documents",
+  "licence": {
+   "name": "Apache-2.0 (webfold)"
+  },
+  "permission_required": false,
+  "date_checked": "2026-11-12"
+ }
+]

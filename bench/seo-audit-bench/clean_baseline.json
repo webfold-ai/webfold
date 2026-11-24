@@ -1,0 +1,327 @@
+{
+  "version": 1,
+  "how_made": "Each tool's baseline is a judgment made by hand, one rule at a time, from the clean-page findings of the 2026-11-23 runs. A rule is baselined only when a well-built page of this kind can reasonably fail it, or when the static loopback fixture cannot satisfy it (no Brotli, no HTTP/2, no HTTP listener, loopback origin, a fictional organisation or author, no real authoritative domain). A rule is never baselined because a planted defect causes it; those findings stay counted. The class names the reason: judgment, fixture-limit, home-page (the home page is a hub) or model (a tool's own heuristic or layout model). Re-score with run_bench.py --rescore.",
+  "tools": {
+    "webfold": [
+      {
+        "rule": "CONTENT_NO_MEDIA",
+        "class": "judgment",
+        "reason": "A guide needs no video, iframe or embed; the hero is an image."
+      },
+      {
+        "rule": "SCHEMA_NO_HIGH_VALUE_TYPE",
+        "class": "judgment",
+        "reason": "No rich-result type applies to a guide, policy, author or contact page."
+      },
+      {
+        "rule": "CONTENT_PLACEHOLDER_CONTACT",
+        "class": "judgment",
+        "reason": "Contact details are fictional (reserved example.org address, 555-01xx numbers)."
+      },
+      {
+        "rule": "SOCIAL_SHARE_BUTTONS",
+        "class": "judgment",
+        "reason": "Share buttons are optional on static content pages."
+      },
+      {
+        "rule": "SOCIAL_PROFILES",
+        "class": "judgment",
+        "reason": "The organisation is fictional and has no social profiles (site-level)."
+      },
+      {
+        "rule": "A11Y_WCAG_TARGET_SIZE_MINIMUM",
+        "class": "model",
+        "reason": "The desktop layout model flags nav and related-guide links that are 48 px tall on the mobile model (which passes); the spacing exception is not modelled."
+      },
+      {
+        "rule": "MOBILE_HORIZONTAL_SCROLL",
+        "class": "model",
+        "reason": "Webfold's fallback flags any table on a page with no modelled layout; the table sits in an overflow container."
+      },
+      {
+        "rule": "CONTENT_COMMON_MISSPELLING",
+        "class": "model",
+        "reason": "A doubled word where two related-guide titles meet in the joined text, not in prose."
+      },
+      {
+        "rule": "PERF_BROTLI_NOT_USED",
+        "class": "fixture-limit",
+        "reason": "The fixture serves gzip; Brotli needs a library outside the standard library."
+      },
+      {
+        "rule": "GEO_AUTHORITY_LINKS",
+        "class": "fixture-limit",
+        "reason": "Judges authority by real government and education hostnames; the reference library is a second loopback origin."
+      },
+      {
+        "rule": "EEAT_CITATIONS_MISSING",
+        "class": "fixture-limit",
+        "reason": "Same as GEO_AUTHORITY_LINKS, site-level: no real authoritative domain exists on a loopback fixture."
+      },
+      {
+        "rule": "AGENT_ARCHIVE_NOT_INDEXED",
+        "class": "judgment",
+        "reason": "No Wayback snapshot exists for a fixture served on loopback (site-level)."
+      },
+      {
+        "rule": "GEO_AGENTS_MD",
+        "class": "judgment",
+        "reason": "A garden guide does not ship an AGENTS.md (site-level)."
+      },
+      {
+        "rule": "GEO_MARKDOWN_PAGE_NOT_ADVERTISED",
+        "class": "judgment",
+        "reason": "Markdown twins are not a requirement of a guide site (site-level)."
+      },
+      {
+        "rule": "GEO_MARKDOWN_UNAVAILABLE",
+        "class": "judgment",
+        "reason": "Markdown twins are not a requirement of a guide site (site-level)."
+      },
+      {
+        "rule": "SCHEMA_FAQ_MARKUP_ABSENT",
+        "class": "judgment",
+        "reason": "FAQ markup is optional and has no rich-result value for a guide (site-level)."
+      },
+      {
+        "rule": "SCHEMA_ORGANIZATION_SAMEAS_MISSING",
+        "class": "judgment",
+        "reason": "sameAs needs real profiles, which a fictional organisation does not have (site-level)."
+      },
+      {
+        "rule": "EEAT_AUTHORITY_SIGNALS_MISSING",
+        "class": "judgment",
+        "reason": "sameAs needs real profiles for a fictional organisation (site-level)."
+      },
+      {
+        "rule": "CONTENT_READING_LEVEL",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "CONTENT_WORD_COUNT",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "CONTENT_KEYWORD_STUFFING",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "LINK_EXCESSIVE_LINKS",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "PERF_DOM_WIDE",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "CONTENT_VOICE_CONSISTENCY",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "LINK_ANCHOR_MISMATCH",
+        "class": "home-page",
+        "reason": "The home page's list uses the fallback text \"Guide\" for the title-missing defect page."
+      },
+      {
+        "rule": "LINK_EQUITY_LOW",
+        "class": "model",
+        "reason": "Webfold's modelled internal-link score (followed links in the crawl); a short related-link list on a short article can fall below 40."
+      }
+    ],
+    "seomator": [
+      {
+        "rule": "seomator:technical-form-get-method",
+        "class": "judgment",
+        "reason": "The site search form uses GET, the correct method for a search."
+      },
+      {
+        "rule": "seomator:perf-brotli",
+        "class": "fixture-limit",
+        "reason": "No Brotli in the standard library; gzip is served."
+      },
+      {
+        "rule": "seomator:perf-http2",
+        "class": "fixture-limit",
+        "reason": "The standard library's HTTP server does not speak HTTP/2."
+      },
+      {
+        "rule": "seomator:security-https-redirect",
+        "class": "fixture-limit",
+        "reason": "The fixture serves HTTPS only; there is no HTTP listener to redirect from."
+      },
+      {
+        "rule": "seomator:links-localhost",
+        "class": "fixture-limit",
+        "reason": "Canonical, Open Graph and JSON-LD carry the absolute loopback origin, which cannot be relative."
+      },
+      {
+        "rule": "seomator:images-size",
+        "class": "model",
+        "reason": "SEOmator's size check is a filename heuristic: any filename containing \"hero\" is treated as likely large."
+      },
+      {
+        "rule": "seomator:schema-required-fields",
+        "class": "judgment",
+        "reason": "Recommended fields the fictional organisation and author do not have: sameAs, postal address, author image, job title."
+      },
+      {
+        "rule": "seomator:schema-organization",
+        "class": "judgment",
+        "reason": "Suggestions for sameAs and a postal address, which a fictional organisation does not have."
+      },
+      {
+        "rule": "seomator:social-share-buttons",
+        "class": "judgment",
+        "reason": "Share buttons are optional on static content pages."
+      },
+      {
+        "rule": "seomator:social-profiles",
+        "class": "judgment",
+        "reason": "The organisation is fictional and has no social profiles."
+      },
+      {
+        "rule": "seomator:geo-llms-txt",
+        "class": "judgment",
+        "reason": "An llms.txt reference inside each page is not a requirement; the site does ship llms.txt."
+      },
+      {
+        "rule": "seomator:geo-agents-md",
+        "class": "judgment",
+        "reason": "A garden guide does not ship an AGENTS.md."
+      },
+      {
+        "rule": "seomator:geo-well-known",
+        "class": "judgment",
+        "reason": "An MCP or agent-card manifest is not a requirement of a guide site."
+      },
+      {
+        "rule": "seomator:geo-markdown-response",
+        "class": "judgment",
+        "reason": "A Markdown representation is not a requirement of a guide site."
+      },
+      {
+        "rule": "seomator:geo-markdown-page",
+        "class": "judgment",
+        "reason": "A Markdown representation is not a requirement of a guide site."
+      },
+      {
+        "rule": "seomator:url-stop-words",
+        "class": "judgment",
+        "reason": "The slug \"about\" is a standard page name."
+      },
+      {
+        "rule": "seomator:eeat-physical-address",
+        "class": "judgment",
+        "reason": "A postal address would be an invented fact about a fictional business."
+      },
+      {
+        "rule": "seomator:eeat-author-expertise",
+        "class": "judgment",
+        "reason": "Expertise indicators would be invented credentials for a fictional author."
+      },
+      {
+        "rule": "seomator:content-article-links",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "seomator:content-word-count",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "seomator:content-text-html-ratio",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "seomator:content-thin-vs-site",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "seomator:content-reading-level",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "seomator:links-chrome-inbound",
+        "class": "home-page",
+        "reason": "The home page's only inbound links come from the navigation, which is true of any site root."
+      },
+      {
+        "rule": "seomator:perf-dom-size",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "seomator:links-excessive",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "seomator:content-title-pattern",
+        "class": "home-page",
+        "reason": "The home page title leads with the brand and has no page suffix; every other page uses \"| Harbor Garden\"."
+      },
+      {
+        "rule": "seomator:eeat-citations",
+        "class": "fixture-limit",
+        "reason": "Authoritative sources are judged by real government and education hostnames; the reference library is a second loopback origin (site-level and per page)."
+      }
+    ],
+    "squirrel": [
+      {
+        "rule": "squirrelscan:performance/critical-request-chains",
+        "class": "judgment",
+        "reason": "The site stylesheet and deferred script count as render-blocking hints; the stylesheet is needed, and inlining it would conflict with style-src 'self'."
+      },
+      {
+        "rule": "squirrelscan:performance/ttfb",
+        "class": "fixture-limit",
+        "reason": "Loopback responses take about a second on some pages while the host is shared with other builds; not a page property."
+      },
+      {
+        "rule": "squirrelscan:content/placeholder-contact",
+        "class": "judgment",
+        "reason": "Contact details are fictional."
+      },
+      {
+        "rule": "squirrelscan:url/slug-convention",
+        "class": "judgment",
+        "reason": "control.html is a top-level page; the convention is inferred from article URLs."
+      },
+      {
+        "rule": "squirrelscan:content/word-count",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "squirrelscan:content/keyword-stuffing",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "squirrelscan:links/internal-links",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "squirrelscan:performance/dom-size",
+        "class": "home-page",
+        "reason": "Home page only: it is a short introduction plus a list of every page, which the crawl needs; article-length and reading rules measure that list."
+      },
+      {
+        "rule": "squirrelscan:links/anchor-mismatch",
+        "class": "home-page",
+        "reason": "The home page's list of titles shares no words with some targets."
+      }
+    ]
+  }
+}

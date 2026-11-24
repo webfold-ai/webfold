@@ -1,0 +1,572 @@
+{
+  "bench": "wcxb_dev",
+  "scorer": "WCXB evaluate.py word-bag F1 (official functions, unchanged), dev split",
+  "tools": {
+    "webfold": {
+      "n": 1497,
+      "precision": 0.7211,
+      "recall": 0.9268,
+      "f1": 0.7794,
+      "f1_ci95": [
+        0.7669,
+        0.7927
+      ],
+      "with_rate": 0.7961,
+      "without_rate": 0.3475,
+      "f1_by_type": {
+        "article": {
+          "n": 793,
+          "f1": 0.875
+        },
+        "collection": {
+          "n": 117,
+          "f1": 0.6165
+        },
+        "documentation": {
+          "n": 91,
+          "f1": 0.9066
+        },
+        "forum": {
+          "n": 113,
+          "f1": 0.4766
+        },
+        "listing": {
+          "n": 99,
+          "f1": 0.6819
+        },
+        "product": {
+          "n": 119,
+          "f1": 0.5439
+        },
+        "service": {
+          "n": 165,
+          "f1": 0.8013
+        }
+      },
+      "runtime": {
+        "median_ms_per_page": 10.77,
+        "mean_ms_per_page": 12.78,
+        "workers": 2,
+        "wall_s": 11.23,
+        "process_model": "2 pool workers",
+        "pages_per_s": 133.304,
+        "errors": 0
+      }
+    },
+    "trafilatura": {
+      "n": 1497,
+      "precision": 0.8591,
+      "recall": 0.8429,
+      "f1": 0.8228,
+      "f1_ci95": [
+        0.8099,
+        0.8361
+      ],
+      "with_rate": 0.7374,
+      "without_rate": 0.0698,
+      "f1_by_type": {
+        "article": {
+          "n": 793,
+          "f1": 0.9369
+        },
+        "collection": {
+          "n": 117,
+          "f1": 0.5743
+        },
+        "documentation": {
+          "n": 91,
+          "f1": 0.9172
+        },
+        "forum": {
+          "n": 113,
+          "f1": 0.6935
+        },
+        "listing": {
+          "n": 99,
+          "f1": 0.5831
+        },
+        "product": {
+          "n": 119,
+          "f1": 0.6367
+        },
+        "service": {
+          "n": 165,
+          "f1": 0.7647
+        }
+      },
+      "runtime": {
+        "median_ms_per_page": 37.75,
+        "mean_ms_per_page": 65.79,
+        "workers": 2,
+        "wall_s": 50.62,
+        "process_model": "2 pool workers",
+        "pages_per_s": 29.573,
+        "errors": 0
+      }
+    },
+    "readability": {
+      "n": 1497,
+      "precision": 0.8281,
+      "recall": 0.6973,
+      "f1": 0.7034,
+      "f1_ci95": [
+        0.6848,
+        0.7221
+      ],
+      "with_rate": 0.6116,
+      "without_rate": 0.0453,
+      "f1_by_type": {
+        "article": {
+          "n": 793,
+          "f1": 0.8919
+        },
+        "collection": {
+          "n": 117,
+          "f1": 0.3861
+        },
+        "documentation": {
+          "n": 91,
+          "f1": 0.8106
+        },
+        "forum": {
+          "n": 113,
+          "f1": 0.4557
+        },
+        "listing": {
+          "n": 99,
+          "f1": 0.3134
+        },
+        "product": {
+          "n": 119,
+          "f1": 0.4432
+        },
+        "service": {
+          "n": 165,
+          "f1": 0.5542
+        }
+      },
+      "runtime": {
+        "median_ms_per_page": 34.98,
+        "mean_ms_per_page": 52.56,
+        "workers": 2,
+        "wall_s": 40.66,
+        "process_model": "2 pool workers",
+        "pages_per_s": 36.818,
+        "errors": 0
+      }
+    },
+    "justext": {
+      "n": 1497,
+      "precision": 0.7694,
+      "recall": 0.7526,
+      "f1": 0.7285,
+      "f1_ci95": [
+        0.7116,
+        0.7456
+      ],
+      "with_rate": 0.6249,
+      "without_rate": 0.0593,
+      "f1_by_type": {
+        "article": {
+          "n": 793,
+          "f1": 0.8837
+        },
+        "collection": {
+          "n": 117,
+          "f1": 0.3677
+        },
+        "documentation": {
+          "n": 91,
+          "f1": 0.7455
+        },
+        "forum": {
+          "n": 113,
+          "f1": 0.6916
+        },
+        "listing": {
+          "n": 99,
+          "f1": 0.3434
+        },
+        "product": {
+          "n": 119,
+          "f1": 0.5117
+        },
+        "service": {
+          "n": 165,
+          "f1": 0.6422
+        }
+      },
+      "runtime": {
+        "median_ms_per_page": 207.24,
+        "mean_ms_per_page": 228.31,
+        "workers": 2,
+        "wall_s": 172.53,
+        "process_model": "2 pool workers",
+        "pages_per_s": 8.677,
+        "errors": 0
+      }
+    },
+    "boilerpy3": {
+      "n": 1497,
+      "precision": 0.8046,
+      "recall": 0.6476,
+      "f1": 0.6673,
+      "f1_ci95": [
+        0.6512,
+        0.6843
+      ],
+      "with_rate": 0.5156,
+      "without_rate": 0.0798,
+      "f1_by_type": {
+        "article": {
+          "n": 793,
+          "f1": 0.8133
+        },
+        "collection": {
+          "n": 117,
+          "f1": 0.4063
+        },
+        "documentation": {
+          "n": 91,
+          "f1": 0.7297
+        },
+        "forum": {
+          "n": 113,
+          "f1": 0.3819
+        },
+        "listing": {
+          "n": 99,
+          "f1": 0.3236
+        },
+        "product": {
+          "n": 119,
+          "f1": 0.5275
+        },
+        "service": {
+          "n": 165,
+          "f1": 0.6186
+        }
+      },
+      "runtime": {
+        "median_ms_per_page": 19.64,
+        "mean_ms_per_page": 28.0,
+        "workers": 2,
+        "wall_s": 22.31,
+        "process_model": "2 pool workers",
+        "pages_per_s": 67.1,
+        "errors": 21
+      }
+    },
+    "goose3": {
+      "n": 1497,
+      "precision": 0.8561,
+      "recall": 0.563,
+      "f1": 0.6212,
+      "f1_ci95": [
+        0.602,
+        0.6399
+      ],
+      "with_rate": 0.493,
+      "without_rate": 0.0235,
+      "f1_by_type": {
+        "article": {
+          "n": 793,
+          "f1": 0.809
+        },
+        "collection": {
+          "n": 117,
+          "f1": 0.3252
+        },
+        "documentation": {
+          "n": 91,
+          "f1": 0.6903
+        },
+        "forum": {
+          "n": 113,
+          "f1": 0.3768
+        },
+        "listing": {
+          "n": 99,
+          "f1": 0.2734
+        },
+        "product": {
+          "n": 119,
+          "f1": 0.4191
+        },
+        "service": {
+          "n": 165,
+          "f1": 0.412
+        }
+      },
+      "runtime": {
+        "median_ms_per_page": 173.84,
+        "mean_ms_per_page": 294.73,
+        "workers": 2,
+        "wall_s": 222.6,
+        "process_model": "2 pool workers",
+        "pages_per_s": 6.725,
+        "errors": 1
+      }
+    },
+    "resiliparse": {
+      "n": 1497,
+      "precision": 0.7474,
+      "recall": 0.8757,
+      "f1": 0.7711,
+      "f1_ci95": [
+        0.7562,
+        0.7843
+      ],
+      "with_rate": 0.7468,
+      "without_rate": 0.2306,
+      "f1_by_type": {
+        "article": {
+          "n": 793,
+          "f1": 0.8582
+        },
+        "collection": {
+          "n": 117,
+          "f1": 0.5364
+        },
+        "documentation": {
+          "n": 91,
+          "f1": 0.8981
+        },
+        "forum": {
+          "n": 113,
+          "f1": 0.7128
+        },
+        "listing": {
+          "n": 99,
+          "f1": 0.5753
+        },
+        "product": {
+          "n": 119,
+          "f1": 0.5302
+        },
+        "service": {
+          "n": 165,
+          "f1": 0.7798
+        }
+      },
+      "runtime": {
+        "median_ms_per_page": 2.94,
+        "mean_ms_per_page": 4.6,
+        "workers": 2,
+        "wall_s": 4.84,
+        "process_model": "2 pool workers",
+        "pages_per_s": 309.298,
+        "errors": 0
+      }
+    },
+    "html_text": {
+      "n": 1497,
+      "precision": 0.583,
+      "recall": 0.9775,
+      "f1": 0.6919,
+      "f1_ci95": [
+        0.6801,
+        0.7043
+      ],
+      "with_rate": 0.8633,
+      "without_rate": 0.8945,
+      "f1_by_type": {
+        "article": {
+          "n": 793,
+          "f1": 0.7923
+        },
+        "collection": {
+          "n": 117,
+          "f1": 0.4638
+        },
+        "documentation": {
+          "n": 91,
+          "f1": 0.8061
+        },
+        "forum": {
+          "n": 113,
+          "f1": 0.5972
+        },
+        "listing": {
+          "n": 99,
+          "f1": 0.5839
+        },
+        "product": {
+          "n": 119,
+          "f1": 0.3873
+        },
+        "service": {
+          "n": 165,
+          "f1": 0.6575
+        }
+      },
+      "runtime": {
+        "median_ms_per_page": 7.58,
+        "mean_ms_per_page": 11.36,
+        "workers": 2,
+        "wall_s": 9.97,
+        "process_model": "2 pool workers",
+        "pages_per_s": 150.15,
+        "errors": 0
+      }
+    },
+    "baseline": {
+      "n": 1497,
+      "precision": 0.8017,
+      "recall": 0.7609,
+      "f1": 0.7318,
+      "f1_ci95": [
+        0.7169,
+        0.7475
+      ],
+      "with_rate": 0.6695,
+      "without_rate": 0.1311,
+      "f1_by_type": {
+        "article": {
+          "n": 793,
+          "f1": 0.8289
+        },
+        "collection": {
+          "n": 117,
+          "f1": 0.4797
+        },
+        "documentation": {
+          "n": 91,
+          "f1": 0.8829
+        },
+        "forum": {
+          "n": 113,
+          "f1": 0.6702
+        },
+        "listing": {
+          "n": 99,
+          "f1": 0.5864
+        },
+        "product": {
+          "n": 119,
+          "f1": 0.496
+        },
+        "service": {
+          "n": 165,
+          "f1": 0.6597
+        }
+      },
+      "runtime": {
+        "median_ms_per_page": 11.81,
+        "mean_ms_per_page": 16.8,
+        "workers": 2,
+        "wall_s": 14.06,
+        "process_model": "2 pool workers",
+        "pages_per_s": 106.472,
+        "errors": 0
+      }
+    },
+    "newspaper4k": {
+      "n": 1497,
+      "precision": 0.8374,
+      "recall": 0.6644,
+      "f1": 0.6972,
+      "f1_ci95": [
+        0.6799,
+        0.7165
+      ],
+      "with_rate": 0.5731,
+      "without_rate": 0.0303,
+      "f1_by_type": {
+        "article": {
+          "n": 793,
+          "f1": 0.8792
+        },
+        "collection": {
+          "n": 117,
+          "f1": 0.3553
+        },
+        "documentation": {
+          "n": 91,
+          "f1": 0.8078
+        },
+        "forum": {
+          "n": 113,
+          "f1": 0.5689
+        },
+        "listing": {
+          "n": 99,
+          "f1": 0.3771
+        },
+        "product": {
+          "n": 119,
+          "f1": 0.4378
+        },
+        "service": {
+          "n": 165,
+          "f1": 0.4709
+        }
+      },
+      "runtime": {
+        "median_ms_per_page": 780.86,
+        "mean_ms_per_page": 2350.85,
+        "workers": 2,
+        "wall_s": 1838.14,
+        "process_model": "one process per page",
+        "pages_per_s": 0.814,
+        "errors": 16
+      }
+    },
+    "readability_js": {
+      "n": 1497,
+      "precision": 0.8233,
+      "recall": 0.7865,
+      "f1": 0.7689,
+      "f1_ci95": [
+        0.7528,
+        0.7846
+      ],
+      "with_rate": 0.6591,
+      "without_rate": 0.0728,
+      "f1_by_type": {
+        "article": {
+          "n": 793,
+          "f1": 0.9253
+        },
+        "collection": {
+          "n": 117,
+          "f1": 0.4941
+        },
+        "documentation": {
+          "n": 91,
+          "f1": 0.9034
+        },
+        "forum": {
+          "n": 113,
+          "f1": 0.4818
+        },
+        "listing": {
+          "n": 99,
+          "f1": 0.51
+        },
+        "product": {
+          "n": 119,
+          "f1": 0.4636
+        },
+        "service": {
+          "n": 165,
+          "f1": 0.7095
+        }
+      },
+      "runtime": {
+        "median_ms_per_page": 411.46,
+        "mean_ms_per_page": 411.46,
+        "workers": 1,
+        "wall_s": 615.96,
+        "process_model": "one node process, batch of all pages (not comparable to pool runs)",
+        "pages_per_s": 2.43,
+        "errors": 0
+      }
+    }
+  },
+  "webfold_raw": {
+    "pages": 1497,
+    "rejected": 0,
+    "examples": []
+  }
+}

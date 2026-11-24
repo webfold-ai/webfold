@@ -1,0 +1,89 @@
+{
+ "math_run": true,
+ "pdf_count": 144,
+ "tools": {
+  "webfold-native": {
+   "overall": 0.3176020917367461,
+   "ci95": [
+    0.29423100741344543,
+    0.34150304125275444
+   ],
+   "n_tests": 923,
+   "groups": {
+    "arxiv_math.jsonl": {
+     "passed": 0,
+     "total": 49,
+     "rate": 0.0
+    },
+    "baseline": {
+     "passed": 144,
+     "total": 144,
+     "rate": 1.0
+    },
+    "headers_footers.jsonl": {
+     "passed": 22,
+     "total": 57,
+     "rate": 0.38596491228070173
+    },
+    "long_tiny_text.jsonl": {
+     "passed": 38,
+     "total": 174,
+     "rate": 0.21839080459770116
+    },
+    "multi_column.jsonl": {
+     "passed": 59,
+     "total": 89,
+     "rate": 0.6629213483146067
+    },
+    "old_scans.jsonl": {
+     "passed": 18,
+     "total": 124,
+     "rate": 0.14516129032258066
+    },
+    "old_scans_math.jsonl": {
+     "passed": 0,
+     "total": 138,
+     "rate": 0.0
+    },
+    "table_tests.jsonl": {
+     "passed": 19,
+     "total": 148,
+     "rate": 0.12837837837837837
+    }
+   },
+   "by_type": {
+    "absent": {
+     "passed": 40,
+     "total": 75,
+     "rate": 0.5333333333333333
+    },
+    "baseline": {
+     "passed": 144,
+     "total": 144,
+     "rate": 1.0
+    },
+    "math": {
+     "passed": 0,
+     "total": 187,
+     "rate": 0.0
+    },
+    "order": {
+     "passed": 59,
+     "total": 126,
+     "rate": 0.46825396825396826
+    },
+    "present": {
+     "passed": 38,
+     "total": 243,
+     "rate": 0.15637860082304528
+    },
+    "table": {
+     "passed": 19,
+     "total": 148,
+     "rate": 0.12837837837837837
+    }
+   },
+   "extractor_failures": []
+  }
+ }
+}

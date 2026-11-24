@@ -1,0 +1,325 @@
+ID,Repo,Feature,Index evidence (2026-10),This session
+F0001,webfold,CLI: scrape / md <url/file> [base] [--chunk n] [--json] [--timeout n] [--action-budget n],MEASURED,"ran this session, passing"
+F0002,webfold,"CLI: md <file> (offline HTML to Markdown, no fetch)",MEASURED,"ran this session, passing"
+F0003,webfold,CLI: scrape --render (native Chromium acquisition),MEASURED,not exercised this session
+F0004,webfold,CLI flag: --wait-for text / --wait-selector css (repeatable),CONFORMANCE,not exercised this session
+F0005,webfold,CLI flag: --scroll-document,CONFORMANCE,not exercised this session
+F0006,webfold,CLI flag: --expand-disclosures css,CONFORMANCE,not exercised this session
+F0007,webfold,CLI flag: --document-selector css,CONFORMANCE,not exercised this session
+F0008,webfold,CLI flags: --include-link-labels / --include-aria-hidden / --include-form-text,MEASURED,not exercised this session
+F0009,webfold,CLI flags: --recovery-json / --screenshot,MEASURED,not exercised this session
+F0010,webfold,Acquisition: OpenAPI/ReDoc documentation-shell operation selection,CONFORMANCE,not exercised this session
+F0011,webfold,Acquisition: typed strategy plan graph validator,CONFORMANCE,not exercised this session
+F0012,webfold,Acquisition: coordinator with action budget and strategy selection,CONFORMANCE,not exercised this session
+F0013,webfold,Acquisition: frame traversal (same-origin visible frames),CONFORMANCE,not exercised this session
+F0014,webfold,Extraction: embedded hydration-data recovery (Next/Nuxt/SvelteKit/Remix/Angular/RSC/JSON-LD),MEASURED,not exercised this session
+F0015,webfold,"Extraction: main-content selector (trained, WCXB-tuned)",MEASURED,"ran this session, passing"
+F0016,webfold,"Extraction: site-specific extractors (booking catalogue, CMS, photo story, video, tables)",MEASURED,not exercised this session
+F0017,webfold,"Extraction: template/chrome fold across pages (Template, per-page signature counting)",UNMEASURED,not exercised this session
+F0018,webfold,"Extraction: scrape_options (Firecrawl-compatible formats, only_main_content, plain_text)",CONFORMANCE,area covered by passing tests (not checked per row)
+F0019,webfold,CLI: crawl <dir/url> [--min n] [--max n] [--chunk n],DIRECTIONAL,"ran this session, passing"
+F0020,webfold,CLI: fetch <url> [--dump text/html/links] [--quiet] [--timeout N],UNMEASURED,not exercised this session
+F0021,webfold,CLI: fetch --dump text EPUB walk,CONFORMANCE,area covered by passing tests (not checked per row)
+F0022,webfold,CLI: convert <document-file>,MEASURED,not exercised this session
+F0023,webfold,CLI: chunk <html/md/txt/pdf/url> [--size n] [--jsonl],UNMEASURED,not exercised this session
+F0024,webfold,CLI: pdf <file.pdf> [--chunk n] (with ObjStm expansion),MEASURED,"ran this session, passing"
+F0025,webfold,CLI: note <url/file> --vault <dir> [--folder name] [--title text],UNMEASURED,not exercised this session
+F0026,webfold,CLI: webmcp <url/file> [--tool name --input json],CONFORMANCE,"ran this session, passing"
+F0027,webfold,CLI: batch <dir-of-html-files>,UNMEASURED,not exercised this session
+F0028,webfold,CLI: nodesig <html-file-or-url>,UNMEASURED,not exercised this session
+F0029,webfold,CLI: search <query> [--count n] [--backend auto/ddg/bing/ecosia] [--corpus dir],UNMEASURED,not exercised this session
+F0030,webfold,"CLI: search --consensus [--profile web/tech/academic/all / --engines a,b,c]",UNMEASURED,not exercised this session
+F0031,webfold,CLI: search-eval --queries labelled.json [--profile/--engines] [--limit] [--delay-ms] [--kind],UNMEASURED,not exercised this session
+F0032,webfold,CLI: ask <query> [--profile/--engines] [--pages n] [--passages n] [--llm [--model m]],UNMEASURED,not exercised this session
+F0033,webfold,CLI: route <blocks-file/-> [--manifest] [--texts dir] [--policy p.json] [--email e] [--flaresolverr host:port] [--proxy-datacentre/--proxy-residential/--proxy-tor url] [--concurrency n],UNMEASURED,not exercised this session
+F0034,webfold,CLI: serp <engine> <html-file> [base-url],CONFORMANCE,area covered by passing tests (not checked per row)
+F0035,webfold,CLI: index crawl <seed> [--max n] [--depth n] [--out file] [--http-cache dir],UNMEASURED,not exercised this session
+F0036,webfold,CLI: index search <seed> <query> [--max] [--depth] [--top],DIRECTIONAL,not exercised this session
+F0037,webfold,CLI: index map <seed> [--max] [--no-crawl-fallback],UNMEASURED,not exercised this session
+F0038,webfold,CLI: index resolve <guessed-url> [--max n],UNMEASURED,not exercised this session
+F0039,webfold,CLI: news-crawl <seeds-file> [--out news.warc] [--max-pages n] [--delay-ms ms] [--http-cache dir],UNMEASURED,not exercised this session
+F0040,webfold,"CLI: job run/watch <url> [--checks seo,tells,pii,brand] [--interval secs]",UNMEASURED,not exercised this session
+F0041,webfold,CLI: workflow <workflow.json>,DIRECTIONAL,not exercised this session
+F0042,webfold,CLI: headless/browser run <url> [--stealth] [--proxy host:port],BLOCKED,index says blocked
+F0043,webfold,CLI: headless/browser serve [port] [--stealth],CONFORMANCE,"ran this session, passing"
+F0044,webfold,CLI: headless/browser capabilities,CONFORMANCE,not exercised this session
+F0045,webfold,CLI: proxy [port],UNMEASURED,not exercised this session
+F0046,webfold,CLI: social platforms/read/search/crawl/trajectory,UNMEASURED,not exercised this session
+F0047,webfold,CLI: username <name> --db data.json [--tags] [--limit] [--concurrency] [--timeout] [--found-only] [--extract] [--recursive] [--proxy/--tor] [--report out.html/csv/json] and --self-check,UNMEASURED,not exercised this session
+F0048,webfold,CLI: warc <file.warc[.gz]> [--threads n] [--max n],UNMEASURED,not exercised this session
+F0049,webfold,CLI: dump <warc-file> <out-file> [--max n],UNMEASURED,not exercised this session
+F0050,webfold,CLI: replay <warc> [--out replay.html] [--max n] [--full-html],UNMEASURED,not exercised this session
+F0051,webfold,CLI: capture <url> -o out.warc[.gz] [--backend native] [--tlp RED/AMBER/AMBER+STRICT/GREEN] [--retention-days N] [--no-gzip],CONFORMANCE,not exercised this session
+F0052,webfold,CLI: verify <url>... / --file urls.txt / --jsonl f / --diff new old [--parallel n],UNMEASURED,not exercised this session
+F0053,webfold,CLI: sink jsonl --out path,CONFORMANCE,"ran this session, passing"
+F0054,webfold,CLI: sink parquet --out path,CONFORMANCE,"ran this session, passing"
+F0055,webfold,CLI: sink iceberg --catalog-uri U (--tenant T / --warehouse W --namespace N) --table T,UNMEASURED,not exercised this session
+F0056,webfold,CLI: doctor [--json],UNMEASURED,"ran this session, passing"
+F0057,webfold,CLI: gain,UNMEASURED,not exercised this session
+F0058,webfold,CLI: report,UNMEASURED,not exercised this session
+F0059,webfold,CLI: --version / help,CONFORMANCE,"ran this session, passing"
+F0060,webfold,MCP (webfold-mcp): webfold_fetch,UNMEASURED,not exercised this session
+F0061,webfold,MCP (webfold-mcp): webfold_fetch_json,UNMEASURED,not exercised this session
+F0062,webfold,MCP (webfold-mcp): webfold_harness_fetch,UNMEASURED,not exercised this session
+F0063,webfold,MCP (webfold-mcp): webfold_scrape,UNMEASURED,not exercised this session
+F0064,webfold,MCP (webfold-mcp): webfold_search,UNMEASURED,not exercised this session
+F0065,webfold,MCP (webfold-mcp): webfold_search_json,UNMEASURED,not exercised this session
+F0066,webfold,MCP (webfold-mcp): webfold_serp_normalize,CONFORMANCE,area covered by passing tests (not checked per row)
+F0067,webfold,MCP (webfold-mcp): webfold_workflow,DIRECTIONAL,not exercised this session
+F0068,webfold,MCP (webfold-mcp): webfold_index_search,UNMEASURED,not exercised this session
+F0069,webfold,MCP (webfold-mcp): webfold_index_crawl,UNMEASURED,not exercised this session
+F0070,webfold,MCP (webfold-mcp): webfold_index_map,UNMEASURED,not exercised this session
+F0071,webfold,MCP (webfold-mcp): webfold_index_file_search,UNMEASURED,not exercised this session
+F0072,webfold,MCP (webfold-mcp): webfold_index_update,UNMEASURED,not exercised this session
+F0073,webfold,MCP (webfold-mcp): webfold_index_stats,UNMEASURED,not exercised this session
+F0074,webfold,MCP (webfold-mcp): webfold_index_prune,UNMEASURED,not exercised this session
+F0075,webfold,MCP (webfold-mcp): webfold_crawl,DIRECTIONAL,not exercised this session
+F0076,webfold,MCP (webfold-mcp): webfold_links,UNMEASURED,not exercised this session
+F0077,webfold,MCP (webfold-mcp): webfold_chunk,UNMEASURED,not exercised this session
+F0078,webfold,MCP (webfold-mcp): webfold_pdf,MEASURED,not exercised this session
+F0079,webfold,MCP (webfold-mcp): webfold_warc,UNMEASURED,not exercised this session
+F0080,webfold,MCP (webfold-mcp): webfold_warc_dump,UNMEASURED,not exercised this session
+F0081,webfold,MCP (webfold-mcp): webfold_capture,CONFORMANCE,not exercised this session
+F0082,webfold,MCP (webfold-mcp): webfold_batch,UNMEASURED,not exercised this session
+F0083,webfold,MCP (webfold-mcp): webfold_headless,BLOCKED,index says blocked
+F0084,webfold,MCP (webfold-mcp): webfold_social_platforms,UNMEASURED,not exercised this session
+F0085,webfold,MCP (webfold-mcp): webfold_social_read,UNMEASURED,not exercised this session
+F0086,webfold,MCP (webfold-mcp): webfold_social_search,UNMEASURED,not exercised this session
+F0087,webfold,MCP (webfold-mcp): webfold_social_crawl,UNMEASURED,not exercised this session
+F0088,webfold,MCP (webfold-mcp): webfold_cdp_start,CONFORMANCE,not exercised this session
+F0089,webfold,MCP (webfold-mcp): webfold_proxy_start,UNMEASURED,not exercised this session
+F0090,webfold,MCP (webfold-mcp): webfold_flaresolverr_start,BLOCKED,index says blocked
+F0091,webfold,MCP (webfold-mcp): webfold_service_status,UNMEASURED,not exercised this session
+F0092,webfold,MCP (webfold-mcp): webfold_service_stop,UNMEASURED,not exercised this session
+F0093,webfold,MCP lib server (src/mcp.rs serve/run_with_defaults),UNMEASURED,not exercised this session
+F0094,webfold,MCP (lib mcp.rs/tools.rs): seo_analyze,UNMEASURED,not exercised this session
+F0095,webfold,MCP (lib mcp.rs/tools.rs): scrape_page,UNMEASURED,not exercised this session
+F0096,webfold,MCP (lib mcp.rs/tools.rs): extract_reel,UNMEASURED,not exercised this session
+F0097,webfold,MCP (lib mcp.rs/tools.rs): search_crawl,UNMEASURED,not exercised this session
+F0098,webfold,MCP (lib mcp.rs/tools.rs): crawl_start,UNMEASURED,not exercised this session
+F0099,webfold,MCP (lib mcp.rs/tools.rs): crawl_status,UNMEASURED,not exercised this session
+F0100,webfold,MCP (lib mcp.rs/tools.rs): crawl_cancel,UNMEASURED,not exercised this session
+F0101,webfold,MCP (lib mcp.rs/tools.rs): crawl_pause,UNMEASURED,not exercised this session
+F0102,webfold,MCP (lib mcp.rs/tools.rs): crawl_resume,UNMEASURED,not exercised this session
+F0103,webfold,MCP (lib mcp.rs/tools.rs): batch_scrape,UNMEASURED,not exercised this session
+F0104,webfold,MCP (lib mcp.rs/tools.rs): summarize,UNMEASURED,not exercised this session
+F0105,webfold,MCP (lib mcp.rs/tools.rs): extract_structured,UNMEASURED,not exercised this session
+F0106,webfold,MCP (lib mcp.rs/tools.rs): brand_assets,UNMEASURED,not exercised this session
+F0107,webfold,MCP (lib mcp.rs/tools.rs): diff_snapshots,UNMEASURED,not exercised this session
+F0108,webfold,MCP (lib mcp.rs/tools.rs): sitemap_map,UNMEASURED,not exercised this session
+F0109,webfold,MCP (lib mcp.rs/tools.rs): sitemap_urls,UNMEASURED,not exercised this session
+F0110,webfold,MCP (lib mcp.rs/tools.rs): web_search,UNMEASURED,not exercised this session
+F0111,webfold,MCP (lib mcp.rs/tools.rs): keyword_research,UNMEASURED,not exercised this session
+F0112,webfold,MCP (lib mcp.rs/tools.rs): change_watch_check,UNMEASURED,not exercised this session
+F0113,webfold,MCP (lib mcp.rs/tools.rs): adaptive_parser,UNMEASURED,not exercised this session
+F0114,webfold,MCP (lib mcp.rs/tools.rs): proxy_pool,UNMEASURED,not exercised this session
+F0115,webfold,MCP (lib mcp.rs/tools.rs): site_audit,UNMEASURED,not exercised this session
+F0116,webfold,MCP (lib mcp.rs/tools.rs): product_watch,UNMEASURED,not exercised this session
+F0117,webfold,MCP (lib mcp.rs/tools.rs): run_job,UNMEASURED,not exercised this session
+F0118,webfold,MCP (lib mcp.rs/tools.rs): capture_screenshot,CONFORMANCE,not exercised this session
+F0119,webfold,MCP (lib mcp.rs/tools.rs): webmcp_tools,CONFORMANCE,not exercised this session
+F0120,webfold,MCP (lib mcp.rs/tools.rs): webmcp_plan,CONFORMANCE,not exercised this session
+F0121,webfold,MCP (lib mcp.rs/tools.rs): webmcp_invoke,CONFORMANCE,not exercised this session
+F0122,webfold,CDP: Target domain (create/close/attach/auto-attach/discover/browser contexts),CONFORMANCE,"ran this session, passing"
+F0123,webfold,CDP: Runtime domain (evaluate/callFunctionOn/getProperties/addBinding/releaseObject),CONFORMANCE,"ran this session, passing"
+F0124,webfold,CDP: Page domain (navigate/reload/frame tree/history/lifecycle/setDocumentContent/addScriptToEvaluateOnNewDocument/dialogs/file chooser),CONFORMANCE,"ran this session, passing"
+F0125,webfold,CDP: Page.captureScreenshot,CONFORMANCE,"ran this session, passing"
+F0126,webfold,CDP: Page.printToPDF,CONFORMANCE,"ran this session, passing"
+F0127,webfold,CDP: DOM domain (getDocument/querySelector(All)/getOuterHTML/describeNode/resolveNode/getAttributes/focus/getBoxModel/getContentQuads/performSearch/scrollIntoView/setFileInputFiles),CONFORMANCE,"ran this session, passing"
+F0128,webfold,CDP: Input domain (dispatchMouseEvent/KeyEvent/TouchEvent/insertText),CONFORMANCE,"ran this session, passing"
+F0129,webfold,CDP: Accessibility domain (getFullAXTree/getRootAXNode/getPartialAXTree/queryAXTree),CONFORMANCE,"ran this session, passing"
+F0130,webfold,CDP: webfold.auditAccessibility (custom CDP method),CONFORMANCE,"ran this session, passing"
+F0131,webfold,CDP: CSS domain (getComputedStyleForNode/getMatchedStylesForNode/forcePseudoState/getPlatformFontsForNode),CONFORMANCE,"ran this session, passing"
+F0132,webfold,CDP: DOMSnapshot.captureSnapshot,CONFORMANCE,"ran this session, passing"
+F0133,webfold,CDP: Emulation domain (device metrics/media/locale/timezone/touch/UA/geolocation/script-disabled/visible size),CONFORMANCE,"ran this session, passing"
+F0134,webfold,"CDP: Network domain (extra headers, UA override, blocked URLs, throttling, cookies, getResponseBody)",CONFORMANCE,"ran this session, passing"
+F0135,webfold,CDP: Fetch domain (enable/continueRequest/fulfillRequest/failRequest),CONFORMANCE,"ran this session, passing"
+F0136,webfold,CDP: Storage cookies (getCookies/setCookies/clearCookies) and cookie import,CONFORMANCE,"ran this session, passing"
+F0137,webfold,CDP: Browser domain (getVersion/close/window bounds/grantPermissions/downloadBehavior),CONFORMANCE,"ran this session, passing"
+F0138,webfold,CDP: WebMCP domain (enable/listTools/invokeTool),CONFORMANCE,not exercised this session
+F0139,webfold,CDP: webfold.* introspection (getCapabilities/getEmulation/getHandleStats),CONFORMANCE,"ran this session, passing"
+F0140,webfold,CDP: Acknowledged no-op domains (Console/Security/Overlay/IO/Debugger/Profiler/Tracing/ServiceWorker/IndexedDB/CacheStorage enable and setters),CONFORMANCE,not exercised this session
+F0141,webfold,CDP: In-page Playwright helper surface (pw module),CONFORMANCE,"ran this session, passing"
+F0142,webfold,CDP: Conformance matrix generator and client batteries,CONFORMANCE,not exercised this session
+F0143,webfold,Stealth flag: Canvas,BLOCKED,index says blocked
+F0144,webfold,Stealth flag: WebGl,BLOCKED,index says blocked
+F0145,webfold,Stealth flag: WebRtc,BLOCKED,index says blocked
+F0146,webfold,Stealth flag: Audio,BLOCKED,index says blocked
+F0147,webfold,Stealth flag: Navigator,BLOCKED,index says blocked
+F0148,webfold,Stealth flag: WebGpu,BLOCKED,index says blocked
+F0149,webfold,Stealth flag: Screen,BLOCKED,index says blocked
+F0150,webfold,Stealth flag: Battery,BLOCKED,index says blocked
+F0151,webfold,Stealth flag: Fonts,BLOCKED,index says blocked
+F0152,webfold,Stealth flag: Timezone,BLOCKED,index says blocked
+F0153,webfold,Stealth flag: Geolocation,BLOCKED,index says blocked
+F0154,webfold,Stealth flag: Performance,BLOCKED,index says blocked
+F0155,webfold,Stealth flag: ChromeRuntime,BLOCKED,index says blocked
+F0156,webfold,"Stealth: Chrome version profile rotation (rotated_profile, chrome_145 default)",UNMEASURED,not exercised this session
+F0157,webfold,TLS: JA3 profile via curl cipher/curve flags (TlsProfile::chrome_145),MEASURED,not exercised this session
+F0158,webfold,Challenge classifier (detect_challenge/classify_response/is_challenge_page),UNMEASURED,not exercised this session
+F0159,webfold,Bot Identity mode (honest UA plus Web Bot Auth signing),CONFORMANCE,area covered by passing tests (not checked per row)
+F0160,webfold,Web Bot Auth signer (draft-ietf-webbotauth-httpsig-protocol),CONFORMANCE,area covered by passing tests (not checked per row)
+F0161,webfold,Residential proxy resolver (feature residential-proxy),UNMEASURED,not exercised this session
+F0162,webfold,Residential session manager (sticky sessions and auto-rotation),UNMEASURED,not exercised this session
+F0163,webfold,ProxyTarget static/country/zip on BrowserConfig,UNMEASURED,not exercised this session
+F0164,webfold,Egress classes in route policy (Direct/datacentre/residential/Tor) with per-host opt-in,CONFORMANCE,area covered by passing tests (not checked per row)
+F0165,webfold,"FlareSolverr-compatible binary (flaresolverr, POST /v1, GET /health, /metrics)",BLOCKED,index says blocked
+F0166,webfold,"Network authority adapter (SSRF hop guard, DNS pinning, credential scoping)",CONFORMANCE,area covered by passing tests (not checked per row)
+F0167,webfold,"robots.txt policy per RFC 9309 (route-keyed cache, 5-redirect cap, 5xx disallow)",CONFORMANCE,area covered by passing tests (not checked per row)
+F0168,webfold,"Native fetch backend (rustls, system CA, FetchBackend trait, Workers target)",CONFORMANCE,not exercised this session
+F0169,webfold,"HTTP cache (cache-control, Vary, ETag/Last-Modified revalidation, quota eviction)",CONFORMANCE,area covered by passing tests (not checked per row)
+F0170,webfold,Landlock sandbox for untrusted-document parsing (feature sandbox),CONFORMANCE,area covered by passing tests (not checked per row)
+F0171,webfold,PII detection and redaction (EMAIL/IP/AU phone/credit card Luhn/TFN/Medicare/ABN),CONFORMANCE,area covered by passing tests (not checked per row)
+F0172,webfold,"AI-writing tell detector (35 patterns, tells check)",CONFORMANCE,area covered by passing tests (not checked per row)
+F0173,webfold,"Security header, tech-stack, DNS, WHOIS and SSL chain checks",CONFORMANCE,area covered by passing tests (not checked per row)
+F0174,webfold,SEO extraction (title/meta/OG/Twitter/headings tree/JSON-LD/canonical/hreflang),UNMEASURED,not exercised this session
+F0175,webfold,Brand asset extraction,UNMEASURED,not exercised this session
+F0176,webfold,ChangeWatch (changedetection.io analogue),UNMEASURED,not exercised this session
+F0177,webfold,"Citation Statement (content-addressed, byte-range grounded)",CONFORMANCE,area covered by passing tests (not checked per row)
+F0178,webfold,Claim ledger (Grounded/Computed/Exhausted/Unsupported),UNMEASURED,not exercised this session
+F0179,webfold,Document tree (PageIndex-style vectorless BM25 beam walk),UNMEASURED,not exercised this session
+F0180,webfold,Site evidence ledger and registry recommender,UNMEASURED,not exercised this session
+F0181,webfold,Verified recovery engine and promotion registry,CONFORMANCE,area covered by passing tests (not checked per row)
+F0182,webfold,Lean proof suite (149 declarations) and extracted kernels,CONFORMANCE,not exercised this session
+F0183,webfold,SERP engine parser: baidu,CONFORMANCE,area covered by passing tests (not checked per row)
+F0184,webfold,SERP engine parser: bing,CONFORMANCE,area covered by passing tests (not checked per row)
+F0185,webfold,SERP engine parser: duckduckgo,CONFORMANCE,area covered by passing tests (not checked per row)
+F0186,webfold,SERP engine parser: ecosia,CONFORMANCE,area covered by passing tests (not checked per row)
+F0187,webfold,SERP engine parser: google,CONFORMANCE,area covered by passing tests (not checked per row)
+F0188,webfold,SERP engine parser: yandex,CONFORMANCE,area covered by passing tests (not checked per row)
+F0189,webfold,Search API engine: wikipedia,CONFORMANCE,area covered by passing tests (not checked per row)
+F0190,webfold,Search API engine: openalex,UNMEASURED,not exercised this session
+F0191,webfold,Search API engine: arxiv,CONFORMANCE,area covered by passing tests (not checked per row)
+F0192,webfold,Search API engine: hn,CONFORMANCE,area covered by passing tests (not checked per row)
+F0193,webfold,Search API engine: crossref,CONFORMANCE,area covered by passing tests (not checked per row)
+F0194,webfold,Search profiles web / tech / academic / all,UNMEASURED,not exercised this session
+F0195,webfold,Search backend selector (ddg / bing / ecosia / auto),UNMEASURED,not exercised this session
+F0196,webfold,Social platform route: xiaohongshu,UNMEASURED,not exercised this session
+F0197,webfold,Social platform route: bilibili,UNMEASURED,not exercised this session
+F0198,webfold,Social platform route: douyin,UNMEASURED,not exercised this session
+F0199,webfold,Social platform route: kuaishou,UNMEASURED,not exercised this session
+F0200,webfold,Social platform route: weibo,UNMEASURED,not exercised this session
+F0201,webfold,Social platform route: tieba,UNMEASURED,not exercised this session
+F0202,webfold,Social platform route: zhihu,UNMEASURED,not exercised this session
+F0203,webfold,Social platform route: twitter,UNMEASURED,not exercised this session
+F0204,webfold,Social platform route: reddit,UNMEASURED,not exercised this session
+F0205,webfold,Social platform route: youtube,UNMEASURED,not exercised this session
+F0206,webfold,Social platform route: github,UNMEASURED,not exercised this session
+F0207,webfold,Social platform route: linkedin,UNMEASURED,not exercised this session
+F0208,webfold,Social platform route: v2ex,UNMEASURED,not exercised this session
+F0209,webfold,Social platform route: xueqiu,UNMEASURED,not exercised this session
+F0210,webfold,Social platform route: xiaoyuzhou,UNMEASURED,not exercised this session
+F0211,webfold,Social platform route: rss,UNMEASURED,not exercised this session
+F0212,webfold,Social platform route: exa_search,UNMEASURED,not exercised this session
+F0213,webfold,Social platform route: instagram,UNMEASURED,not exercised this session
+F0214,webfold,Social platform route: web,UNMEASURED,not exercised this session
+F0215,webfold,"WARC writer: four record types per capture (warcinfo, request, response, metadata)",CONFORMANCE,area covered by passing tests (not checked per row)
+F0216,webfold,WARC CDX sidecar (8-column with true byte ranges) and .idx full record index,CONFORMANCE,area covered by passing tests (not checked per row)
+F0217,webfold,"WARC reader (plain and gz, both shapes) and parallel reader",CONFORMANCE,area covered by passing tests (not checked per row)
+F0218,webfold,WARC HTTP block parsing and random record ids,CONFORMANCE,area covered by passing tests (not checked per row)
+F0219,webfold,Capture classification: TLP label and retention days in WARC metadata,CONFORMANCE,area covered by passing tests (not checked per row)
+F0220,webfold,Tor transport (Arti),BLOCKED,index says blocked
+F0221,webfold,"Crawl mode: streaming async crawl with progress, retries, metrics",DIRECTIONAL,not exercised this session
+F0222,webfold,Crawl mode: batch scrape with concurrency bound,UNMEASURED,not exercised this session
+F0223,webfold,Crawl mode: sitemap discovery with index recursion,UNMEASURED,not exercised this session
+F0224,webfold,"Crawl mode: news/feed crawl (RSS 2.0, Atom, sitemap, Google-News sitemap)",UNMEASURED,not exercised this session
+F0225,webfold,Crawl mode: social graph crawl,UNMEASURED,not exercised this session
+F0226,webfold,Crawl mode: local crawl index with inverted postings and RRF module,DIRECTIONAL,not exercised this session
+F0227,webfold,"AU open-data connectors (au_l0: CKAN, ABR bulk extract, ASIC)",UNMEASURED,not exercised this session
+F0228,webfold,"AU universities and research harvest (au_l2: OAI-PMH, Dublin Core mapper, rights gate)",MEASURED,not exercised this session
+F0229,webfold,Engine: in-process JS/DOM via lift-fold-eval (no V8),BLOCKED,index says blocked
+F0230,webfold,"Renderer: deterministic page layout and paint (flex/grid/float/bidi/linebreak, bundled fonts, WebP/SVG)",CONFORMANCE,area covered by passing tests (not checked per row)
+F0231,webfold,htmlfold / pdfcn: browserless PDF from HTML and indentation templates,CONFORMANCE,area covered by passing tests (not checked per row)
+F0232,webfold,"Optional LLM modules (summarize, extract_structured via OpenAI-compatible endpoint)",UNMEASURED,not exercised this session
+F0233,webfold,Webfold product scanner binary (webfold-scanner fetch/scan/discover),DIRECTIONAL,not exercised this session
+F0234,webfold,Scan planner and SYN builder (feature scan-raw),CONFORMANCE,area covered by passing tests (not checked per row)
+F0235,webfold,"Bench lane: HTML to Markdown cold/hot vs Firecrawl html-extractor (Track A, L1)",MEASURED,attempted: harness does not build from a clean checkout
+F0236,webfold,Bench lane: documents to Markdown vs Firecrawl anydoc (Track B),MEASURED,attempted: harness does not build from a clean checkout
+F0237,webfold,Bench lane: document cache cold/hot (Track D),MEASURED,attempted: harness does not build from a clean checkout
+F0238,webfold,Bench lane: document throughput by workers (Track E),MEASURED,attempted: harness does not build from a clean checkout
+F0239,webfold,"Bench lane: documents vs incumbents (F.7: Pandoc, MarkItDown)",MEASURED,attempted: harness does not build from a clean checkout
+F0240,webfold,"Bench lane: PDF to text and OCR vs pdftotext, MarkItDown, Tesseract (L6)",MEASURED,attempted: harness does not build from a clean checkout
+F0241,webfold,"Bench lane: SERP parser vs OpenSERP (L11, six engines)",CONFORMANCE,not exercised this session
+F0242,webfold,"Bench lane: local-HTTP crawl vs Crawl4AI (T2, L8)",DIRECTIONAL,not exercised this session
+F0243,webfold,"Bench lane: browser workflow vs Maxun (T3/T4, L9 part B)",DIRECTIONAL,not exercised this session
+F0244,webfold,Bench lane: Firecrawl converter component (L9 part A),DIRECTIONAL,not exercised this session
+F0245,webfold,Bench lane: browser sessions vs Steel (L10),MEASURED,not exercised this session
+F0246,webfold,Bench lane: NEEDLE live-search pipeline (L15),UNMEASURED,not exercised this session
+F0247,webfold,Bench lane: DevDex / voidaccess offline dark-web IOC H2H (L14),MEASURED,not exercised this session
+F0248,webfold,Bench lane: capability probe of peers,MEASURED,not exercised this session
+F0249,webfold,"Bench lane: contract checks (SERP normalisation, dynamic workflow)",CONFORMANCE,"ran this session, passing"
+F0250,webfold,Bench lane: robustness R1-R10 with k6 (smoke/normal/stability/recovery/spike),MEASURED,not exercised this session
+F0251,webfold,"Bench lane: external main-content evaluation (ScrapingHub, WCXB, WCEB 8 subsets, DANIEL, WebMainBench 545, Polish sets)",MEASURED,not exercised this session
+F0252,webfold,Bench lane: WCXB (Web Content eXtraction Benchmark) adapter,MEASURED,"ran this session, passing"
+F0253,webfold,Bench lane: structured HTML head-to-head harness (structured-h2h),CONFORMANCE,attempted: harness does not build from a clean checkout
+F0254,webfold,Bench lane: tas-media-proxy cold/hot (L4/L5),MEASURED,not exercised this session
+F0255,webfold,Bench lane: microbench (peak RSS / wall of scrape and headless run),DIRECTIONAL,not exercised this session
+F0256,webfold,"Bench lane: chaos stack (webfold + rustfs + toxiproxy, docker-compose)",UNMEASURED,not exercised this session
+F0257,webfold,"Bench lane: stealth surface probes (TLS ClientHello JA3, navigator surface, CDP, engine isolation)",MEASURED,not exercised this session
+F0258,webfold,Bench lane: stealth parity plan (P0.1/P0.2),CLAIM-ONLY,not exercised this session
+F0259,webfold,"Bench lane: parity harness inventory, matrix and regression plan",CONFORMANCE,not exercised this session
+F0260,webfold,Bench lane: parity refresh bundle 2026-09-30,MEASURED,not exercised this session
+F0261,webfold,Bench lane: governance conformance (ptyktos-governance-check),MEASURED,not exercised this session
+F0262,webfold,Bench lane: WARC micro-benchmark (bench/benches/warc_bench),UNMEASURED,not exercised this session
+F0263,webfold,"Peer lane (designed, not run): ARCHIVE-LANE A-1..A-3 plus Common Crawl ingest",UNMEASURED,not exercised this session
+F0264,webfold,Peer lane (designed): TLS impersonation and stealth browsers (LANES-EXTENSION),UNMEASURED,not exercised this session
+F0265,webfold,"Peer lane (scanned): CTI cti@v1 pack across MISP, OpenCTI, ransomware.live, TorBot, darc",DIRECTIONAL,not exercised this session
+F0266,webfold,"Peer lane (scanned): internet-scan pack (ZMap, ZGrab2, ZDNS, masscan, nmap, recog, JARM/JA4, MaxMind, IVRE)",DIRECTIONAL,not exercised this session
+F0267,webfold,Peer lane docs: SCANNER-PARITY / SCANNER-CLEANROOM-PLAN / SCANNER-TEST-HARNESS,CLAIM-ONLY,not exercised this session
+F0268,webfold,Peer lane: verify_darkweb_chain.sh,UNMEASURED,not exercised this session
+F0269,webfold,"Bench lane: Lexbench-Headless-Browser upstream (1,928 tasks, 13 browser tools)",UNMEASURED,not exercised this session
+F0270,webfold,"Docs: sovereign hosting, cost model, SRE runbook, tuning, performance SWOT vs Cloudflare Browser Run",CLAIM-ONLY,not exercised this session
+F0271,webfold,Research: WEBFOLD-FINDINGS and NEXT-BENCHES-HUBRIS,CLAIM-ONLY,not exercised this session
+F0346,superdocuments,Converter format: DOCX/DOCM,MEASURED,area covered by passing tests (not checked per row)
+F0347,superdocuments,Converter format: PPTX,MEASURED,area covered by passing tests (not checked per row)
+F0348,superdocuments,Converter format: XLSX/XLSM,MEASURED,area covered by passing tests (not checked per row)
+F0349,superdocuments,Converter format: XLSB,MEASURED,area covered by passing tests (not checked per row)
+F0350,superdocuments,Converter format: ODT/ODP,MEASURED,area covered by passing tests (not checked per row)
+F0351,superdocuments,Converter format: ODS,MEASURED,area covered by passing tests (not checked per row)
+F0352,superdocuments,Converter format: EPUB,MEASURED,area covered by passing tests (not checked per row)
+F0353,superdocuments,Converter format: RTF,MEASURED,area covered by passing tests (not checked per row)
+F0354,superdocuments,Converter format: CSV,MEASURED,"ran this session, passing"
+F0355,superdocuments,Converter format: HTML/HTM,MEASURED,"ran this session, passing"
+F0356,superdocuments,Converter format: TXT/MD,MEASURED,"ran this session, passing"
+F0357,superdocuments,Converter format: legacy XLS (explicitly unsupported here),CONFORMANCE,area covered by passing tests (not checked per row)
+F0358,superdocuments,Converter: unsupported extension refusal,CONFORMANCE,area covered by passing tests (not checked per row)
+F0359,superdocuments,Streaming conversion (convert_streaming) for CSV/DOCX/XLSX,MEASURED,area covered by passing tests (not checked per row)
+F0360,superdocuments,"Document fold cache (convert_cached, fingerprint_bytes, hit/miss counters)",MEASURED,area covered by passing tests (not checked per row)
+F0361,superdocuments,"HTML to Markdown extractor (to_blocks, render, Template, links, resolve, chunk_markdown, parse)",MEASURED,"ran this session, passing"
+F0362,superdocuments,"EPUB reader (container.xml, OPF, manifest, spine)",CONFORMANCE,area covered by passing tests (not checked per row)
+F0363,superdocuments,"PDF native text extraction (in-process parser, bounded 256 MiB, panic containment)",MEASURED,"ran this session, passing"
+F0364,superdocuments,"PDF OCR fallback via Poppler + Tesseract (OcrOptions: languages, max_pages 20, max_image_dimension 2400, timeout 120 s)",MEASURED,"ran this session, passing"
+F0365,superdocuments,"PDF AcroForm repair (lopdf, from LiteParse)",UNMEASURED,not exercised this session
+F0366,superdocuments,PDF page complexity heuristic (page_walker),UNMEASURED,not exercised this session
+F0367,superdocuments,"PDF metadata, outline and complexity APIs; embedded image extraction (feature images)",UNMEASURED,not exercised this session
+F0368,superdocuments,"DocumentGraph (regions with page/bbox/source provenance; from_native, from_ocr_markdown)",CONFORMANCE,area covered by passing tests (not checked per row)
+F0369,superdocuments,Feature framefold / framefold-js,UNMEASURED,not exercised this session
+F0370,superdocuments,Feature media-codecs (transcode re-export),UNMEASURED,not exercised this session
+F0371,superdocuments,"Test fixtures: 8 PDFs with expected text (borderless-table, two-column, rotated, scanned, mixed...)",CONFORMANCE,area covered by passing tests (not checked per row)
+F0372,superdocuments-bench,"OCR bench harness: three-column scoring (quality CER+graph fidelity, latency, cost RSS)",UNMEASURED,"ran this session, passing"
+F0373,superdocuments-bench,OCR bench target: candle-qwen2.5-vl,UNMEASURED,not exercised this session
+F0374,superdocuments-bench,OCR bench target: ai-gateway,UNMEASURED,not exercised this session
+F0375,superdocuments-bench,OCR bench target: litellm,UNMEASURED,not exercised this session
+F0376,superdocuments-bench,OCR bench target: bifrost,UNMEASURED,not exercised this session
+F0377,superdocuments-bench,OCR bench target: portkey,UNMEASURED,not exercised this session
+F0378,superdocuments-bench,OCR bench target: sglang-ocr,UNMEASURED,not exercised this session
+F0379,superdocuments-bench,OCR bench target: vllm-ocr,UNMEASURED,not exercised this session
+F0380,superdocuments-bench,OCR bench target: liteparse,UNMEASURED,not exercised this session
+F0381,superdocuments-bench,OCR bench target: parse-bench,UNMEASURED,not exercised this session
+F0382,superdocuments-bench,OCR bench target: marker,UNMEASURED,not exercised this session
+F0383,superdocuments-bench,OCR bench target: docling,UNMEASURED,not exercised this session
+F0384,superdocuments-bench,OCR bench target: surya-ocr,UNMEASURED,not exercised this session
+F0385,superdocuments-bench,OCR bench target: candle-qwen-serve,UNMEASURED,not exercised this session
+F0386,superdocuments-bench,OCR bench target: llama-cpp-server,UNMEASURED,not exercised this session
+F0387,superdocuments-bench,OCR bench target: peregrine-ng,UNMEASURED,not exercised this session
+F0388,superdocuments-bench,OCR bench target: modelfold-serve,UNMEASURED,not exercised this session
+F0389,superdocuments-bench,OCR bench TTFT/ITL lane (--ttft-requests N via guidellm),UNMEASURED,not exercised this session
+F0390,superdocuments-bench,"candle-serve stub service (/v1/models, /v1/chat/completions)",CLAIM-ONLY,not exercised this session
+F0391,superdocuments-bench,"Deployment: Alpine and CUDA-slim Dockerfiles, compose files, systemd unit",UNMEASURED,not exercised this session
+F1832,webfold,"EE boundary retirement (bench/tests/ee_boundary.rs, bench/docs/EE-BOUNDARY.md)",UNMEASURED,not exercised this session
+F1833,webfold,"Nix flake re-pin layer (PR #107, stacked on #108)",CONFORMANCE,not exercised this session
+F1835,webfold,"Trained main-content selection (PR #99, branch claude/webfold-main-select)",MEASURED,"ran this session, passing"
+F1836,webfold,WCXB evidence harness (PR #25 merged 2026-10-23 08:33 UTC),MEASURED,"ran this session, passing"
+F1837,webfold,W4 WARC capture + inverted index + MCP tool webfold_capture,CLAIM-ONLY,not exercised this session
+F1838,webfold,--render mode upstream-proxy support (proposed),UNMEASURED,not exercised this session
+F1839,webfold,Cookie-wall/PoW pages (PubMed) not fetchable by plain scrape,BLOCKED,index says blocked

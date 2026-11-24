@@ -1,0 +1,470 @@
+{
+ "typeof Worker!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof SharedWorker!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof WebAssembly!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof OffscreenCanvas!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof HTMLCanvasElement!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof ImageData!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof ImageBitmap!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof createImageBitmap!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof IntersectionObserver!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof ResizeObserver!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof MutationObserver!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof PerformanceObserver!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof BroadcastChannel!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof MessageChannel!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof structuredClone!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof queueMicrotask!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof requestAnimationFrame!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof requestIdleCallback!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof IndexedDB!=='undefined'": {
+  "chrome": false,
+  "webfold": false
+ },
+ "typeof indexedDB!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof caches!=='undefined'": {
+  "chrome": false,
+  "webfold": true
+ },
+ "typeof CacheStorage!=='undefined'": {
+  "chrome": false,
+  "webfold": false
+ },
+ "typeof crypto.subtle!=='undefined'": {
+  "chrome": false,
+  "webfold": true
+ },
+ "typeof TextEncoder!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof TextDecoder!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof URL!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof URLSearchParams!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof AbortController!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof FormData!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof Blob!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof File!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof FileReader!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof FileList!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof Headers!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof Request!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof Response!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof ReadableStream!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof WritableStream!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof TransformStream!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof CompressionStream!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof DecompressionStream!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof Intl!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof Temporal!=='undefined'": {
+  "chrome": false,
+  "webfold": false
+ },
+ "typeof WeakRef!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof FinalizationRegistry!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof Atomics!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof SharedArrayBuffer!=='undefined'": {
+  "chrome": false,
+  "webfold": false
+ },
+ "typeof customElements!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof ShadowRoot!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof HTMLTemplateElement!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof HTMLSlotElement!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof Range!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof Selection!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof DOMParser!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof XMLSerializer!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof XPathEvaluator!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof XSLTProcessor!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof CSSStyleSheet!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof CSS.supports!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof matchMedia!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof getComputedStyle!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof IntersectionObserverEntry!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof Notification!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof PushManager!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof navigator.serviceWorker!=='undefined'": {
+  "chrome": false,
+  "webfold": true
+ },
+ "typeof navigator.clipboard!=='undefined'": {
+  "chrome": false,
+  "webfold": true
+ },
+ "typeof navigator.geolocation!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof navigator.mediaDevices!=='undefined'": {
+  "chrome": false,
+  "webfold": false
+ },
+ "typeof navigator.permissions!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof navigator.storage!=='undefined'": {
+  "chrome": false,
+  "webfold": false
+ },
+ "typeof navigator.locks!=='undefined'": {
+  "chrome": false,
+  "webfold": false
+ },
+ "typeof navigator.userAgentData!=='undefined'": {
+  "chrome": false,
+  "webfold": false
+ },
+ "typeof navigator.hardwareConcurrency!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof speechSynthesis!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof RTCPeerConnection!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof MediaRecorder!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof AudioContext!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof Audio!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof HTMLVideoElement!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof HTMLAudioElement!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof WebGLRenderingContext!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof WebGL2RenderingContext!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof GPU!=='undefined'": {
+  "chrome": false,
+  "webfold": false
+ },
+ "typeof navigator.gpu!=='undefined'": {
+  "chrome": false,
+  "webfold": false
+ },
+ "typeof EventSource!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof WebSocket!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof WebTransport!=='undefined'": {
+  "chrome": false,
+  "webfold": false
+ },
+ "typeof history.pushState!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof Navigation!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof navigation!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof PaymentRequest!=='undefined'": {
+  "chrome": false,
+  "webfold": false
+ },
+ "typeof CredentialsContainer!=='undefined'": {
+  "chrome": false,
+  "webfold": false
+ },
+ "typeof navigator.credentials!=='undefined'": {
+  "chrome": false,
+  "webfold": false
+ },
+ "typeof FontFace!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof document.fonts!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof document.startViewTransition!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof Highlight!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "typeof CSS.registerProperty!=='undefined'": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof trustedTypes!=='undefined'": {
+  "chrome": true,
+  "webfold": false
+ },
+ "(()=>{var c=document.createElement('canvas');return !!(c.getContext&&c.getContext('2d'))})()": {
+  "chrome": true,
+  "webfold": false
+ },
+ "(()=>{var c=document.createElement('canvas');var x=c.getContext('2d');x.fillStyle='#f00';x.fillRect(0,0,2,2);return x.getImageData(0,0,1,1).data[0]===255})()": {
+  "chrome": true,
+  "webfold": false
+ },
+ "(()=>{try{return new Worker(URL.createObjectURL(new Blob(['postMessage(1)'])))instanceof Worker}catch(e){return false}})()": {
+  "chrome": true,
+  "webfold": false
+ },
+ "(()=>{try{return WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0]))}catch(e){return false}})()": {
+  "chrome": true,
+  "webfold": false
+ },
+ "(()=>{class A{#p=1;static s=2;get p(){return this.#p}};return new A().p===1&&A.s===2})()": {
+  "chrome": true,
+  "webfold": true
+ },
+ "(()=>{try{return eval('async function f(){await 1}; 1??2; 1n+1n')===2n}catch(e){return false}})()": {
+  "chrome": true,
+  "webfold": false
+ },
+ "[3,1,2].toSorted().join()==='1,2,3'&&Object.groupBy([1,2],x=>x%2?'o':'e').o[0]===1": {
+  "chrome": true,
+  "webfold": true
+ },
+ "(()=>{var d=document.createElement('div');d.attachShadow({mode:'open'}).innerHTML='<b>x</b>';return d.shadowRoot.querySelector('b').textContent==='x'})()": {
+  "chrome": true,
+  "webfold": true
+ },
+ "(()=>{class E extends HTMLElement{};customElements.define('x-e',E);return document.createElement('x-e') instanceof E})()": {
+  "chrome": true,
+  "webfold": true
+ },
+ "(()=>{var d=document.createElement('div');document.body.appendChild(d);d.style.cssText='width:50px;height:20px';var r=d.getBoundingClientRect();return r.width===50&&r.height===20})()": {
+  "chrome": true,
+  "webfold": true
+ },
+ "(()=>{var d=document.createElement('div');d.style.cssText='display:grid;grid-template-columns:1fr 2fr;width:300px';d.innerHTML='<i>a</i><i>b</i>';document.body.appendChild(d);var k=d.children;return Math.abs(k[1].getBoundingClientRect().width-200)<1})()": {
+  "chrome": true,
+  "webfold": true
+ },
+ "(()=>{var d=document.createElement('div');d.style.cssText='width:100px;--w:40px;width:calc(var(--w) + 10px)';document.body.appendChild(d);return d.getBoundingClientRect().width===50})()": {
+  "chrome": true,
+  "webfold": false
+ },
+ "(()=>{var d=document.createElement('div');d.style.cssText='position:sticky;top:0';return getComputedStyle(d).position==='sticky'})()": {
+  "chrome": false,
+  "webfold": true
+ },
+ "matchMedia('(min-width: 1px)').matches===true": {
+  "chrome": true,
+  "webfold": true
+ },
+ "(()=>{var s=document.createElement('style');s.textContent='p::before{content:\"x\"}';document.head.appendChild(s);return getComputedStyle(document.body,'::before')!==null})()": {
+  "chrome": true,
+  "webfold": true
+ },
+ "(()=>{var i=new Image();return typeof i.decode==='function'})()": {
+  "chrome": true,
+  "webfold": false
+ },
+ "(()=>{var m=new MutationObserver(()=>{});m.observe(document.body,{childList:true});return true})()": {
+  "chrome": true,
+  "webfold": true
+ },
+ "typeof document.createElement('video').canPlayType==='function'&&document.createElement('video').canPlayType('video/mp4')!==undefined": {
+  "chrome": true,
+  "webfold": false
+ }
+}
