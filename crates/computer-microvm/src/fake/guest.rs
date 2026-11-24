@@ -112,7 +112,9 @@ impl FakeGuest {
                 .name("fake-guest-stderr".into())
                 .spawn(move || {
                     for line in BufReader::new(e).lines().map_while(Result::ok) {
-                        let mut seen = sink.lock().expect("stderr sink");
+                        let mut seen = sink
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
                         if seen.len() == 20 {
                             seen.remove(0);
                         }
@@ -132,7 +134,7 @@ impl FakeGuest {
             let _ = child.wait();
             let detail = stderr
                 .and_then(|s| {
-                    let seen = s.lock().expect("stderr sink");
+                    let seen = s.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                     (!seen.is_empty()).then(|| seen.join("; "))
                 })
                 .unwrap_or_else(|| "no stderr from the agent".into());
