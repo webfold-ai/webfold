@@ -71,6 +71,14 @@ pub fn write_wrapper(dir: &Path, extra_env: &[(&str, &str)], fault: &Path, kind:
         "export FAKE_VMM_FAULT_DIR='{}'\n",
         fault.display()
     ));
+    // The VMM is spawned with a cleared environment, so this script is how a value reaches it — the
+    // same way FAKE_VMM_AGENT does. The guest’s display needs an Xvfb that may live outside /usr/bin
+    // (nix, a container, a pinned toolchain); WEBFOLD_XVFB names it, and the fake guest forwards it
+    // on to the agent. Exported only when set, so the default stays the default.
+    match std::env::var("WEBFOLD_XVFB") {
+        Ok(p) if !p.is_empty() => s.push_str(&format!("export WEBFOLD_XVFB='{p}'\n")),
+        _ => {}
+    }
     for (k, v) in extra_env {
         s.push_str(&format!("export {k}='{v}'\n"));
     }
