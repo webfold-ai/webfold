@@ -164,12 +164,29 @@ walk — the edge face we already have.
    **chained**, never parallel-merged (**L2**). The manifest is the chain head: each segment
    commits its predecessor's hash, so a partial corpus is a **prefix**, not a corrupt whole, and
    the build resumes at the first segment whose hash does not match.
-3. **Store it in S3 (Cloudflare R2, Wasabi).** Not started. **How:** the lake's segment format is
-   the unit of object storage: an immutable, content-addressed segment per object, a manifest
-   object for the chain head, and the object store is **one more `SegmentStore` implementation**
-   beside the filesystem one — not a second story. R2 and Wasabi differ in endpoint, auth and
-   egress; everything else is the same code path, so the interface is chosen by the **capability**
-   (list, conditional put, range read), not by the vendor.
+3. **Store it in S3 (Cloudflare R2, Wasabi).** **The wire already exists — I had this wrong.**
+   `iotadb/src/s3.rs` is the **S3-compatible object store face** over lorelake: `GET`/`PUT`/`HEAD`/
+   `DELETE`/`ListBuckets`/`CreateBucket`/`ListObjects` routed under `/s3/`, with **snapshot
+   isolation** rather than a `Mutex` (`Versioned<Lorelake>`: pin an `Arc` per read, clone-and-
+   publish per write). `iotadb/src/s3_loop.rs` is the **manifest-driven S3 loop** (G4): **PUBLISH**
+   puts every chunk as `chunks/<hash>` (the chunk hash *is* the object key), the manifest as
+   `manifests/<hash>` (one TSV line `<hash>\t<parents>\t<total_bytes>\t<chunks>\t<toc>` — the
+   same shape `seal_to_dir` writes on disk), and the ref as `refs/<name>`, updating the ref with an
+   **atomic compare-and-swap** (`If-Match: <etag>`, `If-None-Match: *` on first creation) — the
+   conditional verbs are signed at the SigV4 layer because hashtrinity's client does not expose
+   them, and hashtrinity is not edited. **REPLICATE** lists the manifests and refs, fast-forwards
+   the local ref with `Lorelake::is_ancestor_in` (divergence is reported, never overwritten),
+   computes `missing_chunks`, fetches only those with keep-alive range GETs, and **re-hashes every
+   fetched chunk (BLAKE3)** and refuses a mismatch loudly. **COLD START** fetches only the manifest
+   and the ref, registers chunks lazily, and serves a read by fetching only the chunks the query
+   needs (the manifest's TOC zone maps prune before a byte is read). The client is
+   endpoint-parameterised (`with_endpoint`, `with_allow_http`, path-style buckets), so any
+   S3-compatible provider is one configuration away; `StoreCapabilities` is **probed at startup**
+   and the store's *actual* guarantee is named rather than assumed. lorelake's own docs name
+   "garage / rustfs / wasabi — anything `transport::sync::s3::S3` speaks". **What is not located
+   in the trees I read is the multi-provider *aggregation* itself** (spreading or failing over
+   across several stores): I did not find it in `iotadb/src`, and it is probably in `transport` or
+   the conduit overlay mesh. That is now recorded as a question, not as an absence.
 4. **Flesh out Lorelake so it is usable** — §5.
 
 ---
@@ -236,7 +253,7 @@ misreading it. "five faces, one `Table`, one `.seed`, no engine zoo."
 | gap | why it blocks use | the recipe |
 |---|---|---|
 | **G0: the ontology manifests come out empty and the seal errors are swallowed** | a seal that silently seals nothing is worse than no seal: the reader cannot tell an empty lake from a broken one | the failing test first; then the error must **surface** — `seal_to_dir` already returns `io::Result<SealReport>` with `chunks_written`/`chunks_skipped`/`refs_diverged`, so the fix is that the *caller* stops swallowing it and the manifest stops being empty; the `Defect` seam is how the negative control is done |
-| **the lake's shape is a directory tree, and the object store is not a directory** | `chunks/` + three index files, staged temp files, bucket directories, atomic rename — none of that exists on R2 or Wasabi | the seam is **`ChunkStore`** (a trait) for the bulk **and** a second seam for the *index* — the three index files are rewritten wholesale for atomicity, and on an object store that is a **conditional put** (If-Match on the manifest etag). R2 and Wasabi are both S3-compatible, so one code path with a different endpoint |
+| **the multi-provider aggregation is not located** | the S3 *face* and the manifest-driven *loop* exist; what spreads or fails over across several stores is not in `iotadb/src` | **a question for the owner, not a gap to invent**: it is most likely in `transport::sync::s3` or the conduit overlay mesh (the S3 face's own header says "the overlay mesh provides distributed transport"). The loop's `StoreCapabilities` probing and the endpoint-parameterised client are the two pieces the aggregation would sit on |
 | **no CLI** | there is no way to seal, open, verify or inspect a lake without writing Rust | `lake seal`, `lake open`, `lake verify`, `lake stats` — thin wrappers over the same library the server uses |
 | **the corpus builder is not resumable at fragment granularity** | an interrupted build leaves nothing usable (G0's root cause) | the builder's plan is a **diff** of ideal against actual — the exa-d shape (§6.3) — and the unit is the **version** (a chunk list) with `Version::content_hash` as the identity, so a partial build is a prefix of the chain |
 | **the corpus has no column-level unit** | exa-d's "surgical updates" patch **one column of one fragment**; our unit is the version, so changing one derived column rewrites the version | the *ontology* gives us the typed-column contract to declare them: `ObjectType` is the column, `PropertyType` on its `rdfs:domain` with `rdfs:range` as the `FieldType` is the typed dependency. This is the ontology turn (P4) arriving from the storage side |
@@ -381,6 +398,19 @@ the Ray Data dependency is not ours; and their typed-column contract system is *
 import their framework — it is a specification we can satisfy with what we already lift.
 
 ---
+
+## 7.1 The rule this document broke twice, and now obeys
+
+**Read the code before writing about it.** Two sections of this document were first written from
+the *roadmap* and the *operately descriptions* — and both were wrong in specifics: the lake's
+format (`.seed` is specified byte for byte; BLAKE3 `Version::content_hash` was already
+content-plus-parent; the seal already reports; the S3 wire already exists with the conditional
+PUT, the chunk-hash-as-key and the re-hash-on-fetch). The corrections were worth more than the
+first draft, because reading the code is what produced them.
+
+So: **every claim about an existing thing in this document names the file it came from**, and
+anything I could not locate is recorded as a **question or a gap**, never as an absence. A claim
+without a file reference is a hypothesis, and the evidence grades say so.
 
 ## 8. The order, and the discipline
 
