@@ -1,6 +1,5 @@
 //! The interpreter's state: scopes, control flow, the run environment and `Interp` itself (the evaluator is `eval.rs`).
 
-use super::objects::Found;
 use super::value::*;
 use crate::engine::Engine;
 use std::cell::RefCell;

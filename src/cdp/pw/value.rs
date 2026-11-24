@@ -145,6 +145,9 @@ pub(super) enum Kind {
 // `eval.rs`) does not let its fields drop recursively: it moves the objects and scopes it holds onto a per-thread list,
 // and the outermost drop frees that list in a loop. The cost per object is one scan of its fields.
 
+// The tuple fields are never read: the list exists so that a value is *dropped* in one pass
+// at the outermost frame (see the note above), not so that anything reads it back.
+#[allow(dead_code)]
 pub(super) enum Doomed {
     V(V),
     Scope(super::eval::ScopeRef),

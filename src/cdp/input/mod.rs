@@ -17,7 +17,6 @@ pub(super) use forms::{
 };
 pub(crate) use forms::{
     click_default, parse_postback, plan_postback, plan_submission, postback_form, ClickDefault,
-    Submission,
 };
 pub(in crate::cdp) use forms::{form_controls, is_submit_control, owner_form, send_form};
 pub(super) use keyboard::{

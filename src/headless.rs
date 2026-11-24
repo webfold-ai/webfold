@@ -1395,6 +1395,8 @@ pub(crate) fn build_document_checked(html: &str, base_uri: &str) -> (Document, b
 
 /// The encoding of a document served with `headers` and `body` (WHATWG HTML "determine the encoding"): a byte order
 /// mark, else the `charset` of the Content-Type header, else a `<meta>` prescan of the first 1024 bytes, else UTF-8.
+// Kept for its test module: the production decode path is src/charset.rs::decode.
+#[allow(dead_code)]
 pub(crate) fn document_encoding(
     headers: &[(String, String)],
     body: &[u8],
@@ -1436,6 +1438,8 @@ pub(crate) fn decode_document(
 }
 
 /// The label of a `charset=` parameter in a Content-Type value or a `<meta>` content attribute.
+// Kept for its test module: the production decode path is src/charset.rs::decode.
+#[allow(dead_code)]
 fn charset_label(s: &str) -> Option<String> {
     let lower = s.to_ascii_lowercase();
     let at = lower.find("charset=")? + "charset=".len();
@@ -1449,6 +1453,8 @@ fn charset_label(s: &str) -> Option<String> {
 }
 
 /// The charset a `<meta charset>` or `<meta http-equiv=Content-Type content>` in `bytes` declares, first one wins.
+// Kept for its test module: the production decode path is src/charset.rs::decode.
+#[allow(dead_code)]
 fn meta_charset(bytes: &[u8]) -> Option<String> {
     let lower = bytes.to_ascii_lowercase();
     let mut from = 0;
@@ -1474,6 +1480,8 @@ fn meta_charset(bytes: &[u8]) -> Option<String> {
 }
 
 /// The `name=value` pairs of a tag's attribute text (values may be quoted or bare; names are lower-cased by the caller).
+// Kept for its test module: the production decode path is src/charset.rs::decode.
+#[allow(dead_code)]
 fn tag_attrs(tag: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut rest = tag;

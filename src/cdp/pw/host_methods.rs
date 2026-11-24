@@ -996,7 +996,7 @@ impl Interp<'_> {
         enum Plan {
             FileInput(usize),
             Link(String),
-            Toggle(usize, bool),
+            Toggle(usize),
             Submit(usize, usize),
             None,
         }
@@ -1018,8 +1018,8 @@ impl Interp<'_> {
                             .to_ascii_lowercase()
                             .as_str()
                         {
-                            "checkbox" => return Plan::Toggle(e, false),
-                            "radio" => return Plan::Toggle(e, true),
+                            "checkbox" => return Plan::Toggle(e),
+                            "radio" => return Plan::Toggle(e),
                             "file" => return Plan::FileInput(e),
                             "submit" | "image" => {
                                 return owner_form(d, e).map_or(Plan::None, |f| Plan::Submit(f, e));
@@ -1055,7 +1055,7 @@ impl Interp<'_> {
                 self.engine
                     .note(page, crate::engine::PageNote::FileChooser(e, multiple));
             }
-            Plan::Toggle(e, _) => {
+            Plan::Toggle(e) => {
                 // the state changed before the click (see `toggle_before_click`); the events follow it
                 if toggled {
                     for ty in ["input", "change"] {

@@ -46,11 +46,14 @@ fn string_list(args: &Value, name: &str) -> Vec<String> {
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
     ring::digest::digest(&ring::digest::SHA256, bytes)
         .as_ref()
         .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+        .fold(String::with_capacity(64), |mut acc, b| {
+            let _ = write!(acc, "{b:02x}");
+            acc
+        })
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -514,6 +517,8 @@ mod tests {
         ),
     ];
 
+    // The crawl hook is fallible by construction; this policy never fails, and says so.
+    #[allow(clippy::unnecessary_wraps)]
     fn allow_all(_: &str) -> Result<bool, String> {
         Ok(true)
     }

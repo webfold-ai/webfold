@@ -8,7 +8,6 @@
 use super::*;
 use crate::cdp::login::{login, LoginCredential, LoginOpts};
 use crate::engine::Engine;
-use std::collections::HashMap;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// RFC 6238 SHA-1 key "12345678901234567890", base32.

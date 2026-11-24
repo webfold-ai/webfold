@@ -7,7 +7,6 @@
 //! value of an input is sanitized for its type (`number`, `range`, `date`, ...).
 
 use super::eval::*;
-use super::host::*;
 use super::value::*;
 
 /// Every element below `root` (not `root` itself), document order.
