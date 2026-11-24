@@ -1,0 +1,724 @@
+{
+ "id": "pdf-extractors-v1",
+ "title": "PDF text extraction: bench/webfold/superdocuments against liteparse and the CPU-installable extractors",
+ "date": "2026-11-13",
+ "corpus": [
+  {
+   "name": "olmOCR-bench seeded sample",
+   "licence": "ODC-BY",
+   "n": "144 PDFs (24 per non-math category, 12 per math category, 44 MB), seed 20260101",
+   "source": "huggingface.co/datasets/allenai/olmOCR-bench rev 54a96a6f"
+  },
+  {
+   "name": "opendataloader-bench",
+   "licence": "Apache-2.0",
+   "n": "200 PDFs with ground-truth Markdown",
+   "source": "github.com/opendataloader-project/opendataloader-bench rev 7af1d8f"
+  },
+  {
+   "name": "Federal Register of Legislation PDFs",
+   "licence": "CC BY 4.0 (Register terms)",
+   "n": "60 PDFs, 48 with a Word reference",
+   "source": "api.prod.legislation.gov.au, hashes in bench/tests/pdf-extractors-v1/frl-manifest.json"
+  },
+  {
+   "name": "py-pdf/benchmarks read corpus",
+   "licence": "BSD-3-Clause",
+   "n": "14 PDFs",
+   "source": "github.com/py-pdf/benchmarks"
+  },
+  {
+   "name": "Noisy OCR Dataset",
+   "licence": "CC BY 4.0",
+   "n": "12 pages x 3 noise conditions",
+   "source": "zenodo.org/records/5068735"
+  },
+  {
+   "name": "superdocuments fixtures",
+   "licence": "repository licence",
+   "n": "8 PDFs with expected text",
+   "source": "superdocuments bench/tests/fixtures"
+  }
+ ],
+ "tools": [
+  {
+   "name": "webfold pdf (superdocuments native parser)",
+   "version": "before: superdocuments 2aaec131 (webfold pin); after: webfold-ai/superdocuments ccr-11c60241-pdf"
+  },
+  {
+   "name": "liteparse",
+   "version": "@llamaindex/liteparse 2.18.0 (lit), markdown and text, with and without OCR"
+  },
+  {
+   "name": "PyMuPDF / pymupdf4llm",
+   "version": "2.1 / 2.1"
+  },
+  {
+   "name": "pdfminer.six",
+   "version": "20260107"
+  },
+  {
+   "name": "pdfplumber",
+   "version": "0.11.10, with and without a newline-stitch step"
+  },
+  {
+   "name": "pypdf",
+   "version": "7.0.1"
+  },
+  {
+   "name": "pypdfium2",
+   "version": "5.15.2"
+  },
+  {
+   "name": "poppler pdftotext",
+   "version": "24.02.0"
+  },
+  {
+   "name": "MarkItDown",
+   "version": "0.1.9"
+  },
+  {
+   "name": "tesseract",
+   "version": "5.3.4"
+  }
+ ],
+ "metrics": {
+  "olmocr_pass_rate": "olmOCR-bench benchmark.py aggregation: share of tests passed, overall = unweighted mean of per-category pass rates; missing or crashed output fails",
+  "odl": "opendataloader-bench NID (reading order), TEDS (tables), MHS (headings), overall = their mean",
+  "stray_line_breaks": "per page: newlines inside a reference paragraph (spurious) and paragraphs run together (merged); coverage = reference words found",
+  "cer": "Levenshtein distance over alphanumeric-lowercase characters / reference length"
+ },
+ "results": {
+  "olmocr_native_overall_pct": {
+   "liteparse-md": 45.9,
+   "liteparse-text": 28.3,
+   "markitdown": 23.9,
+   "pdfminer": 37.1,
+   "pdfplumber": 17.5,
+   "pdftotext": 38.1,
+   "pdftotext-layout": 29.2,
+   "pymupdf": 25.0,
+   "pymupdf4llm": 38.9,
+   "pypdf": 24.4,
+   "pypdfium2": 26.8,
+   "webfold-native (before)": 28.0,
+   "webfold-native (after)": 31.8
+  },
+  "olmocr_native_by_category_pct": {
+   "liteparse-md": {
+    "multi_column": 76.4,
+    "headers_footers": 50.9,
+    "table_tests": 54.1,
+    "long_tiny_text": 16.1,
+    "old_scans": 14.5,
+    "arxiv_math": 55.1,
+    "old_scans_math": 0.0,
+    "baseline": 100.0
+   },
+   "liteparse-text": {
+    "multi_column": 14.6,
+    "headers_footers": 33.3,
+    "table_tests": 0.0,
+    "long_tiny_text": 9.2,
+    "old_scans": 14.5,
+    "arxiv_math": 55.1,
+    "old_scans_math": 0.0,
+    "baseline": 100.0
+   },
+   "markitdown": {
+    "multi_column": 44.9,
+    "headers_footers": 33.3,
+    "table_tests": 16.2,
+    "long_tiny_text": 17.2,
+    "old_scans": 14.5,
+    "arxiv_math": 0.0,
+    "old_scans_math": 0.0,
+    "baseline": 65.3
+   },
+   "pdfminer": {
+    "multi_column": 52.8,
+    "headers_footers": 26.3,
+    "table_tests": 0.0,
+    "long_tiny_text": 92.0,
+    "old_scans": 60.5,
+    "arxiv_math": 0.0,
+    "old_scans_math": 0.0,
+    "baseline": 65.3
+   },
+   "pdfplumber": {
+    "multi_column": 15.7,
+    "headers_footers": 36.8,
+    "table_tests": 0.0,
+    "long_tiny_text": 7.5,
+    "old_scans": 14.5,
+    "arxiv_math": 0.0,
+    "old_scans_math": 0.0,
+    "baseline": 65.3
+   },
+   "pdftotext": {
+    "multi_column": 66.3,
+    "headers_footers": 17.5,
+    "table_tests": 0.0,
+    "long_tiny_text": 94.3,
+    "old_scans": 60.5,
+    "arxiv_math": 0.0,
+    "old_scans_math": 0.0,
+    "baseline": 66.0
+   },
+   "pdftotext-layout": {
+    "multi_column": 16.9,
+    "headers_footers": 17.5,
+    "table_tests": 0.0,
+    "long_tiny_text": 73.0,
+    "old_scans": 60.5,
+    "arxiv_math": 0.0,
+    "old_scans_math": 0.0,
+    "baseline": 66.0
+   },
+   "pymupdf": {
+    "multi_column": 50.6,
+    "headers_footers": 35.1,
+    "table_tests": 0.0,
+    "long_tiny_text": 33.9,
+    "old_scans": 14.5,
+    "arxiv_math": 0.0,
+    "old_scans_math": 0.0,
+    "baseline": 66.0
+   },
+   "pymupdf4llm": {
+    "multi_column": 67.4,
+    "headers_footers": 24.6,
+    "table_tests": 66.9,
+    "long_tiny_text": 29.9,
+    "old_scans": 22.6,
+    "arxiv_math": 0.0,
+    "old_scans_math": 0.0,
+    "baseline": 100.0
+   },
+   "pypdf": {
+    "multi_column": 43.8,
+    "headers_footers": 40.4,
+    "table_tests": 0.0,
+    "long_tiny_text": 30.5,
+    "old_scans": 14.5,
+    "arxiv_math": 0.0,
+    "old_scans_math": 0.0,
+    "baseline": 66.0
+   },
+   "pypdfium2": {
+    "multi_column": 66.3,
+    "headers_footers": 35.1,
+    "table_tests": 0.0,
+    "long_tiny_text": 32.8,
+    "old_scans": 14.5,
+    "arxiv_math": 0.0,
+    "old_scans_math": 0.0,
+    "baseline": 66.0
+   },
+   "webfold-native (before)": {
+    "multi_column": 48.3,
+    "headers_footers": 38.6,
+    "table_tests": 2.0,
+    "long_tiny_text": 21.8,
+    "old_scans": 14.5,
+    "arxiv_math": 0.0,
+    "old_scans_math": 0.0,
+    "baseline": 98.6
+   },
+   "webfold-native (after)": {
+    "multi_column": 66.3,
+    "headers_footers": 38.6,
+    "table_tests": 12.8,
+    "long_tiny_text": 21.8,
+    "old_scans": 14.5,
+    "arxiv_math": 0.0,
+    "old_scans_math": 0.0,
+    "baseline": 100.0
+   }
+  },
+  "olmocr_ocr_by_category_pct": {
+   "liteparse-ocr": {
+    "baseline": 100.0,
+    "long_tiny_text": 23.6,
+    "old_scans": 18.5,
+    "old_scans_math": 0.0
+   },
+   "tesseract-only": {
+    "baseline": 88.3,
+    "long_tiny_text": 74.1,
+    "old_scans": 25.8,
+    "old_scans_math": 0.0
+   },
+   "webfold-ocr": {
+    "baseline": 90.0,
+    "long_tiny_text": 58.6,
+    "old_scans": 40.3,
+    "old_scans_math": 0.0
+   }
+  },
+  "opendataloader": {
+   "pdfminer": {
+    "overall": 0.583,
+    "nid": 0.879,
+    "teds": 0.0,
+    "mhs": 0.0
+   },
+   "pypdf": {
+    "overall": 0.576,
+    "nid": 0.87,
+    "teds": 0.0,
+    "mhs": 0.0
+   },
+   "pdftotext-layout": {
+    "overall": 0.571,
+    "nid": 0.859,
+    "teds": 0.0,
+    "mhs": 0.0
+   },
+   "pypdfium2": {
+    "overall": 0.58,
+    "nid": 0.874,
+    "teds": 0.0,
+    "mhs": 0.0
+   },
+   "pdftotext": {
+    "overall": 0.597,
+    "nid": 0.897,
+    "teds": 0.0,
+    "mhs": 0.0
+   },
+   "pymupdf4llm": {
+    "overall": 0.869,
+    "nid": 0.909,
+    "teds": 0.773,
+    "mhs": 0.783
+   },
+   "pymupdf": {
+    "overall": 0.586,
+    "nid": 0.882,
+    "teds": 0.0,
+    "mhs": 0.0
+   },
+   "liteparse-ocr": {
+    "overall": 0.895,
+    "nid": 0.925,
+    "teds": 0.829,
+    "mhs": 0.825
+   },
+   "liteparse-text": {
+    "overall": 0.568,
+    "nid": 0.854,
+    "teds": 0.0,
+    "mhs": 0.0
+   },
+   "liteparse-md": {
+    "overall": 0.883,
+    "nid": 0.911,
+    "teds": 0.818,
+    "mhs": 0.824
+   },
+   "markitdown": {
+    "overall": 0.589,
+    "nid": 0.844,
+    "teds": 0.273,
+    "mhs": 0.0
+   },
+   "pdfplumber": {
+    "overall": 0.562,
+    "nid": 0.846,
+    "teds": 0.0,
+    "mhs": 0.0
+   },
+   "webfold-native (before)": {
+    "overall": 0.727,
+    "nid": 0.86,
+    "teds": 0.244,
+    "mhs": 0.52
+   },
+   "webfold-native (after)": {
+    "overall": 0.76,
+    "nid": 0.874,
+    "teds": 0.376,
+    "mhs": 0.574
+   },
+   "webfold-native (after superdocuments#50)": {
+    "overall": 0.772,
+    "nid": 0.88,
+    "teds": 0.438,
+    "mhs": 0.586
+   },
+   "pdfplumber-stitch": {
+    "overall": 0.562,
+    "nid": 0.846,
+    "teds": 0.0,
+    "mhs": 0.0
+   }
+  },
+  "line_breaks_opendataloader": {
+   "pdftotext-layout": {
+    "spurious_per_page": 15.34,
+    "merged_per_page": 0.2,
+    "coverage": 0.87
+   },
+   "pypdfium2": {
+    "spurious_per_page": 19.52,
+    "merged_per_page": 0.17,
+    "coverage": 0.89
+   },
+   "pymupdf4llm": {
+    "spurious_per_page": 0.78,
+    "merged_per_page": 0.1,
+    "coverage": 0.9
+   },
+   "liteparse-text": {
+    "spurious_per_page": 14.54,
+    "merged_per_page": 0.23,
+    "coverage": 0.87
+   },
+   "pypdf": {
+    "spurious_per_page": 20.37,
+    "merged_per_page": 0.1,
+    "coverage": 0.85
+   },
+   "pymupdf": {
+    "spurious_per_page": 23.64,
+    "merged_per_page": 0.05,
+    "coverage": 0.89
+   },
+   "webfold-native (after superdocuments#50)": {
+    "spurious_per_page": 2.52,
+    "merged_per_page": 0.17,
+    "coverage": 0.83
+   },
+   "pdfplumber-stitch": {
+    "spurious_per_page": 13.88,
+    "merged_per_page": 0.18,
+    "coverage": 0.8
+   },
+   "liteparse-md": {
+    "spurious_per_page": 2.06,
+    "merged_per_page": 1.45,
+    "coverage": 0.88
+   },
+   "liteparse-ocr": {
+    "spurious_per_page": 2.55,
+    "merged_per_page": 1.44,
+    "coverage": 0.91
+   },
+   "webfold-native (before)": {
+    "spurious_per_page": 28.68,
+    "merged_per_page": 0.04,
+    "coverage": 0.83
+   },
+   "webfold-native (after)": {
+    "spurious_per_page": 2.35,
+    "merged_per_page": 0.17,
+    "coverage": 0.83
+   },
+   "pdftotext": {
+    "spurious_per_page": 21.38,
+    "merged_per_page": 0.0,
+    "coverage": 0.91
+   },
+   "markitdown": {
+    "spurious_per_page": 15.54,
+    "merged_per_page": 0.07,
+    "coverage": 0.82
+   },
+   "pdfminer": {
+    "spurious_per_page": 21.27,
+    "merged_per_page": 0.05,
+    "coverage": 0.9
+   },
+   "pdfplumber": {
+    "spurious_per_page": 13.88,
+    "merged_per_page": 0.18,
+    "coverage": 0.8
+   }
+  },
+  "line_breaks_frl_born_digital": {
+   "webfold-native (after superdocuments#50)": {
+    "spurious_per_page": 0.78,
+    "merged_per_page": 1.07,
+    "coverage": 0.87,
+    "docs": 42
+   },
+   "pdfplumber-stitch": {
+    "spurious_per_page": 7.52,
+    "merged_per_page": 3.19,
+    "coverage": 0.96,
+    "docs": 42
+   },
+   "pdftotext-layout": {
+    "spurious_per_page": 7.31,
+    "merged_per_page": 3.11,
+    "coverage": 0.94,
+    "docs": 42
+   },
+   "pymupdf4llm": {
+    "spurious_per_page": 0.01,
+    "merged_per_page": 1.23,
+    "coverage": 0.77,
+    "docs": 42
+   },
+   "webfold-native (before #36: superdocuments 7013627)": {
+    "spurious_per_page": 19.83,
+    "merged_per_page": 0.54,
+    "coverage": 0.94,
+    "docs": 42
+   },
+   "pymupdf": {
+    "spurious_per_page": 11.12,
+    "merged_per_page": 0.44,
+    "coverage": 0.96,
+    "docs": 42
+   },
+   "pdftotext": {
+    "spurious_per_page": 9.14,
+    "merged_per_page": 0.11,
+    "coverage": 0.93,
+    "docs": 42
+   },
+   "liteparse-md": {
+    "spurious_per_page": 1.27,
+    "merged_per_page": 4.84,
+    "coverage": 0.88,
+    "docs": 42
+   },
+   "webfold-native (before)": {
+    "spurious_per_page": 0.92,
+    "merged_per_page": 0.16,
+    "coverage": 0.25,
+    "docs": 42
+   },
+   "markitdown": {
+    "spurious_per_page": 7.25,
+    "merged_per_page": 1.24,
+    "coverage": 0.89,
+    "docs": 42
+   },
+   "pdfplumber": {
+    "spurious_per_page": 7.52,
+    "merged_per_page": 3.19,
+    "coverage": 0.96,
+    "docs": 42
+   },
+   "webfold-native (after)": {
+    "spurious_per_page": 0.82,
+    "merged_per_page": 2.53,
+    "coverage": 0.92,
+    "docs": 42
+   },
+   "pdfminer": {
+    "spurious_per_page": 8.54,
+    "merged_per_page": 0.42,
+    "coverage": 0.91,
+    "docs": 42
+   },
+   "pypdfium2": {
+    "spurious_per_page": 8.84,
+    "merged_per_page": 3.5,
+    "coverage": 0.96,
+    "docs": 42
+   },
+   "pypdf": {
+    "spurious_per_page": 9.04,
+    "merged_per_page": 3.55,
+    "coverage": 0.97,
+    "docs": 42
+   },
+   "liteparse-text": {
+    "spurious_per_page": 7.38,
+    "merged_per_page": 3.55,
+    "coverage": 0.95,
+    "docs": 42
+   }
+  },
+  "fixtures_cer": {
+   "webfold-native (before: pin 2aaec13)": {
+    "borderless-table": 0.0,
+    "mixed-native-and-scanned": 0.202,
+    "reportlab-ascii85": 0.282,
+    "reportlab-invoice": 0.0,
+    "rotated-15deg": 0.0,
+    "scanned-fuzzy": 0.581,
+    "scanned-text": 0.955,
+    "two-column": 0.141
+   },
+   "webfold-ocr (before: pin 2aaec13)": {
+    "borderless-table": 0.0,
+    "mixed-native-and-scanned": 0.202,
+    "reportlab-ascii85": 0.282,
+    "reportlab-invoice": 0.0,
+    "rotated-15deg": 0.0,
+    "scanned-fuzzy": 0.581,
+    "scanned-text": 0.0,
+    "two-column": 0.141
+   },
+   "liteparse-md": {
+    "borderless-table": 0.0,
+    "mixed-native-and-scanned": 0.192,
+    "reportlab-ascii85": 0.0,
+    "reportlab-invoice": 0.0,
+    "rotated-15deg": null,
+    "scanned-fuzzy": 0.581,
+    "scanned-text": 0.864,
+    "two-column": 0.141
+   },
+   "liteparse-ocr": {
+    "borderless-table": 0.0,
+    "mixed-native-and-scanned": 0.176,
+    "reportlab-ascii85": 0.0,
+    "reportlab-invoice": 0.0,
+    "rotated-15deg": null,
+    "scanned-fuzzy": 0.209,
+    "scanned-text": 0.409,
+    "two-column": 0.141
+   },
+   "liteparse-text": {
+    "borderless-table": 0.028,
+    "mixed-native-and-scanned": 0.218,
+    "reportlab-ascii85": 0.034,
+    "reportlab-invoice": 0.045,
+    "rotated-15deg": 0.248,
+    "scanned-fuzzy": 0.698,
+    "scanned-text": 0.909,
+    "two-column": 0.316
+   },
+   "markitdown": {
+    "borderless-table": 0.0,
+    "mixed-native-and-scanned": 0.212,
+    "reportlab-ascii85": 0.0,
+    "reportlab-invoice": 0.0,
+    "rotated-15deg": 0.264,
+    "scanned-fuzzy": 0.628,
+    "scanned-text": null,
+    "two-column": 0.141
+   },
+   "pdfminer": {
+    "borderless-table": 0.216,
+    "mixed-native-and-scanned": 0.212,
+    "reportlab-ascii85": 0.0,
+    "reportlab-invoice": 0.0,
+    "rotated-15deg": 0.264,
+    "scanned-fuzzy": 0.628,
+    "scanned-text": null,
+    "two-column": 0.141
+   },
+   "pdfplumber": {
+    "borderless-table": 0.0,
+    "mixed-native-and-scanned": 0.212,
+    "reportlab-ascii85": 0.0,
+    "reportlab-invoice": 0.0,
+    "rotated-15deg": 0.62,
+    "scanned-fuzzy": 0.628,
+    "scanned-text": null,
+    "two-column": 0.308
+   },
+   "pdftotext": {
+    "borderless-table": 0.0,
+    "mixed-native-and-scanned": 0.212,
+    "reportlab-ascii85": 0.0,
+    "reportlab-invoice": 0.0,
+    "rotated-15deg": 0.686,
+    "scanned-fuzzy": 0.628,
+    "scanned-text": null,
+    "two-column": 0.141
+   },
+   "pdftotext-layout": {
+    "borderless-table": 0.0,
+    "mixed-native-and-scanned": 0.212,
+    "reportlab-ascii85": 0.0,
+    "reportlab-invoice": 0.0,
+    "rotated-15deg": 0.678,
+    "scanned-fuzzy": 0.628,
+    "scanned-text": null,
+    "two-column": 0.308
+   },
+   "pymupdf": {
+    "borderless-table": 0.0,
+    "mixed-native-and-scanned": 0.212,
+    "reportlab-ascii85": 0.0,
+    "reportlab-invoice": 0.0,
+    "rotated-15deg": 0.38,
+    "scanned-fuzzy": 0.628,
+    "scanned-text": null,
+    "two-column": 0.141
+   },
+   "pymupdf4llm": {
+    "borderless-table": 0.614,
+    "mixed-native-and-scanned": 0.86,
+    "reportlab-ascii85": 0.725,
+    "reportlab-invoice": 0.964,
+    "rotated-15deg": 0.802,
+    "scanned-fuzzy": 3.86,
+    "scanned-text": 5.682,
+    "two-column": 0.296
+   },
+   "pypdf": {
+    "borderless-table": 0.0,
+    "mixed-native-and-scanned": 0.212,
+    "reportlab-ascii85": 0.0,
+    "reportlab-invoice": 0.0,
+    "rotated-15deg": 0.0,
+    "scanned-fuzzy": 0.628,
+    "scanned-text": null,
+    "two-column": 0.141
+   },
+   "pypdfium2": {
+    "borderless-table": 0.0,
+    "mixed-native-and-scanned": 0.212,
+    "reportlab-ascii85": 0.0,
+    "reportlab-invoice": 0.0,
+    "rotated-15deg": 0.0,
+    "scanned-fuzzy": 0.628,
+    "scanned-text": null,
+    "two-column": 0.141
+   },
+   "tesseract-only": {
+    "borderless-table": 0.0,
+    "mixed-native-and-scanned": 0.212,
+    "reportlab-ascii85": 0.0,
+    "reportlab-invoice": 0.0,
+    "rotated-15deg": null,
+    "scanned-fuzzy": 0.023,
+    "scanned-text": 0.0,
+    "two-column": 0.141
+   },
+   "webfold-native (after) [superdocuments native parser]": {
+    "borderless-table": 0.33,
+    "mixed-native-and-scanned": 0.202,
+    "reportlab-ascii85": 0.282,
+    "reportlab-invoice": 0.0,
+    "rotated-15deg": 0.0,
+    "scanned-fuzzy": 0.581,
+    "scanned-text": 0.955,
+    "two-column": 0.141
+   },
+   "webfold-ocr (after) [superdocuments fallback with an interim page rule (a page with an image and < 100 letters/digits is OCRed), not in PR #36; superdocuments#37 is the principled version]": {
+    "borderless-table": 0.33,
+    "mixed-native-and-scanned": 0.119,
+    "reportlab-ascii85": 0.282,
+    "reportlab-invoice": 0.0,
+    "rotated-15deg": 0.0,
+    "scanned-fuzzy": 0.023,
+    "scanned-text": 0.0,
+    "two-column": 0.141
+   }
+  },
+  "ocr_nod_mean_cer": {
+   "liteparse-ocr": 0.307,
+   "tesseract-only": 0.066,
+   "webfold-ocr": 0.068
+  }
+ },
+ "reproduce": "bash bench/tests/pdf-extractors-v1/reproduce.sh",
+ "limits": [
+  "samples are small; intervals are in the tables",
+  "absent-type tests pass on empty output",
+  "no layout model, GPU or VLM extractors",
+  "ParseBench, Docling, marker, MinerU not run",
+  "speed measured on a loaded shared 4-core machine",
+  "the fixture CER cannot see table structure and charges HTML tags as text unless they are removed"
+ ]
+}

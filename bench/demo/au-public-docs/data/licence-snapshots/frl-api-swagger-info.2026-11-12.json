@@ -1,0 +1,14 @@
+{
+ "info": {
+  "title": "Legislation Public API",
+  "description": "The Federal Register of Legislation (the Legislation Register) is the authorised whole-of-government website for Commonwealth legislation and related documents. It contains the full text and details of the lifecycle of individual laws and the relationships between them. The Legislation Register is managed by the Office of Parliamentary Counsel in accordance with the Legislation Act 2003.",
+  "termsOfService": "https://www.legislation.gov.au/Content/Disclaimer",
+  "contact": {
+   "name": "Federal Register of Legislation",
+   "url": "https://www.legislation.gov.au",
+   "email": "feedback@legislation.gov.au"
+  },
+  "version": "v1"
+ },
+ "n_paths": 108
+}

@@ -1,0 +1,13 @@
+# webfold-scanner cti@v1 pass, 2026-09-30. Columns: repo | classes | confidence | evidence rows | cloned head. See bench/peer-lanes/CTI-LANE.md §1.
+Bert-JanP/Open-Source-Threat-Intel-Feeds|classes=[]|confidence=low|evidence=0|86175ed 2026-09-29
+DedSecInside/TorBot|classes=[]|confidence=low|evidence=0|1cc500f 2026-09-04
+JMousqueton/ransomware.live|classes=[TOR_COLLECTOR]|confidence=medium|evidence=32|0bc8afd 2026-04-14
+JarryShaw/darc|classes=[TOR_COLLECTOR]|confidence=high|evidence=2|61293f7 2026-09-19
+KatrielMoses/voidaccess|classes=[CTI_FEED_CLIENT]|confidence=medium|evidence=10|be276d1 2026-08-04
+MISP/MISP|classes=[TI_EVENT_HUB]|confidence=high|evidence=2|fb54b3e 2026-09-29
+MikeMeliz/TorCrawl.py|classes=[RULE_ENGINE]|confidence=high|evidence=2|2fb5d78 2026-06-29
+OpenCTI-Platform/opencti|classes=[TI_GRAPH+RULE_ENGINE]|confidence=high|evidence=13|eb9b96e 2026-09-29
+XposedOrNot/XposedOrNot-API|classes=[CTI_FEED_CLIENT]|confidence=medium|evidence=5|9d587db 2026-09-28
+andreyglauzer/VigilantOnion|classes=[RULE_ENGINE]|confidence=high|evidence=2|6c98216 2023-06-26
+apurvsinghgautam/dark-web-osint-tools|classes=[]|confidence=low|evidence=0|70fd03b 2026-08-07
+danieleperera/OnionIngestor|classes=[]|confidence=low|evidence=0|b05599b 2020-09-02

@@ -1,0 +1,25 @@
+{
+  "track": "F.7 — webfold vs canonical document-conversion incumbents",
+  "executed": "2026-09-25",
+  "corpus": "/tmp/webfold-upstreams/anydoc/tests/fixtures (17 streaming-format fixtures from firecrawl/anydoc)",
+  "tools_measured": {
+    "webfold":      "in-process Rust library. DocumentCache::convert(identity, ext, data, out) with caller-supplied FxHash-style u64 identity (Track F.6). The deployment shape for an HTTP server embedding webfold or an in-process CLI.",
+    "webfold_cli":  "subprocess invocation of the webfold CLI binary at $WEBFOLD_BIN (default /home/ctown/.cargo/bin/webfold) per call: `webfold convert <path>`. The deployment shape for one-shot CI scripts that shell out to webfold.",
+    "pandoc":       "subprocess invocation of Pandoc 3.1.11.1 per call: `pandoc -f <fmt> -t markdown <path>`. The de facto standard document-conversion tool. Pandoc 3.x has no native xlsx input format, so xlsx fixtures are skipped for pandoc (recorded as errors).",
+    "markitdown":   "subprocess invocation of MarkItDown 0.1.8 with [docx,xlsx,pdf,all] extras per call: `markitdown <path>`. Microsoft's Python-based LLM-input Markdown tool."
+  },
+  "concurrency_levels": [1, 4, 16],
+  "docs_per_worker": 20,
+  "warmup_strategy": "each (tool, concurrency, fixture) is a fresh subprocess invocation; no warm-up; the first call measures cold-process-startup + parse cost, subsequent calls within the same worker measure steady-state subprocess cost",
+  "fixture_pool_size": 17,
+  "peak_rss_source": "monitor thread polls /proc/self/statm at 4 ms intervals during the run; max RSS recorded",
+  "throughput_definition": "total docs across all workers / mean per-worker wall time, summed at the end",
+  "tool_resolutions": {
+    "webfold":   "/home/ctown/projects/webfold/target and /home/ctown/.cargo/bin/webfold (cargo install --path webfold --bin webfold --features native)",
+    "pandoc":    "/usr/bin/pandoc 3.1.11.1 (apt-installed Haskell binary)",
+    "markitdown": "/home/ctown/.local/bin/markitdown 0.1.8 (uv tool install 'markitdown[docx,xlsx,pdf,all]')"
+  },
+  "exclusions": {
+    "pandoc_xlsx": "pandoc 3.x has no native xlsx input format; xlsx fixtures are skipped for pandoc and counted as errors in the bench output. anydoc/xlsx, bench/webfold/xlsx, markitdown/xlsx all work."
+  }
+}

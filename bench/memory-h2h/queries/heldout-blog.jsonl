@@ -1,0 +1,195 @@
+{"kind":"synthetic-span","qid":"blog-span-201","query":"report that could be used for more than just","relevant":["blog:inside-rust/2024/05/07/this-development-cycle-in-cargo-1.79/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-201","query":"This Development-cycle in Cargo: 1.79","relevant":["blog:inside-rust/2024/05/07/this-development-cycle-in-cargo-1.79/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-124","query":"feedback on the internals thread . Compared to the","relevant":["blog:inside-rust/2020/10/07/1.47.0-prerelease-2/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-124","query":"1.47.0 second pre-release testing","relevant":["blog:inside-rust/2020/10/07/1.47.0-prerelease-2/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-6","query":"a record number of contributors and we thank you","relevant":["blog:2023/04/25/Rustup-1.26.0/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-6","query":"Announcing Rustup 1.26.0","relevant":["blog:2023/04/25/Rustup-1.26.0/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-1","query":"Mitigations We will be releasing Rust 1.66.1 today, 2023-01-10,","relevant":["blog:2023/01/10/cve-2022-46176/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-1","query":"Security advisory for Cargo (CVE-2022-46176)","relevant":["blog:2023/01/10/cve-2022-46176/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-206","query":"adoption of Rust for these systems. Please help us","relevant":["blog:inside-rust/2024/08/22/embedded-wg-micro-survey/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-206","query":"Embedded Working Group Community Micro Survey","relevant":["blog:inside-rust/2024/08/22/embedded-wg-micro-survey/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-130","query":"When it was being written, rustc internals changed very","relevant":["blog:inside-rust/2021/01/15/rustdoc-performance-improvements/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-130","query":"Rustdoc performance improvements","relevant":["blog:inside-rust/2021/01/15/rustdoc-performance-improvements/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-179","query":"postmortem template consists of four parts: What happened: a","relevant":["blog:inside-rust/2023/05/01/cargo-postmortem/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-179","query":"Postmortem Analysis in Cargo","relevant":["blog:inside-rust/2023/05/01/cargo-postmortem/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-113","query":"but this survey's purpose is to identify and eliminate","relevant":["blog:inside-rust/2020/05/27/contributor-survey/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-113","query":"2020 Contributor Survey","relevant":["blog:inside-rust/2020/05/27/contributor-survey/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-70","query":"fn method ( & self ) -> Result <","relevant":["blog:2025/12/11/Rust-1.92.0/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-70","query":"Announcing Rust 1.92.0","relevant":["blog:2025/12/11/Rust-1.92.0/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-47","query":"made Publicizing this work We discussed briefly how to","relevant":["blog:2025/03/03/Project-Goals-Feb-Update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-47","query":"February Project Goals Update","relevant":["blog:2025/03/03/Project-Goals-Feb-Update/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-48","query":"What's in 1.85.1 Fixed combined doctest compilation Due to","relevant":["blog:2025/03/18/Rust-1.85.1/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-48","query":"Announcing Rust 1.85.1","relevant":["blog:2025/03/18/Rust-1.85.1/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-163","query":"we don't have the reviewers to merge them. Now","relevant":["blog:inside-rust/2022/07/13/clippy-team-changes/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-163","query":"Changes at the Clippy Team","relevant":["blog:inside-rust/2022/07/13/clippy-team-changes/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-34","query":"group responses into rough categories. The number of those","relevant":["blog:2024/08/26/council-survey/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-34","query":"2024 Leadership Council Survey","relevant":["blog:2024/08/26/council-survey/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-172","query":". You can leave feedback on the internals thread","relevant":["blog:inside-rust/2023/02/07/1.67.1-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-172","query":"1.67.1 pre-release testing","relevant":["blog:inside-rust/2023/02/07/1.67.1-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-165","query":"out locally by running: RUSTUP_DIST_SERVER=https://dev-static.rust-lang.org rustup update stable The","relevant":["blog:inside-rust/2022/08/09/1.63.0-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-165","query":"1.63.0 pre-release testing","relevant":["blog:inside-rust/2022/08/09/1.63.0-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-199","query":"solver and type system. Their most recent contribution has","relevant":["blog:inside-rust/2024/04/12/types-team-leadership/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-199","query":"Announcing lcnr as Types Team co-lead","relevant":["blog:inside-rust/2024/04/12/types-team-leadership/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-205","query":"transitive path to a dependency. Should we only update","relevant":["blog:inside-rust/2024/08/15/this-development-cycle-in-cargo-1.81/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-205","query":"This Development-cycle in Cargo: 1.81","relevant":["blog:inside-rust/2024/08/15/this-development-cycle-in-cargo-1.81/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-115","query":"amount of disk space used. This may have a","relevant":["blog:inside-rust/2020/06/29/lto-improvements/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-115","query":"Disk space and LTO improvements","relevant":["blog:inside-rust/2020/06/29/lto-improvements/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-99","query":"In addition to general \"gardening\" tasks (Justin has over","relevant":["blog:inside-rust/2020/02/20/jtgeibel-crates-io-co-lead/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-99","query":"Please welcome jtgeibel as crates.io team co-lead!","relevant":["blog:inside-rust/2020/02/20/jtgeibel-crates-io-co-lead/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-175","query":"and yield keywords in the function body by suffixing","relevant":["blog:inside-rust/2023/02/23/keyword-generics-progress-report-feb-2023/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-175","query":"Keyword Generics Progress Report: February 2023","relevant":["blog:inside-rust/2023/02/23/keyword-generics-progress-report-feb-2023/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-266","query":"Carol Nichols and Ryan Levick's seats are up for","relevant":["blog:inside-rust/2026/08/28/electing-new-project-directors-2026/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-266","query":"Electing new Project Directors 2026","relevant":["blog:inside-rust/2026/08/28/electing-new-project-directors-2026/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-251","query":"into a more general user-info command, which shows recent","relevant":["blog:inside-rust/2026/04/14/infrastructure-team-q1-recap-and-q2-plan/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-251","query":"Infrastructure Team 2026 Q1 Recap and Q2 Plan","relevant":["blog:inside-rust/2026/04/14/infrastructure-team-q1-recap-and-q2-plan/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-50","query":"0.07 times faster than ./autolink_email #[loop_match] beats the status","relevant":["blog:2025/04/08/Project-Goals-2025-March-Update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-50","query":"March Project Goals Update","relevant":["blog:2025/04/08/Project-Goals-2025-March-Update/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-13","query":"shifted from being a language for early adopters to","relevant":["blog:2023/08/29/committing-lockfiles/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-13","query":"Change in Guidance on Committing Lockfiles","relevant":["blog:2023/08/29/committing-lockfiles/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-131","query":"is necessary for an optimization) Annotating POFs Our current","relevant":["blog:inside-rust/2021/01/26/ffi-unwind-longjmp/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-131","query":"Rust & the case of the disappearing stack frames","relevant":["blog:inside-rust/2021/01/26/ffi-unwind-longjmp/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-61","query":"We look forward to working with and being represented","relevant":["blog:2025/10/15/announcing-the-new-rust-project-directors-2025/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-61","query":"Announcing the New Rust Project Directors","relevant":["blog:2025/10/15/announcing-the-new-rust-project-directors-2025/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-116","query":"transmute group, and in particular did a bit of","relevant":["blog:inside-rust/2020/07/08/lang-team-design-meeting-update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-116","query":"Lang team design meeting update","relevant":["blog:inside-rust/2020/07/08/lang-team-design-meeting-update/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-51","query":"default download backend already switched to reqwest since 2019","relevant":["blog:2025/05/05/Rustup-1.28.2/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-51","query":"Announcing rustup 1.28.2","relevant":["blog:2025/05/05/Rustup-1.28.2/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-111","query":"these design problems in the future. In the meantime,","relevant":["blog:inside-rust/2020/05/18/traits-sprint-2/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-111","query":"Traits working group 2020 sprint 2 summary","relevant":["blog:inside-rust/2020/05/18/traits-sprint-2/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-8","query":"reduce the risk of something like this from happening","relevant":["blog:2023/05/29/RustConf/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-8","query":"On the RustConf keynote","relevant":["blog:2023/05/29/RustConf/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-197","query":"the design considerations for migration. See RFC #3550 .","relevant":["blog:inside-rust/2024/03/22/2024-edition-update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-197","query":"2024 Edition Update","relevant":["blog:inside-rust/2024/03/22/2024-edition-update/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-217","query":"without losing this information through caching, and report it","relevant":["blog:inside-rust/2025/01/17/this-development-cycle-in-cargo-1.85/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-217","query":"This Development-cycle in Cargo: 1.85","relevant":["blog:inside-rust/2025/01/17/this-development-cycle-in-cargo-1.85/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-215","query":"RUSTC_BOOTSTRAP=-1 #132993 Cleanups compiletest : Delete //@ pretty-expanded directive","relevant":["blog:inside-rust/2024/12/09/test-infra-nov-2024/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-215","query":"This Month in Our Test Infra: November 2024","relevant":["blog:inside-rust/2024/12/09/test-infra-nov-2024/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-160","query":"project members lose sight of the leadership body leading","relevant":["blog:inside-rust/2022/05/19/governance-update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-160","query":"Governance Update","relevant":["blog:inside-rust/2022/05/19/governance-update/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-100","query":"team was investigating 21:37 UTC: Sean and Pietro find","relevant":["blog:inside-rust/2020/02/26/crates-io-incident-report/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-100","query":"crates.io incident report for 2020-02-20","relevant":["blog:inside-rust/2020/02/26/crates-io-incident-report/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-110","query":"Follow up on the Project Group RFC Is in","relevant":["blog:inside-rust/2020/04/23/Governance-wg/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-110","query":"Follow up on the Project Group RFC","relevant":["blog:inside-rust/2020/04/23/Governance-wg/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-33","query":"the problem by preventing the optimization from being applied","relevant":["blog:2024/08/08/Rust-1.80.1/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-33","query":"Announcing Rust 1.80.1","relevant":["blog:2024/08/08/Rust-1.80.1/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-168","query":"update stable The index is https://dev-static.rust-lang.org/dist/2022-10-31/index.html . You can","relevant":["blog:inside-rust/2022/10/31/1.65.0-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-168","query":"1.65.0 pre-release testing","relevant":["blog:inside-rust/2022/10/31/1.65.0-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-121","query":"has some sort of design meeting. These meetings take","relevant":["blog:inside-rust/2020/08/28/upcoming-compiler-team-design-meetings/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-241","query":"is a kind of a contract between you and","relevant":["blog:inside-rust/2025/12/04/want-to-propose-a-2026-rust-project-goal-we-are-here-to-help/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-241","query":"Want to propose a 2026 Rust project goal? We are here to help!","relevant":["blog:inside-rust/2025/12/04/want-to-propose-a-2026-rust-project-goal-we-are-here-to-help/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-75","query":"pietroalbini proposed to store a public version of the","relevant":["blog:inside-rust/2019/10/15/infra-team-meeting/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-75","query":"2019-10-10 Infrastructure Team Meeting","relevant":["blog:inside-rust/2019/10/15/infra-team-meeting/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-139","query":"decided this year to focus on Core, and give","relevant":["blog:inside-rust/2021/05/04/core-team-update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-139","query":"Core Team Update: May 2021","relevant":["blog:inside-rust/2021/05/04/core-team-update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-118","query":"1.45.1 prerelease testing","relevant":["blog:inside-rust/2020/07/27/1.45.1-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-174","query":"changes, such as contexts/capabilities and dyn* . Tyler is","relevant":["blog:inside-rust/2023/02/14/lang-team-membership-update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-174","query":"Welcome Tyler Mandry to the Rust language team!","relevant":["blog:inside-rust/2023/02/14/lang-team-membership-update/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-216","query":"spending $10,000 on a trial of an internship program","relevant":["blog:inside-rust/2024/12/17/project-director-update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-216","query":"December 2024 Project Director Update","relevant":["blog:inside-rust/2024/12/17/project-director-update/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-109","query":"These meetings take place on Zulip and are open","relevant":["blog:inside-rust/2020/04/10/upcoming-compiler-team-design-meeting/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-239","query":"would require a different macro equivalent to the current","relevant":["blog:inside-rust/2025/11/19/program-management-update--october-2025/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-239","query":"Program management update — October 2025","relevant":["blog:inside-rust/2025/11/19/program-management-update--october-2025/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-4","query":"it yet, so it's not necessarily good to use","relevant":["blog:2023/02/09/Rust-1.67.1/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-4","query":"Announcing Rust 1.67.1","relevant":["blog:2023/02/09/Rust-1.67.1/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-73","query":"time. As we close them, we'll pick new ones","relevant":["blog:inside-rust/2019/10/07/AsyncAwait-WG-Focus-Issues/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-73","query":"Async Foundations Update: Time for polish!","relevant":["blog:inside-rust/2019/10/07/AsyncAwait-WG-Focus-Issues/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-41","query":"shared on blog.rust-lang.org as soon as possible. We invite","relevant":["blog:2024/12/05/annual-survey-2024-launch/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-41","query":"Launching the 2024 State of Rust Survey","relevant":["blog:2024/12/05/annual-survey-2024-launch/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-18","query":"as: rustup update stable If you don't have it","relevant":["blog:2023/12/07/Rust-1.74.1/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-18","query":"Announcing Rust 1.74.1","relevant":["blog:2023/12/07/Rust-1.74.1/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-87","query":"be emulated with recursion as a temporary measure. However,","relevant":["blog:inside-rust/2019/11/25/const-if-match/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-87","query":"`if` and `match` in constants on nightly rust","relevant":["blog:inside-rust/2019/11/25/const-if-match/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-223","query":"The same was true for //@ exec-env , and","relevant":["blog:inside-rust/2025/04/13/test-infra-mar-2025/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-223","query":"This Month in Our Test Infra: March 2025 issue","relevant":["blog:inside-rust/2025/04/13/test-infra-mar-2025/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-62","query":"can read more about this in RFC 3671 and","relevant":["blog:2025/10/16/docsrs-changed-default-targets/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-62","query":"Changes to default build targets on docs.rs","relevant":["blog:2025/10/16/docsrs-changed-default-targets/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-92","query":"exploring moving the configuration of Rust’s AWS infrastructure to","relevant":["blog:inside-rust/2019/12/20/infra-team-meeting/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-92","query":"2019-12-17 Infrastructure Team Meeting","relevant":["blog:inside-rust/2019/12/20/infra-team-meeting/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-257","query":"other aspects of the Project to help contributors understand","relevant":["blog:inside-rust/2026/07/06/leadership-council-update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-257","query":"Leadership Council update — June 2026","relevant":["blog:inside-rust/2026/07/06/leadership-council-update/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-28","query":"The original label is still written as help output,","relevant":["blog:2024/05/02/Rust-1.78.0/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-28","query":"Announcing Rust 1.78.0","relevant":["blog:2024/05/02/Rust-1.78.0/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-96","query":"permit foreign exceptions to propagate across the \"C\" ABI","relevant":["blog:inside-rust/2020/01/24/feb-lang-team-design-meetings/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-96","query":"February Lang Team Design Meetings","relevant":["blog:inside-rust/2020/01/24/feb-lang-team-design-meetings/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-162","query":"and charts for nearly all questions with minimal analysis.","relevant":["blog:inside-rust/2022/06/21/survey-2021-report/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-162","query":"2021 Annual Survey Report","relevant":["blog:inside-rust/2022/06/21/survey-2021-report/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-71","query":"in the ecosystem. But the reality is that some","relevant":["blog:2025/12/19/what-do-people-love-about-rust/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-71","query":"But what they love is the sense of empowerment and versatility","relevant":["blog:2025/12/19/what-do-people-love-about-rust/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-119","query":"This blog post is about the meeting we held","relevant":["blog:inside-rust/2020/07/29/lang-team-design-meeting-min-const-generics/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-119","query":"Lang team design meeting: minimal const generics","relevant":["blog:inside-rust/2020/07/29/lang-team-design-meeting-min-const-generics/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-196","query":"will consider the affiliation of candidates to decide if","relevant":["blog:inside-rust/2024/02/19/leadership-council-repr-selection/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-196","query":"Leadership Council March Representative Selections","relevant":["blog:inside-rust/2024/02/19/leadership-council-repr-selection/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-95","query":"and a flowchart based on this will be integrated","relevant":["blog:inside-rust/2020/01/14/Goverance-wg-cfp/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-95","query":"Governance Working Group Update: Meeting 14 January 2020","relevant":["blog:inside-rust/2020/01/14/Goverance-wg-cfp/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-195","query":"ambiguous state, or not properly tracked in the team","relevant":["blog:inside-rust/2024/02/13/leadership-council-update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-195","query":"February 2024 Leadership Council Update","relevant":["blog:inside-rust/2024/02/13/leadership-council-update/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-94","query":"we don't have a topic in mind. First design","relevant":["blog:inside-rust/2020/01/10/lang-team-design-meetings/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-94","query":"Lang Team Design Meetings","relevant":["blog:inside-rust/2020/01/10/lang-team-design-meetings/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-72","query":"working groups can post updates about new developments. It's","relevant":["blog:inside-rust/2019/09/25/Welcome/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-72","query":"Welcome to the Inside Rust blog!","relevant":["blog:inside-rust/2019/09/25/Welcome/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-258","query":"for July 9. Release notes can be found here.","relevant":["blog:inside-rust/2026/07/07/1.97.0-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-258","query":"1.97.0 pre-release testing","relevant":["blog:inside-rust/2026/07/07/1.97.0-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-214","query":"they are welcome to take advantage of this program,","relevant":["blog:inside-rust/2024/12/09/leadership-council-update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-214","query":"December 2024 Leadership Council Update","relevant":["blog:inside-rust/2024/12/09/leadership-council-update/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-27","query":"in 1.77.2 This release includes a fix for CVE-2024-24576","relevant":["blog:2024/04/09/Rust-1.77.2/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-27","query":"Announcing Rust 1.77.2","relevant":["blog:2024/04/09/Rust-1.77.2/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-81","query":"If you are still using the Clippy plugin interface,","relevant":["blog:inside-rust/2019/11/04/Clippy-removes-plugin-interface/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-81","query":"Clippy is removing its plugin interface","relevant":["blog:inside-rust/2019/11/04/Clippy-removes-plugin-interface/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-42","query":"month. Rust 2024 Edition Rust 2024 has now entered","relevant":["blog:2024/12/16/project-goals-nov-update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-42","query":"November project goals update","relevant":["blog:2024/12/16/project-goals-nov-update/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-55","query":"with the #[unsafe(naked)] attribute, and its body consists of","relevant":["blog:2025/06/26/Rust-1.88.0/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-55","query":"Announcing Rust 1.88.0","relevant":["blog:2025/06/26/Rust-1.88.0/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-271","query":"issues in a specific area they have expertise, they","relevant":["blog:inside-rust/2026/10/20/gpu-target-notification-group/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-271","query":"Announcing the GPU notification group and Linker Working Area","relevant":["blog:inside-rust/2026/10/20/gpu-target-notification-group/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-10","query":"Rust. Its defining characteristic is its guarantee of worst","relevant":["blog:2023/07/05/regex-1.9/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-10","query":"Announcing regex 1.9","relevant":["blog:2023/07/05/regex-1.9/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-269","query":"release is scheduled for October 1. Release notes can","relevant":["blog:inside-rust/2026/09/29/1.99.0-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-269","query":"1.99.0 pre-release testing","relevant":["blog:inside-rust/2026/09/29/1.99.0-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-86","query":"merging rustc, rust-analyzer , and the RLS into one","relevant":["blog:inside-rust/2019/11/22/upcoming-compiler-team-design-meetings/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-126","query":"you! Trying it out Work on the implementation began","relevant":["blog:inside-rust/2020/11/12/source-based-code-coverage/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-126","query":"What is source-based code coverage, exactly?","relevant":["blog:inside-rust/2020/11/12/source-based-code-coverage/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-88","query":"see the full notes for more details. Next Meeting","relevant":["blog:inside-rust/2019/12/03/governance-wg-meeting/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-88","query":"Governance Working Group Update","relevant":["blog:inside-rust/2019/12/03/governance-wg-meeting/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-213","query":"coherence checking for now, this already removes some inconsistencies","relevant":["blog:inside-rust/2024/12/04/trait-system-refactor-initiative/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-213","query":"Rustc Trait System Refactor Initiative Update: Stabilizing `-Znext-solver=coherence`","relevant":["blog:inside-rust/2024/12/04/trait-system-refactor-initiative/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-79","query":"working and what we might do to improve it.","relevant":["blog:inside-rust/2019/10/25/planning-meeting-update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-79","query":"Planning meeting update","relevant":["blog:inside-rust/2019/10/25/planning-meeting-update/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-169","query":"to announce that The 8472 has joined the Library","relevant":["blog:inside-rust/2022/11/29/libs-member/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-169","query":"Please welcome The 8472 to the Library team","relevant":["blog:inside-rust/2022/11/29/libs-member/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-142","query":"recording at some future time. We encourage folks to","relevant":["blog:inside-rust/2021/07/12/Lang-team-july-update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-142","query":"Lang team July update","relevant":["blog:inside-rust/2021/07/12/Lang-team-july-update/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-264","query":"the table below. The Before column shows the size","relevant":["blog:inside-rust/2026/08/18/reducing-target-dir-size-on-nightly/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-264","query":"Experiment in reducing target directory size on nightly","relevant":["blog:inside-rust/2026/08/18/reducing-target-dir-size-on-nightly/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-26","query":"Solutions Getting these problems resolved was a lengthy effort","relevant":["blog:2024/03/30/i128-layout-update/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-194","query":"The release is scheduled for February 8. Release notes","relevant":["blog:inside-rust/2024/02/04/1.76.0-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-194","query":"1.76.0 pre-release testing","relevant":["blog:inside-rust/2024/02/04/1.76.0-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-249","query":"concrete guidelines written prior to the next meeting The","relevant":["blog:inside-rust/2026/03/25/project-director-update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-249","query":"January & February 2026 Project Director Update","relevant":["blog:inside-rust/2026/03/25/project-director-update/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-125","query":"lot of work in the open source world, with","relevant":["blog:inside-rust/2020/10/23/Core-team-membership/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-125","query":"Core team membership changes","relevant":["blog:inside-rust/2020/10/23/Core-team-membership/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-68","query":"Due to an apparent configuration oversight with crosstool-ng ,","relevant":["blog:2025/12/05/Updating-musl-1.2.5/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-68","query":"Updating Rust's Linux musl targets to 1.2.5","relevant":["blog:2025/12/05/Updating-musl-1.2.5/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-184","query":"Release notes can be found here. You can try","relevant":["blog:inside-rust/2023/08/21/1.72.0-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-184","query":"1.72.0 pre-release testing","relevant":["blog:inside-rust/2023/08/21/1.72.0-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-36","query":"perhaps worth also going over a bit what ABIs","relevant":["blog:2024/09/24/webassembly-targets-change-in-default-target-features/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-36","query":"WebAssembly targets: change in default target-features","relevant":["blog:2024/09/24/webassembly-targets-change-in-default-target-features/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-0","query":"be necessary. If a project uses NDK r22 or","relevant":["blog:2023/01/09/android-ndk-update-r25/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-0","query":"Updating the Android NDK in Rust 1.68","relevant":["blog:2023/01/09/android-ndk-update-r25/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-104","query":"Week in Rust in June 2015 with issue 84","relevant":["blog:inside-rust/2020/03/13/twir-new-lead/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-104","query":"This Week in Rust is looking for a new maintainer.","relevant":["blog:inside-rust/2020/03/13/twir-new-lead/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-191","query":"Council member. We have accepted RFC 3501 to start","relevant":["blog:inside-rust/2023/11/13/leadership-council-update/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-191","query":"November 2023 Leadership Council Update","relevant":["blog:inside-rust/2023/11/13/leadership-council-update/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-236","query":"on AST level and lets you do things like","relevant":["blog:inside-rust/2025/10/14/program-management-update-2025-09/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-236","query":"Program management update — September 2025","relevant":["blog:inside-rust/2025/10/14/program-management-update-2025-09/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-265","query":"notes can be found here. You can try it","relevant":["blog:inside-rust/2026/08/19/1.98.0-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-265","query":"1.98.0 pre-release testing","relevant":["blog:inside-rust/2026/08/19/1.98.0-prerelease/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-190","query":"Iterator s. Some discussion about this can be found","relevant":["blog:inside-rust/2023/10/23/coroutines/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-190","query":"Generators are dead, long live coroutines, generators are back","relevant":["blog:inside-rust/2023/10/23/coroutines/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-39","query":"Rust 1.85. It has now entered nightly beta [1]","relevant":["blog:2024/11/27/Rust-2024-public-testing/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-39","query":"Rust 2024 call for testing","relevant":["blog:2024/11/27/Rust-2024-public-testing/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-230","query":"other modules, in a memory safe language, with hopefully","relevant":["blog:inside-rust/2025/08/05/program-management-update-2025-07/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-230","query":"Program management update — July 2025","relevant":["blog:inside-rust/2025/08/05/program-management-update-2025-07/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-85","query":"pietroalbini also wrote documentation on this setup. Another GitHub","relevant":["blog:inside-rust/2019/11/19/infra-team-meeting/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-85","query":"2019-11-19 Infrastructure Team Meeting","relevant":["blog:inside-rust/2019/11/19/infra-team-meeting/index.html"],"site":"blog"}
+{"kind":"synthetic-span","qid":"blog-span-40","query":"now possible to use mutable references in const contexts:","relevant":["blog:2024/11/28/Rust-1.83.0/index.html"],"site":"blog"}
+{"kind":"synthetic-title","qid":"blog-title-40","query":"Announcing Rust 1.83.0","relevant":["blog:2024/11/28/Rust-1.83.0/index.html"],"site":"blog"}

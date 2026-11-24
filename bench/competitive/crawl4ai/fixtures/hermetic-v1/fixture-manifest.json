@@ -1,0 +1,1875 @@
+{
+  "assets": "local SVG served by the same local HTTP server to both arms",
+  "blocks": [
+    {
+      "asset": {
+        "path": "block-00/images/fixture.svg",
+        "sha256": "5a340d1406eb490fc0a7f4ab347829c3f5302acc377f1fffbaf4429098a8ec4a"
+      },
+      "id": "block-00",
+      "pages": [
+        {
+          "id": "block-00/page-000",
+          "path": "page_0.html",
+          "required_marker": "Test Page 0",
+          "sha256": "efdd6fad9290db68f56f311c2e8b58082412664443f2581fb0a75dd3ab95aed4"
+        },
+        {
+          "id": "block-00/page-001",
+          "path": "page_1.html",
+          "required_marker": "Test Page 1",
+          "sha256": "6db073dca415bfddd2be88f954bdef14b57d1882fe09bb0f55c7e800c248d619"
+        },
+        {
+          "id": "block-00/page-002",
+          "path": "page_2.html",
+          "required_marker": "Test Page 2",
+          "sha256": "2628b0a77f365efd9f3b15d881f83be50012f31fdf679fed8fddcbb0abefaa34"
+        },
+        {
+          "id": "block-00/page-003",
+          "path": "page_3.html",
+          "required_marker": "Test Page 3",
+          "sha256": "06e4e2cacabfbe123c4cb05de0d1ac4b3e801bab225122f5ff76540cb6d22a57"
+        },
+        {
+          "id": "block-00/page-004",
+          "path": "page_4.html",
+          "required_marker": "Test Page 4",
+          "sha256": "0088a7f662641ba97ff0ca3482c86346a85b2b78c2d0303d963e033e829cac6f"
+        },
+        {
+          "id": "block-00/page-005",
+          "path": "page_5.html",
+          "required_marker": "Test Page 5",
+          "sha256": "128dab36815b2b34d549ea051d61580ae4c93c10a369328ec1bd112b48bbcd10"
+        },
+        {
+          "id": "block-00/page-006",
+          "path": "page_6.html",
+          "required_marker": "Test Page 6",
+          "sha256": "6184efdfe5d50ef8ae07fb2366a865cb52e207d76190065ec7986a4595b24d8c"
+        },
+        {
+          "id": "block-00/page-007",
+          "path": "page_7.html",
+          "required_marker": "Test Page 7",
+          "sha256": "2ff3ec2968b667076971e7ee5eb99f2754ba0b597624e3f1cdae3b3cb7645a8b"
+        },
+        {
+          "id": "block-00/page-008",
+          "path": "page_8.html",
+          "required_marker": "Test Page 8",
+          "sha256": "2693ae473d2856cd7d70b1ca3c56b11ba9097166e51ea3bfe11cfc72920fa275"
+        },
+        {
+          "id": "block-00/page-009",
+          "path": "page_9.html",
+          "required_marker": "Test Page 9",
+          "sha256": "d8a27bae80d1d37cf9277bc4566dad1d3bfa70fa75cffc77eb238a6806c51cbf"
+        },
+        {
+          "id": "block-00/page-010",
+          "path": "page_10.html",
+          "required_marker": "Test Page 10",
+          "sha256": "83b0c32cc7c433b62222535c777992ff1665ee5769f1583ebf2ac573de671471"
+        },
+        {
+          "id": "block-00/page-011",
+          "path": "page_11.html",
+          "required_marker": "Test Page 11",
+          "sha256": "2173d9e8c1857011329e0f235cda1e459d1549d178ff5174ab73cb35e75d42e5"
+        },
+        {
+          "id": "block-00/page-012",
+          "path": "page_12.html",
+          "required_marker": "Test Page 12",
+          "sha256": "c71a6856adc7bbc20a4424a2e846e16ac2a5ffbfad831dc58c01ac80bf443569"
+        },
+        {
+          "id": "block-00/page-013",
+          "path": "page_13.html",
+          "required_marker": "Test Page 13",
+          "sha256": "555ca077a98a19602027938592a3729445e2b866a5d9cb60ede1c110d369ba6f"
+        },
+        {
+          "id": "block-00/page-014",
+          "path": "page_14.html",
+          "required_marker": "Test Page 14",
+          "sha256": "218740760d6ac4471aed47f9374291c11b9fdbf14ed29f3200db0352f0a65b93"
+        },
+        {
+          "id": "block-00/page-015",
+          "path": "page_15.html",
+          "required_marker": "Test Page 15",
+          "sha256": "5353d1c1eb046dfc74d3f8bb65b5ace364dd7f48887afddec9a1ec6aba69ee16"
+        },
+        {
+          "id": "block-00/page-016",
+          "path": "page_16.html",
+          "required_marker": "Test Page 16",
+          "sha256": "07ab746bd74825b2923eb85cd7009020d27febed13260e8a07dcdff00f8cd744"
+        },
+        {
+          "id": "block-00/page-017",
+          "path": "page_17.html",
+          "required_marker": "Test Page 17",
+          "sha256": "b1a11ab2896ec4d70384d2dab64dc607aed28e86ff17a73c38c6be779081b261"
+        },
+        {
+          "id": "block-00/page-018",
+          "path": "page_18.html",
+          "required_marker": "Test Page 18",
+          "sha256": "7f61646f5b0a3dfb1eb1559544472472fbb13d6187ae842ba6db0d8a0b2dcf94"
+        },
+        {
+          "id": "block-00/page-019",
+          "path": "page_19.html",
+          "required_marker": "Test Page 19",
+          "sha256": "abe41424d3261c2c533c6b5435e3dd839666f21908307ce1a6c20ebb3cce066d"
+        },
+        {
+          "id": "block-00/page-020",
+          "path": "page_20.html",
+          "required_marker": "Test Page 20",
+          "sha256": "52930b157df8c30a92cd4bc14f995a5063466729d1911eb33d6fb52bd0e71a13"
+        },
+        {
+          "id": "block-00/page-021",
+          "path": "page_21.html",
+          "required_marker": "Test Page 21",
+          "sha256": "e1ffa6c0fb9103c5b85d75bc5275a72fbc0972114494a7a2dcee3ffaf00ed1c7"
+        },
+        {
+          "id": "block-00/page-022",
+          "path": "page_22.html",
+          "required_marker": "Test Page 22",
+          "sha256": "92a0bf4110622b68e494c7bacca2566a38676b3cb013b680d0c37867731686dc"
+        },
+        {
+          "id": "block-00/page-023",
+          "path": "page_23.html",
+          "required_marker": "Test Page 23",
+          "sha256": "90d4983150340eedd7db066dfabd6b355f5f9a90bb474a2703079f165e72dc5d"
+        },
+        {
+          "id": "block-00/page-024",
+          "path": "page_24.html",
+          "required_marker": "Test Page 24",
+          "sha256": "aaa6db9f24145c7c31d0604715af10ecd5943c76a2801964d84ffcf9e5006bfb"
+        },
+        {
+          "id": "block-00/page-025",
+          "path": "page_25.html",
+          "required_marker": "Test Page 25",
+          "sha256": "f36c0902776bb0a1690ffa9048dfbc30787c195050cde74d57e798e530878e79"
+        },
+        {
+          "id": "block-00/page-026",
+          "path": "page_26.html",
+          "required_marker": "Test Page 26",
+          "sha256": "07426688f5941fdbd6bcad7757a3216d9074a1bf666dab93c7e0c2af05241640"
+        },
+        {
+          "id": "block-00/page-027",
+          "path": "page_27.html",
+          "required_marker": "Test Page 27",
+          "sha256": "041cc30eab56245daec011d0b0434d5fe59706e67a02de53192034950744190a"
+        },
+        {
+          "id": "block-00/page-028",
+          "path": "page_28.html",
+          "required_marker": "Test Page 28",
+          "sha256": "e9d52534a08a22ebede3e134909d81acaffa4b7081ff5b4e8024e2480ac086d7"
+        },
+        {
+          "id": "block-00/page-029",
+          "path": "page_29.html",
+          "required_marker": "Test Page 29",
+          "sha256": "8aced566d5a851f8fe3b6d283ab3768a58a701e994d7a17e1fe02c37a7836f2d"
+        },
+        {
+          "id": "block-00/page-030",
+          "path": "page_30.html",
+          "required_marker": "Test Page 30",
+          "sha256": "2e5cc5e98a669bdeda20489e82b7788eeb1118aeeeb6aec38ea74ac06bd6e484"
+        },
+        {
+          "id": "block-00/page-031",
+          "path": "page_31.html",
+          "required_marker": "Test Page 31",
+          "sha256": "c91bfacc2bbc3d3ed4f37240954cb02f8ec9d8ec62ddceadc29103087fab5d23"
+        },
+        {
+          "id": "block-00/page-032",
+          "path": "page_32.html",
+          "required_marker": "Test Page 32",
+          "sha256": "fdd559638f9eef0a2bc3c7a00ca39f6036370ae764612019f00dd757e9f9345c"
+        },
+        {
+          "id": "block-00/page-033",
+          "path": "page_33.html",
+          "required_marker": "Test Page 33",
+          "sha256": "f52eacae8d097667ceb0f33e6a0dbc618c7bb3114fd8c4a013ce91035fd8a82c"
+        },
+        {
+          "id": "block-00/page-034",
+          "path": "page_34.html",
+          "required_marker": "Test Page 34",
+          "sha256": "59cef7e41f739503585f8cb314b345c4bf42c6459a5c9369c40f615350861560"
+        },
+        {
+          "id": "block-00/page-035",
+          "path": "page_35.html",
+          "required_marker": "Test Page 35",
+          "sha256": "3e07052dae923228eea8d68be554d043d2518da7dc12df308271bb1c2ff05977"
+        },
+        {
+          "id": "block-00/page-036",
+          "path": "page_36.html",
+          "required_marker": "Test Page 36",
+          "sha256": "9478559b70793af4ad4bb8938e8b4b6a5d48fa17304fefb8f35444202a2072fe"
+        },
+        {
+          "id": "block-00/page-037",
+          "path": "page_37.html",
+          "required_marker": "Test Page 37",
+          "sha256": "b73ffaabf5d702cf840cfafd2d89e039a60125be1b2370808127d530c9a64ce2"
+        },
+        {
+          "id": "block-00/page-038",
+          "path": "page_38.html",
+          "required_marker": "Test Page 38",
+          "sha256": "753925df12e8dda0ae8c808dffad13fd366333205686e7dc7372daf593d60cf6"
+        },
+        {
+          "id": "block-00/page-039",
+          "path": "page_39.html",
+          "required_marker": "Test Page 39",
+          "sha256": "c8d811c1224382d0f28d6fad8a157d555c041af5989d0c6f560efdc77c7117b8"
+        },
+        {
+          "id": "block-00/page-040",
+          "path": "page_40.html",
+          "required_marker": "Test Page 40",
+          "sha256": "70b91b6defe676a5e5b1ead54ae208bd08fb860173f9718a117312e58e54c8b2"
+        },
+        {
+          "id": "block-00/page-041",
+          "path": "page_41.html",
+          "required_marker": "Test Page 41",
+          "sha256": "687b0ba7d9985c3f8c181f06579d701d1ca9dc73f167860365c8348de7973548"
+        },
+        {
+          "id": "block-00/page-042",
+          "path": "page_42.html",
+          "required_marker": "Test Page 42",
+          "sha256": "fdeeb8c9d33dd8c798711f9be708b79594b4589e48a4ba64ba5d72ebd4ff71a0"
+        },
+        {
+          "id": "block-00/page-043",
+          "path": "page_43.html",
+          "required_marker": "Test Page 43",
+          "sha256": "fbcd5de8319d2e383037ba01854b577f53fa8b049bb925c781ab3518f09184e2"
+        },
+        {
+          "id": "block-00/page-044",
+          "path": "page_44.html",
+          "required_marker": "Test Page 44",
+          "sha256": "51befaada3e3e815cc4863600c639406355248ed79061b67f3c81dcf48b36dcb"
+        },
+        {
+          "id": "block-00/page-045",
+          "path": "page_45.html",
+          "required_marker": "Test Page 45",
+          "sha256": "d69cf581e7abc80882f41b634cc95c1987da9132086a78a9bfe3316cd56d6842"
+        },
+        {
+          "id": "block-00/page-046",
+          "path": "page_46.html",
+          "required_marker": "Test Page 46",
+          "sha256": "bd50b05c450fdc9263048dd7706f77437b7b0ce610065c17f39b3b579158a72c"
+        },
+        {
+          "id": "block-00/page-047",
+          "path": "page_47.html",
+          "required_marker": "Test Page 47",
+          "sha256": "5b54f9ba71e0fceddd7914267c2d1b0bf55963c669764ca1253ad9708fc38202"
+        },
+        {
+          "id": "block-00/page-048",
+          "path": "page_48.html",
+          "required_marker": "Test Page 48",
+          "sha256": "f3ef31efe80cb489471536e34e3bb78fa3c38b48bdfe6a16c663359a6e1adf55"
+        },
+        {
+          "id": "block-00/page-049",
+          "path": "page_49.html",
+          "required_marker": "Test Page 49",
+          "sha256": "d8aba41460fabcc46b5f8770c2fa0b260ca1c8e97c007db8aa6a170443770c19"
+        }
+      ],
+      "path": "block-00"
+    },
+    {
+      "asset": {
+        "path": "block-01/images/fixture.svg",
+        "sha256": "5a340d1406eb490fc0a7f4ab347829c3f5302acc377f1fffbaf4429098a8ec4a"
+      },
+      "id": "block-01",
+      "pages": [
+        {
+          "id": "block-01/page-000",
+          "path": "page_0.html",
+          "required_marker": "Test Page 0",
+          "sha256": "b832ff64207340dcc1f5af5a73aee5be264676610b5a35b589815774d599a99e"
+        },
+        {
+          "id": "block-01/page-001",
+          "path": "page_1.html",
+          "required_marker": "Test Page 1",
+          "sha256": "a031098db575e113be3a936f99aa80e125a1f9634cbe10802657dc77f9589548"
+        },
+        {
+          "id": "block-01/page-002",
+          "path": "page_2.html",
+          "required_marker": "Test Page 2",
+          "sha256": "445945c3ad4159aa4d1097cd62c047ee352ce537ecd155040a154be8833c978e"
+        },
+        {
+          "id": "block-01/page-003",
+          "path": "page_3.html",
+          "required_marker": "Test Page 3",
+          "sha256": "5d38dc06502f2ec098486e3ebb3a64bb20799d6a38434906d948c433abc19098"
+        },
+        {
+          "id": "block-01/page-004",
+          "path": "page_4.html",
+          "required_marker": "Test Page 4",
+          "sha256": "a1ea41338caeaeca3de06fe37a1d45b34445f9e9bae9c02ed51818107161a314"
+        },
+        {
+          "id": "block-01/page-005",
+          "path": "page_5.html",
+          "required_marker": "Test Page 5",
+          "sha256": "317f6c4edc1774eac98f08ba8d5fdb94f10dabbb6d641fef42210ef1c93d2e21"
+        },
+        {
+          "id": "block-01/page-006",
+          "path": "page_6.html",
+          "required_marker": "Test Page 6",
+          "sha256": "ffdd2a853657de05b98b969ff9a785f12eccf527f713f3fa7981c8a3c8643fea"
+        },
+        {
+          "id": "block-01/page-007",
+          "path": "page_7.html",
+          "required_marker": "Test Page 7",
+          "sha256": "24781112a67021dbc160ff60bf75bea4c2c635fe12185014409d295bbaa84ccb"
+        },
+        {
+          "id": "block-01/page-008",
+          "path": "page_8.html",
+          "required_marker": "Test Page 8",
+          "sha256": "e42f8acc443c0092506a99e4bf4d3167c0826f2e1bf4b608ba91ef24aacff93b"
+        },
+        {
+          "id": "block-01/page-009",
+          "path": "page_9.html",
+          "required_marker": "Test Page 9",
+          "sha256": "c267600136c55b8dfe0835543ee71ea907cf676c48a9337a9da2f3ebee9e52ae"
+        },
+        {
+          "id": "block-01/page-010",
+          "path": "page_10.html",
+          "required_marker": "Test Page 10",
+          "sha256": "9bca11a5db9da3f2e98163235e137eb9c7371867db2d4ed9b2048f48d25566d8"
+        },
+        {
+          "id": "block-01/page-011",
+          "path": "page_11.html",
+          "required_marker": "Test Page 11",
+          "sha256": "682e4a562424e11a4ea1d04edcdb83d108262628a07d6a223bb7eac386301b4e"
+        },
+        {
+          "id": "block-01/page-012",
+          "path": "page_12.html",
+          "required_marker": "Test Page 12",
+          "sha256": "ef23dfd205b5bf932e9f6f5d48e8dadc5efad44d73bfb989b7d74e4658665237"
+        },
+        {
+          "id": "block-01/page-013",
+          "path": "page_13.html",
+          "required_marker": "Test Page 13",
+          "sha256": "abed8cbd7744cb3fa326364d1ec3fd624f52d28ec4d56e243677f8a159332069"
+        },
+        {
+          "id": "block-01/page-014",
+          "path": "page_14.html",
+          "required_marker": "Test Page 14",
+          "sha256": "bf998bd70b27fe3d3c5efd5797e58bf57e08b6b6bc4a1331a8a1720104d67f4c"
+        },
+        {
+          "id": "block-01/page-015",
+          "path": "page_15.html",
+          "required_marker": "Test Page 15",
+          "sha256": "e9c05c55ae281cd0bfd5bfa304d00c093a19cb0c16cbd9ac80cf650d340c38d2"
+        },
+        {
+          "id": "block-01/page-016",
+          "path": "page_16.html",
+          "required_marker": "Test Page 16",
+          "sha256": "f6ce7d5308fffbcaaba8a12a0075134e5b11c6e860912b93bc0422e5ef8252a9"
+        },
+        {
+          "id": "block-01/page-017",
+          "path": "page_17.html",
+          "required_marker": "Test Page 17",
+          "sha256": "3c354189b545666513b8f0ea8cb2006ef4b1f767a46e6ecd921274a5f2b60bf1"
+        },
+        {
+          "id": "block-01/page-018",
+          "path": "page_18.html",
+          "required_marker": "Test Page 18",
+          "sha256": "10df14c56b5198b4de1864712c368d4573fb23d6997891e419b373faebb7887d"
+        },
+        {
+          "id": "block-01/page-019",
+          "path": "page_19.html",
+          "required_marker": "Test Page 19",
+          "sha256": "a99a439c5ce6d9f2e281f60162d8c10225f1e35661a787c0d2baf9a5093a2445"
+        },
+        {
+          "id": "block-01/page-020",
+          "path": "page_20.html",
+          "required_marker": "Test Page 20",
+          "sha256": "9337b4da3d45127f095df077d7c135139d87e6fe460c401d77643e2a528695d7"
+        },
+        {
+          "id": "block-01/page-021",
+          "path": "page_21.html",
+          "required_marker": "Test Page 21",
+          "sha256": "a67c2e633b23392bf2787b0fec6a04c357257bdd8dd328a41dfd2bfc071557af"
+        },
+        {
+          "id": "block-01/page-022",
+          "path": "page_22.html",
+          "required_marker": "Test Page 22",
+          "sha256": "d494a703d02a5358a69cb55e6750b06c9c9676b13609e62f4cf2de879439aa8d"
+        },
+        {
+          "id": "block-01/page-023",
+          "path": "page_23.html",
+          "required_marker": "Test Page 23",
+          "sha256": "32e0e5e8517adaadb9e5140b233471293d9b4c45db86ea5d9d330de1961c3c62"
+        },
+        {
+          "id": "block-01/page-024",
+          "path": "page_24.html",
+          "required_marker": "Test Page 24",
+          "sha256": "a494052876150a453d37d93d36483fd740309abfb8fdbd24718d4d1a5a14070b"
+        },
+        {
+          "id": "block-01/page-025",
+          "path": "page_25.html",
+          "required_marker": "Test Page 25",
+          "sha256": "aadc8d747199c2b074b7ca4b072272e424d1df72b2f71a1da0dc53c7053f1c46"
+        },
+        {
+          "id": "block-01/page-026",
+          "path": "page_26.html",
+          "required_marker": "Test Page 26",
+          "sha256": "e0957683b091f1fe03c6880650baf46bc3a4d7e6053c73ed95bb99cc2d0a3781"
+        },
+        {
+          "id": "block-01/page-027",
+          "path": "page_27.html",
+          "required_marker": "Test Page 27",
+          "sha256": "d4693497d34473c0d1d6484a3331662b2f95edfe68178693a8805a9466a4bebb"
+        },
+        {
+          "id": "block-01/page-028",
+          "path": "page_28.html",
+          "required_marker": "Test Page 28",
+          "sha256": "4980c09df2a67ac94c49520f4bf7bf2c98d641378b8d76f627d8a159c18435df"
+        },
+        {
+          "id": "block-01/page-029",
+          "path": "page_29.html",
+          "required_marker": "Test Page 29",
+          "sha256": "9cc0cc90c7e2f371a9327104b4b3b44fd0494707127086be4a0800d6c5d4ac4b"
+        },
+        {
+          "id": "block-01/page-030",
+          "path": "page_30.html",
+          "required_marker": "Test Page 30",
+          "sha256": "206e087727a3a6bf7e02138232568e662b571e1c948a45a4144ff18c43dfc14b"
+        },
+        {
+          "id": "block-01/page-031",
+          "path": "page_31.html",
+          "required_marker": "Test Page 31",
+          "sha256": "d79b665dd098364b19da6ba5cb42e18b5150408212033c0cde7825e013c36d19"
+        },
+        {
+          "id": "block-01/page-032",
+          "path": "page_32.html",
+          "required_marker": "Test Page 32",
+          "sha256": "74b9bac5d07743c386854f3d09dd9abfdbf6451c03f6bb1041b15c4bed318616"
+        },
+        {
+          "id": "block-01/page-033",
+          "path": "page_33.html",
+          "required_marker": "Test Page 33",
+          "sha256": "c72dc1723796cd6cbe36bcd596cbfe6947576dbce3a9e17aa2852f807cbff2af"
+        },
+        {
+          "id": "block-01/page-034",
+          "path": "page_34.html",
+          "required_marker": "Test Page 34",
+          "sha256": "a365274a99f87798689c4e1dc9e7409560fae5d2fec50b976a6b796254e62c1b"
+        },
+        {
+          "id": "block-01/page-035",
+          "path": "page_35.html",
+          "required_marker": "Test Page 35",
+          "sha256": "70406be0b7db484e1c905575854344429b559b75072b106c6b8159fbae1c1cd3"
+        },
+        {
+          "id": "block-01/page-036",
+          "path": "page_36.html",
+          "required_marker": "Test Page 36",
+          "sha256": "ee75ec265b648093da7dc75e347be85f398f0a2deedcb51ace3d0902a09a5289"
+        },
+        {
+          "id": "block-01/page-037",
+          "path": "page_37.html",
+          "required_marker": "Test Page 37",
+          "sha256": "37c6e9d066ebf1d456a91c217c3e5bf8d87fb3b97c7d62857834a83b7fb127f7"
+        },
+        {
+          "id": "block-01/page-038",
+          "path": "page_38.html",
+          "required_marker": "Test Page 38",
+          "sha256": "7ada8f7f8e77e5f39a07f2836079509303366b57fa57167b87ab58d898e32872"
+        },
+        {
+          "id": "block-01/page-039",
+          "path": "page_39.html",
+          "required_marker": "Test Page 39",
+          "sha256": "6efebadd6cbea76056c9361ea3a8c7d586c262888d290264ebdc4e05c844ca2b"
+        },
+        {
+          "id": "block-01/page-040",
+          "path": "page_40.html",
+          "required_marker": "Test Page 40",
+          "sha256": "e4baaaef35903a19b849b5e44ca45382cfee8ba116802ebeb699dc0b83481541"
+        },
+        {
+          "id": "block-01/page-041",
+          "path": "page_41.html",
+          "required_marker": "Test Page 41",
+          "sha256": "2adbca91c9b59a0e985c7f8fc57a03eb560f0c750d496782e749f661448c4618"
+        },
+        {
+          "id": "block-01/page-042",
+          "path": "page_42.html",
+          "required_marker": "Test Page 42",
+          "sha256": "64c2f064dbb49941e952df44ec0f7d9826c052d9802709bc647f8ca183e07166"
+        },
+        {
+          "id": "block-01/page-043",
+          "path": "page_43.html",
+          "required_marker": "Test Page 43",
+          "sha256": "dface0bddc0bcebee5d40de692b8033ff3c93016e24027dc8387f9b3002f2492"
+        },
+        {
+          "id": "block-01/page-044",
+          "path": "page_44.html",
+          "required_marker": "Test Page 44",
+          "sha256": "7d1e6657a191f260c736940db1e1e4207f1e5292910828aeaf0d105bc18d59f5"
+        },
+        {
+          "id": "block-01/page-045",
+          "path": "page_45.html",
+          "required_marker": "Test Page 45",
+          "sha256": "aaf81a63ce58636781abd037bae7a848c2b8d3d98f119eda6173a5f816499966"
+        },
+        {
+          "id": "block-01/page-046",
+          "path": "page_46.html",
+          "required_marker": "Test Page 46",
+          "sha256": "3196ae1234bbf5adc8c5935951b955dcf83dc25a121224bfcc19b49276a734dd"
+        },
+        {
+          "id": "block-01/page-047",
+          "path": "page_47.html",
+          "required_marker": "Test Page 47",
+          "sha256": "1009c9c385de9c46a3b0109aae753420747c2ffeb9387f4cb9abce63c3141e1a"
+        },
+        {
+          "id": "block-01/page-048",
+          "path": "page_48.html",
+          "required_marker": "Test Page 48",
+          "sha256": "89e1e0e7300fe1053d93012a1c155283ccfb59175b1c7f5c25f59d2dd38f93fc"
+        },
+        {
+          "id": "block-01/page-049",
+          "path": "page_49.html",
+          "required_marker": "Test Page 49",
+          "sha256": "cd98a5fec28ac2881482f618998d463b2a6e07fdf94ebc21d4b421d8bfb4ce25"
+        }
+      ],
+      "path": "block-01"
+    },
+    {
+      "asset": {
+        "path": "block-02/images/fixture.svg",
+        "sha256": "5a340d1406eb490fc0a7f4ab347829c3f5302acc377f1fffbaf4429098a8ec4a"
+      },
+      "id": "block-02",
+      "pages": [
+        {
+          "id": "block-02/page-000",
+          "path": "page_0.html",
+          "required_marker": "Test Page 0",
+          "sha256": "38441ad6c8a5d09b5da626092e5bf1df3aa12705bd132c9f9adcd3bc0ad9b5eb"
+        },
+        {
+          "id": "block-02/page-001",
+          "path": "page_1.html",
+          "required_marker": "Test Page 1",
+          "sha256": "165f3c61c7cebc1c00fdeee6814263d5b9422228499dba846100746a3e047c7a"
+        },
+        {
+          "id": "block-02/page-002",
+          "path": "page_2.html",
+          "required_marker": "Test Page 2",
+          "sha256": "ce5b652ff7fa492815d15cf09d49faa0d715d29daf06e7c92c56f865b14b5d47"
+        },
+        {
+          "id": "block-02/page-003",
+          "path": "page_3.html",
+          "required_marker": "Test Page 3",
+          "sha256": "cce41dfa2a92a6f439aeb121625ee3c05c39e9b09b70caa88e36f4f659f6c5dc"
+        },
+        {
+          "id": "block-02/page-004",
+          "path": "page_4.html",
+          "required_marker": "Test Page 4",
+          "sha256": "c3ab5f18751224b4f02178cb005094f1bd8183b37ea19f73e5735d12f8f900fc"
+        },
+        {
+          "id": "block-02/page-005",
+          "path": "page_5.html",
+          "required_marker": "Test Page 5",
+          "sha256": "8e10b4a4a03063232b8c381773d783149dd431deb23f342075341ab6d4f8670b"
+        },
+        {
+          "id": "block-02/page-006",
+          "path": "page_6.html",
+          "required_marker": "Test Page 6",
+          "sha256": "9ccb9f04aae1c7959b6dad8cc43e5ddd187a9d3adf1cc79f929df38eff3e9653"
+        },
+        {
+          "id": "block-02/page-007",
+          "path": "page_7.html",
+          "required_marker": "Test Page 7",
+          "sha256": "31883a8ab0af146a17fa99ee73ca025cc29421077decf274dde9301b282f6f11"
+        },
+        {
+          "id": "block-02/page-008",
+          "path": "page_8.html",
+          "required_marker": "Test Page 8",
+          "sha256": "20107867b76ccc2d33c470b5dd170b8f41be485b3a136d24a40fc0d78836eae7"
+        },
+        {
+          "id": "block-02/page-009",
+          "path": "page_9.html",
+          "required_marker": "Test Page 9",
+          "sha256": "1f3c1549ded7045c3f6ef487c9b61047eb4f612b90476de078bc331f20e57284"
+        },
+        {
+          "id": "block-02/page-010",
+          "path": "page_10.html",
+          "required_marker": "Test Page 10",
+          "sha256": "f0a9a0391fc6c07a57c8bd0310ce98a8576f9a0f90686cb9b7f17c0cc6f4d6be"
+        },
+        {
+          "id": "block-02/page-011",
+          "path": "page_11.html",
+          "required_marker": "Test Page 11",
+          "sha256": "89cf2e1368a397611fa1d252781d00877261c9ff1d6cb1c64b4472a0b709b13a"
+        },
+        {
+          "id": "block-02/page-012",
+          "path": "page_12.html",
+          "required_marker": "Test Page 12",
+          "sha256": "ca2d1100f9d8a77ef73da991796baa1706d31a5211d51fa131eeea77a7c4a0fa"
+        },
+        {
+          "id": "block-02/page-013",
+          "path": "page_13.html",
+          "required_marker": "Test Page 13",
+          "sha256": "e4016f71eeeef8be13d9a46f2963d82ecde7192877fb5277deef91a5329d3c6a"
+        },
+        {
+          "id": "block-02/page-014",
+          "path": "page_14.html",
+          "required_marker": "Test Page 14",
+          "sha256": "f8d66a4743a58ea7da399d02dd018034eddd290fbcfd107e0bd9991f537a5578"
+        },
+        {
+          "id": "block-02/page-015",
+          "path": "page_15.html",
+          "required_marker": "Test Page 15",
+          "sha256": "176f05fd0b72d57a1d1a2408ebaac4362c299c5068099bb2d04ffc4bd57a832c"
+        },
+        {
+          "id": "block-02/page-016",
+          "path": "page_16.html",
+          "required_marker": "Test Page 16",
+          "sha256": "a8b7d03c6e634b56b098d4621dab023ef66d5d6ed00669104b994b9674b01d59"
+        },
+        {
+          "id": "block-02/page-017",
+          "path": "page_17.html",
+          "required_marker": "Test Page 17",
+          "sha256": "54bb692ae0476396802463e427f41ea8eac956576b0ce9912373ae8bc4c63af4"
+        },
+        {
+          "id": "block-02/page-018",
+          "path": "page_18.html",
+          "required_marker": "Test Page 18",
+          "sha256": "c1b37b6b39ed3dba3174dd7f5872fdbc094ccd329b76a91466e49b6ae00dc24a"
+        },
+        {
+          "id": "block-02/page-019",
+          "path": "page_19.html",
+          "required_marker": "Test Page 19",
+          "sha256": "5384679f8821eebf766a20f25b8f2d2f88988317036889f11ee3660c4fbe2d9d"
+        },
+        {
+          "id": "block-02/page-020",
+          "path": "page_20.html",
+          "required_marker": "Test Page 20",
+          "sha256": "d6471c44af9355ebfc4784b46649d4100afd6798e4a861f019c7ae258b927123"
+        },
+        {
+          "id": "block-02/page-021",
+          "path": "page_21.html",
+          "required_marker": "Test Page 21",
+          "sha256": "eaa4452fb493a80271ac08f9ad9ecc88794b74cd11960fe2be0870edd452a120"
+        },
+        {
+          "id": "block-02/page-022",
+          "path": "page_22.html",
+          "required_marker": "Test Page 22",
+          "sha256": "82cfc0b9368f55c2890aafa87d49b7b198a42a755ffe6d02ae50ca4d828f52ff"
+        },
+        {
+          "id": "block-02/page-023",
+          "path": "page_23.html",
+          "required_marker": "Test Page 23",
+          "sha256": "182a9be3e3e71abc4d59dcbe3fe57db296a4bdd25b6a5ce16a1f1da181605a57"
+        },
+        {
+          "id": "block-02/page-024",
+          "path": "page_24.html",
+          "required_marker": "Test Page 24",
+          "sha256": "284513df5e9fe27928e45c7083afa0cf428bd7471ff0843eb4b6969f3cbd0840"
+        },
+        {
+          "id": "block-02/page-025",
+          "path": "page_25.html",
+          "required_marker": "Test Page 25",
+          "sha256": "b72919d3c1003a125be7d10f6a9b7ff7074e30cc041cbd0962963ae319110d85"
+        },
+        {
+          "id": "block-02/page-026",
+          "path": "page_26.html",
+          "required_marker": "Test Page 26",
+          "sha256": "05f59396580595c8ca6047a75859cfba54c76a28a3823590762ce1944a941908"
+        },
+        {
+          "id": "block-02/page-027",
+          "path": "page_27.html",
+          "required_marker": "Test Page 27",
+          "sha256": "3ecd5659c080c38b3490ee94f75972543491a5018d998a471aad26b7f40795d6"
+        },
+        {
+          "id": "block-02/page-028",
+          "path": "page_28.html",
+          "required_marker": "Test Page 28",
+          "sha256": "023aedba31604d42ce006e346f8a1ac00d0e310d81ce149ed5742bf51042b97e"
+        },
+        {
+          "id": "block-02/page-029",
+          "path": "page_29.html",
+          "required_marker": "Test Page 29",
+          "sha256": "50daa56a6011032f3bb06e5f71773f0bb568834199c64df5d11d539d0798649e"
+        },
+        {
+          "id": "block-02/page-030",
+          "path": "page_30.html",
+          "required_marker": "Test Page 30",
+          "sha256": "fd658d29bd28be541ba049ad2cc5a4100ff74cccb6f65399988ca71eda2e6631"
+        },
+        {
+          "id": "block-02/page-031",
+          "path": "page_31.html",
+          "required_marker": "Test Page 31",
+          "sha256": "8c94705991aeebf38dfe680edc25a08018cdebb3cceaea08c2491d3896c26f95"
+        },
+        {
+          "id": "block-02/page-032",
+          "path": "page_32.html",
+          "required_marker": "Test Page 32",
+          "sha256": "dfc29f5abc5bf856f82b018e847e948838fbc5619419c80d756048bb97f034b7"
+        },
+        {
+          "id": "block-02/page-033",
+          "path": "page_33.html",
+          "required_marker": "Test Page 33",
+          "sha256": "0cf035f2e6ebdc318ab96cd8ca2892a1b428470f8dcdc6e0d1b7c1398133afd0"
+        },
+        {
+          "id": "block-02/page-034",
+          "path": "page_34.html",
+          "required_marker": "Test Page 34",
+          "sha256": "010e72e877516e146cb865383baa9350194f0630f75e54ef948c87e254131cb2"
+        },
+        {
+          "id": "block-02/page-035",
+          "path": "page_35.html",
+          "required_marker": "Test Page 35",
+          "sha256": "077ba57c6d59284ae02cc39438356b2605ddea548414151b72020a6db53f4d67"
+        },
+        {
+          "id": "block-02/page-036",
+          "path": "page_36.html",
+          "required_marker": "Test Page 36",
+          "sha256": "9489fabf35bc8527e4aeb336955fb2297c58ffa8aecb74c62bc16aea6a6c3777"
+        },
+        {
+          "id": "block-02/page-037",
+          "path": "page_37.html",
+          "required_marker": "Test Page 37",
+          "sha256": "56b757a80c655f52d4394a6d022e91e7ad576f34847b139a9de713b279fc120b"
+        },
+        {
+          "id": "block-02/page-038",
+          "path": "page_38.html",
+          "required_marker": "Test Page 38",
+          "sha256": "df98e8f219d67b40401b226a93c9a6810340631bc42e8c0fa3b0e717a3b62285"
+        },
+        {
+          "id": "block-02/page-039",
+          "path": "page_39.html",
+          "required_marker": "Test Page 39",
+          "sha256": "f468f07f18833ded43ea0c0480a48e9fb033685336d4fd6db74d2be186620017"
+        },
+        {
+          "id": "block-02/page-040",
+          "path": "page_40.html",
+          "required_marker": "Test Page 40",
+          "sha256": "7281192ee0cca81782a5d1d8d9ffdc04bcd2a210a6d9af105428728dfaa44c09"
+        },
+        {
+          "id": "block-02/page-041",
+          "path": "page_41.html",
+          "required_marker": "Test Page 41",
+          "sha256": "c61600e5f6c8b15181a4d959b620559cef3940e8acc27079e96f5939d254d699"
+        },
+        {
+          "id": "block-02/page-042",
+          "path": "page_42.html",
+          "required_marker": "Test Page 42",
+          "sha256": "7e58458abc9a29231ff06dd66594c479a199bf8fbd62619a9cf519d392ff54e8"
+        },
+        {
+          "id": "block-02/page-043",
+          "path": "page_43.html",
+          "required_marker": "Test Page 43",
+          "sha256": "4145fa8b51821c8a656d7343331d9bfcbb96d3d6ec77934f65e1b19dc376929b"
+        },
+        {
+          "id": "block-02/page-044",
+          "path": "page_44.html",
+          "required_marker": "Test Page 44",
+          "sha256": "8587cdc692261c4284c2f2c7c481c0c052bd1dcba21561c0dab27c3c10886aac"
+        },
+        {
+          "id": "block-02/page-045",
+          "path": "page_45.html",
+          "required_marker": "Test Page 45",
+          "sha256": "ba50d74567a3f58e07a4d8c69001d366d5d24994fd4aec456f0b4a71752418f3"
+        },
+        {
+          "id": "block-02/page-046",
+          "path": "page_46.html",
+          "required_marker": "Test Page 46",
+          "sha256": "f524c4b1b3310c9bbe27340a89b05ba130b4ee3e89243e915efecab2d5bcd572"
+        },
+        {
+          "id": "block-02/page-047",
+          "path": "page_47.html",
+          "required_marker": "Test Page 47",
+          "sha256": "a41d08f1c2d2bbd361f207d2bd51d07457ccda2ca1bc94bb796979b41d3e1544"
+        },
+        {
+          "id": "block-02/page-048",
+          "path": "page_48.html",
+          "required_marker": "Test Page 48",
+          "sha256": "1759afb553ebca9c20e30b71b4c48371e138258574d52e424ef82aa4a4a0ebbb"
+        },
+        {
+          "id": "block-02/page-049",
+          "path": "page_49.html",
+          "required_marker": "Test Page 49",
+          "sha256": "5ff68a72fca1760bd2286066994f42af889959387cd7314d00c481f4f4e8d525"
+        }
+      ],
+      "path": "block-02"
+    },
+    {
+      "asset": {
+        "path": "block-03/images/fixture.svg",
+        "sha256": "5a340d1406eb490fc0a7f4ab347829c3f5302acc377f1fffbaf4429098a8ec4a"
+      },
+      "id": "block-03",
+      "pages": [
+        {
+          "id": "block-03/page-000",
+          "path": "page_0.html",
+          "required_marker": "Test Page 0",
+          "sha256": "8a5c587256454550e17489cfd4463ed7d917dce5ccfb4dbfcf93cb21edbb0af1"
+        },
+        {
+          "id": "block-03/page-001",
+          "path": "page_1.html",
+          "required_marker": "Test Page 1",
+          "sha256": "2eff4013480e045b268b224489209ed1fb81ed5276c30cd90b70106214c181b7"
+        },
+        {
+          "id": "block-03/page-002",
+          "path": "page_2.html",
+          "required_marker": "Test Page 2",
+          "sha256": "be2d3634cf9f0361b9f661c64cf32ff0b9cd22592d93b9fa0c08059c3ca003f7"
+        },
+        {
+          "id": "block-03/page-003",
+          "path": "page_3.html",
+          "required_marker": "Test Page 3",
+          "sha256": "d55706af0cb7e768e68a3ae640dd888fbb6abfe4ee95065374f2148629ec95f5"
+        },
+        {
+          "id": "block-03/page-004",
+          "path": "page_4.html",
+          "required_marker": "Test Page 4",
+          "sha256": "88aeb7ef82a259b9b0ded1df38776977eb89926ffef54311c2acec8f712a2781"
+        },
+        {
+          "id": "block-03/page-005",
+          "path": "page_5.html",
+          "required_marker": "Test Page 5",
+          "sha256": "b7fc299fca554dcf2d04b11ab4ed1eb48af370c93f6df78d5a14efc9beae57f9"
+        },
+        {
+          "id": "block-03/page-006",
+          "path": "page_6.html",
+          "required_marker": "Test Page 6",
+          "sha256": "dc6bb3ad34d7b0aca470c671abebddf25ab5cd5f07eafea32783324b6d397ad4"
+        },
+        {
+          "id": "block-03/page-007",
+          "path": "page_7.html",
+          "required_marker": "Test Page 7",
+          "sha256": "2773f9b75fa339516f96415e8b148cdacd59014feb2b57be17f7a61f743d13c0"
+        },
+        {
+          "id": "block-03/page-008",
+          "path": "page_8.html",
+          "required_marker": "Test Page 8",
+          "sha256": "9aabf918102f8d14d14fae7854c0b947782935f02a09be7fe30dd9a3dd11a408"
+        },
+        {
+          "id": "block-03/page-009",
+          "path": "page_9.html",
+          "required_marker": "Test Page 9",
+          "sha256": "aeeb74f0e34d8d08c2d8314073ef2595cbf7c68e175ecd8e00a61ebfc8fb9ac7"
+        },
+        {
+          "id": "block-03/page-010",
+          "path": "page_10.html",
+          "required_marker": "Test Page 10",
+          "sha256": "3090ab71c58bc02259ab4f9904cc79f08b8d99f0e116f3ad8b079069a2456c15"
+        },
+        {
+          "id": "block-03/page-011",
+          "path": "page_11.html",
+          "required_marker": "Test Page 11",
+          "sha256": "205685ea461726a541609d5109b658b1e668cfaf2e16e22269e78c9d908f7501"
+        },
+        {
+          "id": "block-03/page-012",
+          "path": "page_12.html",
+          "required_marker": "Test Page 12",
+          "sha256": "390a9c164db7163ed650b2a5bf316d18e0228066c1e6d6c93a1de5a9a3a769d0"
+        },
+        {
+          "id": "block-03/page-013",
+          "path": "page_13.html",
+          "required_marker": "Test Page 13",
+          "sha256": "23a5bfb47d5562d10a95bc508c6b67fbd5afa0bfbbabddbcd8a78727aafe712a"
+        },
+        {
+          "id": "block-03/page-014",
+          "path": "page_14.html",
+          "required_marker": "Test Page 14",
+          "sha256": "701b85e370a09e1ce51e8b2bde23ef354be10386236bf67500ef6eda8a612cfe"
+        },
+        {
+          "id": "block-03/page-015",
+          "path": "page_15.html",
+          "required_marker": "Test Page 15",
+          "sha256": "10afb42605ae813897884bf7f934f5bed2c3e1c1286dbc2e92e92a94df741336"
+        },
+        {
+          "id": "block-03/page-016",
+          "path": "page_16.html",
+          "required_marker": "Test Page 16",
+          "sha256": "98961b8b6d813eb451a7aba90bd89f31e98644868a4778771fb7cc9e0ffb8474"
+        },
+        {
+          "id": "block-03/page-017",
+          "path": "page_17.html",
+          "required_marker": "Test Page 17",
+          "sha256": "e00a10ac6abe448017b1e7b2f9eb33f250249b0ba6e537d3b33722b7a7dd6932"
+        },
+        {
+          "id": "block-03/page-018",
+          "path": "page_18.html",
+          "required_marker": "Test Page 18",
+          "sha256": "31089f3fefb80383a84966cba7e894cffd361803bdb6e86d6d8c58b97ab701dd"
+        },
+        {
+          "id": "block-03/page-019",
+          "path": "page_19.html",
+          "required_marker": "Test Page 19",
+          "sha256": "f9a614872a1d945c9c2beeb82d315897491a0ad2acad8444ef11fd0991500d0d"
+        },
+        {
+          "id": "block-03/page-020",
+          "path": "page_20.html",
+          "required_marker": "Test Page 20",
+          "sha256": "9b208f1ed4554a59cbc95e54acbf139a4d25a5ba9f3d531a0cae3f0bf7c2ff45"
+        },
+        {
+          "id": "block-03/page-021",
+          "path": "page_21.html",
+          "required_marker": "Test Page 21",
+          "sha256": "ee5f4a7a24f951bd44d07f15fffde0500700aa22c281bfdfbbd2af9c30a22518"
+        },
+        {
+          "id": "block-03/page-022",
+          "path": "page_22.html",
+          "required_marker": "Test Page 22",
+          "sha256": "df3c395574b2930afa468d8e62aebd2347fda528481b84dd2231636d6245ba7a"
+        },
+        {
+          "id": "block-03/page-023",
+          "path": "page_23.html",
+          "required_marker": "Test Page 23",
+          "sha256": "31adf46705a16f2e362fe5b940c8233473031ad42601cce25b2e02d359f1869a"
+        },
+        {
+          "id": "block-03/page-024",
+          "path": "page_24.html",
+          "required_marker": "Test Page 24",
+          "sha256": "5e7b72995873d168b6ce6b90b597e6a54bb24fd74b0572e9d5b2f569a5d4ba69"
+        },
+        {
+          "id": "block-03/page-025",
+          "path": "page_25.html",
+          "required_marker": "Test Page 25",
+          "sha256": "61099db22319b645a14c6dc64529ece4e4ec55457b9c2430d4ec8cb854d18e82"
+        },
+        {
+          "id": "block-03/page-026",
+          "path": "page_26.html",
+          "required_marker": "Test Page 26",
+          "sha256": "57826261e1ac0d89d5172228ee43fe683c647e89e1ea355d5f6e5954ea189346"
+        },
+        {
+          "id": "block-03/page-027",
+          "path": "page_27.html",
+          "required_marker": "Test Page 27",
+          "sha256": "ee4a325b66c51b995683ea69fba5bdffd0df4855a68899da2ca0efaed5e31532"
+        },
+        {
+          "id": "block-03/page-028",
+          "path": "page_28.html",
+          "required_marker": "Test Page 28",
+          "sha256": "8e706a67d9745b250e8d939ce10a36638eba151e143460230b01a12786e63fe5"
+        },
+        {
+          "id": "block-03/page-029",
+          "path": "page_29.html",
+          "required_marker": "Test Page 29",
+          "sha256": "d171ade0f9acb5bd8de8bdd37f04bfc40f7cf1230da63ac5e063fa99df1fb327"
+        },
+        {
+          "id": "block-03/page-030",
+          "path": "page_30.html",
+          "required_marker": "Test Page 30",
+          "sha256": "c9c221fc7082758eaaade6355ab61dd38ef0fc54bf91e890c926b87d7346ff50"
+        },
+        {
+          "id": "block-03/page-031",
+          "path": "page_31.html",
+          "required_marker": "Test Page 31",
+          "sha256": "04f24f9483bd027ae8a05f0a316f4bd924171bc509191a45a5f0dabfa82535b3"
+        },
+        {
+          "id": "block-03/page-032",
+          "path": "page_32.html",
+          "required_marker": "Test Page 32",
+          "sha256": "7f47e41dfc36dc7b35135a8cacc7e73b8a50a1a32ae8590e7bff2c668343b311"
+        },
+        {
+          "id": "block-03/page-033",
+          "path": "page_33.html",
+          "required_marker": "Test Page 33",
+          "sha256": "f15ccbad6252d0346201d54b5b36f8c7832af50271b83b3a882803240cded27c"
+        },
+        {
+          "id": "block-03/page-034",
+          "path": "page_34.html",
+          "required_marker": "Test Page 34",
+          "sha256": "c1ebb2d691b6132a3021fe15a3b63c4f29062c9a3dfc582fb91fff61e825c67a"
+        },
+        {
+          "id": "block-03/page-035",
+          "path": "page_35.html",
+          "required_marker": "Test Page 35",
+          "sha256": "3021da0debcb72f9ef62e154e3258a2ff2ad97d88ced511ebcd6905dbc7b4e7b"
+        },
+        {
+          "id": "block-03/page-036",
+          "path": "page_36.html",
+          "required_marker": "Test Page 36",
+          "sha256": "9711864211a26cce6aa45744873df75b8e9a9308e69ec75ab95dcc7ad047c009"
+        },
+        {
+          "id": "block-03/page-037",
+          "path": "page_37.html",
+          "required_marker": "Test Page 37",
+          "sha256": "bc20c259d704d38c608cbd3983f4045b81c938113b98320bac285b5209691fa1"
+        },
+        {
+          "id": "block-03/page-038",
+          "path": "page_38.html",
+          "required_marker": "Test Page 38",
+          "sha256": "db89ab372339dfd677ce0c487fb5eae9aa474f3a819c7219a5d0cd6613faee09"
+        },
+        {
+          "id": "block-03/page-039",
+          "path": "page_39.html",
+          "required_marker": "Test Page 39",
+          "sha256": "a6bb814cf666629099535f9911d3226622d323402c38b6737df4b1d3f123b0b1"
+        },
+        {
+          "id": "block-03/page-040",
+          "path": "page_40.html",
+          "required_marker": "Test Page 40",
+          "sha256": "51f5acc1d18cf1efe5961a16472c797d0cc8da1dac564abd4740ff9224035b89"
+        },
+        {
+          "id": "block-03/page-041",
+          "path": "page_41.html",
+          "required_marker": "Test Page 41",
+          "sha256": "1dbf4c84b6a3581a89c568e6083d7895b89040a4c71b5d2e434a8dbfb891ea53"
+        },
+        {
+          "id": "block-03/page-042",
+          "path": "page_42.html",
+          "required_marker": "Test Page 42",
+          "sha256": "548d8fe8698a941ddb36e14d17094a1cbf193554ae4e6cded5df2074afe0736b"
+        },
+        {
+          "id": "block-03/page-043",
+          "path": "page_43.html",
+          "required_marker": "Test Page 43",
+          "sha256": "927158b711339b7e225fc4f47d02a350faeab83f325b2b488a41f26b4e15f52c"
+        },
+        {
+          "id": "block-03/page-044",
+          "path": "page_44.html",
+          "required_marker": "Test Page 44",
+          "sha256": "61bed5580f5861d4443197f0c01e5d88bde7d97a8b6b62bdada7d572d6357ddf"
+        },
+        {
+          "id": "block-03/page-045",
+          "path": "page_45.html",
+          "required_marker": "Test Page 45",
+          "sha256": "f51fea29a870ed59512d31a8bb98084ccbf38216e99147a1b64a8aca4f343aa2"
+        },
+        {
+          "id": "block-03/page-046",
+          "path": "page_46.html",
+          "required_marker": "Test Page 46",
+          "sha256": "91ea174264f32c999e2f1420438a504aea76dae0658c7efc1487f857a4f11cb6"
+        },
+        {
+          "id": "block-03/page-047",
+          "path": "page_47.html",
+          "required_marker": "Test Page 47",
+          "sha256": "8c14ab4e5e9dc24953ac50b0766c34a6a00c5f66e42edb42eabd86f7c87e0f7d"
+        },
+        {
+          "id": "block-03/page-048",
+          "path": "page_48.html",
+          "required_marker": "Test Page 48",
+          "sha256": "b868923c8a951fc1d8c3119c9aa5356f34f87503f9e74140faf3f35f7f9c5b44"
+        },
+        {
+          "id": "block-03/page-049",
+          "path": "page_49.html",
+          "required_marker": "Test Page 49",
+          "sha256": "90c1051f30549029c97f4e3d89292925e5e44bea61ace0e295048c0b3d2b9b76"
+        }
+      ],
+      "path": "block-03"
+    },
+    {
+      "asset": {
+        "path": "block-04/images/fixture.svg",
+        "sha256": "5a340d1406eb490fc0a7f4ab347829c3f5302acc377f1fffbaf4429098a8ec4a"
+      },
+      "id": "block-04",
+      "pages": [
+        {
+          "id": "block-04/page-000",
+          "path": "page_0.html",
+          "required_marker": "Test Page 0",
+          "sha256": "516e7b77cfc822e0708e04f856b521a2fdff4ed77e76a0528703f27587934937"
+        },
+        {
+          "id": "block-04/page-001",
+          "path": "page_1.html",
+          "required_marker": "Test Page 1",
+          "sha256": "f78a13c0044b8478778edfee43a72216ddb85a7ab3c85d5983cb620b741b44ab"
+        },
+        {
+          "id": "block-04/page-002",
+          "path": "page_2.html",
+          "required_marker": "Test Page 2",
+          "sha256": "dd9ff366042be6aacdabde66c83358c765d37f8b2aea6d36df61e53f80aaa600"
+        },
+        {
+          "id": "block-04/page-003",
+          "path": "page_3.html",
+          "required_marker": "Test Page 3",
+          "sha256": "70d2fe07769418ea0d9e5986e0017c01f66c9745107d1f46b898f8b6ed0b2618"
+        },
+        {
+          "id": "block-04/page-004",
+          "path": "page_4.html",
+          "required_marker": "Test Page 4",
+          "sha256": "216acbd09065d71ca98ba1ae988c69f3d5771b536c9ae0fc74fc06ece1d2f7d5"
+        },
+        {
+          "id": "block-04/page-005",
+          "path": "page_5.html",
+          "required_marker": "Test Page 5",
+          "sha256": "b4eb6135747e60afa910028a26432b4b6aa6d409f5d9bd71f42dc0004b9bbe4f"
+        },
+        {
+          "id": "block-04/page-006",
+          "path": "page_6.html",
+          "required_marker": "Test Page 6",
+          "sha256": "1eb192c7c5f0647f5b575e7b72584980e08f5da8124ef22cdb39ae18ecf79345"
+        },
+        {
+          "id": "block-04/page-007",
+          "path": "page_7.html",
+          "required_marker": "Test Page 7",
+          "sha256": "51bafbe1e2d278365efeea6c2f09d326895d748abbe8d9d00eed62f29c845dab"
+        },
+        {
+          "id": "block-04/page-008",
+          "path": "page_8.html",
+          "required_marker": "Test Page 8",
+          "sha256": "00fbe9ac96b3a76c565f4021d7bfdcd1143d5278b425ff41b61f0eb1639d5aa0"
+        },
+        {
+          "id": "block-04/page-009",
+          "path": "page_9.html",
+          "required_marker": "Test Page 9",
+          "sha256": "4b68f8fa3054086ed5c4a534aaa835aafd0e6f5f587354379e433a96fce270ca"
+        },
+        {
+          "id": "block-04/page-010",
+          "path": "page_10.html",
+          "required_marker": "Test Page 10",
+          "sha256": "0b03548b2acb3839d50650f2d8b46b0ea5e2382e1708b06ac2fc11f330c4c13d"
+        },
+        {
+          "id": "block-04/page-011",
+          "path": "page_11.html",
+          "required_marker": "Test Page 11",
+          "sha256": "3d90a759e0bd1ed3e573e33017aeba5782cf6f93cf7e10c9636bcfb19fa02f5a"
+        },
+        {
+          "id": "block-04/page-012",
+          "path": "page_12.html",
+          "required_marker": "Test Page 12",
+          "sha256": "918fefa061e6bbf345ebec7fe4e307331f0159af5306c52c1675ce50000696e8"
+        },
+        {
+          "id": "block-04/page-013",
+          "path": "page_13.html",
+          "required_marker": "Test Page 13",
+          "sha256": "783feadfc00a8ba4cc76896cc6fa81659453182b8ea37dc9137b026a6af5bc04"
+        },
+        {
+          "id": "block-04/page-014",
+          "path": "page_14.html",
+          "required_marker": "Test Page 14",
+          "sha256": "7c0f832a3a46c11fabde19c609e580f6adcc0b2e44a58803228da56b163a7a64"
+        },
+        {
+          "id": "block-04/page-015",
+          "path": "page_15.html",
+          "required_marker": "Test Page 15",
+          "sha256": "d15b3756ca0ee8ebc6b28dce9bb4f92cbb077ed0de2c11c236d3cf06d5229903"
+        },
+        {
+          "id": "block-04/page-016",
+          "path": "page_16.html",
+          "required_marker": "Test Page 16",
+          "sha256": "941f039fc48e864a4ea7ed4b3e56be210bf46f7475baada1cfd574a6abc50c63"
+        },
+        {
+          "id": "block-04/page-017",
+          "path": "page_17.html",
+          "required_marker": "Test Page 17",
+          "sha256": "6bef1377422c1ac8777309abfdaa9d106a62f2febaf4d3659aff3c5031dd6a7a"
+        },
+        {
+          "id": "block-04/page-018",
+          "path": "page_18.html",
+          "required_marker": "Test Page 18",
+          "sha256": "1e10843c6c9adec2bb9b71fc332a235fa8eabba4d5b241bc7bf86f724cc2795d"
+        },
+        {
+          "id": "block-04/page-019",
+          "path": "page_19.html",
+          "required_marker": "Test Page 19",
+          "sha256": "39b2d146209e912c989c30926490ae69bde347333010be69d7d5a24730d13f47"
+        },
+        {
+          "id": "block-04/page-020",
+          "path": "page_20.html",
+          "required_marker": "Test Page 20",
+          "sha256": "6e4cf619a3af13b139fbc64c5bbef10f66310c8aaec30375d3ad13b281483270"
+        },
+        {
+          "id": "block-04/page-021",
+          "path": "page_21.html",
+          "required_marker": "Test Page 21",
+          "sha256": "ba6758ccf362d703456b9f83b018b41454ab670ecc7ec49ba9fa76e2146716a5"
+        },
+        {
+          "id": "block-04/page-022",
+          "path": "page_22.html",
+          "required_marker": "Test Page 22",
+          "sha256": "008371c4bd0200c22c9d4d7f48a96246cbd9a5e2ee243a4a5c2a6d5997e422d9"
+        },
+        {
+          "id": "block-04/page-023",
+          "path": "page_23.html",
+          "required_marker": "Test Page 23",
+          "sha256": "2d757a93018b4d04443a118edb42ce2ef36c080721d78620204bf943ba438c32"
+        },
+        {
+          "id": "block-04/page-024",
+          "path": "page_24.html",
+          "required_marker": "Test Page 24",
+          "sha256": "efa908ec701a51644ad438b386ce49d15e95aa9309a196ba015b7e7b8999953f"
+        },
+        {
+          "id": "block-04/page-025",
+          "path": "page_25.html",
+          "required_marker": "Test Page 25",
+          "sha256": "7e6c10479a45f6c50f27c591f63558d6b6c33721bc806ad36e743e2bc22aaf67"
+        },
+        {
+          "id": "block-04/page-026",
+          "path": "page_26.html",
+          "required_marker": "Test Page 26",
+          "sha256": "8495ccca2d556d283aa535acdbc3227aaed70c15c402690e3ccb8089e0be6cd0"
+        },
+        {
+          "id": "block-04/page-027",
+          "path": "page_27.html",
+          "required_marker": "Test Page 27",
+          "sha256": "76389779c851dfa96dc162b49b821c3853d17467f424a8d9e91453ce93cfa495"
+        },
+        {
+          "id": "block-04/page-028",
+          "path": "page_28.html",
+          "required_marker": "Test Page 28",
+          "sha256": "a1ab145feae51b009ddbd51c3de78212d89e66daea4e7e495fe71037aea7c491"
+        },
+        {
+          "id": "block-04/page-029",
+          "path": "page_29.html",
+          "required_marker": "Test Page 29",
+          "sha256": "63cdda77bdbec370a7548866099a497f9559fe5f56ec71a9a95632bd269e2d9e"
+        },
+        {
+          "id": "block-04/page-030",
+          "path": "page_30.html",
+          "required_marker": "Test Page 30",
+          "sha256": "56e70eef3b912c8bf7872895063ba7f15254e62c522548fff5eb6fd261151929"
+        },
+        {
+          "id": "block-04/page-031",
+          "path": "page_31.html",
+          "required_marker": "Test Page 31",
+          "sha256": "3218ab99f6421cecf1c743eb2488bd65aa3643e5bef02f062ca772f877d5baf4"
+        },
+        {
+          "id": "block-04/page-032",
+          "path": "page_32.html",
+          "required_marker": "Test Page 32",
+          "sha256": "52978e8e02ecd234494d3624ade72f1d73e6c707f3206860fb95f03e23de7962"
+        },
+        {
+          "id": "block-04/page-033",
+          "path": "page_33.html",
+          "required_marker": "Test Page 33",
+          "sha256": "790d0412144a76c06d5b724bb25ab27133b234431c19d094ba44c5952fb8834b"
+        },
+        {
+          "id": "block-04/page-034",
+          "path": "page_34.html",
+          "required_marker": "Test Page 34",
+          "sha256": "1ab184ef8f964ac7b47aa4e0f7c85c7bebba0ab3bb1f4cc7d05a81fc87df3c08"
+        },
+        {
+          "id": "block-04/page-035",
+          "path": "page_35.html",
+          "required_marker": "Test Page 35",
+          "sha256": "f5413bb3307a178d6759914ac5af225dc2532c6c3029ef6c605dcd2e92da56ac"
+        },
+        {
+          "id": "block-04/page-036",
+          "path": "page_36.html",
+          "required_marker": "Test Page 36",
+          "sha256": "62156a535359788c9c25ed70ad691f9bfb941859fc24ffa25b253b75b9b1f0b6"
+        },
+        {
+          "id": "block-04/page-037",
+          "path": "page_37.html",
+          "required_marker": "Test Page 37",
+          "sha256": "2a9740b97e4162b1371d0c41b8015b3bd5e984872cf6e6708419c03f18d501ad"
+        },
+        {
+          "id": "block-04/page-038",
+          "path": "page_38.html",
+          "required_marker": "Test Page 38",
+          "sha256": "460994a47682c24ac535f548f5534a55a521e9b5ce29f6381e7d1e0b5c0b9dc8"
+        },
+        {
+          "id": "block-04/page-039",
+          "path": "page_39.html",
+          "required_marker": "Test Page 39",
+          "sha256": "ec863f5f9633cc7ac3b139fd879533917b12e9521d6a83e0c99e13b8e4684a9a"
+        },
+        {
+          "id": "block-04/page-040",
+          "path": "page_40.html",
+          "required_marker": "Test Page 40",
+          "sha256": "2179d943d2af2d2d75728168441fa529d14248573f2e7531ac6362b0ddf1f1c3"
+        },
+        {
+          "id": "block-04/page-041",
+          "path": "page_41.html",
+          "required_marker": "Test Page 41",
+          "sha256": "7e8da2b4b555bab56af587bc0918c86ac7d239499c6524cc64338016806975d1"
+        },
+        {
+          "id": "block-04/page-042",
+          "path": "page_42.html",
+          "required_marker": "Test Page 42",
+          "sha256": "6e4c09eb105fe85010a0ffef6fc72472448b23d3efcec6d45041b0169239f330"
+        },
+        {
+          "id": "block-04/page-043",
+          "path": "page_43.html",
+          "required_marker": "Test Page 43",
+          "sha256": "7f711cbcceb633ba4f817546016fe52d95590db1a5e0a37123e72faad8eecb42"
+        },
+        {
+          "id": "block-04/page-044",
+          "path": "page_44.html",
+          "required_marker": "Test Page 44",
+          "sha256": "a896c9b2a8f19cd4417eeb1f6cb6994c8de8aecf6a168c7ff2c801f12cfde015"
+        },
+        {
+          "id": "block-04/page-045",
+          "path": "page_45.html",
+          "required_marker": "Test Page 45",
+          "sha256": "478b6e44cf15cd1d5080b324b94bd7cc0743c8dceaf16e9a6cbd15a09a48d2a0"
+        },
+        {
+          "id": "block-04/page-046",
+          "path": "page_46.html",
+          "required_marker": "Test Page 46",
+          "sha256": "2128df3d112867a3577284270db271b115a023e7a1cf6661e25a68a647a4e218"
+        },
+        {
+          "id": "block-04/page-047",
+          "path": "page_47.html",
+          "required_marker": "Test Page 47",
+          "sha256": "22a3bc029cb777fa5339af31a3409bd5e3349f60006b50378f861a1c03feecb6"
+        },
+        {
+          "id": "block-04/page-048",
+          "path": "page_48.html",
+          "required_marker": "Test Page 48",
+          "sha256": "e833635e19c3ab987482e2ac8bc3fa81d4c0c4fe468e413a3d66fcce8aa88b58"
+        },
+        {
+          "id": "block-04/page-049",
+          "path": "page_49.html",
+          "required_marker": "Test Page 49",
+          "sha256": "c1cef485b04a9da1836407bab22e49868ba900572e64ee03485bf68e5b7fb9d9"
+        }
+      ],
+      "path": "block-04"
+    },
+    {
+      "asset": {
+        "path": "block-05/images/fixture.svg",
+        "sha256": "5a340d1406eb490fc0a7f4ab347829c3f5302acc377f1fffbaf4429098a8ec4a"
+      },
+      "id": "block-05",
+      "pages": [
+        {
+          "id": "block-05/page-000",
+          "path": "page_0.html",
+          "required_marker": "Test Page 0",
+          "sha256": "b9a83e6f24b7eb9893548eb2215be631e5ae68cec46724cd7612ca8b33269d82"
+        },
+        {
+          "id": "block-05/page-001",
+          "path": "page_1.html",
+          "required_marker": "Test Page 1",
+          "sha256": "8802cc882f4e702d2b97b79f284df9af1a8644216a0461cbe692d49959175a55"
+        },
+        {
+          "id": "block-05/page-002",
+          "path": "page_2.html",
+          "required_marker": "Test Page 2",
+          "sha256": "8e52b4df6d13b3ceb4506cd11989daf15bff18ea342b6f0b68132adae37e666e"
+        },
+        {
+          "id": "block-05/page-003",
+          "path": "page_3.html",
+          "required_marker": "Test Page 3",
+          "sha256": "8cb67136bf631cdefd65a290d86d924376d76fb614bca5419c71cadc4471d6d3"
+        },
+        {
+          "id": "block-05/page-004",
+          "path": "page_4.html",
+          "required_marker": "Test Page 4",
+          "sha256": "631c54f741dcc7ff9a5df98a37e6cb7ff633cc8f5b8b84725f109adafce18f04"
+        },
+        {
+          "id": "block-05/page-005",
+          "path": "page_5.html",
+          "required_marker": "Test Page 5",
+          "sha256": "11261f299b9749533d91ed63b28a412983b8e2902f2b15a8d8a48b0114f6b2a6"
+        },
+        {
+          "id": "block-05/page-006",
+          "path": "page_6.html",
+          "required_marker": "Test Page 6",
+          "sha256": "a951d9ddd4497c043767feda6d46b49b719c527e6224d5fb224694dfb9c99d1c"
+        },
+        {
+          "id": "block-05/page-007",
+          "path": "page_7.html",
+          "required_marker": "Test Page 7",
+          "sha256": "a6259d49932f6301cc538a2a0a23deda56341576583ff191683064c232d4c1d5"
+        },
+        {
+          "id": "block-05/page-008",
+          "path": "page_8.html",
+          "required_marker": "Test Page 8",
+          "sha256": "51edd0bd20c370b364e6b1ef6ddf3f8b083f9847b445f55b448439009ad6bed0"
+        },
+        {
+          "id": "block-05/page-009",
+          "path": "page_9.html",
+          "required_marker": "Test Page 9",
+          "sha256": "6ce65428908e0a6aa8885183896d4e46c459d7b2c52a2ab4bb1e4b1cd9f0bb37"
+        },
+        {
+          "id": "block-05/page-010",
+          "path": "page_10.html",
+          "required_marker": "Test Page 10",
+          "sha256": "e69efb86a9994d3e7f255d6bfa55a6f62254befd3080c9234098becb730cf0dd"
+        },
+        {
+          "id": "block-05/page-011",
+          "path": "page_11.html",
+          "required_marker": "Test Page 11",
+          "sha256": "2807a8f636c4bd36ade2d055c59b77f4b468520aef1f392583234a0fdcd9777a"
+        },
+        {
+          "id": "block-05/page-012",
+          "path": "page_12.html",
+          "required_marker": "Test Page 12",
+          "sha256": "fb2c0a2bc0917c6476c0abc69495da7043e249e8120050fc641046dccc60bd14"
+        },
+        {
+          "id": "block-05/page-013",
+          "path": "page_13.html",
+          "required_marker": "Test Page 13",
+          "sha256": "3f0acd2a3d4db7259d269e9ea2ff492034048fd3925cbd7c39a8ab8a27000888"
+        },
+        {
+          "id": "block-05/page-014",
+          "path": "page_14.html",
+          "required_marker": "Test Page 14",
+          "sha256": "7b6afaae8a028a32a71d732ab35202a0f174e7c48a6ceaa87e2bcd35ff9dfa11"
+        },
+        {
+          "id": "block-05/page-015",
+          "path": "page_15.html",
+          "required_marker": "Test Page 15",
+          "sha256": "608888fd93871ecd841a3151a845faf0a043c50dc13240939babb81e1f74c46e"
+        },
+        {
+          "id": "block-05/page-016",
+          "path": "page_16.html",
+          "required_marker": "Test Page 16",
+          "sha256": "c0dd589c0c8d22e94ec63a2b8f072e0ced09111d81fe36ce8e93a31144adb511"
+        },
+        {
+          "id": "block-05/page-017",
+          "path": "page_17.html",
+          "required_marker": "Test Page 17",
+          "sha256": "c953e06238f90ee96949aa130dad9cd743977ddffe07d197caef0d3c61e445d6"
+        },
+        {
+          "id": "block-05/page-018",
+          "path": "page_18.html",
+          "required_marker": "Test Page 18",
+          "sha256": "c717b0fddc2b71ece3ea7e6c123b6c9c2d4df61997515bb4f26ffeb771d6fca1"
+        },
+        {
+          "id": "block-05/page-019",
+          "path": "page_19.html",
+          "required_marker": "Test Page 19",
+          "sha256": "dc4b4e1aca4758ea477e484716f378ba1546ffa53dc8b3e60a3a227ebfda16c8"
+        },
+        {
+          "id": "block-05/page-020",
+          "path": "page_20.html",
+          "required_marker": "Test Page 20",
+          "sha256": "12b0ac537d55e76ab80458db4bf2b414bf571631ef36f74cb29fa19635da5d92"
+        },
+        {
+          "id": "block-05/page-021",
+          "path": "page_21.html",
+          "required_marker": "Test Page 21",
+          "sha256": "6a0ae370758884c0e0123867f7392ac84fb9a78059ed3345f03a1fde4dbaf8c3"
+        },
+        {
+          "id": "block-05/page-022",
+          "path": "page_22.html",
+          "required_marker": "Test Page 22",
+          "sha256": "bb2c5e65021f8a9fb668ce2ea0e9e949a415927a6c4b3dc195067b1cf8f8bcd3"
+        },
+        {
+          "id": "block-05/page-023",
+          "path": "page_23.html",
+          "required_marker": "Test Page 23",
+          "sha256": "31a5e8d8d59ed917ccf58564ef0e047b22727f48158045511e1f7ef51fdef92e"
+        },
+        {
+          "id": "block-05/page-024",
+          "path": "page_24.html",
+          "required_marker": "Test Page 24",
+          "sha256": "6b658ca83b772b500a9608fafe8af6ed0760ed4a8383eaa4ea4d0956b762a710"
+        },
+        {
+          "id": "block-05/page-025",
+          "path": "page_25.html",
+          "required_marker": "Test Page 25",
+          "sha256": "37df734c2909b25d67749f2608250d5586f9a5ead75632816640cb5116fccd60"
+        },
+        {
+          "id": "block-05/page-026",
+          "path": "page_26.html",
+          "required_marker": "Test Page 26",
+          "sha256": "4a77d456fcf00e278993df8f453f19db96ced1d522a7c121c782406fe091dfa4"
+        },
+        {
+          "id": "block-05/page-027",
+          "path": "page_27.html",
+          "required_marker": "Test Page 27",
+          "sha256": "32aad7d0a6849c2fded20759f22871083989c0a499081ceae02fbe22e7168142"
+        },
+        {
+          "id": "block-05/page-028",
+          "path": "page_28.html",
+          "required_marker": "Test Page 28",
+          "sha256": "917dc96c0b566ea07d8bc1dceda3fe998f61abbc9cba2b46c7a7843c6e8ab936"
+        },
+        {
+          "id": "block-05/page-029",
+          "path": "page_29.html",
+          "required_marker": "Test Page 29",
+          "sha256": "4749496d07cb7f4e84ae48986daf942b2769f2ebfc3a0faada876caab707dde2"
+        },
+        {
+          "id": "block-05/page-030",
+          "path": "page_30.html",
+          "required_marker": "Test Page 30",
+          "sha256": "365572c5e0d9955fa9fdb6ec90b7096362cb185cbdc68e012aedb00814433702"
+        },
+        {
+          "id": "block-05/page-031",
+          "path": "page_31.html",
+          "required_marker": "Test Page 31",
+          "sha256": "61b79cea2fe2cd34d682747c6331be7a990e07400fd40f67fddd21f88bb39f0f"
+        },
+        {
+          "id": "block-05/page-032",
+          "path": "page_32.html",
+          "required_marker": "Test Page 32",
+          "sha256": "d05f41691627252444a4cdb1cdd52c3eb4c9b3e345fe719a2dfd38e5ff7a6f6c"
+        },
+        {
+          "id": "block-05/page-033",
+          "path": "page_33.html",
+          "required_marker": "Test Page 33",
+          "sha256": "53267e635d4a8f4af0e697314f0ece5fbbacbcbbebe332bbe6a72f39ba1ff6ae"
+        },
+        {
+          "id": "block-05/page-034",
+          "path": "page_34.html",
+          "required_marker": "Test Page 34",
+          "sha256": "43698588d27b3b212afec65f839c06583eb6890f5e909449999788eb297d999b"
+        },
+        {
+          "id": "block-05/page-035",
+          "path": "page_35.html",
+          "required_marker": "Test Page 35",
+          "sha256": "5535da41453bf1a325f2f821b0ff51dca84115121f7b234328f6903de7860cab"
+        },
+        {
+          "id": "block-05/page-036",
+          "path": "page_36.html",
+          "required_marker": "Test Page 36",
+          "sha256": "5bbe61ae9a386c63c97110435cd639def0b4234fcc156c5408947627612ee4de"
+        },
+        {
+          "id": "block-05/page-037",
+          "path": "page_37.html",
+          "required_marker": "Test Page 37",
+          "sha256": "c2c556300b5f8f8cad5432d5a6ff9e132e682709551cddb2de36ab59b99e7473"
+        },
+        {
+          "id": "block-05/page-038",
+          "path": "page_38.html",
+          "required_marker": "Test Page 38",
+          "sha256": "ce58d94bb05cb06f7834f0e7eeb0e6e9825d2998e39a9b6bc4e2edb141605edc"
+        },
+        {
+          "id": "block-05/page-039",
+          "path": "page_39.html",
+          "required_marker": "Test Page 39",
+          "sha256": "f1116e34eea77830982ef204d59b090a705734bb7cd89cf793e3f0729d5768db"
+        },
+        {
+          "id": "block-05/page-040",
+          "path": "page_40.html",
+          "required_marker": "Test Page 40",
+          "sha256": "4bc7bcf4ad4ca9c626978af49ddc3eda8a377a0d48c89a2b680ae481048238e7"
+        },
+        {
+          "id": "block-05/page-041",
+          "path": "page_41.html",
+          "required_marker": "Test Page 41",
+          "sha256": "0f526d5f07af2bc0eee05011ea82eb9273b6f981dc3e3dbe3e87ed1d4dcc2ffa"
+        },
+        {
+          "id": "block-05/page-042",
+          "path": "page_42.html",
+          "required_marker": "Test Page 42",
+          "sha256": "7234c4b381aff0043047c2df731458d164212c660928d4c02d8ec725f4f38b0b"
+        },
+        {
+          "id": "block-05/page-043",
+          "path": "page_43.html",
+          "required_marker": "Test Page 43",
+          "sha256": "faa4fb961fb5a9691f68509191c054d1ca0d54679e22d72aa03a3dc8853c7599"
+        },
+        {
+          "id": "block-05/page-044",
+          "path": "page_44.html",
+          "required_marker": "Test Page 44",
+          "sha256": "836101ca708f5d3f8e98a6fe2f596ee5f9e22b9d42ac13ead253dd4ba9272ed9"
+        },
+        {
+          "id": "block-05/page-045",
+          "path": "page_45.html",
+          "required_marker": "Test Page 45",
+          "sha256": "9475f0e6fb98a7043e48d3c10333a366725e317a055940c0d724c1bf312e7954"
+        },
+        {
+          "id": "block-05/page-046",
+          "path": "page_46.html",
+          "required_marker": "Test Page 46",
+          "sha256": "7aeeda096684327636f1174941f49d7794ca248bb56db19e25ed5727a1b71929"
+        },
+        {
+          "id": "block-05/page-047",
+          "path": "page_47.html",
+          "required_marker": "Test Page 47",
+          "sha256": "d73033e7a9b837601a6575f01a076b99664d64dca3f37bfb5b8aec8678726a80"
+        },
+        {
+          "id": "block-05/page-048",
+          "path": "page_48.html",
+          "required_marker": "Test Page 48",
+          "sha256": "ed0e792a80925fb277b73de9226e1ccb99b70004fd6aed574324f96583e042d2"
+        },
+        {
+          "id": "block-05/page-049",
+          "path": "page_49.html",
+          "required_marker": "Test Page 49",
+          "sha256": "c4edc20e979c1ec1fe4a8ce48ba9f4213b610e2d4966c1a108da9559943bc63f"
+        }
+      ],
+      "path": "block-05"
+    }
+  ],
+  "generator": "bench/scripts/generate_fixture.py",
+  "kind": "Crawl4AI hermetic derivative",
+  "randomness": "fixed per-block/page seed; no secrets",
+  "schema": 1,
+  "upstream_shape": {
+    "image_loading": "lazy",
+    "images_per_page": 3,
+    "paragraphs_per_page": 5,
+    "words_per_paragraph": 200
+  }
+}

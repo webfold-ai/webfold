@@ -1,0 +1,39 @@
+{
+ "text": "Reference\nApples\nPears\nConference\nFruit\nColour\nApple\nRed\nPear\nGreen\nSee the fruit page.",
+ "headings": [
+  [
+   1,
+   "Reference"
+  ]
+ ],
+ "items": [
+  "Apples",
+  "Pears",
+  "Conference"
+ ],
+ "tables": [
+  [
+   [
+    "Fruit",
+    "Colour"
+   ],
+   [
+    "Apple",
+    "Red"
+   ],
+   [
+    "Pear",
+    "Green"
+   ]
+  ]
+ ],
+ "links": [
+  [
+   "the fruit page",
+   "https://example.org/fruit"
+  ]
+ ],
+ "category": "structure",
+ "notes": [],
+ "images": 0
+}

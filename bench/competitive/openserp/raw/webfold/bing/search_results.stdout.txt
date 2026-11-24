@@ -1,0 +1,758 @@
+[Date](javascript:)
+
+[All](https://bing.invalid/search?q=how+to+read+file+in+JS&qs=n&sp=-1&lq=0&pq=how+to+read+file+in+j&sc=0-21&cvid=5714CEBC14394999898AF599424297E8&sid=0E1F26FB10B5601D1363319D11296159&FORM=000017&qpvt=how+to+read+file+in+JS)[Past 24 hours](https://bing.invalid/search?q=how+to+read+file+in+JS&filters=ex1%3A%22ez1%22&qs=n&sp=-1&lq=0&pq=how+to+read+file+in+j&sc=0-21&cvid=5714CEBC14394999898AF599424297E8&sid=0E1F26FB10B5601D1363319D11296159&FORM=000017&qpvt=how+to+read+file+in+JS)[Past week](https://bing.invalid/search?q=how+to+read+file+in+JS&filters=ex1%3A%22ez2%22&qs=n&sp=-1&lq=0&pq=how+to+read+file+in+j&sc=0-21&cvid=5714CEBC14394999898AF599424297E8&sid=0E1F26FB10B5601D1363319D11296159&FORM=000017&qpvt=how+to+read+file+in+JS)[Past month](https://bing.invalid/search?q=how+to+read+file+in+JS&filters=ex1%3A%22ez3%22&qs=n&sp=-1&lq=0&pq=how+to+read+file+in+j&sc=0-21&cvid=5714CEBC14394999898AF599424297E8&sid=0E1F26FB10B5601D1363319D11296159&FORM=000017&qpvt=how+to+read+file+in+JS)[Past year](https://bing.invalid/search?q=how+to+read+file+in+JS&filters=ex1%3A%22ez5_20235_20600%22&qs=n&sp=-1&lq=0&pq=how+to+read+file+in+j&sc=0-21&cvid=5714CEBC14394999898AF599424297E8&sid=0E1F26FB10B5601D1363319D11296159&FORM=000017)
+
+Open links in new tab
+
+Content was generated with AI.  
+Learn more about Bing search results[how Bing delivers search results](http://test.test)
+
+Like
+
+Dislike
+
+You can read files in JavaScript using the**File API**and the**FileReader**interface.  
+This works in the browser when the user selects a file via an``or drag-and-drop — JavaScript**cannot**read arbitrary files from the user’s disk without explicit selection for security reasons123.
+
+---
+
+## **Example: Read a text file in the browser**
+
+```
+
+##### Html
+
+html>htmllang="en">head>metacharset="UTF-8">title>Read File in JavaScripttitle>style>body{font-family: Arial, sans-serif; } pre {background:#f4f4f4;padding:10px;border:1pxsolid#ccc; }style>head>body>h2>Select a text file to read:h2>inputtype="file"id="fileInput"accept=".txt">divid="message">div>preid="fileContent">pre>script>document.getElementById('fileInput').addEventListener('change',function(event) {constfile = event.target.files[0];// Get the first selected fileconstmessage =document.getElementById('message');constoutput =document.getElementById('fileContent');// Clear previous contentmessage.textContent=''; output.textContent='';// Validate file selectionif(!file) { message.textContent='No file selected.'; message.style.color='red';return; }// Optional: Check file typeif(!file.type.startsWith('text')) { message.textContent='Please select a text file.'; message.style.color='red';return; }// Read file contentconstreader =newFileReader(); reader.onload=function(e) { output.textContent= e.target.result;// Display file content}; reader.onerror=function() { message.textContent='Error reading file.'; message.style.color='red'; }; reader.readAsText(file);// Read file as text});script>body>html>
+```
+
+---
+
+### **How it works**
+
+  1. **File selection**— The``lets the user pick a file15.
+
+  1. **Access file object**—`event.target.files[0]`returns a`File`object34.
+
+  1. **Read file**—`FileReader.readAsText(file)`reads the file asynchronously2.
+
+  1. **Handle events**—
+
+    - `onload`→ triggered when reading is complete.
+
+    - `onerror`→ triggered if reading fails.
+
+---
+
+### **Other reading methods**
+
+`FileReader`supports multiple formats2:
+
+  - `readAsText(file, encoding)`→ Reads as text.
+
+  - `readAsDataURL(file)`→ Reads as Base64 (useful for images).
+
+  - `readAsArrayBuffer(file)`→ Reads as binary data.
+
+  - `readAsBinaryString(file)`→ Reads as binary string (deprecated in some contexts).
+
+---
+
+✅**Tip:**If you need to read and write files directly (without``), look into the**File System Access API**— but it’s only supported in Chromium-based browsers5.
+
+---
+
+Do you want me to also show you**how to read an image file and display it**in the browser? That’s a common next step after reading text files.
+
+[1-Mozilla.org](http://test.test)[2-Mozilla.org](http://test.test)[3-Mozilla.org](http://test.test)[4-Mozilla.org](http://test.test)[5-Web.dev](http://test.test)
+
+Generate test data
+
+Integrate test cases
+
+Perform code review
+
+Explain the code
+
+Add error handling
+
+Make code compilable
+
+Try more templates
+
+Try more templates
+
+Work Report
+
+Email
+
+Rewrite
+
+Speech
+
+Title Generator
+
+Smart Reply
+
+Poem
+
+Essay
+
+Joke
+
+Instagram Post
+
+X Post
+
+Facebook Post
+
+Story
+
+Cover Letter
+
+Resume
+
+Job Description
+
+Recommendation Letter
+
+Resignation Letter
+
+Invitation Letter
+
+Greeting Message
+
+Try more templates
+
+[
+
+FileReader text examples
+
+](http://test.test)
+
+[
+
+Validate uploaded files JS
+
+](http://test.test)
+
+[
+
+Use FileReader API in browser
+
+](http://test.test)
+
+✕
+
+This summary was generated using AI based on multiple online sources. To view the original source information, use the "Learn more" links.
+
+## [Reading a File from the Root Folder in JavaScript](http://test.test)
+
+[1](http://test.test)[2](http://test.test)[3](http://test.test)
+
+[
+
+## javascript - How to access files from root folder - Stack Overflow
+
+#### http://test.test
+
+](http://test.test)
+
+[
+
+## How to read a local text file using JavaScript? - GeeksforGeeks
+
+#### http://test.test
+
+](http://test.test)
+
+[
+
+## FileSystemDirectoryEntry: getFile () method - Web APIs | MDN
+
+#### http://test.test
+
+](http://test.test)
+
+You can read files from the root folder in JavaScript either by referencing them with a relative path or by letting the user select them via an HTML file input and using the FileReader API.
+
+Method 1: Accessing via Relative Path
+
+Place your JavaScript file in its folder (e.g.,*./JS/main.js*) and the target file in the root folder (e.g.,*./img/img1.png*).
+
+Use*..*in the file path to go up one directory level until you reach the root folder.
+
+Reference the file path relative to your HTML document or JavaScript file, for example:*../../img/img1.png*.
+
+Method 2: Reading via File Input and FileReader API
+
+Add an**element to your HTML to let the user select a file.
+
+In JavaScript, get the file from the input using*document.getElementById('fileInput').files[0]*.
+
+Create a*FileReader*object with*let reader = new FileReader();*.
+
+Attach an*onload*event to handle the file content once loaded.
+
+Use*reader.readAsText(file)*to read text files,*reader.readAsArrayBuffer(file)*for binary data, or*reader.readAsDataURL(file)*for images.
+
+Process or display the file content as needed in the*onload*callback.
+
+Method 3: Using FileSystemDirectoryEntry.getFile()
+
+Obtain a*FileSystemDirectoryEntry*object for the root or target directory.
+
+Call*.getFile('filename', {}, successCallback, errorCallback)*to get a*FileSystemFileEntry*.
+
+Inside*successCallback*, call*.file()*to get a*File*object.
+
+Use a*FileReader*to read the file contents as text, binary, or data URL.
+
+Learn more:
+
+[1 -stackoverflow.com](http://test.test)[2 -geeksforgeeks.org](http://test.test)[3 -developer.mozilla.org](http://test.test)
+
+[See more]()
+
+[See less]()
+
+![](https://bing.invalid/th?id=OBFB.1B096C6DCB92C2B9A732929A92AF5585&pid=Fb&qlt=99&r=0)![](https://bing.invalid/th?id=OBFB.1E928B2B86E3D4E8ED1D46B83E667303&pid=Fb&qlt=99&r=0)
+
+Feedback[](javascript:void(0))[](javascript:void(0))
+
+Thanks![Tell us more](javascript:void(0))
+
+[
+
+![Global web icon](http://test.test)
+
+GeeksForGeeks
+
+http://test.test › javascript › how-to-read-a-local-text-file...
+
+](http://test.test)
+
+## [How to read a local text file using JavaScript? - GeeksforGeeks](http://test.test)
+
+Jul 12, 2025· JavaScript can read local files using the File API, which is supported by most modern browsers. The File API allows JavaScript to read the contents of files chosen by the user, typically …
+
+### [Sign In](http://test.test)
+
+JavaScript can read local files using the File API, which is supported by most modern browsers. The File API allows JavaScript to read the contents of files c…
+
+[See results only from geeksforgeeks.org](http://test.test)
+
+## [Videos of How to Read File in JS](http://test.test)
+
+[
+
+![](http://test.test)
+
+How To Create A Js File
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+How To Run Js File
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+How To Decode Js File
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+How To Read File In C++
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+How To Open Js Files
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+How To Read A File In Java
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+How To Read And Write Txt File Using Node.Js
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+How To Read From A File In C
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+How To Make A Css File
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+Python Read File
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+How To Edit Javascript Files
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+How To Read And Write Files In Python
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+How To Run A Javascript File
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+Js File
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+How To Link Js File In Html
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+Python Read Text File
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+Read Json File Python
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+Read Json File
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+Python Reading Files
+
+](http://test.test)
+
+[
+
+![](http://test.test)
+
+Create Css File
+
+](http://test.test)
+
+## [Videos of How to Read File in JS](http://test.test)
+
+[
+
+![How to Read and Write to Text Files in JavaScript](http://test.test)
+
+Watch video
+
+5:02
+
+**How****to****Read**and Write**to**Text Files**in**JavaScript
+
+YouTubeSteamCode
+
+100.5K viewsAug 14, 2021
+
+](http://test.test)
+
+## [more videos](http://test.test)
+
+[
+
+![File Reader in JavaScript](http://test.test)
+
+Watch video
+
+19:55
+
+**File**Reader**in**JavaScript
+
+YouTubeAmit Coding Classes
+
+6.1K viewsJun 12, 2023
+
+](http://test.test)
+
+[
+
+![Read a Local File Using JavaScript](http://test.test)
+
+Watch video
+
+9:06
+
+**Read**a Local**File**Using JavaScript
+
+YouTubeDan Lo
+
+9.1K viewsJul 9, 2021
+
+](http://test.test)
+
+[
+
+![Read a file using the FileReader API – JavaScript Tutorial](http://test.test)
+
+Watch video
+
+25:48
+
+**Read**a**file**using the FileReader API – JavaScript Tutorial
+
+YouTubeOpenJavaScript
+
+28.4K viewsSep 17, 2022
+
+](http://test.test)
+
+[
+
+![Global web icon](http://test.test)
+
+Stack Overflow
+
+http://test.test › questions
+
+](http://test.test)
+
+## [javascript - How can I read a local text file in the browser? - Stack ...](http://test.test)
+
+Yes, JavaScript can read local files (see FileReader ()), but not automatically: the user has to pass the file or a list of files to the script with an HTML tag, .
+
+Usage example
+
+readTextFile("file:http://test.test");
+
+[See more on stackoverflow](http://test.test)
+
+![](https://bing.invalid/th?id=OBFB.1B096C6DCB92C2B9A732929A92AF5585&pid=Fb&qlt=99&r=0)![](https://bing.invalid/th?id=OBFB.1E928B2B86E3D4E8ED1D46B83E667303&pid=Fb&qlt=99&r=0)
+
+Feedback[](javascript:void(0))[](javascript:void(0))
+
+Thanks![Tell us more](javascript:void(0))
+
+|  | [Local file access with JavaScript - Stack Overflow](http://test.test) | Aug 11, 2019
+
+|  | [Read a file in Node.js - Stack Overflow](http://test.test) | Aug 21, 2013
+
+|  | [html - Reading file contents on the client-side in javascript in ...](http://test.test) |
+
+|  | [html - How to read text file in JavaScript - Stack Overflow](http://test.test) |
+
+[See more results](http://test.test)
+
+[
+
+![Global web icon](http://test.test)
+
+javaspring.net
+
+http://test.test › blog › how-to-read-and-write-into-file-using...
+
+](http://test.test)
+
+## [How to Read and Write Files in JavaScript: Step-by-Step Tutorial with ...](http://test.test)
+
+Jan 16, 2026· How to Read and Write Files in JavaScript: Step-by-Step Tutorial with Sample Code Examples File handling—reading from and writing to files—is a fundamental skill in programming, …
+
+[
+
+![Global web icon](http://test.test)
+
+Delft Stack
+
+http://test.test › howto › javascript › read-text-file-in-javascript
+
+](http://test.test)
+
+## [How to Read Text File in JavaScript - Delft Stack](http://test.test)
+
+Mar 11, 2025· This tutorial demonstrates how to read text files in JavaScript, covering methods for both the browser and Node.js environments. Learn to use the File API, Fetch API, and Node.js fs module …
+
+[![](http://test.test)](https://bing.invalid/images/search?view=detailV2&ccid=md5cY2OS&id=DFDC3D6118B9659DAFDB0AD234F1BD690164585A&thid=OIP.md5cY2OSu5YQzvpRDFxDewHaEK&mediaurl=https%3A%2F%2Fcodeforgeek.com%2Fwp-content%2Fuploads%2F2025%2F08%2FVoid-Operator-in-JavaScript-1024x576.png&q=how+to+read+file+in+JS&ck=50D91132D6669EFB1421ECDD9712B88E&idpp=rc&expw=1024&exph=576&form=rc2idp)
+
+[
+
+![Global web icon](http://test.test)
+
+CodeForGeek
+
+http://test.test › read-local-text-file-using-javascript
+
+](http://test.test)
+
+## [How to Read a Local Text File in JavaScript: JS …](http://test.test)
+
+Aug 20, 2025· This is a simple approach to reading files in JavaScript using the FileReader API and its four methods. Whether you are programming in the …
+
+[
+
+![Global web icon](http://test.test)
+
+Mozilla Developer
+
+http://test.test › en-US › docs › Web › API › FileReader
+
+](http://test.test)
+
+## [FileReader - Web APIs | MDN - MDN Web Docs](http://test.test)
+
+Jun 23, 2025· The FileReader interface lets web applications asynchronously read the contents of files (or raw data buffers) stored on the user's computer, using File or Blob objects to specify the file or …
+
+[
+
+![Global web icon](http://test.test)
+
+web.dev
+
+http://test.test › articles › read-files
+
+](http://test.test)
+
+## [Read files in JavaScript | Articles | web.dev](http://test.test)
+
+Jun 18, 2010· This example reads a File provided by the user, then converts it to a data URL, and uses that data URL to display the image in an img element. To learn how to verify that the user has …
+
+[
+
+![Global web icon](http://test.test)
+
+JavaScript Tutorial
+
+http://test.test › web-apis › javascript-filereader
+
+](http://test.test)
+
+## [JavaScript FileReader](http://test.test)
+
+In this tutorial, you'll learn about the JavaScript FileReader API and how to use it to implement the file upload.
+
+[
+
+![Global web icon](http://test.test)
+
+W3docs
+
+http://test.test › learn-javascript › file-and-filereader
+
+](http://test.test)
+
+## [JavaScript File and FileReader - W3docs](http://test.test)
+
+JavaScript, which is key to client-side scripting, provides strong tools through the File and FileReader interfaces. This guide offers a detailed look at these tools, giving developers the skills to handle files …
+
+[
+
+![Global web icon](http://test.test)
+
+substack.com
+
+http://test.test › how-to-handle-files-in-javascript
+
+](http://test.test)
+
+## [How to Handle Files in JavaScript: Reading, Uploading, and Converting](http://test.test)
+
+Nov 14, 2024· This article provides a comprehensive guide to file handling in JavaScript. It covers file selection, retrieving file properties, and uploading files to a server. Key concepts such as the …
+
+People also search for[]()
+
+  - [
+
+js read file**from input**
+
+](http://test.test)
+
+  - [
+
+**javascript load**file**from path**
+
+](http://test.test)
+
+  - [
+
+**javascript**read**from text**file
+
+](http://test.test)
+
+  - [
+
+**javascript open**file**from path**
+
+](http://test.test)
+
+  - [
+
+**javascript**read file**from path**
+
+](http://test.test)
+
+  - [
+
+**javascript load**file**as string**
+
+](http://test.test)
+
+## Deep dive into**how to read file in JS**
+
+  - [
+
+js read file**from input**
+
+](http://test.test)
+
+  - [
+
+**javascript load**file**from path**
+
+](http://test.test)
+
+  - [
+
+**javascript**read**from text**file
+
+](http://test.test)
+
+  - [
+
+**javascript open**file**from path**
+
+](http://test.test)
+
+  - [
+
+**javascript**read file**from path**
+
+](http://test.test)
+
+  - [
+
+**javascript load**file**as string**
+
+](http://test.test)
+
+  - [
+
+**javascript**read file**as string**
+
+](http://test.test)
+
+  - [
+
+how to read**local text**files
+
+](http://test.test)
+
+[Some results have been removed](http://test.test)
+
+Content was generated with AI.[Learn more](http://test.test)
+
+[
+
+Microsoft Bing - Search
+
+]()
+
+[](https://bing.invalid/copilotsearch?q=how+to+read+file+in+JS&form=CSBSBX)
+
+[FileReader text examples](https://bing.invalid/copilotsearch?q=FileReader+text+examples&form=CSBSUG)[Validate uploaded files JS](https://bing.invalid/copilotsearch?q=Validate+uploaded+files+JS&form=CSBSUG)[Use FileReader API in browser](https://bing.invalid/copilotsearch?q=Use+FileReader+API+in+browser&form=CSBSUG)
+
+[Deutsch](https://bing.invalid/search?q=what+is+megadeath&sp=-1&ghc=1&lq=0&pq=what+is+megadeath&sc=9-17&qs=n&sk=&cvid=C644685F91984DFB95D49D0036C97088&FPIG=5714CEBC14394999898AF599424297E8&first=5&FORM=PERE&ajaxnorecss=1&ajaxsydconv=1&ajaxnoresbf=1&setlang=de&sid=0E1F26FB10B5601D1363319D11296159)
+
+[Deutsch](https://bing.invalid/search?q=how+to+read+file+in+JS&qs=n&form=QBRE&sp=-1&lq=0&pq=how+to+read+file+in+j&sc=0-21&sk=&cvid=5714CEBC14394999898AF599424297E8&ajaxnorecss=1&ajaxsydconv=1&ajaxnoresbf=1&setlang=de&sid=0E1F26FB10B5601D1363319D11296159)
+
+[Using files from web applications - Web APIs | MDN](http://test.test)http://test.test
+
+[FileReader - Web APIs | MDN](http://test.test)http://test.test
+
+[File API - Web APIs | MDN](http://test.test)http://test.test
+
+[Using files from web applications - Web APIs | MDN](http://test.test)http://test.test
+
+[Read files in JavaScript | Articles | web.dev](http://test.test)http://test.test
+
+[File API - Web APIs | MDN](http://test.test)http://test.test
+
+[File - Web APIs | MDN](http://test.test)http://test.test
+
+[FileReader - Web APIs | MDN](http://test.test)http://test.test
+
+[FileReader - Web APIs | MDN](http://test.test)http://test.test
+
+[Read files in JavaScript | Articles | web.dev](http://test.test)http://test.test
+
+You can read files in JavaScript using the File API and the FileReader interface. This works in the browser when the user selects a file via an or drag-and-drop — JavaScript cannot read arbitrary files from the user’s disk without explicit selection for security reasons 1 2 3. Example: Read a text file in the browser
+
+## Select a text file to read:
+
+```
+
+```
+
+How it works File selection — The lets the user pick a file 1 5. Access file object — event.target.files[0] returns a File object 3 4. Read file — FileReader.readAsText(file) reads the file asynchronously 2. Handle events — onload → triggered when reading is complete. onerror → triggered if reading fails. Other reading methods FileReader supports multiple formats 2: readAsText(file, encoding) → Reads as text. readAsDataURL(file) → Reads as Base64 (useful for images). readAsArrayBuffer(file) → Reads as binary data. readAsBinaryString(file) → Reads as binary string (deprecated in some contexts). ✅ Tip: If you need to read and write files directly (without ), look into the File System Access API — but it’s only supported in Chromium-based browsers 5. Do you want me to also show you how to read an image file and display it in the browser? That’s a common next step after reading text files. 1-Mozilla.org 2-Mozilla.org 3-Mozilla.org 4-Mozilla.org 5-Web.dev

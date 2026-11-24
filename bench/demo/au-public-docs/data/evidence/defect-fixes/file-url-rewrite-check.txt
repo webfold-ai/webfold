@@ -1,0 +1,11 @@
+# Check of the file:/// rewrite rule (pipeline/rewrite_file_urls.py) against the fixed webfold, 2026-11-13
+# Input: the ABS CPI latest-release page as the demo downloaded it: sha256 9e3d297d0a3a3c41c5158a36d05123f7a436984b33c1ed8152bd98e595986184 (equals documents-meta.json cpi-latest-release.html)
+# Fixed binary: webfold built from the head of webfold-ai/webfold#144 (aea4ac2, merged as da5ec84); doctor git_head: aea4ac2cf6d025fdba2823775035dc86650835f7
+$ webfold convert abs-cpi-latest.html | sha256sum   # fixed binary, no --base: canonical/og:url of the page is used
+9e89b222b36f60fc981ae0bf53404543dcdc12bb9e3830b89c57f04a500a0446  -
+$ sha256sum out/md/cpi-latest-release.html.md        # committed Markdown after the rewrite
+9e89b222b36f60fc981ae0bf53404543dcdc12bb9e3830b89c57f04a500a0446
+$ webfold-0.1.0 convert abs-cpi-latest.html | sha256sum   # the demo binary; equals md_sha256_before in out/rec/cpi-latest-release.html.json
+bd53af7b518dd01c530eb803440ce64f96b14837ba48be35f752a7e0bd68bd25  -
+# file:/// links before: 40, https://www.abs.gov.au links in the fixed output: see data/defect-fix-measurement.json abs_html (the same page: 45 of 51)
+# cpi-aug-2026-release.html: the downloaded bytes of 12 Nov are not kept and a fresh download has a different SHA-256, so it was not re-converted; the same rule was applied (36 links).

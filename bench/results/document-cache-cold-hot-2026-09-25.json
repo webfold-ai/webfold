@@ -1,0 +1,335 @@
+{
+  "baseline_definition": "convert_bytes with no fold; per-call median over N calls",
+  "cold_definition": "single call on a fresh DocumentCache: lift + render",
+  "corpus": "/tmp/webfold-upstreams/anydoc/tests/fixtures",
+  "iterations": 200,
+  "peak_rss_definition": "peak resident-set size from /proc/self/statm during the cached run",
+  "rows": [
+    {
+      "baseline": {
+        "cold_first_us": 4.401,
+        "warm_med_us": 4.582000000000001,
+        "warm_min_us": 4.489
+      },
+      "cached": {
+        "cold_first_us": 8.503,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3104,
+        "warm_med_us": 0.9142010050251257,
+        "warm_min_us": 0.5422311557788945,
+        "warm_throughput_mib_s": 219.06736630617496
+      },
+      "fixture": "csv/sheet.csv",
+      "input_bytes": 210,
+      "input_sha256": "5d14404a697a41633b5ca3315f68e825065fa1c3014f3905faf55ffdd3c7934c"
+    },
+    {
+      "baseline": {
+        "cold_first_us": 1.0839999999999999,
+        "warm_med_us": 0.886,
+        "warm_min_us": 0.837
+      },
+      "cached": {
+        "cold_first_us": 1.5030000000000001,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3148,
+        "warm_med_us": 0.2650854271356784,
+        "warm_min_us": 0.2621557788944724,
+        "warm_throughput_mib_s": 237.4423428814014
+      },
+      "fixture": "csv/handmade-quoted.csv",
+      "input_bytes": 66,
+      "input_sha256": "f6a2d396407b04eb2782f63b24240b14671778b0a06a4a0d2b6e574a6220a155"
+    },
+    {
+      "baseline": {
+        "cold_first_us": 0.73,
+        "warm_med_us": 0.6619999999999999,
+        "warm_min_us": 0.6
+      },
+      "cached": {
+        "cold_first_us": 1.077,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3152,
+        "warm_med_us": 0.18892462311557787,
+        "warm_min_us": 0.18743216080402014,
+        "warm_throughput_mib_s": 151.4372717561792
+      },
+      "fixture": "csv/handmade-semicolon.csv",
+      "input_bytes": 30,
+      "input_sha256": "024fccb7cf93be77aa1ed67c431928799740e0f78bb2263be54fdf8372405f8c"
+    },
+    {
+      "baseline": {
+        "cold_first_us": 0.696,
+        "warm_med_us": 0.6619999999999999,
+        "warm_min_us": 0.625
+      },
+      "cached": {
+        "cold_first_us": 1.032,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3152,
+        "warm_med_us": 0.16905527638190956,
+        "warm_min_us": 0.16734170854271357,
+        "warm_throughput_mib_s": 349.75428677903545
+      },
+      "fixture": "csv/handmade-utf16.csv",
+      "input_bytes": 62,
+      "input_sha256": "7b66f4774b5ad7903fe3561bd49511f3dc6e4ac7afd20059d93404ee7f58ca3f"
+    },
+    {
+      "baseline": {
+        "cold_first_us": 52.947,
+        "warm_med_us": 49.821000000000005,
+        "warm_min_us": 49.299
+      },
+      "cached": {
+        "cold_first_us": 56.057,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3400,
+        "warm_med_us": 14.207467336683417,
+        "warm_min_us": 13.509472361809046,
+        "warm_throughput_mib_s": 476.9892854080485
+      },
+      "fixture": "xlsx/sheet.xlsx",
+      "input_bytes": 7106,
+      "input_sha256": "884d6c6ca7f6c3549089ae3245e068c38f604c01c0b656f22b277dcd2403fbc1"
+    },
+    {
+      "baseline": {
+        "cold_first_us": 15.5,
+        "warm_med_us": 14.745000000000001,
+        "warm_min_us": 14.392000000000001
+      },
+      "cached": {
+        "cold_first_us": 17.954,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3408,
+        "warm_med_us": 3.643105527638191,
+        "warm_min_us": 3.577733668341709,
+        "warm_throughput_mib_s": 441.3528198024306
+      },
+      "fixture": "xlsx/handmade-merged.xlsx",
+      "input_bytes": 1686,
+      "input_sha256": "100da9993a742db28d379c1175d125c3848f3448a684b4bea37fc9461f8b478c"
+    },
+    {
+      "baseline": {
+        "cold_first_us": 112.56400000000001,
+        "warm_med_us": 108.275,
+        "warm_min_us": 106.856
+      },
+      "cached": {
+        "cold_first_us": 136.853,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3620,
+        "warm_med_us": 20.57842713567839,
+        "warm_min_us": 20.206321608040202,
+        "warm_throughput_mib_s": 470.802618513716
+      },
+      "fixture": "docx/text.docx",
+      "input_bytes": 10159,
+      "input_sha256": "4105022a3f0cdd0833150122541681b4ab37f4b4d945136ea6adfd6015caaeff"
+    },
+    {
+      "baseline": {
+        "cold_first_us": 51.345,
+        "warm_med_us": 43.687,
+        "warm_min_us": 43.417
+      },
+      "cached": {
+        "cold_first_us": 23.266000000000002,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3620,
+        "warm_med_us": 9.958884422110554,
+        "warm_min_us": 6.187929648241207,
+        "warm_throughput_mib_s": 312.9474682019789
+      },
+      "fixture": "docx/handmade-rich.docx",
+      "input_bytes": 3268,
+      "input_sha256": "c54e303b6f1153c196b0a3c2743b7c520b3b99bc72b9a947ba3c7f79b9f5196a"
+    },
+    {
+      "baseline": {
+        "cold_first_us": 40.378,
+        "warm_med_us": 38.623,
+        "warm_min_us": 38.463
+      },
+      "cached": {
+        "cold_first_us": 53.254999999999995,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3620,
+        "warm_med_us": 8.389738693467336,
+        "warm_min_us": 8.08597487437186,
+        "warm_throughput_mib_s": 328.7380243671248
+      },
+      "fixture": "docx/handmade-numbering.docx",
+      "input_bytes": 2892,
+      "input_sha256": "cc62d7b9ffdccf5d334bacec690699a3b6f6ffaac0c2b4c4f7d42f550fb2b642"
+    },
+    {
+      "baseline": {
+        "cold_first_us": 14.645,
+        "warm_med_us": 13.612,
+        "warm_min_us": 13.478
+      },
+      "cached": {
+        "cold_first_us": 20.085,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3620,
+        "warm_med_us": 2.85843216080402,
+        "warm_min_us": 2.8249899497487436,
+        "warm_throughput_mib_s": 684.953590443551
+      },
+      "fixture": "docx/handmade-ole.docx",
+      "input_bytes": 2053,
+      "input_sha256": "1247f38a41e7bba430a4a6585bad4a4bc223026af5e3ad2f2b6dd6a3a396ea7e"
+    },
+    {
+      "baseline": {
+        "cold_first_us": 10.979,
+        "warm_med_us": 10.366,
+        "warm_min_us": 10.234
+      },
+      "cached": {
+        "cold_first_us": 12.968,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3620,
+        "warm_med_us": 3.0460552763819093,
+        "warm_min_us": 2.6472361809045224,
+        "warm_throughput_mib_s": 625.543895724362
+      },
+      "fixture": "docx/handmade-altpath.docx",
+      "input_bytes": 1998,
+      "input_sha256": "c6935132d9ee05dc27e49db69ab85bfcc22dd8c1d527d0c6ef7b62a0475b433d"
+    },
+    {
+      "baseline": {
+        "cold_first_us": 9.356,
+        "warm_med_us": 9.01,
+        "warm_min_us": 8.719999999999999
+      },
+      "cached": {
+        "cold_first_us": 11.551,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3620,
+        "warm_med_us": 2.4211306532663315,
+        "warm_min_us": 2.3512864321608036,
+        "warm_throughput_mib_s": 644.0203899036323
+      },
+      "fixture": "docx/handmade-strict.docx",
+      "input_bytes": 1635,
+      "input_sha256": "2d108e6b670594def411cfc8fea5d279146551220112b4bfa3c42909a4c4f529"
+    },
+    {
+      "baseline": {
+        "cold_first_us": 28.294,
+        "warm_med_us": 27.875999999999998,
+        "warm_min_us": 27.763
+      },
+      "cached": {
+        "cold_first_us": 30.836000000000002,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3620,
+        "warm_med_us": 2.4177638190954776,
+        "warm_min_us": 2.377638190954774,
+        "warm_throughput_mib_s": 628.7449784571085
+      },
+      "fixture": "docx/handmade-manyrefs.docx",
+      "input_bytes": 1594,
+      "input_sha256": "d5ef8ce1c036d3dac4a52ef94dc9d6843dcd7910d9cec08757db8a9c8c63ab67"
+    },
+    {
+      "baseline": {
+        "cold_first_us": 16.079,
+        "warm_med_us": 15.735000000000001,
+        "warm_min_us": 15.594999999999999
+      },
+      "cached": {
+        "cold_first_us": 18.504,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3620,
+        "warm_med_us": 2.5175879396984926,
+        "warm_min_us": 2.447226130653266,
+        "warm_throughput_mib_s": 594.3446816084628
+      },
+      "fixture": "docx/handmade-math.docx",
+      "input_bytes": 1569,
+      "input_sha256": "e1c3a1f053ad9a069da2dcdd357b1cdb5f9f91f7523c6119bdc937b33c8c43f9"
+    },
+    {
+      "baseline": {
+        "cold_first_us": 16.164,
+        "warm_med_us": 15.781,
+        "warm_min_us": 15.511000000000001
+      },
+      "cached": {
+        "cold_first_us": 20.245,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3620,
+        "warm_med_us": 3.0239296482412064,
+        "warm_min_us": 2.9160402010050253,
+        "warm_throughput_mib_s": 488.51715745850174
+      },
+      "fixture": "docx/handmade-blockstyle.docx",
+      "input_bytes": 1549,
+      "input_sha256": "d68dbfc1eca44bd503682f2c743d7d98a9c96a79dec91dce041274659c49e16d"
+    },
+    {
+      "baseline": {
+        "cold_first_us": 10.513000000000002,
+        "warm_med_us": 10.097,
+        "warm_min_us": 10.0
+      },
+      "cached": {
+        "cold_first_us": 12.821,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3620,
+        "warm_med_us": 2.6858190954773873,
+        "warm_min_us": 2.624839195979899,
+        "warm_throughput_mib_s": 501.72471085306444
+      },
+      "fixture": "docx/handmade-outline.docx",
+      "input_bytes": 1413,
+      "input_sha256": "a0621cfa30453c7e245f4e098021ddcd3910b75d52464afaecd699c07df12e43"
+    },
+    {
+      "baseline": {
+        "cold_first_us": 14.735999999999999,
+        "warm_med_us": 13.98,
+        "warm_min_us": 13.597999999999999
+      },
+      "cached": {
+        "cold_first_us": 16.562,
+        "hits": 199,
+        "misses": 0,
+        "peak_rss_kib": 3620,
+        "warm_med_us": 2.687964824120603,
+        "warm_min_us": 2.6555728643216083,
+        "warm_throughput_mib_s": 478.2625750826958
+      },
+      "fixture": "docx/handmade-tables.docx",
+      "input_bytes": 1348,
+      "input_sha256": "d5dce90cd7f07dc028bf6e82d762eddc9a51ea3c6f581f74c39a2c71f959e256"
+    }
+  ],
+  "samples": 7,
+  "warm_definition": "per-call median over N>1 calls on the same warm cache (cache hits dominate)",
+  "warmup": 2
+}

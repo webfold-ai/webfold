@@ -1,0 +1,31 @@
+{
+ "text": "Label\nDate\nRate\nAmount\nAlpha\n2024-03-07\n12.5%\n1,234.50\nBeta\n2023-12-31\n50.0%\n99.00\nFormats",
+ "tables": [
+  [
+   [
+    "Label",
+    "Date",
+    "Rate",
+    "Amount"
+   ],
+   [
+    "Alpha",
+    "2024-03-07",
+    "12.5%",
+    "1,234.50"
+   ],
+   [
+    "Beta",
+    "2023-12-31",
+    "50.0%",
+    "99.00"
+   ]
+  ]
+ ],
+ "category": "number-formats",
+ "headings": [],
+ "items": [],
+ "links": [],
+ "notes": [],
+ "images": 0
+}

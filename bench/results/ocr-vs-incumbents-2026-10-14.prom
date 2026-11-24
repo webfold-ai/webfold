@@ -1,0 +1,67 @@
+# TYPE superdocuments_ocr_requests_total counter
+superdocuments_ocr_requests_total 8
+# TYPE superdocuments_ocr_native_hits_total counter
+superdocuments_ocr_native_hits_total 2
+# TYPE superdocuments_ocr_attempts_total counter
+superdocuments_ocr_attempts_total 6
+# TYPE superdocuments_ocr_success_total counter
+superdocuments_ocr_success_total 6
+# TYPE superdocuments_ocr_failure_total counter
+superdocuments_ocr_failure_total 0
+# TYPE superdocuments_ocr_truncated_total counter
+superdocuments_ocr_truncated_total 0
+# TYPE superdocuments_ocr_rendered_pages_total counter
+superdocuments_ocr_rendered_pages_total 7
+# TYPE superdocuments_ocr_rendered_bytes_total counter
+superdocuments_ocr_rendered_bytes_total 458850
+# TYPE superdocuments_ocr_output_bytes_total counter
+superdocuments_ocr_output_bytes_total 1805
+# TYPE superdocuments_ocr_inflight gauge
+superdocuments_ocr_inflight 0
+# TYPE superdocuments_ocr_peak_resident_bytes gauge
+superdocuments_ocr_peak_resident_bytes 130968
+# TYPE superdocuments_ocr_request_seconds histogram
+superdocuments_ocr_request_seconds_bucket{le="0.005"} 2
+superdocuments_ocr_request_seconds_bucket{le="0.01"} 2
+superdocuments_ocr_request_seconds_bucket{le="0.025"} 2
+superdocuments_ocr_request_seconds_bucket{le="0.05"} 2
+superdocuments_ocr_request_seconds_bucket{le="0.1"} 2
+superdocuments_ocr_request_seconds_bucket{le="0.25"} 2
+superdocuments_ocr_request_seconds_bucket{le="0.5"} 3
+superdocuments_ocr_request_seconds_bucket{le="1"} 6
+superdocuments_ocr_request_seconds_bucket{le="2.5"} 8
+superdocuments_ocr_request_seconds_bucket{le="5"} 8
+superdocuments_ocr_request_seconds_bucket{le="10"} 8
+superdocuments_ocr_request_seconds_bucket{le="+Inf"} 8
+superdocuments_ocr_request_seconds_sum 4.960116914
+superdocuments_ocr_request_seconds_count 8
+# TYPE superdocuments_ocr_render_seconds histogram
+superdocuments_ocr_render_seconds_bucket{le="0.005"} 0
+superdocuments_ocr_render_seconds_bucket{le="0.01"} 0
+superdocuments_ocr_render_seconds_bucket{le="0.025"} 0
+superdocuments_ocr_render_seconds_bucket{le="0.05"} 0
+superdocuments_ocr_render_seconds_bucket{le="0.1"} 0
+superdocuments_ocr_render_seconds_bucket{le="0.25"} 3
+superdocuments_ocr_render_seconds_bucket{le="0.5"} 6
+superdocuments_ocr_render_seconds_bucket{le="1"} 6
+superdocuments_ocr_render_seconds_bucket{le="2.5"} 6
+superdocuments_ocr_render_seconds_bucket{le="5"} 6
+superdocuments_ocr_render_seconds_bucket{le="10"} 6
+superdocuments_ocr_render_seconds_bucket{le="+Inf"} 6
+superdocuments_ocr_render_seconds_sum 1.645610226
+superdocuments_ocr_render_seconds_count 6
+# TYPE superdocuments_ocr_recognize_seconds histogram
+superdocuments_ocr_recognize_seconds_bucket{le="0.005"} 0
+superdocuments_ocr_recognize_seconds_bucket{le="0.01"} 0
+superdocuments_ocr_recognize_seconds_bucket{le="0.025"} 0
+superdocuments_ocr_recognize_seconds_bucket{le="0.05"} 0
+superdocuments_ocr_recognize_seconds_bucket{le="0.1"} 0
+superdocuments_ocr_recognize_seconds_bucket{le="0.25"} 0
+superdocuments_ocr_recognize_seconds_bucket{le="0.5"} 6
+superdocuments_ocr_recognize_seconds_bucket{le="1"} 7
+superdocuments_ocr_recognize_seconds_bucket{le="2.5"} 7
+superdocuments_ocr_recognize_seconds_bucket{le="5"} 7
+superdocuments_ocr_recognize_seconds_bucket{le="10"} 7
+superdocuments_ocr_recognize_seconds_bucket{le="+Inf"} 7
+superdocuments_ocr_recognize_seconds_sum 3.3086604160000004
+superdocuments_ocr_recognize_seconds_count 7

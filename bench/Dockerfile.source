@@ -1,0 +1,36 @@
+# From-source build — the CI-correct path. Untested end-to-end: confirm it builds in CI before
+# treating it as working.
+#
+# webfold's dependencies are private Ptyktos GitHub repos pinned by revision; `transport` still
+# names hashtrinity by the internal gitlab URL (redirected by webfold's [patch], but fresh
+# resolution contacts that host), so both tokens are wired until transport is switched.
+# Build context is ../webfold (this Dockerfile lives in webfold but builds webfold's
+# source), run from bench/:
+#   DOCKER_BUILDKIT=1 docker build -f Dockerfile.source \
+#     --secret id=github_token,env=GITHUB_TOKEN --secret id=gitlab_token,env=GITLAB_TOKEN \
+#     -t webfold:source ../webfold
+
+# 1.88: calamine-apeiron's rust-version.
+FROM rust:1.88-bookworm AS build
+WORKDIR /src
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git \
+    && rm -rf /var/lib/apt/lists/*
+
+# Credential rewrites for the private HTTPS git deps (a `url.insteadOf`, not an SSH agent mount).
+RUN --mount=type=secret,id=github_token --mount=type=secret,id=gitlab_token \
+    git config --global url."https://x-access-token:$(cat /run/secrets/github_token)@github.com/Ptyktos/".insteadOf \
+        "https://github.com/Ptyktos/" \
+    && git config --global url."https://oauth2:$(cat /run/secrets/gitlab_token)@gitlab.tas.twn.network/".insteadOf \
+        "https://gitlab.tas.twn.network/"
+
+COPY . .
+RUN CARGO_NET_GIT_FETCH_WITH_CLI=true CARGO_INCREMENTAL=0 cargo build --release --bin webfold
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /src/target/release/webfold /usr/local/bin/webfold
+EXPOSE 9222
+ENTRYPOINT ["/usr/local/bin/webfold"]
+CMD ["headless", "serve", "9222"]

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Australian public documents with an inspectable evidence trail: a bounded demo</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <p class="eyebrow">Webfold demo &middot; data recorded 12 November 2026</p>
+    <h1>Australian public documents with an inspectable evidence trail</h1>
+    <p class="lede">A <strong>bounded, permission-checked slice</strong>, not Australian law in general: every Federal Register of Legislation title whose name contains &ldquo;Census and Statistics&rdquo; (46 titles), plus two Australian Bureau of Statistics Consumer Price Index releases. Everything on this page is replayed from files recorded during one real run; nothing is simulated.</p>
+    <div class="chips" id="chips"></div>
+  </div>
+  <nav class="tabs wrap" id="tabs" role="tablist">
+    <button role="tab" data-view="a" aria-selected="true">A &middot; Acquisition log replay</button>
+    <button role="tab" data-view="b" aria-selected="false">B &middot; Inspect a document</button>
+    <button role="tab" data-view="c" aria-selected="false">C &middot; Checkable tasks</button>
+    <button role="tab" data-view="d" aria-selected="false">D &middot; Change monitoring</button>
+    <button role="tab" data-view="h" aria-selected="false">Improvement history</button>
+    <button role="tab" data-view="s" aria-selected="false">Sources &amp; licences</button>
+  </nav>
+</header>
+
+<main class="wrap">
+  <section id="view-a" class="view"></section>
+  <section id="view-b" class="view" hidden></section>
+  <section id="view-c" class="view" hidden></section>
+  <section id="view-d" class="view" hidden></section>
+  <section id="view-h" class="view" hidden></section>
+  <section id="view-s" class="view" hidden></section>
+</main>
+
+<aside id="evidence" class="evidence" aria-label="Evidence panel" hidden>
+  <div class="ev-head"><strong>Inspect evidence</strong><button id="ev-close" aria-label="Close evidence panel">&times;</button></div>
+  <div id="ev-body"></div>
+</aside>
+
+<footer class="foot wrap">
+  <p id="attrib"></p>
+  <p class="small">Coat of Arms and third-party material are excluded from the licences. The Federal Register is the authorised source for Commonwealth legislation; this demo is not legal advice. Versions are shown as &ldquo;compilation start&rdquo; where the Register supplies one; effective dates are &ldquo;unknown&rdquo; unless a task says it was verified.</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+{
+ "text": "Region\nShare\nNorth\n35%\nSouth\n65%\nPublic",
+ "extra_text": "Internal Secret Margin Rebate plan 7%",
+ "tables": [
+  [
+   [
+    "Region",
+    "Share"
+   ],
+   [
+    "North",
+    "35%"
+   ],
+   [
+    "South",
+    "65%"
+   ]
+  ]
+ ],
+ "category": "hidden-sheet",
+ "headings": [],
+ "items": [],
+ "links": [],
+ "notes": [],
+ "images": 0
+}

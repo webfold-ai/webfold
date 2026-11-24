@@ -1,0 +1,484 @@
+{
+  "bench": "WebMainBench (545)",
+  "n_pages": 545,
+  "new_pages_this_run": 545,
+  "wall_s_this_run": 338.7,
+  "workers": 2,
+  "gold_field": [
+    "groundtruth_content"
+  ],
+  "gold_counts": {
+    "text": 545,
+    "code": 88,
+    "formula": 129,
+    "table": 82,
+    "conv": 345
+  },
+  "primary_metric": "WebMainBench 545 edit-distance metrics (text_edit, code_edit, formula_edit, table_edit), RE-IMPLEMENTED from the README formulas: toolkit source not on disk; see script docstring",
+  "secondary_metric": "ROUGE-5 F1 on jieba.lcut tokens, mean per-page F1 (Dripper protocol), two golds",
+  "not_run": [
+    "table_TEDS (APTED not installed, no downloads)",
+    "overall (needs table_TEDS)"
+  ],
+  "published_trafilatura_md": {
+    "text_edit": 0.7826,
+    "code_edit": 0.1801,
+    "formula_edit": 0.6237,
+    "table_edit": 0.1202
+  },
+  "published_source": "WebMainBench README, '545-sample subset' leaderboard, trafilatura (md) 2.0.0 (reproduced with LLM-enhanced splitting; this run does not use an LLM)",
+  "file": "data/src/webmainbench/WebMainBench_545.jsonl (HF opendatalab/WebMainBench, sha 5da0972e)",
+  "versions": {
+    "trafilatura": "2.0.0",
+    "readability-lxml": "0.8.4.1",
+    "html2text": "2020.1.16",
+    "rouge-score": "0.1.2",
+    "jieba": "0.42.1",
+    "rapidfuzz": "3.14.6",
+    "lxml": "6.1.3"
+  },
+  "overlay": "data/overlay_pkgs",
+  "tools": {
+    "webfold": {
+      "text_edit": {
+        "n": 545,
+        "mean": 0.7191
+      },
+      "code_edit": {
+        "n": 88,
+        "mean": 0.793
+      },
+      "formula_edit": {
+        "n": 129,
+        "mean": 0.623
+      },
+      "table_edit": {
+        "n": 82,
+        "mean": 0.707
+      },
+      "text_edit_by_level": {
+        "simple": {
+          "n": 163,
+          "mean": 0.8118
+        },
+        "mid": {
+          "n": 218,
+          "mean": 0.7251
+        },
+        "hard": {
+          "n": 164,
+          "mean": 0.6192
+        }
+      },
+      "rouge5_gt_all": {
+        "n": 545,
+        "mean": 0.6881
+      },
+      "rouge5_gt_by_level": {
+        "simple": {
+          "n": 163,
+          "mean": 0.7763
+        },
+        "mid": {
+          "n": 218,
+          "mean": 0.697
+        },
+        "hard": {
+          "n": 164,
+          "mean": 0.5886
+        }
+      },
+      "rouge5_conv_nonempty": {
+        "n": 345,
+        "mean": 0.7074
+      },
+      "errors": 0,
+      "median_ms_per_page": 10.19,
+      "mean_ms_per_page": 15.12,
+      "pages_per_s_1thread": 66.16,
+      "extract_seconds_total": 8.24,
+      "terms_not_run": [
+        "table_TEDS",
+        "overall (needs TEDS)"
+      ]
+    },
+    "webfold_asis": {
+      "text_edit": {
+        "n": 545,
+        "mean": 0.7173
+      },
+      "code_edit": {
+        "n": 88,
+        "mean": 0.7978
+      },
+      "formula_edit": {
+        "n": 129,
+        "mean": 0.6161
+      },
+      "table_edit": {
+        "n": 82,
+        "mean": 0.5221
+      },
+      "text_edit_by_level": {
+        "simple": {
+          "n": 163,
+          "mean": 0.8113
+        },
+        "mid": {
+          "n": 218,
+          "mean": 0.7241
+        },
+        "hard": {
+          "n": 164,
+          "mean": 0.6148
+        }
+      },
+      "rouge5_gt_all": {
+        "n": 545,
+        "mean": 0.5464
+      },
+      "rouge5_gt_by_level": {
+        "simple": {
+          "n": 163,
+          "mean": 0.6646
+        },
+        "mid": {
+          "n": 218,
+          "mean": 0.5548
+        },
+        "hard": {
+          "n": 164,
+          "mean": 0.4178
+        }
+      },
+      "rouge5_conv_nonempty": {
+        "n": 345,
+        "mean": 0.5838
+      },
+      "errors": 0,
+      "median_ms_per_page": 9.35,
+      "mean_ms_per_page": 14.06,
+      "pages_per_s_1thread": 71.11,
+      "extract_seconds_total": 7.66,
+      "terms_not_run": [
+        "table_TEDS",
+        "overall (needs TEDS)"
+      ]
+    },
+    "trafilatura_md": {
+      "text_edit": {
+        "n": 545,
+        "mean": 0.7419
+      },
+      "code_edit": {
+        "n": 88,
+        "mean": 0.1349
+      },
+      "formula_edit": {
+        "n": 129,
+        "mean": 0.5377
+      },
+      "table_edit": {
+        "n": 82,
+        "mean": 0.2285
+      },
+      "text_edit_by_level": {
+        "simple": {
+          "n": 163,
+          "mean": 0.8439
+        },
+        "mid": {
+          "n": 218,
+          "mean": 0.7324
+        },
+        "hard": {
+          "n": 164,
+          "mean": 0.6532
+        }
+      },
+      "rouge5_gt_all": {
+        "n": 545,
+        "mean": 0.7032
+      },
+      "rouge5_gt_by_level": {
+        "simple": {
+          "n": 163,
+          "mean": 0.7823
+        },
+        "mid": {
+          "n": 218,
+          "mean": 0.7049
+        },
+        "hard": {
+          "n": 164,
+          "mean": 0.6223
+        }
+      },
+      "rouge5_conv_nonempty": {
+        "n": 345,
+        "mean": 0.67
+      },
+      "errors": 0,
+      "median_ms_per_page": 32.43,
+      "mean_ms_per_page": 62.9,
+      "pages_per_s_1thread": 15.9,
+      "extract_seconds_total": 34.28,
+      "terms_not_run": [
+        "table_TEDS",
+        "overall (needs TEDS)"
+      ]
+    },
+    "trafilatura_html_md": {
+      "text_edit": {
+        "n": 545,
+        "mean": 0.7339
+      },
+      "code_edit": {
+        "n": 88,
+        "mean": 0.0
+      },
+      "formula_edit": {
+        "n": 129,
+        "mean": 0.5203
+      },
+      "table_edit": {
+        "n": 82,
+        "mean": 0.0227
+      },
+      "text_edit_by_level": {
+        "simple": {
+          "n": 163,
+          "mean": 0.8393
+        },
+        "mid": {
+          "n": 218,
+          "mean": 0.7266
+        },
+        "hard": {
+          "n": 164,
+          "mean": 0.6389
+        }
+      },
+      "rouge5_gt_all": {
+        "n": 545,
+        "mean": 0.6863
+      },
+      "rouge5_gt_by_level": {
+        "simple": {
+          "n": 163,
+          "mean": 0.7752
+        },
+        "mid": {
+          "n": 218,
+          "mean": 0.6848
+        },
+        "hard": {
+          "n": 164,
+          "mean": 0.5999
+        }
+      },
+      "rouge5_conv_nonempty": {
+        "n": 345,
+        "mean": 0.6865
+      },
+      "errors": 0,
+      "median_ms_per_page": 45.31,
+      "mean_ms_per_page": 84.89,
+      "pages_per_s_1thread": 11.78,
+      "extract_seconds_total": 46.27,
+      "terms_not_run": [
+        "table_TEDS",
+        "overall (needs TEDS)"
+      ]
+    },
+    "trafilatura_md_nocomments": {
+      "text_edit": {
+        "n": 545,
+        "mean": 0.7402
+      },
+      "code_edit": {
+        "n": 88,
+        "mean": 0.1349
+      },
+      "formula_edit": {
+        "n": 129,
+        "mean": 0.5291
+      },
+      "table_edit": {
+        "n": 82,
+        "mean": 0.2285
+      },
+      "text_edit_by_level": {
+        "simple": {
+          "n": 163,
+          "mean": 0.8466
+        },
+        "mid": {
+          "n": 218,
+          "mean": 0.7261
+        },
+        "hard": {
+          "n": 164,
+          "mean": 0.6533
+        }
+      },
+      "rouge5_gt_all": {
+        "n": 545,
+        "mean": 0.7017
+      },
+      "rouge5_gt_by_level": {
+        "simple": {
+          "n": 163,
+          "mean": 0.7846
+        },
+        "mid": {
+          "n": 218,
+          "mean": 0.6991
+        },
+        "hard": {
+          "n": 164,
+          "mean": 0.6228
+        }
+      },
+      "rouge5_conv_nonempty": {
+        "n": 345,
+        "mean": 0.6677
+      },
+      "errors": 0,
+      "median_ms_per_page": 27.49,
+      "mean_ms_per_page": 55.22,
+      "pages_per_s_1thread": 18.11,
+      "extract_seconds_total": 30.09,
+      "terms_not_run": [
+        "table_TEDS",
+        "overall (needs TEDS)"
+      ]
+    },
+    "readability_html_md": {
+      "text_edit": {
+        "n": 545,
+        "mean": 0.738
+      },
+      "code_edit": {
+        "n": 88,
+        "mean": 0.0
+      },
+      "formula_edit": {
+        "n": 129,
+        "mean": 0.5291
+      },
+      "table_edit": {
+        "n": 82,
+        "mean": 0.0244
+      },
+      "text_edit_by_level": {
+        "simple": {
+          "n": 163,
+          "mean": 0.8196
+        },
+        "mid": {
+          "n": 218,
+          "mean": 0.7339
+        },
+        "hard": {
+          "n": 164,
+          "mean": 0.6624
+        }
+      },
+      "rouge5_gt_all": {
+        "n": 545,
+        "mean": 0.673
+      },
+      "rouge5_gt_by_level": {
+        "simple": {
+          "n": 163,
+          "mean": 0.7474
+        },
+        "mid": {
+          "n": 218,
+          "mean": 0.6656
+        },
+        "hard": {
+          "n": 164,
+          "mean": 0.6088
+        }
+      },
+      "rouge5_conv_nonempty": {
+        "n": 345,
+        "mean": 0.7742
+      },
+      "errors": 0,
+      "median_ms_per_page": 24.65,
+      "mean_ms_per_page": 44.35,
+      "pages_per_s_1thread": 22.55,
+      "extract_seconds_total": 24.17,
+      "terms_not_run": [
+        "table_TEDS",
+        "overall (needs TEDS)"
+      ]
+    },
+    "html2text_fullpage": {
+      "text_edit": {
+        "n": 545,
+        "mean": 0.6396
+      },
+      "code_edit": {
+        "n": 88,
+        "mean": 0.0
+      },
+      "formula_edit": {
+        "n": 129,
+        "mean": 0.6077
+      },
+      "table_edit": {
+        "n": 82,
+        "mean": 0.0332
+      },
+      "text_edit_by_level": {
+        "simple": {
+          "n": 163,
+          "mean": 0.7654
+        },
+        "mid": {
+          "n": 218,
+          "mean": 0.6379
+        },
+        "hard": {
+          "n": 164,
+          "mean": 0.5169
+        }
+      },
+      "rouge5_gt_all": {
+        "n": 545,
+        "mean": 0.5919
+      },
+      "rouge5_gt_by_level": {
+        "simple": {
+          "n": 163,
+          "mean": 0.7069
+        },
+        "mid": {
+          "n": 218,
+          "mean": 0.5909
+        },
+        "hard": {
+          "n": 164,
+          "mean": 0.479
+        }
+      },
+      "rouge5_conv_nonempty": {
+        "n": 345,
+        "mean": 0.718
+      },
+      "errors": 0,
+      "median_ms_per_page": 17.48,
+      "mean_ms_per_page": 27.35,
+      "pages_per_s_1thread": 36.56,
+      "extract_seconds_total": 14.91,
+      "terms_not_run": [
+        "table_TEDS",
+        "overall (needs TEDS)"
+      ]
+    }
+  }
+}

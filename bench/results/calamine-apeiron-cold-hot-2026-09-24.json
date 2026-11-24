@@ -1,0 +1,969 @@
+{
+  "cold_definition": "fresh runner process including input read and workbook parse",
+  "corpus": "/tmp/webfold-upstreams/calamine/tests",
+  "excluded": [
+    {
+      "fixture": "any_sheets.xlsb",
+      "input_sha256": "ad645571475f1e30875610fc51ad7726d8b7af296850135bc593e15ead0e28c6",
+      "reason": "sheet Chart: Io(Error { kind: UnexpectedEof, message: \"failed to fill whole buffer\" })"
+    }
+  ],
+  "hot_definition": "in-process workbook parse and all-sheet cell digest; file bytes preloaded",
+  "iterations": 20,
+  "rows": [
+    {
+      "cells": 26,
+      "cold_ms_median": 1.765588,
+      "cold_ms_samples": [
+        1.618924,
+        1.765588,
+        1.8181390000000002,
+        1.733701,
+        1.716986,
+        2.078019,
+        1.976107
+      ],
+      "fixture": "issues.xlsx",
+      "hot_us_median": 174.5283,
+      "hot_us_samples": [
+        170.35725,
+        190.751,
+        179.85535,
+        173.61405,
+        167.34155,
+        178.61245,
+        174.5283
+      ],
+      "input_sha256": "f41bbd13cb3f9648b2492bc7ffce4c0544a27d0c62daec5c670ac15bdfe04bbc",
+      "output_sha256": "aba2dbcb4b0e0b68ba9aaf0911ddc8360b08addece86bb33450a152dcf7563d1",
+      "sheets": 6,
+      "tool": "upstream"
+    },
+    {
+      "cells": 26,
+      "cold_ms_median": 1.832969,
+      "cold_ms_samples": [
+        1.7040250000000001,
+        1.869196,
+        1.3210819999999999,
+        1.832969,
+        1.815388,
+        2.100995,
+        1.998036
+      ],
+      "fixture": "issues.xlsx",
+      "hot_us_median": 169.09550000000002,
+      "hot_us_samples": [
+        169.09550000000002,
+        175.71224999999998,
+        178.68305,
+        168.44144999999997,
+        172.627,
+        162.37,
+        160.6474
+      ],
+      "input_sha256": "f41bbd13cb3f9648b2492bc7ffce4c0544a27d0c62daec5c670ac15bdfe04bbc",
+      "output_sha256": "aba2dbcb4b0e0b68ba9aaf0911ddc8360b08addece86bb33450a152dcf7563d1",
+      "sheets": 6,
+      "tool": "apeiron"
+    },
+    {
+      "cells": 26,
+      "cold_ms_median": 1.828578,
+      "cold_ms_samples": [
+        1.751105,
+        1.752362,
+        1.859154,
+        1.828578,
+        1.835155,
+        1.587502,
+        1.8891209999999998
+      ],
+      "fixture": "issues.xlsb",
+      "hot_us_median": 133.49765,
+      "hot_us_samples": [
+        133.49765,
+        138.5454,
+        137.0991,
+        119.49945,
+        151.76839999999999,
+        95.23230000000001,
+        91.7317
+      ],
+      "input_sha256": "06c648de5529e022ef399a2b6ebc227040e9fdf71a0780e19e614f556bdb53d7",
+      "output_sha256": "eba4b31d880fe2178a4532a0435be183b34f699eda7c351375484a527bb92c4c",
+      "sheets": 6,
+      "tool": "upstream"
+    },
+    {
+      "cells": 26,
+      "cold_ms_median": 1.601474,
+      "cold_ms_samples": [
+        1.76391,
+        1.596486,
+        2.023452,
+        1.262029,
+        1.601474,
+        1.541021,
+        1.654576
+      ],
+      "fixture": "issues.xlsb",
+      "hot_us_median": 130.3338,
+      "hot_us_samples": [
+        130.6964,
+        129.54325,
+        136.4232,
+        91.43505,
+        151.77465,
+        130.3338,
+        90.67805
+      ],
+      "input_sha256": "06c648de5529e022ef399a2b6ebc227040e9fdf71a0780e19e614f556bdb53d7",
+      "output_sha256": "eba4b31d880fe2178a4532a0435be183b34f699eda7c351375484a527bb92c4c",
+      "sheets": 6,
+      "tool": "apeiron"
+    },
+    {
+      "cells": 18,
+      "cold_ms_median": 1.6553710000000001,
+      "cold_ms_samples": [
+        1.6553710000000001,
+        2.0646039999999997,
+        1.9955630000000002,
+        1.943937,
+        1.624747,
+        1.0737800000000002,
+        1.073263
+      ],
+      "fixture": "issues.xls",
+      "hot_us_median": 33.346999999999994,
+      "hot_us_samples": [
+        46.68825,
+        32.775150000000004,
+        33.346999999999994,
+        37.942249999999994,
+        36.46445,
+        32.97225,
+        31.8796
+      ],
+      "input_sha256": "5e7f206dd7a8a9b86637f65c02fb85e9dad2a52ec5bf0b92e6eef1746c55b301",
+      "output_sha256": "72cb25205c385e117657d0585b625d83d122f20e17caefd670b5b0f31edc5502",
+      "sheets": 5,
+      "tool": "upstream"
+    },
+    {
+      "cells": 18,
+      "cold_ms_median": 1.6938,
+      "cold_ms_samples": [
+        1.6938,
+        1.836718,
+        1.929449,
+        2.109041,
+        1.392929,
+        1.272548,
+        1.030441
+      ],
+      "fixture": "issues.xls",
+      "hot_us_median": 35.79705,
+      "hot_us_samples": [
+        41.61135,
+        29.468200000000003,
+        35.79705,
+        36.5818,
+        36.0073,
+        35.51445,
+        29.82315
+      ],
+      "input_sha256": "5e7f206dd7a8a9b86637f65c02fb85e9dad2a52ec5bf0b92e6eef1746c55b301",
+      "output_sha256": "72cb25205c385e117657d0585b625d83d122f20e17caefd670b5b0f31edc5502",
+      "sheets": 5,
+      "tool": "apeiron"
+    },
+    {
+      "cells": 26,
+      "cold_ms_median": 1.763711,
+      "cold_ms_samples": [
+        1.763711,
+        1.773067,
+        1.442802,
+        2.1431470000000004,
+        2.3419600000000003,
+        1.564546,
+        1.524027
+      ],
+      "fixture": "issues.ods",
+      "hot_us_median": 88.91935,
+      "hot_us_samples": [
+        65.05475,
+        77.51565000000001,
+        87.81105,
+        90.77770000000001,
+        88.91935,
+        95.33709999999999,
+        98.41934999999998
+      ],
+      "input_sha256": "35b60d34e30e80b9931b5001ae9d8ff6ce0ac719983af8197a00ee59e01f07df",
+      "output_sha256": "b28c8404a317de06b459e9509ff0967a54d58d00df3070b209e5389a5f9b9a58",
+      "sheets": 6,
+      "tool": "upstream"
+    },
+    {
+      "cells": 26,
+      "cold_ms_median": 1.8153489999999999,
+      "cold_ms_samples": [
+        1.612301,
+        1.706213,
+        2.038597,
+        2.229403,
+        2.09565,
+        1.8153489999999999,
+        1.433214
+      ],
+      "fixture": "issues.ods",
+      "hot_us_median": 94.4794,
+      "hot_us_samples": [
+        71.36609999999999,
+        71.5752,
+        95.35185,
+        92.84405,
+        102.0748,
+        94.4794,
+        108.45265000000002
+      ],
+      "input_sha256": "35b60d34e30e80b9931b5001ae9d8ff6ce0ac719983af8197a00ee59e01f07df",
+      "output_sha256": "b28c8404a317de06b459e9509ff0967a54d58d00df3070b209e5389a5f9b9a58",
+      "sheets": 6,
+      "tool": "apeiron"
+    },
+    {
+      "cells": 10,
+      "cold_ms_median": 1.589016,
+      "cold_ms_samples": [
+        1.9629780000000001,
+        1.7013449999999999,
+        1.534204,
+        1.9134200000000001,
+        1.51637,
+        1.589016,
+        1.5750130000000002
+      ],
+      "fixture": "any_sheets.xlsx",
+      "hot_us_median": 83.64755,
+      "hot_us_samples": [
+        89.6092,
+        80.3319,
+        76.6705,
+        83.64755,
+        80.71165,
+        107.51344999999999,
+        98.97370000000001
+      ],
+      "input_sha256": "fba48e0141f847d80738a4417f0a336cba92e4ac692d8dd7516eac41e32c9e4f",
+      "output_sha256": "a1005f85f734a5cc7d3d3c14b2ef6ff8bf9d318886be36c0ffef5565462c08ee",
+      "sheets": 4,
+      "tool": "upstream"
+    },
+    {
+      "cells": 10,
+      "cold_ms_median": 1.785393,
+      "cold_ms_samples": [
+        1.801717,
+        1.626023,
+        1.9345700000000001,
+        1.795773,
+        1.592599,
+        1.7325350000000002,
+        1.785393
+      ],
+      "fixture": "any_sheets.xlsx",
+      "hot_us_median": 87.8757,
+      "hot_us_samples": [
+        87.8757,
+        79.17115,
+        86.91799999999999,
+        75.99105,
+        91.59325,
+        91.74725,
+        102.97135
+      ],
+      "input_sha256": "fba48e0141f847d80738a4417f0a336cba92e4ac692d8dd7516eac41e32c9e4f",
+      "output_sha256": "a1005f85f734a5cc7d3d3c14b2ef6ff8bf9d318886be36c0ffef5565462c08ee",
+      "sheets": 4,
+      "tool": "apeiron"
+    },
+    {
+      "cells": 16,
+      "cold_ms_median": 1.381256,
+      "cold_ms_samples": [
+        1.381256,
+        1.32671,
+        1.379119,
+        1.521236,
+        1.372336,
+        1.639103,
+        1.490084
+      ],
+      "fixture": "any_sheets.xls",
+      "hot_us_median": 34.42595,
+      "hot_us_samples": [
+        37.25025,
+        36.50545,
+        40.2084,
+        33.5737,
+        33.64155,
+        33.69945,
+        34.42595
+      ],
+      "input_sha256": "efb61c9a60b826b18b251cd74bb80819fcf8eb566e74ef6130709dcd2f7e0590",
+      "output_sha256": "0e440c7bb26e986ef969d400fb12c3c1d32bbf808d1e72540d54bc7283286ab4",
+      "sheets": 4,
+      "tool": "upstream"
+    },
+    {
+      "cells": 16,
+      "cold_ms_median": 1.414763,
+      "cold_ms_samples": [
+        1.272208,
+        1.366117,
+        1.414763,
+        1.54943,
+        1.4174630000000001,
+        1.7226190000000001,
+        1.071055
+      ],
+      "fixture": "any_sheets.xls",
+      "hot_us_median": 35.3394,
+      "hot_us_samples": [
+        34.63985,
+        37.27205,
+        35.3394,
+        34.55795,
+        36.86945,
+        35.7329,
+        34.8094
+      ],
+      "input_sha256": "efb61c9a60b826b18b251cd74bb80819fcf8eb566e74ef6130709dcd2f7e0590",
+      "output_sha256": "0e440c7bb26e986ef969d400fb12c3c1d32bbf808d1e72540d54bc7283286ab4",
+      "sheets": 4,
+      "tool": "apeiron"
+    },
+    {
+      "cells": 10,
+      "cold_ms_median": 1.919151,
+      "cold_ms_samples": [
+        1.372973,
+        1.658485,
+        1.9098410000000001,
+        2.096882,
+        2.0115380000000003,
+        1.919151,
+        2.1664470000000002
+      ],
+      "fixture": "any_sheets.ods",
+      "hot_us_median": 40.498949999999994,
+      "hot_us_samples": [
+        39.587900000000005,
+        37.1591,
+        36.5156,
+        40.498949999999994,
+        44.1372,
+        47.13225,
+        46.022149999999996
+      ],
+      "input_sha256": "1aef869b5e34ad735010ca37a27fcf081824fd45d2af351542a74d03e3fed01d",
+      "output_sha256": "a1005f85f734a5cc7d3d3c14b2ef6ff8bf9d318886be36c0ffef5565462c08ee",
+      "sheets": 4,
+      "tool": "upstream"
+    },
+    {
+      "cells": 10,
+      "cold_ms_median": 1.928439,
+      "cold_ms_samples": [
+        1.3914039999999999,
+        1.603759,
+        1.740561,
+        1.928439,
+        2.06075,
+        1.955498,
+        2.2015350000000002
+      ],
+      "fixture": "any_sheets.ods",
+      "hot_us_median": 39.9612,
+      "hot_us_samples": [
+        39.9612,
+        38.842,
+        37.43925,
+        39.57755,
+        49.97145,
+        49.84055,
+        41.233
+      ],
+      "input_sha256": "1aef869b5e34ad735010ca37a27fcf081824fd45d2af351542a74d03e3fed01d",
+      "output_sha256": "a1005f85f734a5cc7d3d3c14b2ef6ff8bf9d318886be36c0ffef5565462c08ee",
+      "sheets": 4,
+      "tool": "apeiron"
+    },
+    {
+      "cells": 0,
+      "cold_ms_median": 1.121798,
+      "cold_ms_samples": [
+        1.054451,
+        1.0984930000000002,
+        1.1183239999999999,
+        1.368927,
+        1.121798,
+        1.470545,
+        1.37241
+      ],
+      "fixture": "capitalized_wbook_stream.xls",
+      "hot_us_median": 11.6869,
+      "hot_us_samples": [
+        11.76275,
+        11.91535,
+        11.6869,
+        11.77045,
+        11.55265,
+        10.1344,
+        10.1432
+      ],
+      "input_sha256": "5fba42e9e5de1e85131d6409b8276595ce27f27992fed64360c830ef751686c5",
+      "output_sha256": "b46080f5af3e7bf8896cffd39f30726aba18a42ab3ff2b331715fc3d1a7359f5",
+      "sheets": 1,
+      "tool": "upstream"
+    },
+    {
+      "cells": 0,
+      "cold_ms_median": 1.176865,
+      "cold_ms_samples": [
+        0.9654419999999999,
+        1.012358,
+        1.1693310000000001,
+        1.295986,
+        1.176865,
+        1.210434,
+        1.390391
+      ],
+      "fixture": "capitalized_wbook_stream.xls",
+      "hot_us_median": 11.9477,
+      "hot_us_samples": [
+        12.05235,
+        15.983849999999999,
+        12.2501,
+        11.9477,
+        11.6845,
+        10.377500000000001,
+        10.52735
+      ],
+      "input_sha256": "5fba42e9e5de1e85131d6409b8276595ce27f27992fed64360c830ef751686c5",
+      "output_sha256": "b46080f5af3e7bf8896cffd39f30726aba18a42ab3ff2b331715fc3d1a7359f5",
+      "sheets": 1,
+      "tool": "apeiron"
+    },
+    {
+      "cells": 6,
+      "cold_ms_median": 1.3914739999999999,
+      "cold_ms_samples": [
+        1.375218,
+        1.5731840000000001,
+        1.3914739999999999,
+        1.321062,
+        1.240613,
+        1.7059410000000002,
+        1.6171289999999998
+      ],
+      "fixture": "nonstandard-xml-ns-prefix.xlsx",
+      "hot_us_median": 67.3352,
+      "hot_us_samples": [
+        85.34540000000001,
+        71.2736,
+        67.3352,
+        67.74575,
+        52.5062,
+        39.4604,
+        38.08335
+      ],
+      "input_sha256": "bb4c4bd4b90a742abf32dc57bec07c261e7671516a81339adf712fd32f0ba3c7",
+      "output_sha256": "b862dd4663b5126b701c51a3f5d1553ee48ceef5fd3d9ec29a37ad66c7ca1a88",
+      "sheets": 1,
+      "tool": "upstream"
+    },
+    {
+      "cells": 6,
+      "cold_ms_median": 1.389534,
+      "cold_ms_samples": [
+        1.389534,
+        1.419269,
+        1.147839,
+        1.288681,
+        1.36164,
+        1.5897459999999999,
+        1.805787
+      ],
+      "fixture": "nonstandard-xml-ns-prefix.xlsx",
+      "hot_us_median": 66.0826,
+      "hot_us_samples": [
+        78.5832,
+        70.51655,
+        67.95005,
+        66.0826,
+        41.683,
+        38.2378,
+        38.7428
+      ],
+      "input_sha256": "bb4c4bd4b90a742abf32dc57bec07c261e7671516a81339adf712fd32f0ba3c7",
+      "output_sha256": "b862dd4663b5126b701c51a3f5d1553ee48ceef5fd3d9ec29a37ad66c7ca1a88",
+      "sheets": 1,
+      "tool": "apeiron"
+    },
+    {
+      "cells": 17,
+      "cold_ms_median": 1.5395020000000001,
+      "cold_ms_samples": [
+        1.714551,
+        1.961871,
+        1.9143649999999999,
+        1.507912,
+        1.5395020000000001,
+        1.325588,
+        1.277657
+      ],
+      "fixture": "hyperlinks.xlsx",
+      "hot_us_median": 122.3317,
+      "hot_us_samples": [
+        138.9376,
+        119.20069999999998,
+        116.8117,
+        162.40709999999999,
+        141.94369999999998,
+        122.3317,
+        89.622
+      ],
+      "input_sha256": "ab148c6f8889d1a27d8a2dcc87156513a9ae54df9f2213a70e56c7710a108b2d",
+      "output_sha256": "a07b0924888aff3b04b15bd983a027ea76759f909d970785cc4ab4874a954c25",
+      "sheets": 2,
+      "tool": "upstream"
+    },
+    {
+      "cells": 17,
+      "cold_ms_median": 1.622931,
+      "cold_ms_samples": [
+        1.842013,
+        1.945977,
+        1.724335,
+        1.622931,
+        1.511169,
+        1.319177,
+        1.352535
+      ],
+      "fixture": "hyperlinks.xlsx",
+      "hot_us_median": 123.65455000000001,
+      "hot_us_samples": [
+        114.2981,
+        107.84779999999998,
+        123.65455000000001,
+        137.95825,
+        140.5123,
+        135.18685,
+        115.7935
+      ],
+      "input_sha256": "ab148c6f8889d1a27d8a2dcc87156513a9ae54df9f2213a70e56c7710a108b2d",
+      "output_sha256": "a07b0924888aff3b04b15bd983a027ea76759f909d970785cc4ab4874a954c25",
+      "sheets": 2,
+      "tool": "apeiron"
+    },
+    {
+      "cells": 6,
+      "cold_ms_median": 1.46385,
+      "cold_ms_samples": [
+        1.520626,
+        1.37839,
+        1.563238,
+        1.51976,
+        1.361996,
+        1.427981,
+        1.46385
+      ],
+      "fixture": "date_1904.xlsb",
+      "hot_us_median": 47.7668,
+      "hot_us_samples": [
+        46.3289,
+        48.9092,
+        47.7668,
+        50.15825,
+        50.23655,
+        35.45375,
+        34.2757
+      ],
+      "input_sha256": "afc2478a94822c624c44291c8455c172d6d45cc7828849f0168950b9230cb7d8",
+      "output_sha256": "68e57aefac22e356f638c922767af0fcd0b84290192072f30a33b3868a916e76",
+      "sheets": 1,
+      "tool": "upstream"
+    },
+    {
+      "cells": 6,
+      "cold_ms_median": 1.416527,
+      "cold_ms_samples": [
+        1.480618,
+        1.5670140000000001,
+        1.4173829999999998,
+        1.2317509999999998,
+        1.412581,
+        1.416527,
+        1.196588
+      ],
+      "fixture": "date_1904.xlsb",
+      "hot_us_median": 49.3378,
+      "hot_us_samples": [
+        47.794599999999996,
+        49.3378,
+        49.08645,
+        51.26590000000001,
+        52.18065,
+        56.09935,
+        36.1954
+      ],
+      "input_sha256": "afc2478a94822c624c44291c8455c172d6d45cc7828849f0168950b9230cb7d8",
+      "output_sha256": "68e57aefac22e356f638c922767af0fcd0b84290192072f30a33b3868a916e76",
+      "sheets": 1,
+      "tool": "apeiron"
+    },
+    {
+      "cells": 22,
+      "cold_ms_median": 15.325345,
+      "cold_ms_samples": [
+        11.285532,
+        15.915328999999998,
+        14.678939999999999,
+        15.325345,
+        16.553611,
+        18.718951,
+        12.061119999999999
+      ],
+      "fixture": "issue_174.xlsx",
+      "hot_us_median": 10228.744200000001,
+      "hot_us_samples": [
+        13363.872150000001,
+        10145.66785,
+        10068.20265,
+        10492.5371,
+        10347.59365,
+        10228.744200000001,
+        10070.307400000002
+      ],
+      "input_sha256": "6bcfec7da59c0ba9fdaef1f9835c51bb48c84e83a47e2009753a4339fab8d0e2",
+      "output_sha256": "e1fa59529e6b1a611ba4c2f6c45fa598d14fda35ba78bd8979d4634222834096",
+      "sheets": 1,
+      "tool": "upstream"
+    },
+    {
+      "cells": 22,
+      "cold_ms_median": 13.915135000000001,
+      "cold_ms_samples": [
+        13.62865,
+        14.187719,
+        13.915135000000001,
+        12.577898000000001,
+        19.752575,
+        11.731459,
+        17.690208
+      ],
+      "fixture": "issue_174.xlsx",
+      "hot_us_median": 10109.75035,
+      "hot_us_samples": [
+        13036.026349999998,
+        11893.93215,
+        10014.616399999999,
+        10109.75035,
+        10017.66775,
+        10054.0927,
+        10261.49605
+      ],
+      "input_sha256": "6bcfec7da59c0ba9fdaef1f9835c51bb48c84e83a47e2009753a4339fab8d0e2",
+      "output_sha256": "e1fa59529e6b1a611ba4c2f6c45fa598d14fda35ba78bd8979d4634222834096",
+      "sheets": 1,
+      "tool": "apeiron"
+    },
+    {
+      "cells": 70,
+      "cold_ms_median": 2.411402,
+      "cold_ms_samples": [
+        2.339538,
+        2.140103,
+        2.411402,
+        2.4379190000000004,
+        2.858688,
+        2.330269,
+        3.528136
+      ],
+      "fixture": "issue_530.xlsx",
+      "hot_us_median": 547.5959,
+      "hot_us_samples": [
+        533.5154,
+        539.6917000000001,
+        517.3271,
+        575.35385,
+        554.553,
+        547.5959,
+        551.71975
+      ],
+      "input_sha256": "17270be2c9b871781527ef5d4f3356df25c6d9602312858ecd14c89019d9e524",
+      "output_sha256": "49cf0bb2e3a7c8a565bba701e8bc37389b3ee639b0056cc8a0a2d7273b5e8509",
+      "sheets": 1,
+      "tool": "upstream"
+    },
+    {
+      "cells": 70,
+      "cold_ms_median": 2.385724,
+      "cold_ms_samples": [
+        2.385724,
+        2.190426,
+        2.35647,
+        2.3428970000000002,
+        3.269271,
+        3.509366,
+        3.611457
+      ],
+      "fixture": "issue_530.xlsx",
+      "hot_us_median": 537.14005,
+      "hot_us_samples": [
+        511.2843,
+        505.3331,
+        537.14005,
+        535.9278,
+        551.6931000000001,
+        542.8542500000001,
+        551.52715
+      ],
+      "input_sha256": "17270be2c9b871781527ef5d4f3356df25c6d9602312858ecd14c89019d9e524",
+      "output_sha256": "49cf0bb2e3a7c8a565bba701e8bc37389b3ee639b0056cc8a0a2d7273b5e8509",
+      "sheets": 1,
+      "tool": "apeiron"
+    },
+    {
+      "cells": 333,
+      "cold_ms_median": 2.7384589999999998,
+      "cold_ms_samples": [
+        2.7384589999999998,
+        2.6863070000000002,
+        3.122281,
+        2.143707,
+        2.873781,
+        2.867665,
+        2.110102
+      ],
+      "fixture": "pivots.xlsx",
+      "hot_us_median": 404.23455,
+      "hot_us_samples": [
+        302.23165,
+        387.59430000000003,
+        410.04889999999995,
+        414.45784999999995,
+        396.76800000000003,
+        404.23455,
+        580.16855
+      ],
+      "input_sha256": "632407ef8f5a5b45d93781b78b303c662aeea83c11d43e04ce5b07da96595235",
+      "output_sha256": "3afe8514678cf587fa8332e3692c3919ff719acbff953c3d9fec314212971731",
+      "sheets": 6,
+      "tool": "upstream"
+    },
+    {
+      "cells": 333,
+      "cold_ms_median": 2.69103,
+      "cold_ms_samples": [
+        3.235267,
+        2.6542380000000003,
+        2.69103,
+        2.403208,
+        3.215233,
+        2.7154179999999997,
+        2.3573779999999998
+      ],
+      "fixture": "pivots.xlsx",
+      "hot_us_median": 435.82945,
+      "hot_us_samples": [
+        383.0465,
+        378.39234999999996,
+        450.67445,
+        443.12919999999997,
+        435.82945,
+        379.29380000000003,
+        508.9267
+      ],
+      "input_sha256": "632407ef8f5a5b45d93781b78b303c662aeea83c11d43e04ce5b07da96595235",
+      "output_sha256": "3afe8514678cf587fa8332e3692c3919ff719acbff953c3d9fec314212971731",
+      "sheets": 6,
+      "tool": "apeiron"
+    },
+    {
+      "cells": 1368,
+      "cold_ms_median": 4.480017,
+      "cold_ms_samples": [
+        3.8283169999999997,
+        5.025803,
+        4.576054,
+        4.29603,
+        4.480017,
+        4.8357920000000005,
+        3.9480779999999998
+      ],
+      "fixture": "strict_iso_paths.xlsx",
+      "hot_us_median": 1273.2696,
+      "hot_us_samples": [
+        1169.5175000000002,
+        1315.2762,
+        1273.2696,
+        1031.3879499999998,
+        1178.98725,
+        1343.29565,
+        1275.1439999999998
+      ],
+      "input_sha256": "45ddc3571627cd4fb37df8b1a7d97b56724fea3e2e7073896f2a0c24300fe201",
+      "output_sha256": "f1bc547291bb5f67b8914061ff23fc192a7eaecfc8e12c690a9d82f4bb447478",
+      "sheets": 1,
+      "tool": "upstream"
+    },
+    {
+      "cells": 1368,
+      "cold_ms_median": 4.280753,
+      "cold_ms_samples": [
+        4.764002,
+        4.990228,
+        4.347523,
+        4.280753,
+        4.040518,
+        4.225441,
+        3.9997629999999997
+      ],
+      "fixture": "strict_iso_paths.xlsx",
+      "hot_us_median": 1308.7267,
+      "hot_us_samples": [
+        1340.251,
+        1316.9076,
+        1296.3288,
+        1015.0525,
+        1313.7589,
+        1277.1996000000001,
+        1308.7267
+      ],
+      "input_sha256": "45ddc3571627cd4fb37df8b1a7d97b56724fea3e2e7073896f2a0c24300fe201",
+      "output_sha256": "f1bc547291bb5f67b8914061ff23fc192a7eaecfc8e12c690a9d82f4bb447478",
+      "sheets": 1,
+      "tool": "apeiron"
+    },
+    {
+      "cells": 200,
+      "cold_ms_median": 2.1031489999999997,
+      "cold_ms_samples": [
+        1.8974630000000001,
+        2.179224,
+        2.3470489999999997,
+        2.380805,
+        2.1031489999999997,
+        1.5797949999999998,
+        1.4585270000000001
+      ],
+      "fixture": "shared_formula_bench.xlsx",
+      "hot_us_median": 359.381,
+      "hot_us_samples": [
+        296.52475,
+        429.36985000000004,
+        359.381,
+        225.1005,
+        230.10155,
+        385.411,
+        401.16865
+      ],
+      "input_sha256": "fe5953d4508fdf3d8c2e8697aa073f1d5d931d11c6706cd22bd04b316e7d2a99",
+      "output_sha256": "b56e1e622b8e32d69038f3cd541705ac0b3ccd7e3ff26f48afc1776e168c4a0f",
+      "sheets": 1,
+      "tool": "upstream"
+    },
+    {
+      "cells": 200,
+      "cold_ms_median": 1.674142,
+      "cold_ms_samples": [
+        1.674142,
+        1.687465,
+        1.476796,
+        2.397969,
+        1.693069,
+        1.490502,
+        1.4711290000000001
+      ],
+      "fixture": "shared_formula_bench.xlsx",
+      "hot_us_median": 265.4919,
+      "hot_us_samples": [
+        302.1373,
+        477.89894999999996,
+        265.4919,
+        245.16719999999995,
+        234.6886,
+        230.1576,
+        621.9694
+      ],
+      "input_sha256": "fe5953d4508fdf3d8c2e8697aa073f1d5d931d11c6706cd22bd04b316e7d2a99",
+      "output_sha256": "b56e1e622b8e32d69038f3cd541705ac0b3ccd7e3ff26f48afc1776e168c4a0f",
+      "sheets": 1,
+      "tool": "apeiron"
+    },
+    {
+      "cells": 0,
+      "cold_ms_median": 1.902294,
+      "cold_ms_samples": [
+        1.350163,
+        1.459721,
+        1.755994,
+        2.2732680000000003,
+        2.349098,
+        2.084374,
+        1.902294
+      ],
+      "fixture": "issue127.xlsb",
+      "hot_us_median": 55.62835,
+      "hot_us_samples": [
+        53.27525000000001,
+        53.4021,
+        56.5502,
+        53.08935,
+        55.62835,
+        56.0052,
+        110.8344
+      ],
+      "input_sha256": "7a1eebd5b6d8f560a91babd3831f1133d964b1b094b848dd00c933d905ca0e09",
+      "output_sha256": "a6eb668a4bbb7f1c4625b647321d7b324a856ad08956915167db4745e41ed1fb",
+      "sheets": 8,
+      "tool": "upstream"
+    },
+    {
+      "cells": 0,
+      "cold_ms_median": 1.9821309999999999,
+      "cold_ms_samples": [
+        1.345076,
+        1.482809,
+        1.814811,
+        2.088139,
+        2.46808,
+        2.3278510000000003,
+        1.9821309999999999
+      ],
+      "fixture": "issue127.xlsb",
+      "hot_us_median": 52.082100000000004,
+      "hot_us_samples": [
+        52.082100000000004,
+        50.87670000000001,
+        51.70615,
+        50.82705,
+        52.1909,
+        55.493849999999995,
+        104.19485
+      ],
+      "input_sha256": "7a1eebd5b6d8f560a91babd3831f1133d964b1b094b848dd00c933d905ca0e09",
+      "output_sha256": "a6eb668a4bbb7f1c4625b647321d7b324a856ad08956915167db4745e41ed1fb",
+      "sheets": 8,
+      "tool": "apeiron"
+    }
+  ],
+  "samples": 7,
+  "warmup": 2
+}

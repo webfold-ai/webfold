@@ -1,0 +1,57 @@
+{
+ "text": "Item\nUnits\nRate\nCost\nPens\n10\n1.5\n15\nPaper\n4\n6.25\n25\nInk\n3\n12\n36\nTotal\n17\n76\nLabel\nN=17",
+ "tables": [
+  [
+   [
+    "Item",
+    "Units",
+    "Rate",
+    "Cost"
+   ],
+   [
+    "Pens",
+    "10",
+    "1.5",
+    "15"
+   ],
+   [
+    "Paper",
+    "4",
+    "6.25",
+    "25"
+   ],
+   [
+    "Ink",
+    "3",
+    "12",
+    "36"
+   ],
+   [
+    "Total",
+    "17",
+    "",
+    "76"
+   ],
+   [
+    "Label",
+    "N=17",
+    "",
+    ""
+   ]
+  ]
+ ],
+ "category": "formulas",
+ "headings": [],
+ "items": [],
+ "links": [],
+ "notes": [],
+ "images": 0,
+ "formula_values": [
+  "15",
+  "25",
+  "36",
+  "17",
+  "76",
+  "N=17"
+ ]
+}

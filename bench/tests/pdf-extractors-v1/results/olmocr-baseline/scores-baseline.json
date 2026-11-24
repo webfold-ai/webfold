@@ -1,0 +1,1008 @@
+{
+ "math_run": true,
+ "pdf_count": 144,
+ "tools": {
+  "liteparse-md": {
+   "overall": 0.4588073316126322,
+   "ci95": [
+    0.42994196876746715,
+    0.48796035415155686
+   ],
+   "n_tests": 923,
+   "groups": {
+    "arxiv_math.jsonl": {
+     "passed": 27,
+     "total": 49,
+     "rate": 0.5510204081632653
+    },
+    "baseline": {
+     "passed": 144,
+     "total": 144,
+     "rate": 1.0
+    },
+    "headers_footers.jsonl": {
+     "passed": 29,
+     "total": 57,
+     "rate": 0.5087719298245614
+    },
+    "long_tiny_text.jsonl": {
+     "passed": 28,
+     "total": 174,
+     "rate": 0.16091954022988506
+    },
+    "multi_column.jsonl": {
+     "passed": 68,
+     "total": 89,
+     "rate": 0.7640449438202247
+    },
+    "old_scans.jsonl": {
+     "passed": 18,
+     "total": 124,
+     "rate": 0.14516129032258066
+    },
+    "old_scans_math.jsonl": {
+     "passed": 0,
+     "total": 138,
+     "rate": 0.0
+    },
+    "table_tests.jsonl": {
+     "passed": 80,
+     "total": 148,
+     "rate": 0.5405405405405406
+    }
+   },
+   "by_type": {
+    "absent": {
+     "passed": 47,
+     "total": 75,
+     "rate": 0.6266666666666667
+    },
+    "baseline": {
+     "passed": 144,
+     "total": 144,
+     "rate": 1.0
+    },
+    "math": {
+     "passed": 27,
+     "total": 187,
+     "rate": 0.1443850267379679
+    },
+    "order": {
+     "passed": 68,
+     "total": 126,
+     "rate": 0.5396825396825397
+    },
+    "present": {
+     "passed": 28,
+     "total": 243,
+     "rate": 0.11522633744855967
+    },
+    "table": {
+     "passed": 80,
+     "total": 148,
+     "rate": 0.5405405405405406
+    }
+   },
+   "extractor_failures": []
+  },
+  "liteparse-text": {
+   "overall": 0.28344205881725276,
+   "ci95": [
+    0.25672629661285656,
+    0.3084336533887372
+   ],
+   "n_tests": 923,
+   "groups": {
+    "arxiv_math.jsonl": {
+     "passed": 27,
+     "total": 49,
+     "rate": 0.5510204081632653
+    },
+    "baseline": {
+     "passed": 144,
+     "total": 144,
+     "rate": 1.0
+    },
+    "headers_footers.jsonl": {
+     "passed": 19,
+     "total": 57,
+     "rate": 0.3333333333333333
+    },
+    "long_tiny_text.jsonl": {
+     "passed": 16,
+     "total": 174,
+     "rate": 0.09195402298850575
+    },
+    "multi_column.jsonl": {
+     "passed": 13,
+     "total": 89,
+     "rate": 0.14606741573033707
+    },
+    "old_scans.jsonl": {
+     "passed": 18,
+     "total": 124,
+     "rate": 0.14516129032258066
+    },
+    "old_scans_math.jsonl": {
+     "passed": 0,
+     "total": 138,
+     "rate": 0.0
+    },
+    "table_tests.jsonl": {
+     "passed": 0,
+     "total": 148,
+     "rate": 0.0
+    }
+   },
+   "by_type": {
+    "absent": {
+     "passed": 37,
+     "total": 75,
+     "rate": 0.49333333333333335
+    },
+    "baseline": {
+     "passed": 144,
+     "total": 144,
+     "rate": 1.0
+    },
+    "math": {
+     "passed": 27,
+     "total": 187,
+     "rate": 0.1443850267379679
+    },
+    "order": {
+     "passed": 13,
+     "total": 126,
+     "rate": 0.10317460317460317
+    },
+    "present": {
+     "passed": 16,
+     "total": 243,
+     "rate": 0.06584362139917696
+    },
+    "table": {
+     "passed": 0,
+     "total": 148,
+     "rate": 0.0
+    }
+   },
+   "extractor_failures": []
+  },
+  "markitdown": {
+   "overall": 0.23941081986831164,
+   "ci95": [
+    0.21221601481016703,
+    0.2641563814626439
+   ],
+   "n_tests": 923,
+   "groups": {
+    "arxiv_math.jsonl": {
+     "passed": 0,
+     "total": 49,
+     "rate": 0.0
+    },
+    "baseline": {
+     "passed": 94,
+     "total": 144,
+     "rate": 0.6527777777777778
+    },
+    "headers_footers.jsonl": {
+     "passed": 19,
+     "total": 57,
+     "rate": 0.3333333333333333
+    },
+    "long_tiny_text.jsonl": {
+     "passed": 30,
+     "total": 174,
+     "rate": 0.1724137931034483
+    },
+    "multi_column.jsonl": {
+     "passed": 40,
+     "total": 89,
+     "rate": 0.449438202247191
+    },
+    "old_scans.jsonl": {
+     "passed": 18,
+     "total": 124,
+     "rate": 0.14516129032258066
+    },
+    "old_scans_math.jsonl": {
+     "passed": 0,
+     "total": 138,
+     "rate": 0.0
+    },
+    "table_tests.jsonl": {
+     "passed": 24,
+     "total": 148,
+     "rate": 0.16216216216216217
+    }
+   },
+   "by_type": {
+    "absent": {
+     "passed": 37,
+     "total": 75,
+     "rate": 0.49333333333333335
+    },
+    "baseline": {
+     "passed": 94,
+     "total": 144,
+     "rate": 0.6527777777777778
+    },
+    "math": {
+     "passed": 0,
+     "total": 187,
+     "rate": 0.0
+    },
+    "order": {
+     "passed": 40,
+     "total": 126,
+     "rate": 0.31746031746031744
+    },
+    "present": {
+     "passed": 30,
+     "total": 243,
+     "rate": 0.12345679012345678
+    },
+    "table": {
+     "passed": 24,
+     "total": 148,
+     "rate": 0.16216216216216217
+    }
+   },
+   "extractor_failures": [
+    "multi_column/0845863d27c84b14011e17a388821525e783_page_12_pg1.pdf"
+   ]
+  },
+  "pdfminer": {
+   "overall": 0.37105056246469326,
+   "ci95": [
+    0.3472350670500825,
+    0.39664640757078196
+   ],
+   "n_tests": 923,
+   "groups": {
+    "arxiv_math.jsonl": {
+     "passed": 0,
+     "total": 49,
+     "rate": 0.0
+    },
+    "baseline": {
+     "passed": 94,
+     "total": 144,
+     "rate": 0.6527777777777778
+    },
+    "headers_footers.jsonl": {
+     "passed": 15,
+     "total": 57,
+     "rate": 0.2631578947368421
+    },
+    "long_tiny_text.jsonl": {
+     "passed": 160,
+     "total": 174,
+     "rate": 0.9195402298850575
+    },
+    "multi_column.jsonl": {
+     "passed": 47,
+     "total": 89,
+     "rate": 0.5280898876404494
+    },
+    "old_scans.jsonl": {
+     "passed": 75,
+     "total": 124,
+     "rate": 0.6048387096774194
+    },
+    "old_scans_math.jsonl": {
+     "passed": 0,
+     "total": 138,
+     "rate": 0.0
+    },
+    "table_tests.jsonl": {
+     "passed": 0,
+     "total": 148,
+     "rate": 0.0
+    }
+   },
+   "by_type": {
+    "absent": {
+     "passed": 22,
+     "total": 75,
+     "rate": 0.29333333333333333
+    },
+    "baseline": {
+     "passed": 94,
+     "total": 144,
+     "rate": 0.6527777777777778
+    },
+    "math": {
+     "passed": 0,
+     "total": 187,
+     "rate": 0.0
+    },
+    "order": {
+     "passed": 47,
+     "total": 126,
+     "rate": 0.373015873015873
+    },
+    "present": {
+     "passed": 228,
+     "total": 243,
+     "rate": 0.9382716049382716
+    },
+    "table": {
+     "passed": 0,
+     "total": 148,
+     "rate": 0.0
+    }
+   },
+   "extractor_failures": [
+    "multi_column/0845863d27c84b14011e17a388821525e783_page_12_pg1.pdf"
+   ]
+  },
+  "pdfplumber": {
+   "overall": 0.17479701689957688,
+   "ci95": [
+    0.1517318445194049,
+    0.1976668121556166
+   ],
+   "n_tests": 923,
+   "groups": {
+    "arxiv_math.jsonl": {
+     "passed": 0,
+     "total": 49,
+     "rate": 0.0
+    },
+    "baseline": {
+     "passed": 94,
+     "total": 144,
+     "rate": 0.6527777777777778
+    },
+    "headers_footers.jsonl": {
+     "passed": 21,
+     "total": 57,
+     "rate": 0.3684210526315789
+    },
+    "long_tiny_text.jsonl": {
+     "passed": 13,
+     "total": 174,
+     "rate": 0.07471264367816093
+    },
+    "multi_column.jsonl": {
+     "passed": 14,
+     "total": 89,
+     "rate": 0.15730337078651685
+    },
+    "old_scans.jsonl": {
+     "passed": 18,
+     "total": 124,
+     "rate": 0.14516129032258066
+    },
+    "old_scans_math.jsonl": {
+     "passed": 0,
+     "total": 138,
+     "rate": 0.0
+    },
+    "table_tests.jsonl": {
+     "passed": 0,
+     "total": 148,
+     "rate": 0.0
+    }
+   },
+   "by_type": {
+    "absent": {
+     "passed": 39,
+     "total": 75,
+     "rate": 0.52
+    },
+    "baseline": {
+     "passed": 94,
+     "total": 144,
+     "rate": 0.6527777777777778
+    },
+    "math": {
+     "passed": 0,
+     "total": 187,
+     "rate": 0.0
+    },
+    "order": {
+     "passed": 14,
+     "total": 126,
+     "rate": 0.1111111111111111
+    },
+    "present": {
+     "passed": 13,
+     "total": 243,
+     "rate": 0.053497942386831275
+    },
+    "table": {
+     "passed": 0,
+     "total": 148,
+     "rate": 0.0
+    }
+   },
+   "extractor_failures": [
+    "multi_column/0845863d27c84b14011e17a388821525e783_page_12_pg1.pdf"
+   ]
+  },
+  "pdftotext": {
+   "overall": 0.3806812015422075,
+   "ci95": [
+    0.35939757315087467,
+    0.4036958871148867
+   ],
+   "n_tests": 923,
+   "groups": {
+    "arxiv_math.jsonl": {
+     "passed": 0,
+     "total": 49,
+     "rate": 0.0
+    },
+    "baseline": {
+     "passed": 95,
+     "total": 144,
+     "rate": 0.6597222222222222
+    },
+    "headers_footers.jsonl": {
+     "passed": 10,
+     "total": 57,
+     "rate": 0.17543859649122806
+    },
+    "long_tiny_text.jsonl": {
+     "passed": 164,
+     "total": 174,
+     "rate": 0.9425287356321839
+    },
+    "multi_column.jsonl": {
+     "passed": 59,
+     "total": 89,
+     "rate": 0.6629213483146067
+    },
+    "old_scans.jsonl": {
+     "passed": 75,
+     "total": 124,
+     "rate": 0.6048387096774194
+    },
+    "old_scans_math.jsonl": {
+     "passed": 0,
+     "total": 138,
+     "rate": 0.0
+    },
+    "table_tests.jsonl": {
+     "passed": 0,
+     "total": 148,
+     "rate": 0.0
+    }
+   },
+   "by_type": {
+    "absent": {
+     "passed": 17,
+     "total": 75,
+     "rate": 0.22666666666666666
+    },
+    "baseline": {
+     "passed": 95,
+     "total": 144,
+     "rate": 0.6597222222222222
+    },
+    "math": {
+     "passed": 0,
+     "total": 187,
+     "rate": 0.0
+    },
+    "order": {
+     "passed": 59,
+     "total": 126,
+     "rate": 0.46825396825396826
+    },
+    "present": {
+     "passed": 232,
+     "total": 243,
+     "rate": 0.9547325102880658
+    },
+    "table": {
+     "passed": 0,
+     "total": 148,
+     "rate": 0.0
+    }
+   },
+   "extractor_failures": []
+  },
+  "pdftotext-layout": {
+   "overall": 0.29230298896310386,
+   "ci95": [
+    0.26951361537763435,
+    0.31561451139055735
+   ],
+   "n_tests": 923,
+   "groups": {
+    "arxiv_math.jsonl": {
+     "passed": 0,
+     "total": 49,
+     "rate": 0.0
+    },
+    "baseline": {
+     "passed": 95,
+     "total": 144,
+     "rate": 0.6597222222222222
+    },
+    "headers_footers.jsonl": {
+     "passed": 10,
+     "total": 57,
+     "rate": 0.17543859649122806
+    },
+    "long_tiny_text.jsonl": {
+     "passed": 127,
+     "total": 174,
+     "rate": 0.7298850574712644
+    },
+    "multi_column.jsonl": {
+     "passed": 15,
+     "total": 89,
+     "rate": 0.16853932584269662
+    },
+    "old_scans.jsonl": {
+     "passed": 75,
+     "total": 124,
+     "rate": 0.6048387096774194
+    },
+    "old_scans_math.jsonl": {
+     "passed": 0,
+     "total": 138,
+     "rate": 0.0
+    },
+    "table_tests.jsonl": {
+     "passed": 0,
+     "total": 148,
+     "rate": 0.0
+    }
+   },
+   "by_type": {
+    "absent": {
+     "passed": 17,
+     "total": 75,
+     "rate": 0.22666666666666666
+    },
+    "baseline": {
+     "passed": 95,
+     "total": 144,
+     "rate": 0.6597222222222222
+    },
+    "math": {
+     "passed": 0,
+     "total": 187,
+     "rate": 0.0
+    },
+    "order": {
+     "passed": 15,
+     "total": 126,
+     "rate": 0.11904761904761904
+    },
+    "present": {
+     "passed": 195,
+     "total": 243,
+     "rate": 0.8024691358024691
+    },
+    "table": {
+     "passed": 0,
+     "total": 148,
+     "rate": 0.0
+    }
+   },
+   "extractor_failures": []
+  },
+  "pymupdf": {
+   "overall": 0.25005739285318296,
+   "ci95": [
+    0.22686286598620378,
+    0.2746314777094611
+   ],
+   "n_tests": 923,
+   "groups": {
+    "arxiv_math.jsonl": {
+     "passed": 0,
+     "total": 49,
+     "rate": 0.0
+    },
+    "baseline": {
+     "passed": 95,
+     "total": 144,
+     "rate": 0.6597222222222222
+    },
+    "headers_footers.jsonl": {
+     "passed": 20,
+     "total": 57,
+     "rate": 0.3508771929824561
+    },
+    "long_tiny_text.jsonl": {
+     "passed": 59,
+     "total": 174,
+     "rate": 0.3390804597701149
+    },
+    "multi_column.jsonl": {
+     "passed": 45,
+     "total": 89,
+     "rate": 0.5056179775280899
+    },
+    "old_scans.jsonl": {
+     "passed": 18,
+     "total": 124,
+     "rate": 0.14516129032258066
+    },
+    "old_scans_math.jsonl": {
+     "passed": 0,
+     "total": 138,
+     "rate": 0.0
+    },
+    "table_tests.jsonl": {
+     "passed": 0,
+     "total": 148,
+     "rate": 0.0
+    }
+   },
+   "by_type": {
+    "absent": {
+     "passed": 38,
+     "total": 75,
+     "rate": 0.5066666666666667
+    },
+    "baseline": {
+     "passed": 95,
+     "total": 144,
+     "rate": 0.6597222222222222
+    },
+    "math": {
+     "passed": 0,
+     "total": 187,
+     "rate": 0.0
+    },
+    "order": {
+     "passed": 45,
+     "total": 126,
+     "rate": 0.35714285714285715
+    },
+    "present": {
+     "passed": 59,
+     "total": 243,
+     "rate": 0.24279835390946503
+    },
+    "table": {
+     "passed": 0,
+     "total": 148,
+     "rate": 0.0
+    }
+   },
+   "extractor_failures": []
+  },
+  "pymupdf4llm": {
+   "overall": 0.3891684104628715,
+   "ci95": [
+    0.36619027199468046,
+    0.41215680792785614
+   ],
+   "n_tests": 923,
+   "groups": {
+    "arxiv_math.jsonl": {
+     "passed": 0,
+     "total": 49,
+     "rate": 0.0
+    },
+    "baseline": {
+     "passed": 144,
+     "total": 144,
+     "rate": 1.0
+    },
+    "headers_footers.jsonl": {
+     "passed": 14,
+     "total": 57,
+     "rate": 0.24561403508771928
+    },
+    "long_tiny_text.jsonl": {
+     "passed": 52,
+     "total": 174,
+     "rate": 0.2988505747126437
+    },
+    "multi_column.jsonl": {
+     "passed": 60,
+     "total": 89,
+     "rate": 0.6741573033707865
+    },
+    "old_scans.jsonl": {
+     "passed": 28,
+     "total": 124,
+     "rate": 0.22580645161290322
+    },
+    "old_scans_math.jsonl": {
+     "passed": 0,
+     "total": 138,
+     "rate": 0.0
+    },
+    "table_tests.jsonl": {
+     "passed": 99,
+     "total": 148,
+     "rate": 0.668918918918919
+    }
+   },
+   "by_type": {
+    "absent": {
+     "passed": 30,
+     "total": 75,
+     "rate": 0.4
+    },
+    "baseline": {
+     "passed": 144,
+     "total": 144,
+     "rate": 1.0
+    },
+    "math": {
+     "passed": 0,
+     "total": 187,
+     "rate": 0.0
+    },
+    "order": {
+     "passed": 65,
+     "total": 126,
+     "rate": 0.5158730158730159
+    },
+    "present": {
+     "passed": 59,
+     "total": 243,
+     "rate": 0.24279835390946503
+    },
+    "table": {
+     "passed": 99,
+     "total": 148,
+     "rate": 0.668918918918919
+    }
+   },
+   "extractor_failures": []
+  },
+  "pypdf": {
+   "overall": 0.243899029101883,
+   "ci95": [
+    0.22065320015265535,
+    0.2683552599973507
+   ],
+   "n_tests": 923,
+   "groups": {
+    "arxiv_math.jsonl": {
+     "passed": 0,
+     "total": 49,
+     "rate": 0.0
+    },
+    "baseline": {
+     "passed": 95,
+     "total": 144,
+     "rate": 0.6597222222222222
+    },
+    "headers_footers.jsonl": {
+     "passed": 23,
+     "total": 57,
+     "rate": 0.40350877192982454
+    },
+    "long_tiny_text.jsonl": {
+     "passed": 53,
+     "total": 174,
+     "rate": 0.3045977011494253
+    },
+    "multi_column.jsonl": {
+     "passed": 39,
+     "total": 89,
+     "rate": 0.43820224719101125
+    },
+    "old_scans.jsonl": {
+     "passed": 18,
+     "total": 124,
+     "rate": 0.14516129032258066
+    },
+    "old_scans_math.jsonl": {
+     "passed": 0,
+     "total": 138,
+     "rate": 0.0
+    },
+    "table_tests.jsonl": {
+     "passed": 0,
+     "total": 148,
+     "rate": 0.0
+    }
+   },
+   "by_type": {
+    "absent": {
+     "passed": 41,
+     "total": 75,
+     "rate": 0.5466666666666666
+    },
+    "baseline": {
+     "passed": 95,
+     "total": 144,
+     "rate": 0.6597222222222222
+    },
+    "math": {
+     "passed": 0,
+     "total": 187,
+     "rate": 0.0
+    },
+    "order": {
+     "passed": 39,
+     "total": 126,
+     "rate": 0.30952380952380953
+    },
+    "present": {
+     "passed": 53,
+     "total": 243,
+     "rate": 0.21810699588477367
+    },
+    "table": {
+     "passed": 0,
+     "total": 148,
+     "rate": 0.0
+    }
+   },
+   "extractor_failures": []
+  },
+  "pypdfium2": {
+   "overall": 0.2682835325923022,
+   "ci95": [
+    0.2439670078076253,
+    0.29546435666105597
+   ],
+   "n_tests": 923,
+   "groups": {
+    "arxiv_math.jsonl": {
+     "passed": 0,
+     "total": 49,
+     "rate": 0.0
+    },
+    "baseline": {
+     "passed": 95,
+     "total": 144,
+     "rate": 0.6597222222222222
+    },
+    "headers_footers.jsonl": {
+     "passed": 20,
+     "total": 57,
+     "rate": 0.3508771929824561
+    },
+    "long_tiny_text.jsonl": {
+     "passed": 57,
+     "total": 174,
+     "rate": 0.3275862068965517
+    },
+    "multi_column.jsonl": {
+     "passed": 59,
+     "total": 89,
+     "rate": 0.6629213483146067
+    },
+    "old_scans.jsonl": {
+     "passed": 18,
+     "total": 124,
+     "rate": 0.14516129032258066
+    },
+    "old_scans_math.jsonl": {
+     "passed": 0,
+     "total": 138,
+     "rate": 0.0
+    },
+    "table_tests.jsonl": {
+     "passed": 0,
+     "total": 148,
+     "rate": 0.0
+    }
+   },
+   "by_type": {
+    "absent": {
+     "passed": 38,
+     "total": 75,
+     "rate": 0.5066666666666667
+    },
+    "baseline": {
+     "passed": 95,
+     "total": 144,
+     "rate": 0.6597222222222222
+    },
+    "math": {
+     "passed": 0,
+     "total": 187,
+     "rate": 0.0
+    },
+    "order": {
+     "passed": 59,
+     "total": 126,
+     "rate": 0.46825396825396826
+    },
+    "present": {
+     "passed": 57,
+     "total": 243,
+     "rate": 0.2345679012345679
+    },
+    "table": {
+     "passed": 0,
+     "total": 148,
+     "rate": 0.0
+    }
+   },
+   "extractor_failures": []
+  },
+  "webfold-native": {
+   "overall": 0.27988055699976194,
+   "ci95": [
+    0.255958341868986,
+    0.30407027478764675
+   ],
+   "n_tests": 923,
+   "groups": {
+    "arxiv_math.jsonl": {
+     "passed": 0,
+     "total": 49,
+     "rate": 0.0
+    },
+    "baseline": {
+     "passed": 142,
+     "total": 144,
+     "rate": 0.9861111111111112
+    },
+    "headers_footers.jsonl": {
+     "passed": 22,
+     "total": 57,
+     "rate": 0.38596491228070173
+    },
+    "long_tiny_text.jsonl": {
+     "passed": 38,
+     "total": 174,
+     "rate": 0.21839080459770116
+    },
+    "multi_column.jsonl": {
+     "passed": 43,
+     "total": 89,
+     "rate": 0.48314606741573035
+    },
+    "old_scans.jsonl": {
+     "passed": 18,
+     "total": 124,
+     "rate": 0.14516129032258066
+    },
+    "old_scans_math.jsonl": {
+     "passed": 0,
+     "total": 138,
+     "rate": 0.0
+    },
+    "table_tests.jsonl": {
+     "passed": 3,
+     "total": 148,
+     "rate": 0.02027027027027027
+    }
+   },
+   "by_type": {
+    "absent": {
+     "passed": 40,
+     "total": 75,
+     "rate": 0.5333333333333333
+    },
+    "baseline": {
+     "passed": 142,
+     "total": 144,
+     "rate": 0.9861111111111112
+    },
+    "math": {
+     "passed": 0,
+     "total": 187,
+     "rate": 0.0
+    },
+    "order": {
+     "passed": 43,
+     "total": 126,
+     "rate": 0.3412698412698413
+    },
+    "present": {
+     "passed": 38,
+     "total": 243,
+     "rate": 0.15637860082304528
+    },
+    "table": {
+     "passed": 3,
+     "total": 148,
+     "rate": 0.02027027027027027
+    }
+   },
+   "extractor_failures": []
+  }
+ }
+}

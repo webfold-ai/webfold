@@ -1,0 +1,537 @@
+{
+  "schema": 1,
+  "date": "2026-10-01",
+  "timezone": "Australia/Melbourne",
+  "grade": "tested",
+  "meaning": "Scoped source/corpus/test/control and artifact-integrity evidence; no independent accuracy, complete Rust-to-Lean refinement, current speed, authenticity or release-readiness claim.",
+  "source_set_sha256": "508e6229be45646927e13f0dd3e68d3ea3d447157e51d83273295a3e79b25c0d",
+  "source_members": 92,
+  "adapter": {
+    "bytes": 4579024,
+    "exists": true,
+    "path": "/tmp/webfold-empty-wave4-adapter",
+    "sha256": "b0bd98aa2eb54b638ef91da54773e70adc32f987b7f6bcfec00c77935eec24cd"
+  },
+  "environment": {
+    "host": "leviathan",
+    "cpu": "Intel Core i9-14900KF",
+    "cpu_affinity": [
+      8
+    ],
+    "RUST_TEST_THREADS": 1
+  },
+  "gates": [
+    {
+      "command": [
+        "timeout",
+        "1800",
+        "taskset",
+        "-c",
+        "8",
+        "./tools/webfold/check.sh"
+      ],
+      "env": {
+        "RUST_TEST_THREADS": "1"
+      },
+      "budget_seconds": 1800,
+      "exit_code": 0,
+      "wall_seconds": 44.65121369700137,
+      "log": {
+        "path": "benchmarks/review/repairs/empty-wave4/logs/aggregate-check.log",
+        "bytes": 60220,
+        "sha256": "7548cb67950bcfec2373c7f6cdcf388acd293852ff4296bc6fcddf8283f47ba3"
+      }
+    },
+    {
+      "command": [
+        "timeout",
+        "1800",
+        "taskset",
+        "-c",
+        "8",
+        "./tools/webfold/controls.sh"
+      ],
+      "env": {
+        "RUST_TEST_THREADS": "1"
+      },
+      "budget_seconds": 1800,
+      "exit_code": 0,
+      "wall_seconds": 1216.4938297150002,
+      "log": {
+        "path": "benchmarks/review/repairs/empty-wave4/logs/aggregate-controls.log",
+        "bytes": 20879,
+        "sha256": "c0b7b0e0b9cdfdfa36ae606fb2d545022e6b79f1c4478cd664293a33ff42c419"
+      }
+    }
+  ],
+  "retained_failed_candidates": [
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/booking-controls.json",
+      "bytes": 20008,
+      "sha256": "11aa32dbb31750dd23dd68c73a7780027f8941e74f7fb3148fe50eaa15e8a5a8"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/photo-first-clean-attempt.log",
+      "bytes": 1742,
+      "sha256": "6c3cc32983caa6ff81c104743add7f9a20a7719f7bf34c696618fe85a78938e5"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/no-default-focused.log",
+      "bytes": 1522,
+      "sha256": "622f1b20b882951852ba15d07559258e3407ab0914ba76f3d42bb0928c650c33"
+    }
+  ],
+  "zero_empty_target": {
+    "command": [
+      "python3",
+      "tools/corpus_review/check_empty_cases.py",
+      "--require-zero-empty"
+    ],
+    "exit_code": 1,
+    "target_met": false,
+    "original_count": 58,
+    "remaining_empty_count": 47,
+    "recovered_nonempty_count": 11,
+    "newly_recovered_from_wave3_ids": [
+      "97",
+      "455",
+      "710"
+    ],
+    "newly_recovered_from_original_verified_replay_ids": [
+      "11",
+      "16",
+      "97",
+      "187",
+      "455",
+      "710"
+    ],
+    "newly_empty_ids": [],
+    "log": {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/zero-empty-target.log",
+      "bytes": 1870,
+      "sha256": "6c466d80ee5ded71906cf1e72c2a3b1344a388ec8bf2cac064ff687edbc824fa"
+    },
+    "meaning": "Explicit failing target; not a passing closure gate."
+  },
+  "counts": {
+    "default_rust_tests": 521,
+    "no_default_library_tests": 170,
+    "no_default_focused_tests": 21,
+    "lean_source_declarations": 105,
+    "transitive_axioms": 0,
+    "fixture_cases": 54,
+    "original_assertions": 211,
+    "structural_checks_passed": 785,
+    "structural_checks_total": 785,
+    "replay_records": 1048,
+    "replay_html_inputs": 694,
+    "replay_converter_calls": 1388,
+    "registered_repair_mutants": 106,
+    "standalone_form_mutants": 1,
+    "empty_tracker_corruption_controls": 6
+  },
+  "browser_acquisition": {
+    "status": "root_connection_available_separate_fresh_track",
+    "historical_attempt": {
+      "originally_remaining_ids_recorded": 53,
+      "navigation_attempts": 0,
+      "manifest": {
+        "path": "benchmarks/review/repairs/empty-wave1/browser/manifest.json",
+        "bytes": 47060,
+        "sha256": "d9d607bb6fb346ff296290d89920730ac82ed23fc0df903a414edc2e5f827704"
+      }
+    },
+    "fresh_track": "benchmarks/review/repairs/empty-fresh1",
+    "frozen_inputs_replaced": false
+  },
+  "receipts": [
+    {
+      "path": "benchmarks/review/repairs/empty-wave1/browser/manifest.json",
+      "bytes": 47060,
+      "sha256": "d9d607bb6fb346ff296290d89920730ac82ed23fc0df903a414edc2e5f827704"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/PLAN.md",
+      "bytes": 5290,
+      "sha256": "6fa035ae8dd7dfe6922e8df1d6dc1f5bc6053a77a0265d815d69e71677162f36"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/README.md",
+      "bytes": 4764,
+      "sha256": "0030050130306021c10ad51b1a86a2779071e42069905ce4d780032551045b11"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/aggregate-check-execution.json",
+      "bytes": 436,
+      "sha256": "c75b52ba1d0fb2a1beac9f963c14ea20718a131a560a112faa5e60eff45f6484"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/aggregate-controls-execution.json",
+      "bytes": 443,
+      "sha256": "1f356ef9621ee8c66d46b26acdc04fa9d202eb36ab33b29d07abe8091a03c553"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/aggregate-controls.json",
+      "bytes": 323311,
+      "sha256": "cb846b112c320dc132785275a590845d668b29fb61ae4a65bacdeef6dcce0115"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/aggregate-forms-controls.json",
+      "bytes": 3684,
+      "sha256": "9372211feb2bf4bed0627f4f1898fecdeae5c9a0303d40ad4278e241a4ac9d37"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/application-state-readonly-review.json",
+      "bytes": 5154,
+      "sha256": "62a55e99a186f193800cf0478e579868a04ce93e80af733c106634de64ec8754"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/authority-final-validation.json",
+      "bytes": 1514,
+      "sha256": "cfb4263ed699ccdc6547fc883f11f4d662f1ea93774e85579a9908071397544f"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/booking-controls-final.json",
+      "bytes": 48637,
+      "sha256": "5374789e7204158bcf8c3a009a3b3a6eb9e007918979b767c03b1f779da46b6b"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/booking-controls.json",
+      "bytes": 20008,
+      "sha256": "11aa32dbb31750dd23dd68c73a7780027f8941e74f7fb3148fe50eaa15e8a5a8"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/candidate-output-parity.json",
+      "bytes": 1024673,
+      "sha256": "5479ba3fb715af45b64c72fd05188779ab6dc15b5cca029d73f5b9bdaaa28f61"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/capture-validation.json",
+      "bytes": 14750,
+      "sha256": "de2578f09e25a9507a33a8dce2786f1c9df11b6bb6545496bb6400fce0341c85"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/corpus-checkpoints.json",
+      "bytes": 586683,
+      "sha256": "8efe3ce5d51209437e27688b71b3208adb51bd4633000ff737629ca8acebdd68"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/final-prefix-readonly-review.json",
+      "bytes": 4006,
+      "sha256": "e26ccd5c1a46969b50eae1b7ef9623a5193b51b91f7eefac6b06ee479eaca4ce"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/final-source-readonly-review.json",
+      "bytes": 4993,
+      "sha256": "82b9999023a07121db7635162b22bdfac6fe01cfc152428da436dcc3aaa18799"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/focused-controls-validation.json",
+      "bytes": 6592,
+      "sha256": "27e4d38131f71833d69545b80f40be29847cf109c94bfb0e90e0530b376c45d9"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/framework-authority-repair.json",
+      "bytes": 4265,
+      "sha256": "702842e74e31f58ccca001f3e72cddc22d9000c01752ed3511a98cf4b1383b04"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/framework-marker-readonly-review.json",
+      "bytes": 4608,
+      "sha256": "def14fa7726aa0e4c5da522d8002845dd914367cbb4fc015b6410755ee80c5f0"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/hydration-authority-controls-final.json",
+      "bytes": 12875,
+      "sha256": "ab3e87850a00044df1f796d4b518207e4cd237f34a8ff08105712fd1af185f40"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/hydration-authority-controls.json",
+      "bytes": 10608,
+      "sha256": "57ca4dde69ac5e053890be19fb84e04ab92a6fca7462a017e9eb17f799fe9c8c"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/aggregate-check.log",
+      "bytes": 60220,
+      "sha256": "7548cb67950bcfec2373c7f6cdcf388acd293852ff4296bc6fcddf8283f47ba3"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/aggregate-controls.log",
+      "bytes": 20879,
+      "sha256": "c0b7b0e0b9cdfdfa36ae606fb2d545022e6b79f1c4478cd664293a33ff42c419"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/booking-baseline.log",
+      "bytes": 2729,
+      "sha256": "c63a0040007fdfa2f1ecc2a440300bd2a611909a74cb884d76599a6f0d987a06"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/booking-clean.log",
+      "bytes": 1092,
+      "sha256": "a8d5a226fcf0267a0932fa2a3f386ac3fb405bdf690118ed8eff5418da1f3928"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/booking-controls-final.log",
+      "bytes": 900,
+      "sha256": "18f09f077d6b1e04631cfb684825b6cbbfc48f59eed215690546f31fd11a8f5c"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/booking-controls.log",
+      "bytes": 1620,
+      "sha256": "1455f5b119560e4c5e299842642ee26ce1dd054db116b8ad9bc02acc12154c7c"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/booking-format.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/booking-no-default.log",
+      "bytes": 408,
+      "sha256": "e9b60db4bbe9f8dbf76a99af06a922ea6a2ba18b51a76ddf31d2ebcadbb15dbf"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/clippy-final.log",
+      "bytes": 120,
+      "sha256": "281388297e98333bf7c0968af1b2197e8f7b31daa8b78fffd877a05b569809cd"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/clippy.log",
+      "bytes": 120,
+      "sha256": "0244c6350db8edc8ff38fe25042ac6ae6eb26e48710f3d8039b1c8e43b1eb137"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/empty-adapter-build.log",
+      "bytes": 217,
+      "sha256": "9f40eec73ff6365a092b8ac2b733cf13e2fe29c9e08be158f640e553a40500e6"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/empty-corpus-capture.log",
+      "bytes": 3920,
+      "sha256": "dfbd2761792e7499aabe3db35c2df0f21cd3ea3cad7b23b38f07e2a12940af68"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/empty-corpus-checkpoints.log",
+      "bytes": 381,
+      "sha256": "5e90dfb0dd177563a981bc0f3549a9fd0097dce85491a19b7d4b679485f4e3b1"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/empty-corpus-source-verify.log",
+      "bytes": 1219,
+      "sha256": "a666afeb44ecd449eb272c5990e7604f0942e8968e597d2dd5fb3151a28f9dfb"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/empty-live-replay-controls.log",
+      "bytes": 96,
+      "sha256": "39a32cf9fffe81558d6b939297d11f51873f2e40cdb73a9486b878bdcfb4c4e0"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/empty-live-replay.log",
+      "bytes": 746,
+      "sha256": "effa51d957b6b8a6b17d0db97d7a774fbf80e742464bc07fc79fde7458ac10a2"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/hydration-authority-baseline-v2.log",
+      "bytes": 1039,
+      "sha256": "5370b657efa41fa31bb798adffccf546737b2dd392704ee3d1b6bf3e3f5687d6"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/hydration-authority-baseline.log",
+      "bytes": 1482,
+      "sha256": "b1900bf3c1475c2584d5225c527bedd63f04d84e96a5696750f5e116210ce60b"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/hydration-authority-clean.log",
+      "bytes": 539,
+      "sha256": "394fea4522165cee0e95ec4f7b4f352c4770a5f066c462b39522c824c4080cd1"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/hydration-authority-controls-final.log",
+      "bytes": 333,
+      "sha256": "4b681dc177f12832cdc1294ce6abe3c34ba1356db09b7d21e9b478f495d952d7"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/hydration-authority-controls.log",
+      "bytes": 289,
+      "sha256": "2e8e56841b15a782c1a7a7da0d6d2bb47f78bab2b5bc50d18f9d6093c6ce344c"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/hydration-authority-current.log",
+      "bytes": 671,
+      "sha256": "f5cbcbfc1b8ad571b5242a5ce4c2feb7ab7b0fddd3c3440d8da8674f56465598"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/no-default-focused-baseline-v2.log",
+      "bytes": 1059,
+      "sha256": "f35f467b431112bf28de38a9ab8c2454d10096ee4c7e128419b4692955823ee1"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/no-default-focused.log",
+      "bytes": 1522,
+      "sha256": "622f1b20b882951852ba15d07559258e3407ab0914ba76f3d42bb0928c650c33"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/original58-tracker.log",
+      "bytes": 2833,
+      "sha256": "924e58a106696cc4fb7a21fe6aa35d62541e171a65534d01eacfe7ee734a20d2"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/photo-baseline-before-wiring.log",
+      "bytes": 2838,
+      "sha256": "a93c9e342ce4ef7b49ccc720abe9ffb84041f5c72816e5c985a9d5783d213c3b"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/photo-clean.log",
+      "bytes": 1009,
+      "sha256": "6c5727f46f026329b25020e12a7e03b24a030c89946e42100eb224b74bcfc36c"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/photo-controls.log",
+      "bytes": 614,
+      "sha256": "057ecff01416f16fdc248e4107c62c0d2a82835918e30e1f90ba798ecd712267"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/photo-first-clean-attempt.log",
+      "bytes": 1742,
+      "sha256": "6c3cc32983caa6ff81c104743add7f9a20a7719f7bf34c696618fe85a78938e5"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/photo-format.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/photo-no-default.log",
+      "bytes": 403,
+      "sha256": "64ed03c35aa428367f6f3bee5ad4cc5a3b0e768cca97987ac2868fe345faad6b"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/rsc-authority-baseline.log",
+      "bytes": 1289,
+      "sha256": "4118262f255c9cacc3ce72bfcffce54ec3f3c2d324e40711f9a6dd6c3c9569a0"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/rsc-authority-clean.log",
+      "bytes": 741,
+      "sha256": "aeeb7e54e49dc94b36e1a0c6f855448c192c3dc2e09a1fc129174e9ad834c938"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/rsc-authority-final.log",
+      "bytes": 803,
+      "sha256": "23468740497fc97bf0e1037eae0eb0693551a6ea6112fe67827c88d284ec8542"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/rsc-authority-no-default.log",
+      "bytes": 631,
+      "sha256": "41da13a2b0d4f1e2b759023d164c83a159924be676ad5f8e3138295eabcdcd79"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/rsc-record-baseline.log",
+      "bytes": 1429,
+      "sha256": "e2918b903a8661f9f60a61dba60d97da53701038e3deee459fe144d0269d7521"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/rsc-record-clean.log",
+      "bytes": 879,
+      "sha256": "4cea57d707fc82a654e49e12479e31d4e9f79693ada20ee9a5fa369628f43548"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/video-baseline.log",
+      "bytes": 6464,
+      "sha256": "9f8c6ea515a483507e9f6f93b5e6085e9d83b512013df8de0f1dceab7d04b68c"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/video-clean.log",
+      "bytes": 891,
+      "sha256": "0074792efa9750a6d201ea7d85a19567a5f2ac90d68f78ac7c1aa64e6881c802"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/video-controls.log",
+      "bytes": 455,
+      "sha256": "487e58cdc3633836d1393b8ce93d379611f1c6cb5f091ad39adf223afb1ae837"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/video-no-default.log",
+      "bytes": 400,
+      "sha256": "05ee197fb3c7c10a96673928e725feb115f8e7853ddd1900b10f4581906ad489"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/logs/zero-empty-target.log",
+      "bytes": 1870,
+      "sha256": "6c466d80ee5ded71906cf1e72c2a3b1344a388ec8bf2cac064ff687edbc824fa"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/original58.json",
+      "bytes": 47235,
+      "sha256": "03b6744f9d30ad6fcea63099ad5aeeaa224f9fb061333beb629cbc9824618664"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/original58.md",
+      "bytes": 8569,
+      "sha256": "90397affb6441a66214c8655981de44c09645654416a409f85ed8586651bdf9c"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/parser-controls.json",
+      "bytes": 33684,
+      "sha256": "610f8d613b4edfe50229f6468279a16c8766722bc576e38dc9aee0b0ff2002f9"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/photo-controls.json",
+      "bytes": 36347,
+      "sha256": "422e866216183e2a564c4e0bd08115d69f17d4225e934baccdd037a084c32c87"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/predecessor-provenance.json",
+      "bytes": 30493,
+      "sha256": "00c9399f60ee2eae4dd813f7db19512a1667313de412e117c69e65d04e3ff070"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/predecessor-validation.json",
+      "bytes": 3555,
+      "sha256": "419f944460fd1045bc5ea28dcb41881105b9b5cc1da44fd8a3a0f5061bf469b7"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/provenance-controls.json",
+      "bytes": 3017,
+      "sha256": "8eb0d299577db8a257b902ec73ca9151eda5479b666352cb0f983931e93d39a9"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/provenance-validation.json",
+      "bytes": 630,
+      "sha256": "dfd6114ce53a74d2bd7b57bb5f78588063361ed012e84627236d0b767d550ab9"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/provenance.json",
+      "bytes": 31124,
+      "sha256": "90df96f67963cd66782f553dc180526f6a01b29c5f046d880e1cd5827f718dfc"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/remaining-source-audit.json",
+      "bytes": 56555,
+      "sha256": "6ed5adc72e9bf6fff1f24a5c4093f7396f0fd22f2863da5c75c4302e01f320dd"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave4/video-controls.json",
+      "bytes": 21298,
+      "sha256": "cb2b85f255d51928d2c8729852ac6c926edc1065f3e91fd8ff6b41f3c56567c5"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave5/logs/photo-baseline.log",
+      "bytes": 2483,
+      "sha256": "30a3afbdf68085adfcc890acfda2b752abedb4f6323801db41e9697e816beaf1"
+    }
+  ],
+  "residuals": [
+    "47 original outputs remain empty; zero-empty target explicitly fails.",
+    "Input391 is zero bytes; absent content requires fresh source.",
+    "The source audit found no further requested literal body among the remaining47; classifications are anchors, not independent gold or pixel-visibility proofs.",
+    "Shell/challenge/redirect/external-spec/authentication cases need a separate acquisition track; all original cases stay in denominator.",
+    "Nonempty11 is login text,849 parked-domain text,455 video description without requested comment; nonempty is not full requested-content recovery.",
+    "Booking emits source-declared descriptions including collapsed initialUI fields. Photo recovers complete literal body from an incomplete envelope; no image/comment/stream/UI recovery.",
+    "Native schema bounds are local, not full allocator/RSS guarantees. No-default Remix uses a delimiter matcher, not full JSON grammar; new typed adapters are unsupported without native.",
+    "Initial browser failure is historical; later root browser captures are a separate acquisition track and do not change the frozen cohort or supply independent gold.",
+    "Current native scope is tested with106 finite faults; earlier focused receipts bind earlier candidate sources and remain retained.",
+    "Separate archived predecessor verification and source/binary integrity do not establish authenticity or reproducible builds.",
+    "General184-obligation review ledger remains separate from this58-case cohort."
+  ]
+}

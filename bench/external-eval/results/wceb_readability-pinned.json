@@ -1,0 +1,46 @@
+{
+  "bench": "wceb_readability-pinned",
+  "scorer": "ROUGE-LSum: rouge_score 0.1.2 RougeScorer(split_summaries=True), punkt sentences, WCEB whitespace tokenizer",
+  "tools": {
+    "trafilatura": {
+      "n": 115,
+      "precision": 0.9434,
+      "recall": 0.9544,
+      "rougeLsum_f1": 0.9394,
+      "rougeLsum_f1_ci95": [
+        0.911,
+        0.9624
+      ],
+      "rougeLsum_f1_median": 0.9804,
+      "runtime": {
+        "median_ms_per_page": 22.31,
+        "mean_ms_per_page": 35.6,
+        "workers": 2,
+        "wall_s": 2.26,
+        "process_model": "2 pool workers",
+        "pages_per_s": 50.885,
+        "errors": 0
+      }
+    },
+    "readability": {
+      "n": 115,
+      "precision": 0.9269,
+      "recall": 0.8561,
+      "rougeLsum_f1": 0.8634,
+      "rougeLsum_f1_ci95": [
+        0.8124,
+        0.9112
+      ],
+      "rougeLsum_f1_median": 0.9892,
+      "runtime": {
+        "median_ms_per_page": 21.85,
+        "mean_ms_per_page": 53.99,
+        "workers": 2,
+        "wall_s": 3.33,
+        "process_model": "2 pool workers",
+        "pages_per_s": 34.535,
+        "errors": 0
+      }
+    }
+  }
+}

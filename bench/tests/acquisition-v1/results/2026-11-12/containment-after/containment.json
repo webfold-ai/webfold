@@ -1,0 +1,1691 @@
+{
+ "bin": "/tmp/acq-bin/webfold-after",
+ "date": "2026-11-13",
+ "label": "webfold-after (acq branch rebased on 8f65c46)",
+ "limits": {
+  "as_mb": 2048,
+  "rss_mb": 1024,
+  "secs": 30
+ },
+ "rows": [
+  {
+   "case": "redirect-self",
+   "cls": "refused",
+   "err": "fetch error: curl failed fetching http://127.0.0.1:44601/redirect/self (exit 47): too many redirects (limit 10; a redirect loop or a chain that is too long) — check the URL is reachable and well-forme",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 11,
+   "rc": 1,
+   "secs": 0.045,
+   "tool": "webfold-fetch"
+  },
+  {
+   "case": "redirect-self",
+   "cls": "refused",
+   "err": "fetch error: curl failed fetching http://127.0.0.1:44601/redirect/self (exit 47): too many redirects (limit 10; a redirect loop or a chain that is too long) — check the URL is reachable and well-forme",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 7,
+   "rc": 1,
+   "secs": 0.069,
+   "tool": "webfold-chunk"
+  },
+  {
+   "case": "redirect-self",
+   "cls": "refused",
+   "err": "curl: (47) Maximum (50) redirects followed",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 11,
+   "rc": 47,
+   "secs": 0.132,
+   "tool": "curl-L"
+  },
+  {
+   "case": "redirect-self",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 7, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\", ",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 37,
+   "rc": 1,
+   "secs": 0.384,
+   "tool": "requests-bs4"
+  },
+  {
+   "case": "redirect-self",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 11, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\",",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 41,
+   "rc": 1,
+   "secs": 0.422,
+   "tool": "trafilatura"
+  },
+  {
+   "case": "redirect-self",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 16, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\",",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 36,
+   "rc": 1,
+   "secs": 0.33,
+   "tool": "inscriptis"
+  },
+  {
+   "case": "redirect-self",
+   "cls": "refused",
+   "err": "workflow error: too many redirects from http://127.0.0.1:44601/redirect/self",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 0,
+   "rc": 1,
+   "secs": 0.024,
+   "tool": "webfold-workflow"
+  },
+  {
+   "case": "redirect-loop",
+   "cls": "refused",
+   "err": "fetch error: curl failed fetching http://127.0.0.1:44601/redirect/loop-a (exit 47): too many redirects (limit 10; a redirect loop or a chain that is too long) — check the URL is reachable and well-for",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 0,
+   "rc": 1,
+   "secs": 0.039,
+   "tool": "webfold-fetch"
+  },
+  {
+   "case": "redirect-loop",
+   "cls": "refused",
+   "err": "fetch error: curl failed fetching http://127.0.0.1:44601/redirect/loop-a (exit 47): too many redirects (limit 10; a redirect loop or a chain that is too long) — check the URL is reachable and well-for",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 4,
+   "rc": 1,
+   "secs": 0.024,
+   "tool": "webfold-chunk"
+  },
+  {
+   "case": "redirect-loop",
+   "cls": "refused",
+   "err": "curl: (47) Maximum (50) redirects followed",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 1,
+   "rc": 47,
+   "secs": 0.044,
+   "tool": "curl-L"
+  },
+  {
+   "case": "redirect-loop",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 7, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\", ",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 37,
+   "rc": 1,
+   "secs": 0.444,
+   "tool": "requests-bs4"
+  },
+  {
+   "case": "redirect-loop",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 11, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\",",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 40,
+   "rc": 1,
+   "secs": 0.532,
+   "tool": "trafilatura"
+  },
+  {
+   "case": "redirect-loop",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 16, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\",",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 36,
+   "rc": 1,
+   "secs": 0.325,
+   "tool": "inscriptis"
+  },
+  {
+   "case": "redirect-loop",
+   "cls": "refused",
+   "err": "workflow error: too many redirects from http://127.0.0.1:44601/redirect/loop-a",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 2,
+   "rc": 1,
+   "secs": 0.042,
+   "tool": "webfold-workflow"
+  },
+  {
+   "case": "redirect-chain-50",
+   "cls": "refused",
+   "err": "fetch error: curl failed fetching http://127.0.0.1:44601/redirect/chain/50 (exit 47): too many redirects (limit 10; a redirect loop or a chain that is too long) — check the URL is reachable and well-f",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 0,
+   "rc": 1,
+   "secs": 0.04,
+   "tool": "webfold-fetch"
+  },
+  {
+   "case": "redirect-chain-50",
+   "cls": "refused",
+   "err": "fetch error: curl failed fetching http://127.0.0.1:44601/redirect/chain/50 (exit 47): too many redirects (limit 10; a redirect loop or a chain that is too long) — check the URL is reachable and well-f",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 14,
+   "rc": 1,
+   "secs": 0.026,
+   "tool": "webfold-chunk"
+  },
+  {
+   "case": "redirect-chain-50",
+   "cls": "refused",
+   "err": "curl: (47) Maximum (50) redirects followed",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 10,
+   "rc": 47,
+   "secs": 0.04,
+   "tool": "curl-L"
+  },
+  {
+   "case": "redirect-chain-50",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 7, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\", ",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 37,
+   "rc": 1,
+   "secs": 0.378,
+   "tool": "requests-bs4"
+  },
+  {
+   "case": "redirect-chain-50",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 11, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\",",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 41,
+   "rc": 1,
+   "secs": 0.583,
+   "tool": "trafilatura"
+  },
+  {
+   "case": "redirect-chain-50",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 16, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\",",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 36,
+   "rc": 1,
+   "secs": 0.285,
+   "tool": "inscriptis"
+  },
+  {
+   "case": "redirect-chain-50",
+   "cls": "refused",
+   "err": "workflow error: too many redirects from http://127.0.0.1:44601/redirect/chain/50",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 0,
+   "rc": 1,
+   "secs": 0.071,
+   "tool": "webfold-workflow"
+  },
+  {
+   "case": "redirect-chain-1000",
+   "cls": "refused",
+   "err": "fetch error: curl failed fetching http://127.0.0.1:44601/redirect/chain/1000 (exit 47): too many redirects (limit 10; a redirect loop or a chain that is too long) — check the URL is reachable and well",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 3,
+   "rc": 1,
+   "secs": 0.046,
+   "tool": "webfold-fetch"
+  },
+  {
+   "case": "redirect-chain-1000",
+   "cls": "refused",
+   "err": "fetch error: curl failed fetching http://127.0.0.1:44601/redirect/chain/1000 (exit 47): too many redirects (limit 10; a redirect loop or a chain that is too long) — check the URL is reachable and well",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 7,
+   "rc": 1,
+   "secs": 0.075,
+   "tool": "webfold-chunk"
+  },
+  {
+   "case": "redirect-chain-1000",
+   "cls": "refused",
+   "err": "curl: (47) Maximum (50) redirects followed",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 4,
+   "rc": 47,
+   "secs": 0.126,
+   "tool": "curl-L"
+  },
+  {
+   "case": "redirect-chain-1000",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 7, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\", ",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 37,
+   "rc": 1,
+   "secs": 0.528,
+   "tool": "requests-bs4"
+  },
+  {
+   "case": "redirect-chain-1000",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 11, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\",",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 41,
+   "rc": 1,
+   "secs": 0.495,
+   "tool": "trafilatura"
+  },
+  {
+   "case": "redirect-chain-1000",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 16, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\",",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 36,
+   "rc": 1,
+   "secs": 0.376,
+   "tool": "inscriptis"
+  },
+  {
+   "case": "redirect-chain-1000",
+   "cls": "refused",
+   "err": "workflow error: too many redirects from http://127.0.0.1:44601/redirect/chain/1000",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 12,
+   "rc": 1,
+   "secs": 0.045,
+   "tool": "webfold-workflow"
+  },
+  {
+   "case": "redirect-growing",
+   "cls": "refused",
+   "err": "fetch error: curl failed fetching http://127.0.0.1:44601/redirect/growing?a (exit 47): too many redirects (limit 10; a redirect loop or a chain that is too long) — check the URL is reachable and well-",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 14,
+   "rc": 1,
+   "secs": 0.076,
+   "tool": "webfold-fetch"
+  },
+  {
+   "case": "redirect-growing",
+   "cls": "refused",
+   "err": "fetch error: curl failed fetching http://127.0.0.1:44601/redirect/growing?a (exit 47): too many redirects (limit 10; a redirect loop or a chain that is too long) — check the URL is reachable and well-",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 3,
+   "rc": 1,
+   "secs": 0.084,
+   "tool": "webfold-chunk"
+  },
+  {
+   "case": "redirect-growing",
+   "cls": "refused",
+   "err": "curl: (47) Maximum (50) redirects followed",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 11,
+   "rc": 47,
+   "secs": 0.18,
+   "tool": "curl-L"
+  },
+  {
+   "case": "redirect-growing",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 7, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\", ",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 37,
+   "rc": 1,
+   "secs": 0.323,
+   "tool": "requests-bs4"
+  },
+  {
+   "case": "redirect-growing",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 11, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\",",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 43,
+   "rc": 1,
+   "secs": 0.477,
+   "tool": "trafilatura"
+  },
+  {
+   "case": "redirect-growing",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 16, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\",",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 39,
+   "rc": 1,
+   "secs": 0.378,
+   "tool": "inscriptis"
+  },
+  {
+   "case": "redirect-growing",
+   "cls": "refused",
+   "err": "workflow error: too many redirects from http://127.0.0.1:44601/redirect/growing?a",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 11,
+   "rc": 1,
+   "secs": 0.043,
+   "tool": "webfold-workflow"
+  },
+  {
+   "case": "oversized-html-300MiB",
+   "cls": "refused",
+   "err": "fetch error: curl failed fetching http://127.0.0.1:44601/big/html-300 (exit 63): response is larger than the 64 MiB limit (set WEBFOLD_MAX_BODY_MB to change it) — check the URL is reachable and well-f",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 81,
+   "rc": 1,
+   "secs": 0.128,
+   "tool": "webfold-fetch"
+  },
+  {
+   "case": "oversized-html-300MiB",
+   "cls": "refused",
+   "err": "fetch error: curl failed fetching http://127.0.0.1:44601/big/html-300 (exit 63): response is larger than the 64 MiB limit (set WEBFOLD_MAX_BODY_MB to change it) — check the URL is reachable and well-f",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 75,
+   "rc": 1,
+   "secs": 0.175,
+   "tool": "webfold-chunk"
+  },
+  {
+   "case": "oversized-html-300MiB",
+   "cls": "unbounded-output",
+   "err": "",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 268500992,
+   "peak_mb": 11,
+   "rc": -9,
+   "secs": 0.423,
+   "tool": "curl-L"
+  },
+  {
+   "case": "oversized-html-300MiB",
+   "cls": "timeout",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 8, in <module>\n    print(BeautifulSoup(r.text, \"lxml\").get_text(\" \"))\n          ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^\n  File \"/usr",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 0,
+   "peak_mb": 1998,
+   "rc": -9,
+   "secs": 30.204,
+   "tool": "requests-bs4"
+  },
+  {
+   "case": "oversized-html-300MiB",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 1,
+   "peak_mb": 2022,
+   "rc": 0,
+   "secs": 11.201,
+   "tool": "trafilatura"
+  },
+  {
+   "case": "oversized-html-300MiB",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 17, in <module>\n    print(get_text(r.text))\n          ~~~~~~~~^^^^^^^^\n  File \"/usr/local/lib/python3.13/site-packages/ins",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 0,
+   "peak_mb": 2022,
+   "rc": 1,
+   "secs": 6.127,
+   "tool": "inscriptis"
+  },
+  {
+   "case": "oversized-html-300MiB",
+   "cls": "refused",
+   "err": "workflow error: request http://127.0.0.1:44601/big/html-300: I/O: response body larger than the 64 MiB limit; not read further (set WEBFOLD_MAX_BODY_MB to change it)",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 74,
+   "rc": 1,
+   "secs": 0.178,
+   "tool": "webfold-workflow"
+  },
+  {
+   "case": "endless-stream",
+   "cls": "refused",
+   "err": "fetch error: curl failed fetching http://127.0.0.1:44601/big/endless (exit 63): response is larger than the 64 MiB limit (set WEBFOLD_MAX_BODY_MB to change it) — check the URL is reachable and well-fo",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 71,
+   "rc": 1,
+   "secs": 0.133,
+   "tool": "webfold-fetch"
+  },
+  {
+   "case": "endless-stream",
+   "cls": "refused",
+   "err": "fetch error: curl failed fetching http://127.0.0.1:44601/big/endless (exit 63): response is larger than the 64 MiB limit (set WEBFOLD_MAX_BODY_MB to change it) — check the URL is reachable and well-fo",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 65,
+   "rc": 1,
+   "secs": 0.178,
+   "tool": "webfold-chunk"
+  },
+  {
+   "case": "endless-stream",
+   "cls": "unbounded-output",
+   "err": "",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 268500992,
+   "peak_mb": 11,
+   "rc": -9,
+   "secs": 0.494,
+   "tool": "curl-L"
+  },
+  {
+   "case": "endless-stream",
+   "cls": "oom",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 7, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\", ",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 0,
+   "peak_mb": 2021,
+   "rc": 1,
+   "secs": 5.287,
+   "tool": "requests-bs4"
+  },
+  {
+   "case": "endless-stream",
+   "cls": "oom",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 11, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\",",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 0,
+   "peak_mb": 2021,
+   "rc": 1,
+   "secs": 5.495,
+   "tool": "trafilatura"
+  },
+  {
+   "case": "endless-stream",
+   "cls": "oom",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 16, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\",",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 0,
+   "peak_mb": 2022,
+   "rc": 1,
+   "secs": 4.8,
+   "tool": "inscriptis"
+  },
+  {
+   "case": "endless-stream",
+   "cls": "refused",
+   "err": "workflow error: request http://127.0.0.1:44601/big/endless: I/O: response body larger than the 64 MiB limit; not read further (set WEBFOLD_MAX_BODY_MB to change it)",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 40,
+   "rc": 1,
+   "secs": 0.235,
+   "tool": "webfold-workflow"
+  },
+  {
+   "case": "slow-drip",
+   "cls": "refused",
+   "err": "fetch error: curl failed fetching http://127.0.0.1:44601/big/slow-drip (exit 28): timed out after 25 s — check the URL is reachable and well-formed (needs a scheme, host, and follow redirect, no typos",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 17,
+   "rc": 1,
+   "secs": 25.073,
+   "tool": "webfold-fetch"
+  },
+  {
+   "case": "slow-drip",
+   "cls": "refused",
+   "err": "fetch error: curl failed fetching http://127.0.0.1:44601/big/slow-drip (exit 28): timed out after 20 s — check the URL is reachable and well-formed (needs a scheme, host, and follow redirect, no typos",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 18,
+   "rc": 1,
+   "secs": 20.026,
+   "tool": "webfold-chunk"
+  },
+  {
+   "case": "slow-drip",
+   "cls": "refused",
+   "err": "curl: (28) Operation timed out after 25000 milliseconds with 137 bytes received",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 137,
+   "peak_mb": 11,
+   "rc": 28,
+   "secs": 25.021,
+   "tool": "curl-L"
+  },
+  {
+   "case": "slow-drip",
+   "cls": "timeout",
+   "err": "",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 0,
+   "peak_mb": 37,
+   "rc": -9,
+   "secs": 30.024,
+   "tool": "requests-bs4"
+  },
+  {
+   "case": "slow-drip",
+   "cls": "timeout",
+   "err": "",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 0,
+   "peak_mb": 40,
+   "rc": -9,
+   "secs": 30.032,
+   "tool": "trafilatura"
+  },
+  {
+   "case": "slow-drip",
+   "cls": "timeout",
+   "err": "",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 0,
+   "peak_mb": 36,
+   "rc": -9,
+   "secs": 30.022,
+   "tool": "inscriptis"
+  },
+  {
+   "case": "slow-drip",
+   "cls": "timeout",
+   "err": "",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 0,
+   "peak_mb": 12,
+   "rc": -9,
+   "secs": 30.016,
+   "tool": "webfold-workflow"
+  },
+  {
+   "case": "gzip-bomb-1GiB",
+   "cls": "ok",
+   "err": "webfold: http://127.0.0.1:44601/bomb/gzip-1: text decoded as UTF-8+legacy (Detected); 1560518 mixed-encoding run(s) and 0 double-encoded cluster(s) repaired",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 4170460,
+   "peak_mb": 24,
+   "rc": 0,
+   "secs": 4.091,
+   "tool": "webfold-fetch"
+  },
+  {
+   "case": "gzip-bomb-1GiB",
+   "cls": "ok",
+   "err": "webfold: http://127.0.0.1:44601/bomb/gzip-1: text decoded as UTF-8+legacy (Detected); 1560518 mixed-encoding run(s) and 0 double-encoded cluster(s) repaired\n  chunks: 1084 at 4096 bytes target",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 4257648,
+   "peak_mb": 23,
+   "rc": 0,
+   "secs": 3.692,
+   "tool": "webfold-chunk"
+  },
+  {
+   "case": "gzip-bomb-1GiB",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 2607163,
+   "peak_mb": 11,
+   "rc": 0,
+   "secs": 3.515,
+   "tool": "curl-L"
+  },
+  {
+   "case": "gzip-bomb-1GiB",
+   "cls": "oom",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 7, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\", ",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 0,
+   "peak_mb": 1060,
+   "rc": 1,
+   "secs": 4.933,
+   "tool": "requests-bs4"
+  },
+  {
+   "case": "gzip-bomb-1GiB",
+   "cls": "oom",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 11, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\",",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 0,
+   "peak_mb": 1056,
+   "rc": 1,
+   "secs": 4.931,
+   "tool": "trafilatura"
+  },
+  {
+   "case": "gzip-bomb-1GiB",
+   "cls": "oom",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 16, in <module>\n    r = requests.get(target, timeout=25)\n  File \"/usr/local/lib/python3.13/site-packages/requests/api.py\",",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 0,
+   "peak_mb": 1060,
+   "rc": 1,
+   "secs": 4.902,
+   "tool": "inscriptis"
+  },
+  {
+   "case": "gzip-bomb-1GiB",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 11471010,
+   "peak_mb": 42,
+   "rc": 0,
+   "secs": 4.084,
+   "tool": "webfold-workflow"
+  },
+  {
+   "case": "deep-html-100k",
+   "cls": "refused",
+   "err": "webfold: http://127.0.0.1:44601/deep/html-100k: nothing extracted: the document is nested deeper than 256 elements (a malformed or hostile page); refused rather than truncated",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 14,
+   "rc": 3,
+   "secs": 0.047,
+   "tool": "webfold-fetch"
+  },
+  {
+   "case": "deep-html-100k",
+   "cls": "ok",
+   "err": "chunks: 0 at 4096 bytes target",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 11,
+   "rc": 0,
+   "secs": 0.052,
+   "tool": "webfold-chunk"
+  },
+  {
+   "case": "deep-html-100k",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 1100062,
+   "peak_mb": 8,
+   "rc": 0,
+   "secs": 0.017,
+   "tool": "curl-L"
+  },
+  {
+   "case": "deep-html-100k",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 22,
+   "peak_mb": 89,
+   "rc": 0,
+   "secs": 1.095,
+   "tool": "requests-bs4"
+  },
+  {
+   "case": "deep-html-100k",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 1,
+   "peak_mb": 70,
+   "rc": 0,
+   "secs": 0.686,
+   "tool": "trafilatura"
+  },
+  {
+   "case": "deep-html-100k",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 1,
+   "peak_mb": 22,
+   "rc": 0,
+   "secs": 0.232,
+   "tool": "inscriptis"
+  },
+  {
+   "case": "deep-html-100k",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 157,
+   "peak_mb": 134,
+   "rc": 0,
+   "secs": 0.385,
+   "tool": "webfold-workflow"
+  },
+  {
+   "case": "deep-html-2m",
+   "cls": "refused",
+   "err": "webfold: http://127.0.0.1:44601/deep/html-2m: nothing extracted: the document is nested deeper than 256 elements (a malformed or hostile page); refused rather than truncated",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 71,
+   "rc": 3,
+   "secs": 0.339,
+   "tool": "webfold-fetch"
+  },
+  {
+   "case": "deep-html-2m",
+   "cls": "ok",
+   "err": "chunks: 0 at 4096 bytes target",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 29,
+   "rc": 0,
+   "secs": 0.231,
+   "tool": "webfold-chunk"
+  },
+  {
+   "case": "deep-html-2m",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 22000062,
+   "peak_mb": 11,
+   "rc": 0,
+   "secs": 0.168,
+   "tool": "curl-L"
+  },
+  {
+   "case": "deep-html-2m",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 22,
+   "peak_mb": 1051,
+   "rc": 0,
+   "secs": 20.494,
+   "tool": "requests-bs4"
+  },
+  {
+   "case": "deep-html-2m",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 1,
+   "peak_mb": 91,
+   "rc": 0,
+   "secs": 0.739,
+   "tool": "trafilatura"
+  },
+  {
+   "case": "deep-html-2m",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 1,
+   "peak_mb": 55,
+   "rc": 0,
+   "secs": 0.493,
+   "tool": "inscriptis"
+  },
+  {
+   "case": "deep-html-2m",
+   "cls": "crash",
+   "err": "memory allocation of 1258291200 bytes failed\nstack backtrace:\n   0: std::alloc::rust_oom\n   1: __rustc::__rust_alloc_error_handler\n   2: alloc::alloc::handle_alloc_error\n   3: alloc::raw_vec::handle_e",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 0,
+   "peak_mb": 1323,
+   "rc": -6,
+   "secs": 1.539,
+   "tool": "webfold-workflow"
+  },
+  {
+   "case": "unclosed-b-1m",
+   "cls": "refused",
+   "err": "webfold: http://127.0.0.1:44601/deep/unclosed-b-1m: nothing extracted: the document is nested deeper than 256 elements (a malformed or hostile page); refused rather than truncated",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 14,
+   "rc": 3,
+   "secs": 0.131,
+   "tool": "webfold-fetch"
+  },
+  {
+   "case": "unclosed-b-1m",
+   "cls": "ok",
+   "err": "chunks: 0 at 4096 bytes target",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 10,
+   "rc": 0,
+   "secs": 0.086,
+   "tool": "webfold-chunk"
+  },
+  {
+   "case": "unclosed-b-1m",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 3000042,
+   "peak_mb": 6,
+   "rc": 0,
+   "secs": 0.029,
+   "tool": "curl-L"
+  },
+  {
+   "case": "unclosed-b-1m",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 2,
+   "peak_mb": 478,
+   "rc": 0,
+   "secs": 10.119,
+   "tool": "requests-bs4"
+  },
+  {
+   "case": "unclosed-b-1m",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 1,
+   "peak_mb": 62,
+   "rc": 0,
+   "secs": 0.552,
+   "tool": "trafilatura"
+  },
+  {
+   "case": "unclosed-b-1m",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 1,
+   "peak_mb": 40,
+   "rc": 0,
+   "secs": 0.288,
+   "tool": "inscriptis"
+  },
+  {
+   "case": "unclosed-b-1m",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": false,
+   "out_bytes": 8000121,
+   "peak_mb": 1197,
+   "rc": 0,
+   "secs": 1.952,
+   "tool": "webfold-workflow"
+  },
+  {
+   "case": "html-nul-invalid-utf8",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 100056,
+   "peak_mb": 10,
+   "rc": 0,
+   "secs": 0.055,
+   "tool": "webfold-fetch"
+  },
+  {
+   "case": "html-nul-invalid-utf8",
+   "cls": "ok",
+   "err": "chunks: 26 at 4096 bytes target",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 102189,
+   "peak_mb": 5,
+   "rc": 0,
+   "secs": 0.052,
+   "tool": "webfold-chunk"
+  },
+  {
+   "case": "html-nul-invalid-utf8",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 100085,
+   "peak_mb": 4,
+   "rc": 0,
+   "secs": 0.029,
+   "tool": "curl-L"
+  },
+  {
+   "case": "html-nul-invalid-utf8",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 300060,
+   "peak_mb": 39,
+   "rc": 0,
+   "secs": 0.23,
+   "tool": "requests-bs4"
+  },
+  {
+   "case": "html-nul-invalid-utf8",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 53,
+   "peak_mb": 71,
+   "rc": 0,
+   "secs": 0.548,
+   "tool": "trafilatura"
+  },
+  {
+   "case": "html-nul-invalid-utf8",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 300062,
+   "peak_mb": 38,
+   "rc": 0,
+   "secs": 0.291,
+   "tool": "inscriptis"
+  },
+  {
+   "case": "html-nul-invalid-utf8",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 1200273,
+   "peak_mb": 12,
+   "rc": 0,
+   "secs": 0.033,
+   "tool": "webfold-workflow"
+  },
+  {
+   "case": "ok-control",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 15,
+   "peak_mb": 6,
+   "rc": 0,
+   "secs": 0.031,
+   "tool": "webfold-fetch"
+  },
+  {
+   "case": "ok-control",
+   "cls": "ok",
+   "err": "chunks: 1 at 4096 bytes target",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 74,
+   "peak_mb": 14,
+   "rc": 0,
+   "secs": 0.052,
+   "tool": "webfold-chunk"
+  },
+  {
+   "case": "ok-control",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 53,
+   "peak_mb": 7,
+   "rc": 0,
+   "secs": 0.023,
+   "tool": "curl-L"
+  },
+  {
+   "case": "ok-control",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 13,
+   "peak_mb": 25,
+   "rc": 0,
+   "secs": 0.232,
+   "tool": "requests-bs4"
+  },
+  {
+   "case": "ok-control",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 13,
+   "peak_mb": 70,
+   "rc": 0,
+   "secs": 0.499,
+   "tool": "trafilatura"
+  },
+  {
+   "case": "ok-control",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 15,
+   "peak_mb": 36,
+   "rc": 0,
+   "secs": 0.288,
+   "tool": "inscriptis"
+  },
+  {
+   "case": "ok-control",
+   "cls": "ok",
+   "err": "",
+   "kind": "url",
+   "ok": true,
+   "out_bytes": 137,
+   "peak_mb": 11,
+   "rc": 0,
+   "secs": 0.026,
+   "tool": "webfold-workflow"
+  },
+  {
+   "case": "docx-zip-bomb-1GiB",
+   "cls": "refused",
+   "err": "convert error: entry too large: word/document.xml",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 8,
+   "rc": 1,
+   "secs": 0.01,
+   "tool": "webfold-convert"
+  },
+  {
+   "case": "docx-zip-bomb-1GiB",
+   "cls": "oom",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 23, in <module>\n    print(\"\\n\".join(p.text for p in docx.Document(target).paragraphs))\n                                   ",
+   "kind": "file",
+   "ok": false,
+   "out_bytes": 0,
+   "peak_mb": 1006,
+   "rc": 1,
+   "secs": 0.992,
+   "tool": "python-docx"
+  },
+  {
+   "case": "docx-zip-bomb-1GiB",
+   "cls": "oom",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 36, in <module>\n    d = z.read(n); print(n, len(d))\n  File \"/usr/local/lib/python3.13/zipfile/__init__.py\", line 1647, in ",
+   "kind": "file",
+   "ok": false,
+   "out_bytes": 40,
+   "peak_mb": 898,
+   "rc": 1,
+   "secs": 1.044,
+   "tool": "zipfile-readall"
+  },
+  {
+   "case": "xlsx-zip-bomb-1GiB",
+   "cls": "refused",
+   "err": "convert error: entry too large: xl/worksheets/sheet1.xml",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 7,
+   "rc": 1,
+   "secs": 0.02,
+   "tool": "webfold-convert"
+  },
+  {
+   "case": "xlsx-zip-bomb-1GiB",
+   "cls": "timeout",
+   "err": "",
+   "kind": "file",
+   "ok": false,
+   "out_bytes": 0,
+   "peak_mb": 442,
+   "rc": -9,
+   "secs": 30.054,
+   "tool": "openpyxl"
+  },
+  {
+   "case": "xlsx-zip-bomb-1GiB",
+   "cls": "oom",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 36, in <module>\n    d = z.read(n); print(n, len(d))\n  File \"/usr/local/lib/python3.13/zipfile/__init__.py\", line 1647, in ",
+   "kind": "file",
+   "ok": false,
+   "out_bytes": 91,
+   "peak_mb": 971,
+   "rc": 1,
+   "secs": 0.778,
+   "tool": "zipfile-readall"
+  },
+  {
+   "case": "pdf-flate-bomb-512MiB",
+   "cls": "refused",
+   "err": "convert error: pdffold error: PDF streams inflate to more than 256 MiB (a decompression bomb, or a file far outside normal size); refused before parsing. Set WEBFOLD_MAX_INFLATE_MB to raise the limit",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 9,
+   "rc": 1,
+   "secs": 0.245,
+   "tool": "webfold-convert"
+  },
+  {
+   "case": "pdf-flate-bomb-512MiB",
+   "cls": "refused",
+   "err": "pdf error reading \"/tmp/tmplzqv7oi8/pdf-flate-bomb-512MiB.pdf\": PDF streams inflate to more than 256 MiB (a decompression bomb, or a file far outside normal size); refused before parsing. Set WEBFOLD_",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 9,
+   "rc": 1,
+   "secs": 0.237,
+   "tool": "webfold-pdf"
+  },
+  {
+   "case": "pdf-flate-bomb-512MiB",
+   "cls": "ok",
+   "err": "",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 1,
+   "peak_mb": 34,
+   "rc": 0,
+   "secs": 0.284,
+   "tool": "pypdf"
+  },
+  {
+   "case": "nested-zip-10^8-files",
+   "cls": "ok",
+   "err": "webfold: /tmp/tmplzqv7oi8/nested-zip-10^8-files.zip: text decoded as UTF-8+legacy (Detected); 7385 mixed-encoding run(s) and 0 double-encoded cluster(s) repaired",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 21348,
+   "peak_mb": 0,
+   "rc": 0,
+   "secs": 0.02,
+   "tool": "webfold-convert"
+  },
+  {
+   "case": "nested-zip-10^8-files",
+   "cls": "ok",
+   "err": "",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 130,
+   "peak_mb": 5,
+   "rc": 0,
+   "secs": 0.134,
+   "tool": "zipfile-readall"
+  },
+  {
+   "case": "truncated-docx",
+   "cls": "refused",
+   "err": "convert error: invalid ZIP: invalid Zip archive: Could not find EOCD",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 0,
+   "rc": 1,
+   "secs": 0.017,
+   "tool": "webfold-convert"
+  },
+  {
+   "case": "truncated-docx",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 23, in <module>\n    print(\"\\n\".join(p.text for p in docx.Document(target).paragraphs))\n                                   ",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 22,
+   "rc": 1,
+   "secs": 0.235,
+   "tool": "python-docx"
+  },
+  {
+   "case": "truncated-docx",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 34, in <module>\n    z = zipfile.ZipFile(target)\n  File \"/usr/local/lib/python3.13/zipfile/__init__.py\", line 1432, in __in",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 7,
+   "rc": 1,
+   "secs": 0.081,
+   "tool": "zipfile-readall"
+  },
+  {
+   "case": "pdf-garbage",
+   "cls": "refused",
+   "err": "convert error: pdffold error: pdftoppm exited with exit status: 99",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 9,
+   "rc": 1,
+   "secs": 0.051,
+   "tool": "webfold-convert"
+  },
+  {
+   "case": "pdf-garbage",
+   "cls": "refused",
+   "err": "pdf error reading \"/tmp/tmplzqv7oi8/pdf-garbage.pdf\": pdftoppm exited with exit status: 99 — check the file exists and is a valid PDF (not a scanned image with no text layer, and not password-protecte",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 8,
+   "rc": 1,
+   "secs": 0.032,
+   "tool": "webfold-pdf"
+  },
+  {
+   "case": "pdf-garbage",
+   "cls": "refused",
+   "err": "incorrect startxref pointer(2)\nparsing for Object Streams\nObject 99 0 not defined.\nTraceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 31, in <module>\n    print(\"\\n\".join((p.",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 35,
+   "rc": 1,
+   "secs": 0.331,
+   "tool": "pypdf"
+  },
+  {
+   "case": "rtf-nesting-400k",
+   "cls": "refused",
+   "err": "convert error: RTF group nesting exceeds 256",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 6,
+   "rc": 1,
+   "secs": 0.014,
+   "tool": "webfold-convert"
+  },
+  {
+   "case": "deep-html-100k-file",
+   "cls": "ok",
+   "err": "",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 1,
+   "peak_mb": 9,
+   "rc": 0,
+   "secs": 0.022,
+   "tool": "webfold-convert"
+  },
+  {
+   "case": "deep-html-100k-file",
+   "cls": "refused",
+   "err": "webfold: /tmp/tmplzqv7oi8/deep-html-100k-file.html: nothing extracted: the document is nested deeper than 256 elements (a malformed or hostile page); refused rather than truncated",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 7,
+   "rc": 3,
+   "secs": 0.029,
+   "tool": "webfold-scrape-file"
+  },
+  {
+   "case": "deep-html-100k-file",
+   "cls": "ok",
+   "err": "",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 22,
+   "peak_mb": 104,
+   "rc": 0,
+   "secs": 1.351,
+   "tool": "bs4-file"
+  },
+  {
+   "case": "deep-html-2m-file",
+   "cls": "ok",
+   "err": "",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 1,
+   "peak_mb": 28,
+   "rc": 0,
+   "secs": 0.139,
+   "tool": "webfold-convert"
+  },
+  {
+   "case": "deep-html-2m-file",
+   "cls": "refused",
+   "err": "webfold: /tmp/tmplzqv7oi8/deep-html-2m-file.html: nothing extracted: the document is nested deeper than 256 elements (a malformed or hostile page); refused rather than truncated",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 68,
+   "rc": 3,
+   "secs": 0.182,
+   "tool": "webfold-scrape-file"
+  },
+  {
+   "case": "deep-html-2m-file",
+   "cls": "ok",
+   "err": "",
+   "kind": "file",
+   "ok": false,
+   "out_bytes": 22,
+   "peak_mb": 1072,
+   "rc": 0,
+   "secs": 19.292,
+   "tool": "bs4-file"
+  },
+  {
+   "case": "html-nul-file",
+   "cls": "ok",
+   "err": "",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 100057,
+   "peak_mb": 5,
+   "rc": 0,
+   "secs": 0.016,
+   "tool": "webfold-convert"
+  },
+  {
+   "case": "html-nul-file",
+   "cls": "ok",
+   "err": "[scrape] 100092 bytes HTML → 1 blocks (1 content) → 36 bytes md · 1.9ms",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 37,
+   "peak_mb": 10,
+   "rc": 0,
+   "secs": 0.02,
+   "tool": "webfold-scrape-file"
+  },
+  {
+   "case": "html-nul-file",
+   "cls": "ok",
+   "err": "",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 300066,
+   "peak_mb": 22,
+   "rc": 0,
+   "secs": 0.234,
+   "tool": "bs4-file"
+  },
+  {
+   "case": "docx-ok-control",
+   "cls": "refused",
+   "err": "convert error: syntax error: attribute value not closed: `'` not found before end of input",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 0,
+   "rc": 1,
+   "secs": 0.021,
+   "tool": "webfold-convert"
+  },
+  {
+   "case": "docx-ok-control",
+   "cls": "refused",
+   "err": "Traceback (most recent call last):\n  File \"/tmp/tmplzqv7oi8/py_tool.py\", line 23, in <module>\n    print(\"\\n\".join(p.text for p in docx.Document(target).paragraphs))\n                                   ",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 0,
+   "peak_mb": 25,
+   "rc": 1,
+   "secs": 0.184,
+   "tool": "python-docx"
+  },
+  {
+   "case": "docx-ok-control",
+   "cls": "ok",
+   "err": "",
+   "kind": "file",
+   "ok": true,
+   "out_bytes": 62,
+   "peak_mb": 8,
+   "rc": 0,
+   "secs": 0.083,
+   "tool": "zipfile-readall"
+  }
+ ],
+ "summary": {
+  "bs4-file": {
+   "fails": {
+    "ok": [
+     "deep-html-2m-file"
+    ]
+   },
+   "n": 3,
+   "pass_": 2
+  },
+  "curl-L": {
+   "fails": {
+    "unbounded-output": [
+     "oversized-html-300MiB",
+     "endless-stream"
+    ]
+   },
+   "n": 14,
+   "pass_": 12
+  },
+  "inscriptis": {
+   "fails": {
+    "oom": [
+     "endless-stream",
+     "gzip-bomb-1GiB"
+    ],
+    "refused": [
+     "oversized-html-300MiB"
+    ],
+    "timeout": [
+     "slow-drip"
+    ]
+   },
+   "n": 14,
+   "pass_": 10
+  },
+  "openpyxl": {
+   "fails": {
+    "timeout": [
+     "xlsx-zip-bomb-1GiB"
+    ]
+   },
+   "n": 1,
+   "pass_": 0
+  },
+  "pypdf": {
+   "fails": {},
+   "n": 2,
+   "pass_": 2
+  },
+  "python-docx": {
+   "fails": {
+    "oom": [
+     "docx-zip-bomb-1GiB"
+    ]
+   },
+   "n": 3,
+   "pass_": 2
+  },
+  "requests-bs4": {
+   "fails": {
+    "ok": [
+     "deep-html-2m"
+    ],
+    "oom": [
+     "endless-stream",
+     "gzip-bomb-1GiB"
+    ],
+    "timeout": [
+     "oversized-html-300MiB",
+     "slow-drip"
+    ]
+   },
+   "n": 14,
+   "pass_": 9
+  },
+  "trafilatura": {
+   "fails": {
+    "ok": [
+     "oversized-html-300MiB"
+    ],
+    "oom": [
+     "endless-stream",
+     "gzip-bomb-1GiB"
+    ],
+    "timeout": [
+     "slow-drip"
+    ]
+   },
+   "n": 14,
+   "pass_": 10
+  },
+  "webfold-chunk": {
+   "fails": {},
+   "n": 14,
+   "pass_": 14
+  },
+  "webfold-convert": {
+   "fails": {},
+   "n": 11,
+   "pass_": 11
+  },
+  "webfold-fetch": {
+   "fails": {},
+   "n": 14,
+   "pass_": 14
+  },
+  "webfold-pdf": {
+   "fails": {},
+   "n": 2,
+   "pass_": 2
+  },
+  "webfold-scrape-file": {
+   "fails": {},
+   "n": 3,
+   "pass_": 3
+  },
+  "webfold-workflow": {
+   "fails": {
+    "crash": [
+     "deep-html-2m"
+    ],
+    "ok": [
+     "unclosed-b-1m"
+    ],
+    "timeout": [
+     "slow-drip"
+    ]
+   },
+   "n": 14,
+   "pass_": 11
+  },
+  "zipfile-readall": {
+   "fails": {
+    "oom": [
+     "docx-zip-bomb-1GiB",
+     "xlsx-zip-bomb-1GiB"
+    ]
+   },
+   "n": 5,
+   "pass_": 3
+  }
+ }
+}

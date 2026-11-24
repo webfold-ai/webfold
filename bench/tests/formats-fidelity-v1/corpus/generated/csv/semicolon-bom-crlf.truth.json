@@ -1,0 +1,28 @@
+{
+ "text": "code\nlabel\namount\nA;1\nsemi;colon\n1,5\nB;2\nplain\n2,25",
+ "tables": [
+  [
+   [
+    "code",
+    "label",
+    "amount"
+   ],
+   [
+    "A;1",
+    "semi;colon",
+    "1,5"
+   ],
+   [
+    "B;2",
+    "plain",
+    "2,25"
+   ]
+  ]
+ ],
+ "category": "dialect-bom",
+ "headings": [],
+ "items": [],
+ "links": [],
+ "notes": [],
+ "images": 0
+}

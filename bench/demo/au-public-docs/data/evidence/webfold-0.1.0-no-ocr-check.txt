@@ -1,0 +1,41 @@
+# Does the demo's webfold binary (0.1.0, built from webfold ede592c) have a --no-ocr option? Checked 2026-11-13.
+# Binary: scratchpad au/bin/webfold, sha256 as recorded in data/webfold-binary.sha256
+$ sha256sum webfold
+4933595814c98e63b00410a112ec304edfe7d59e6513f6607741e1cc47f922a4
+$ cat data/webfold-binary.sha256 (first field)
+4933595814c98e63b00410a112ec304edfe7d59e6513f6607741e1cc47f922a4
+$ webfold --version
+webfold v0.1.0
+$ webfold pdf            # usage text
+usage: webfold pdf <file.pdf> [--chunk n] [--ocr-lang eng+chi_sim] [--ocr-max-pages n] [--ocr-max-dim px] [--ocr-timeout secs]
+$ webfold --help | grep -c -e no-ocr -e no_ocr
+0
+$ grep -c -a -i -e no-ocr -e no_ocr -e noocr webfold   # occurrences of the string anywhere in the binary, including the pinned superdocuments
+0
+$ grep -a -o -i "ocr-[a-z-]*" webfold | sort -u   # the OCR options the binary does contain
+ocr-
+ocr-laH
+ocr-lang
+ocr-maI
+ocr-max-dim
+ocr-max-pages
+ocr-tiH
+ocr-timeout
+$ webfold pdf --no-ocr x.pdf   # flag before the file is taken for the file name
+pdf error reading "--no-ocr": No such file or directory (os error 2) — check the file exists and is a valid PDF (not a scanned image with no text layer, and not password-protected)
+$ git -C webfold grep -n -i -e no-ocr -e no_ocr ede592c   # source at the built commit, every file
+(no matches, exit 1)
+$ git -C webfold show ede592c:src/main.rs | sed -n 729,740p   # the pdf command: file is args[2], only --chunk and the four --ocr-* options are read
+        "pdf" => {
+            let src = args.get(2).unwrap_or_else(|| {
+                eprintln!("usage: webfold pdf <file.pdf> [--chunk n] [--ocr-lang eng+chi_sim] [--ocr-max-pages n] [--ocr-max-dim px] [--ocr-timeout secs]");
+                std::process::exit(2)
+            });
+            for (flag, var) in [("--ocr-lang", "WEBFOLD_OCR_LANG"), ("--ocr-max-pages", "WEBFOLD_OCR_MAX_PAGES"), ("--ocr-max-dim", "WEBFOLD_OCR_MAX_DIM"), ("--ocr-timeout", "WEBFOLD_OCR_TIMEOUT_SECS")] {
+                if let Some(v) = args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)) {
+                    std::env::set_var(var, v);
+                }
+            }
+            let md = pdf_to_markdown(src).unwrap_or_else(|e| {
+                eprintln!(
+# A flag after the file is not read at all, so OCR runs: see aspose-no-ocr-flag-gdb.txt (tesseract_ocr_pages on the stack, taken with --no-ocr after the file).

@@ -1,0 +1,817 @@
+[
+  {
+    "description": "Fetch a URL with Webfold and return markdown, raw HTML, or links.",
+    "inputSchema": {
+      "properties": {
+        "dump": {
+          "default": "markdown",
+          "enum": [
+            "markdown",
+            "text",
+            "html",
+            "original",
+            "links"
+          ],
+          "type": "string"
+        },
+        "json": {
+          "default": false,
+          "type": "boolean"
+        },
+        "timeout_seconds": {
+          "default": 30,
+          "maximum": 300,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_fetch"
+  },
+  {
+    "description": "Fetch through Webfold's native backend and return structured metadata plus markdown/links.",
+    "inputSchema": {
+      "properties": {
+        "follow_redirects": {
+          "default": true,
+          "type": "boolean"
+        },
+        "include_html": {
+          "default": false,
+          "type": "boolean"
+        },
+        "max_redirects": {
+          "default": 10,
+          "maximum": 50,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "proxy": {
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "default": 30,
+          "maximum": 300,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        },
+        "user_agent": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_fetch_json"
+  },
+  {
+    "description": "Policy fetch for harnesses: cache, retry, robots check, rate limit, fallback, confidence.",
+    "inputSchema": {
+      "properties": {
+        "cache": {
+          "default": true,
+          "type": "boolean"
+        },
+        "cache_ttl_seconds": {
+          "default": 86400,
+          "maximum": 2592000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fallback_headless": {
+          "default": true,
+          "type": "boolean"
+        },
+        "proxy": {
+          "type": "string"
+        },
+        "rate_limit_ms": {
+          "default": 250,
+          "maximum": 60000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "respect_robots": {
+          "default": true,
+          "type": "boolean"
+        },
+        "retries": {
+          "default": 2,
+          "maximum": 10,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "timeout_seconds": {
+          "default": 30,
+          "maximum": 300,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_harness_fetch"
+  },
+  {
+    "description": "Scrape a URL or local HTML file with Webfold and return clean markdown or chunks.",
+    "inputSchema": {
+      "properties": {
+        "chunk_chars": {
+          "default": 4096,
+          "maximum": 1000000,
+          "minimum": 256,
+          "type": "integer"
+        },
+        "jsonl": {
+          "default": false,
+          "type": "boolean"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_scrape"
+  },
+  {
+    "description": "Search through Webfold's subsumed search adapters. Defaults to the universal web adapter.",
+    "inputSchema": {
+      "properties": {
+        "platform": {
+          "default": "web",
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "default": 60,
+          "maximum": 300,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_search"
+  },
+  {
+    "description": "Search through Webfold's subsumed adapters and return normalized result rows.",
+    "inputSchema": {
+      "properties": {
+        "platform": {
+          "default": "web",
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "default": 60,
+          "maximum": 300,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_search_json"
+  },
+  {
+    "description": "Crawl from a seed URL, build the local Webfold index, and search it.",
+    "inputSchema": {
+      "properties": {
+        "depth": {
+          "default": 2,
+          "maximum": 20,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_pages": {
+          "default": 50,
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        },
+        "seed_url": {
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "default": 300,
+          "maximum": 1800,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "top": {
+          "default": 10,
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seed_url",
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_index_search"
+  },
+  {
+    "description": "Crawl from a seed URL and serialize the extracted local Webfold index as JSONL.",
+    "inputSchema": {
+      "properties": {
+        "depth": {
+          "default": 2,
+          "maximum": 20,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_pages": {
+          "default": 50,
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "out": {
+          "type": "string"
+        },
+        "seed_url": {
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "default": 300,
+          "maximum": 1800,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seed_url"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_index_crawl"
+  },
+  {
+    "description": "Map same-origin URLs from a seed URL with Webfold's crawl index.",
+    "inputSchema": {
+      "properties": {
+        "max_pages": {
+          "default": 50,
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "seed_url": {
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "default": 300,
+          "maximum": 1800,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seed_url"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_index_map"
+  },
+  {
+    "description": "Search a serialized Webfold index JSONL artifact without recrawling.",
+    "inputSchema": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "top": {
+          "default": 10,
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_index_file_search"
+  },
+  {
+    "description": "Crawl and merge extracted pages into a deduped persistent Webfold index JSONL artifact.",
+    "inputSchema": {
+      "properties": {
+        "depth": {
+          "default": 2,
+          "maximum": 20,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_pages": {
+          "default": 50,
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "seed_url": {
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "default": 300,
+          "maximum": 1800,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "seed_url"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_index_update"
+  },
+  {
+    "description": "Inspect a persistent Webfold index JSONL artifact.",
+    "inputSchema": {
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_index_stats"
+  },
+  {
+    "description": "Compact a persistent Webfold index JSONL artifact by URL and optional age.",
+    "inputSchema": {
+      "properties": {
+        "max_age_seconds": {
+          "default": 0,
+          "maximum": 315360000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_index_prune"
+  },
+  {
+    "description": "Crawl a URL or HTML directory, fold shared chrome once, and optionally emit page markdown.",
+    "inputSchema": {
+      "properties": {
+        "chunk_chars": {
+          "default": 4096,
+          "maximum": 1000000,
+          "minimum": 256,
+          "type": "integer"
+        },
+        "emit": {
+          "default": true,
+          "type": "boolean"
+        },
+        "jsonl": {
+          "default": false,
+          "type": "boolean"
+        },
+        "max_pages": {
+          "default": 50,
+          "maximum": 1000000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "min_pages": {
+          "default": 2,
+          "maximum": 1000000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "target": {
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "default": 300,
+          "maximum": 1800,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_crawl"
+  },
+  {
+    "description": "Fetch a URL with Webfold and return extracted links.",
+    "inputSchema": {
+      "properties": {
+        "timeout_seconds": {
+          "default": 30,
+          "maximum": 300,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_links"
+  },
+  {
+    "description": "Convert HTML, markdown, text, PDF, or URL input to markdown chunks.",
+    "inputSchema": {
+      "properties": {
+        "jsonl": {
+          "default": true,
+          "type": "boolean"
+        },
+        "size": {
+          "default": 4096,
+          "maximum": 1000000,
+          "minimum": 256,
+          "type": "integer"
+        },
+        "source": {
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "default": 120,
+          "maximum": 600,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_chunk"
+  },
+  {
+    "description": "Convert a PDF to clean markdown or chunks through Webfold/pdffold.",
+    "inputSchema": {
+      "properties": {
+        "chunk_chars": {
+          "default": 4096,
+          "maximum": 1000000,
+          "minimum": 256,
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "default": 120,
+          "maximum": 600,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_pdf"
+  },
+  {
+    "description": "Run Webfold WARC extraction benchmark/summary on a WARC or WARC.GZ stream.",
+    "inputSchema": {
+      "properties": {
+        "limit": {
+          "default": 1000000,
+          "maximum": 100000000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "threads": {
+          "default": 1,
+          "maximum": 256,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "timeout_seconds": {
+          "default": 3600,
+          "maximum": 86400,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_warc"
+  },
+  {
+    "description": "Dump response HTML pages from a WARC.GZ into a directory for identical-corpus comparisons.",
+    "inputSchema": {
+      "properties": {
+        "max_pages": {
+          "default": 2000,
+          "maximum": 1000000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "outdir": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "default": 3600,
+          "maximum": 86400,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "outdir"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_warc_dump"
+  },
+  {
+    "description": "Run Webfold batch extraction over an HTML directory.",
+    "inputSchema": {
+      "properties": {
+        "dir": {
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "default": 3600,
+          "maximum": 86400,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "dir"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_batch"
+  },
+  {
+    "description": "Navigate with Webfold headless mode using stealth and optional proxy.",
+    "inputSchema": {
+      "properties": {
+        "proxy": {
+          "type": "string"
+        },
+        "stealth": {
+          "default": true,
+          "type": "boolean"
+        },
+        "timeout_seconds": {
+          "default": 120,
+          "maximum": 600,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_headless"
+  },
+  {
+    "description": "List Webfold's subsumed social/search platform registry.",
+    "inputSchema": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "name": "webfold_social_platforms"
+  },
+  {
+    "description": "Read posts/content from a URL through Webfold's routed social scraper.",
+    "inputSchema": {
+      "properties": {
+        "timeout_seconds": {
+          "default": 60,
+          "maximum": 300,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_social_read"
+  },
+  {
+    "description": "Search a named Webfold social/search platform.",
+    "inputSchema": {
+      "properties": {
+        "platform": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "default": 60,
+          "maximum": 300,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "platform",
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_social_search"
+  },
+  {
+    "description": "Crawl a routed social graph from a start URL.",
+    "inputSchema": {
+      "properties": {
+        "max": {
+          "default": 10,
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "timeout_seconds": {
+          "default": 300,
+          "maximum": 1800,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_social_crawl"
+  },
+  {
+    "description": "Start Webfold's CDP server and return its WebSocket endpoint.",
+    "inputSchema": {
+      "properties": {
+        "port": {
+          "default": 9222,
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "stealth": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "webfold_cdp_start"
+  },
+  {
+    "description": "Start Webfold's intercepting HTTP/HTTPS proxy.",
+    "inputSchema": {
+      "properties": {
+        "port": {
+          "default": 8080,
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "webfold_proxy_start"
+  },
+  {
+    "description": "Start Webfold's FlareSolverr-compatible service for Cloudflare-shaped flows.",
+    "inputSchema": {
+      "properties": {
+        "host": {
+          "default": "127.0.0.1",
+          "type": "string"
+        },
+        "port": {
+          "default": 8191,
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "prometheus": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": "webfold_flaresolverr_start"
+  },
+  {
+    "description": "List MCP-managed Webfold CDP/proxy/FlareSolverr services and process status.",
+    "inputSchema": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "name": "webfold_service_status"
+  },
+  {
+    "description": "Stop a service started by this Webfold MCP process.",
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "webfold_service_stop"
+  }
+]

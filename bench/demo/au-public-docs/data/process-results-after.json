@@ -1,0 +1,5819 @@
+{
+ "F2017L01006_2017-08-17_r0_pdf.pdf": {
+  "id": "F2017L01006_2017-08-17_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:14:11.867Z",
+  "file": "raw/frl/F2017L01006/F2017L01006_2017-08-17_r0_pdf.pdf",
+  "bytes": 609415,
+  "sha256": "5dca461340f6843dc1b866684b13495b06af4f64c10995b7294e463f2d06209b",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.27,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 11476
+   }
+  ],
+  "pdf": {
+   "pages": 9,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 9766,
+   "native_chars": 11474,
+   "native_coverage_vs_poppler": 1.175
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:14:26.928Z",
+  "md_file": "out/md-after/F2017L01006_2017-08-17_r0_pdf.pdf.md",
+  "md_sha256": "4a3bc28a92afac2d2117c338f44aeb3b8d7fa4a9b1882f8bf48db942cbb7f5cc",
+  "md_chars": 11476
+ },
+ "F2005L03411_2009-11-14_r0_pdf.pdf": {
+  "id": "F2005L03411_2009-11-14_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:17.225Z",
+  "file": "raw/frl/F2005L03411/F2005L03411_2009-11-14_r0_pdf.pdf",
+  "bytes": 246850,
+  "sha256": "4b3450034cff5dca96a3f974d57c28f7c0c5e4746dcc475d8709bb7cfbb9366e",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.11,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 8716
+   }
+  ],
+  "pdf": {
+   "pages": 10,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 8306,
+   "native_chars": 8714,
+   "native_coverage_vs_poppler": 1.049
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:17.807Z",
+  "md_file": "out/md-after/F2005L03411_2009-11-14_r0_pdf.pdf.md",
+  "md_sha256": "5399c875d3029261bcb360466874f0b7876864de6808e197003311568debae01",
+  "md_chars": 8716
+ },
+ "F2016N00003_2026-04-10_r0_pdf.pdf": {
+  "id": "F2016N00003_2026-04-10_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:13:41.958Z",
+  "file": "raw/frl/F2016N00003/F2016N00003_2026-04-10_r0_pdf.pdf",
+  "bytes": 252871,
+  "sha256": "81b7b6bc6aeb580266eeb4473f2806adf20740a0ed0a57b45c1070e9573b6566",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.23,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 13557
+   }
+  ],
+  "pdf": {
+   "pages": 12,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 13427,
+   "native_chars": 13555,
+   "native_coverage_vs_poppler": 1.01
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:13:47.006Z",
+  "md_file": "out/md-after/F2016N00003_2026-04-10_r0_pdf.pdf.md",
+  "md_sha256": "ae5896a811da21a8fe54fc489a343a1c1770c6685c9cecd8a3ed2c4047f89a03",
+  "md_chars": 13557
+ },
+ "F2006B00779_1961-04-27_r0_pdf.pdf": {
+  "id": "F2006B00779_1961-04-27_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:15:42.051Z",
+  "file": "raw/frl/F2006B00779/F2006B00779_1961-04-27_r0_pdf.pdf",
+  "bytes": 887070,
+  "sha256": "8970ab5c810a8a05d776c4664f3064577c83c1ee515fefa918193e3ab3d20fc6",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.4,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 730,
+    "failure": "native text is only a stamp (728 chars for 10 image pages); page content unread"
+   },
+   {
+    "route": "ocr",
+    "cmd": "pipeline ocr_direct (pdftoppm -r 170 + tesseract --psm 3 -l eng)",
+    "rc": 0,
+    "wall_s": 160.23,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 20598
+   }
+  ],
+  "pdf": {
+   "pages": 10,
+   "pages_with_image": 10,
+   "kind": "scanned-image pages",
+   "poppler_chars": 577,
+   "native_chars": 728,
+   "native_coverage_vs_poppler": 1.262
+  },
+  "route": "ocr",
+  "ocr_page_chars": [
+   1509,
+   2384,
+   2427,
+   2111,
+   2386,
+   2297,
+   2149,
+   2011,
+   2122,
+   1183
+  ],
+  "page_line_starts": [
+   1,
+   4,
+   6,
+   8,
+   10,
+   12,
+   17,
+   19,
+   22,
+   24,
+   27,
+   29,
+   32,
+   39,
+   42,
+   47,
+   51,
+   54,
+   56,
+   59,
+   62,
+   65,
+   70,
+   74,
+   76,
+   83,
+   85,
+   88,
+   92,
+   95,
+   97,
+   100,
+   103,
+   106,
+   111,
+   115,
+   117,
+   120,
+   125,
+   127,
+   129,
+   132,
+   134,
+   137,
+   139,
+   141,
+   147,
+   155,
+   159,
+   163,
+   168,
+   170,
+   173,
+   177,
+   180,
+   185,
+   190,
+   192,
+   195,
+   199,
+   202,
+   205,
+   207,
+   209,
+   214,
+   216,
+   238,
+   241,
+   243,
+   247,
+   249,
+   251,
+   254,
+   259,
+   261,
+   265,
+   267,
+   269,
+   271,
+   273,
+   277,
+   281,
+   283,
+   285,
+   293,
+   298,
+   303,
+   306,
+   316,
+   323,
+   325,
+   330,
+   338,
+   340,
+   344,
+   348,
+   350,
+   352,
+   356,
+   365,
+   367,
+   370,
+   372,
+   374,
+   376,
+   378,
+   380,
+   382,
+   387,
+   395,
+   397,
+   403,
+   405,
+   408,
+   410,
+   412,
+   414,
+   416,
+   421,
+   424,
+   426,
+   430,
+   432,
+   435,
+   438,
+   440,
+   446,
+   450,
+   452,
+   456,
+   458,
+   463,
+   465,
+   471,
+   473,
+   478,
+   481,
+   484,
+   486,
+   489,
+   494,
+   499,
+   501,
+   508,
+   510,
+   512,
+   514,
+   518,
+   520,
+   524,
+   526,
+   528,
+   532,
+   534,
+   536,
+   540,
+   542,
+   544,
+   546,
+   552,
+   554,
+   558,
+   563,
+   565,
+   569,
+   573,
+   577,
+   581,
+   586,
+   590,
+   598,
+   600,
+   602,
+   606,
+   608,
+   613,
+   615,
+   617,
+   619,
+   624,
+   629,
+   634,
+   636,
+   639,
+   642,
+   648,
+   651,
+   653,
+   655
+  ],
+  "finished_at": "2026-11-12T08:18:23.177Z",
+  "md_file": "out/md-after/F2006B00779_1961-04-27_r0_pdf.pdf.md",
+  "md_sha256": "359d20a1b2e5ba4ce7a4f0f43f0a82187a611a4e63e452380fbbcc103e1455fd",
+  "md_chars": 20598
+ },
+ "C1930A00018_1930-07-21_r0_pdf.pdf": {
+  "id": "C1930A00018_1930-07-21_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:13.398Z",
+  "file": "raw/frl/C1930A00018/C1930A00018_1930-07-21_r0_pdf.pdf",
+  "bytes": 93410,
+  "sha256": "0248fb19ff51bf6025faee10e41f142248dcd4a7a5be2ac9a43b3b907cd1de83",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.09,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 822
+   }
+  ],
+  "pdf": {
+   "pages": 1,
+   "pages_with_image": 1,
+   "kind": "scanned-image pages",
+   "poppler_chars": 786,
+   "native_chars": 820,
+   "native_coverage_vs_poppler": 1.043
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:14.294Z",
+  "md_file": "out/md-after/C1930A00018_1930-07-21_r0_pdf.pdf.md",
+  "md_sha256": "33813a69da2c25b97d550021fb164f57c47a349631b93ee6b2b65f591847d59e",
+  "md_chars": 822
+ },
+ "C1909L00121_1909-10-08_r0_word.doc": {
+  "id": "C1909L00121_1909-10-08_r0_word.doc",
+  "started_at": "2026-11-12T08:12:05.247Z",
+  "file": "raw/frl/C1909L00121/C1909L00121_1909-10-08_r0_word.doc",
+  "bytes": 20443,
+  "sha256": "2b8050002c739095f383485b954a09ee9302f3c158f09100008cad71281ca140",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C1909L00121/C1909L00121_1909-10-08_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1430
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:05.272Z",
+  "md_file": "out/md-after/C1909L00121_1909-10-08_r0_word.doc.md",
+  "md_sha256": "a4d0bcca5d360b5aed21869688c5e908fbe60bff82dcb864670f83d8b157da18",
+  "md_chars": 1430,
+  "derived_from": {
+   "source_sha256": "2b8050002c739095f383485b954a09ee9302f3c158f09100008cad71281ca140",
+   "derived_docx_sha256": "f302e757bcce7def6ec0e7ab22a8d449449d364637202d36fe1c24ea81a2ab32",
+   "derived_bytes": 11590,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "C1913L00032_1913-02-05_r0_epub.epub": {
+  "id": "C1913L00032_1913-02-05_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:10.643Z",
+  "file": "raw/frl/C1913L00032/C1913L00032_1913-02-05_r0_epub.epub",
+  "bytes": 12143,
+  "sha256": "df7effc169c93bad255b6a08eabf6cf09f460ec3ec65fb5bdf111f83583be8ef",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 11512
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:10.682Z",
+  "md_file": "out/md-after/C1913L00032_1913-02-05_r0_epub.epub.md",
+  "md_sha256": "dab1ea3daf5a8cccf53cd42f10abb2b846969c7eb9582f736941bda97abd0a42",
+  "md_chars": 11512
+ },
+ "C1905A00015_2015-05-27_r0_pdf.pdf": {
+  "id": "C1905A00015_2015-05-27_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:11:58.379Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2015-05-27_r0_pdf.pdf",
+  "bytes": 791536,
+  "sha256": "181128742e53930f8d1ee3e9774330c78fce923e8598eb98d87e321374b2a48f",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.53,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 35242
+   }
+  ],
+  "pdf": {
+   "pages": 24,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 33566,
+   "native_chars": 35240,
+   "native_coverage_vs_poppler": 1.05
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:09.994Z",
+  "md_file": "out/md-after/C1905A00015_2015-05-27_r0_pdf.pdf.md",
+  "md_sha256": "6ea3d7b0b28216d913619c9d6409b09022835a71266cf4fa8589ccac5a9e9f98",
+  "md_chars": 35242
+ },
+ "cpi-aug-2026-release.html": {
+  "id": "cpi-aug-2026-release.html",
+  "started_at": "2026-11-12T08:15:53.499Z",
+  "file": "raw/abs/cpi-aug-2026-release.html",
+  "bytes": 412467,
+  "sha256": "f685a45df65770da587efab86613da67c596c00f5f1436e6fcf6bb7c1e85decc",
+  "ext": ".html",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.07,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 24811
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:53.652Z",
+  "md_file": "out/md-after/cpi-aug-2026-release.html.md",
+  "md_sha256": "af86e433e5ab85c2c7998f4441a0b19ddde74f52ce07a2acb0250d1fdc6e599f",
+  "md_chars": 25351,
+  "md_links_rewritten": {
+   "script": "pipeline/rewrite_file_urls.py",
+   "rule": "file:/// -> https://www.abs.gov.au/",
+   "links": 36,
+   "md_sha256_before": "fba11fb32923a1873ba03afffbb0b3da2da9da88b1a98dbc12152dc612810b1d",
+   "md_chars_before": 24811
+  }
+ },
+ "F2024L01356_2024-10-28_r0_pdf.pdf": {
+  "id": "F2024L01356_2024-10-28_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:15:20.522Z",
+  "file": "raw/frl/F2024L01356/F2024L01356_2024-10-28_r0_pdf.pdf",
+  "bytes": 242633,
+  "sha256": "b4780c123d58e6c894ad04fbe71ebff2946840e16a48875c146c5f4df3c4f5b8",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.22,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 3413
+   }
+  ],
+  "pdf": {
+   "pages": 6,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 3359,
+   "native_chars": 3411,
+   "native_coverage_vs_poppler": 1.015
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:22.474Z",
+  "md_file": "out/md-after/F2024L01356_2024-10-28_r0_pdf.pdf.md",
+  "md_sha256": "d151ffcac3720cd820b4013b6ee755f7aa7d096e938558cf519a02e7c49225c8",
+  "md_chars": 3413
+ },
+ "F2016N00003_2026-04-10_r1_epub.epub": {
+  "id": "F2016N00003_2026-04-10_r1_epub.epub",
+  "started_at": "2026-11-12T08:13:47.107Z",
+  "file": "raw/frl/F2016N00003/F2016N00003_2026-04-10_r1_epub.epub",
+  "bytes": 24589,
+  "sha256": "507657c7b00bb070f513d85e1710f2c600d90882c2cf3323ee21b5ed37cff734",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.07,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 12221
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:13:47.181Z",
+  "md_file": "out/md-after/F2016N00003_2026-04-10_r1_epub.epub.md",
+  "md_sha256": "e327f188539179735d980ecbd9b6a9bf5b621e5e8d393b172f88f5dddc04ec17",
+  "md_chars": 12221
+ },
+ "F2008B00221_1983-02-16_r0_epub.epub": {
+  "id": "F2008B00221_1983-02-16_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:23.720Z",
+  "file": "raw/frl/F2008B00221/F2008B00221_1983-02-16_r0_epub.epub",
+  "bytes": 15602,
+  "sha256": "04ba392a92b7095e20f7197c24643b042f1ff50b1318bb00846c575aeb54beaa",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.06,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 11551
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:23.778Z",
+  "md_file": "out/md-after/F2008B00221_1983-02-16_r0_epub.epub.md",
+  "md_sha256": "42c9e6363adf8c87c4e05248faa6513c96cf5993006c3120cab85c1f6cdb132d",
+  "md_chars": 11551
+ },
+ "F2016L00706_2020-02-11_r0_word.docx": {
+  "id": "F2016L00706_2020-02-11_r0_word.docx",
+  "started_at": "2026-11-12T08:13:24.080Z",
+  "file": "raw/frl/F2016L00706/F2016L00706_2020-02-11_r0_word.docx",
+  "bytes": 115388,
+  "sha256": "1f3c16f2971d0c90f93560cb966c0898c354ad492f58301277d1e1f5cdf107c7",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.21,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 23320
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:13:24.290Z",
+  "md_file": "out/md-after/F2016L00706_2020-02-11_r0_word.docx.md",
+  "md_sha256": "f6e651e860bbfe6a490786c7e29023f7f60b249ae1ca7457d27dcfeba0663927",
+  "md_chars": 23320
+ },
+ "F2008B00221_2004-06-09_r0_word.rtf": {
+  "id": "F2008B00221_2004-06-09_r0_word.rtf",
+  "started_at": "2026-11-12T08:12:25.503Z",
+  "file": "raw/frl/F2008B00221/F2008B00221_2004-06-09_r0_word.rtf",
+  "bytes": 120967,
+  "sha256": "1689b502a2aa4826d5bffe4c46e13c6ba9519ed61209dca2b9d389d25cb984f4",
+  "ext": ".rtf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 18233
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:25.530Z",
+  "md_file": "out/md-after/F2008B00221_2004-06-09_r0_word.rtf.md",
+  "md_sha256": "cf806c4666cd903a85de8f4a63cfe4f33aca1b313da41dfacc36062773219b8a",
+  "md_chars": 18233
+ },
+ "C2004A03234_1985-12-16_r0_word.docx": {
+  "id": "C2004A03234_1985-12-16_r0_word.docx",
+  "started_at": "2026-11-12T08:12:15.462Z",
+  "file": "raw/frl/C2004A03234/C2004A03234_1985-12-16_r0_word.docx",
+  "bytes": 65394,
+  "sha256": "9bcbaf3879ab16dd8c9312108dfcf90047f551db3b4736cd488b6adaf6e7cb39",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1432
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:15.502Z",
+  "md_file": "out/md-after/C2004A03234_1985-12-16_r0_word.docx.md",
+  "md_sha256": "40f7b49078aac70ecb42553bfc7bda4e6a49b8201f37c5013b6eea514c832c18",
+  "md_chars": 1432
+ },
+ "F2005L03411_2005-11-15_r0_epub.epub": {
+  "id": "F2005L03411_2005-11-15_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:16.712Z",
+  "file": "raw/frl/F2005L03411/F2005L03411_2005-11-15_r0_epub.epub",
+  "bytes": 15773,
+  "sha256": "505f196af51b07c608a1184c0dffe07a6504f787b3f2c1ec1cc15d4319081f9c",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 5967
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:16.742Z",
+  "md_file": "out/md-after/F2005L03411_2005-11-15_r0_epub.epub.md",
+  "md_sha256": "0b3be7825d6c2be016e70f279914a58a144723ac3cbe5dfca27276941203eac6",
+  "md_chars": 5967
+ },
+ "F2006B00784_1981-06-09_r0_pdf.pdf": {
+  "id": "F2006B00784_1981-06-09_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:15:42.104Z",
+  "file": "raw/frl/F2006B00784/F2006B00784_1981-06-09_r0_pdf.pdf",
+  "bytes": 410957,
+  "sha256": "681fac34d7d34de374a749565d9cf0621c99fbcac2026645d95a888040c20e5e",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.11,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 219,
+    "failure": "native text is only a stamp (217 chars for 3 image pages); page content unread"
+   },
+   {
+    "route": "ocr",
+    "cmd": "pipeline ocr_direct (pdftoppm -r 170 + tesseract --psm 3 -l eng)",
+    "rc": 0,
+    "wall_s": 80.25,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 5813
+   }
+  ],
+  "pdf": {
+   "pages": 3,
+   "pages_with_image": 3,
+   "kind": "scanned-image pages",
+   "poppler_chars": 171,
+   "native_chars": 217,
+   "native_coverage_vs_poppler": 1.269
+  },
+  "route": "ocr",
+  "ocr_page_chars": [
+   1710,
+   2173,
+   1925
+  ],
+  "page_line_starts": [
+   1,
+   4,
+   22,
+   25,
+   29,
+   31,
+   33,
+   35,
+   37,
+   41,
+   45,
+   49,
+   52,
+   55,
+   58,
+   61,
+   63,
+   65,
+   67,
+   69,
+   71,
+   73,
+   75,
+   77,
+   80,
+   85,
+   88,
+   96,
+   98,
+   102,
+   104,
+   141,
+   144,
+   146,
+   148,
+   150,
+   153,
+   156,
+   158,
+   160,
+   162,
+   165,
+   168,
+   170,
+   179,
+   184,
+   187,
+   189,
+   193,
+   196,
+   199,
+   202,
+   204,
+   206,
+   208,
+   212,
+   214,
+   217,
+   219,
+   221,
+   223,
+   225
+  ],
+  "finished_at": "2026-11-12T08:17:02.735Z",
+  "md_file": "out/md-after/F2006B00784_1981-06-09_r0_pdf.pdf.md",
+  "md_sha256": "9bac7be937b58222e9e6b035f1b8fe87a0849d1da76443e74c403ad32495dc97",
+  "md_chars": 5813
+ },
+ "C1908L00037_1908-03-12_r0_pdf.pdf": {
+  "id": "C1908L00037_1908-03-12_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:00.290Z",
+  "file": "raw/frl/C1908L00037/C1908L00037_1908-03-12_r0_pdf.pdf",
+  "bytes": 97386,
+  "sha256": "6f82b988919698f6602196dafc77240d6978262ef7721cc8d001119f2038882b",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.1,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1984
+   }
+  ],
+  "pdf": {
+   "pages": 1,
+   "pages_with_image": 1,
+   "kind": "scanned-image pages",
+   "poppler_chars": 1953,
+   "native_chars": 1982,
+   "native_coverage_vs_poppler": 1.015
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:01.370Z",
+  "md_file": "out/md-after/C1908L00037_1908-03-12_r0_pdf.pdf.md",
+  "md_sha256": "c1bb0a3a57135514081d3e66ff77129850281dbaea457ca3f3f8b69a7d1a6bab",
+  "md_chars": 1984
+ },
+ "F2016N00003_2026-04-10_r0_word.docx": {
+  "id": "F2016N00003_2026-04-10_r0_word.docx",
+  "started_at": "2026-11-12T08:13:47.025Z",
+  "file": "raw/frl/F2016N00003/F2016N00003_2026-04-10_r0_word.docx",
+  "bytes": 111541,
+  "sha256": "b75f8d72cecdc87bbe29c7a2dcc611fb9cecea2243a5bc24ed02a847ee334cfa",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.07,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 12017
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:13:47.096Z",
+  "md_file": "out/md-after/F2016N00003_2026-04-10_r0_word.docx.md",
+  "md_sha256": "2cd692451a0fb86d312fefad807749e5549c67e567865229d35c3b1838416b7b",
+  "md_chars": 12017
+ },
+ "C1949A00034_1949-07-12_r0_epub.epub": {
+  "id": "C1949A00034_1949-07-12_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:14.326Z",
+  "file": "raw/frl/C1949A00034/C1949A00034_1949-07-12_r0_epub.epub",
+  "bytes": 4762,
+  "sha256": "9e8f33fdc558d720f2a5b84fc4db8cfa467de53b807a00145a79794bf9ab71b6",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.09,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2156
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:14.413Z",
+  "md_file": "out/md-after/C1949A00034_1949-07-12_r0_epub.epub.md",
+  "md_sha256": "ff6520871f0dfb97b16db02f306dd0038f3f32e6719039cf268e46decbbe294b",
+  "md_chars": 2156
+ },
+ "C2004A02426_1981-05-25_r0_pdf.pdf": {
+  "id": "C2004A02426_1981-05-25_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:15.006Z",
+  "file": "raw/frl/C2004A02426/C2004A02426_1981-05-25_r0_pdf.pdf",
+  "bytes": 226918,
+  "sha256": "0a266ce068a40c28583d80aa851c9e64e41403c3ff5d86558f48ee5cbca6b7d2",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.08,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 3414
+   }
+  ],
+  "pdf": {
+   "pages": 3,
+   "pages_with_image": 3,
+   "kind": "scanned-image pages",
+   "poppler_chars": 3318,
+   "native_chars": 3412,
+   "native_coverage_vs_poppler": 1.028
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:16.691Z",
+  "md_file": "out/md-after/C2004A02426_1981-05-25_r0_pdf.pdf.md",
+  "md_sha256": "1109fd2e5b3cf84daebff55132107bc69da204a11301937e3f3f406d38fc864c",
+  "md_chars": 3414
+ },
+ "F2006B00784_1981-06-09_r0_epub.epub": {
+  "id": "F2006B00784_1981-06-09_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:18.978Z",
+  "file": "raw/frl/F2006B00784/F2006B00784_1981-06-09_r0_epub.epub",
+  "bytes": 10272,
+  "sha256": "9f057d96bfc63c380ff53e194d248d5941118a6b892e74a364bae721256f69e0",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.0,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 5466
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:18.985Z",
+  "md_file": "out/md-after/F2006B00784_1981-06-09_r0_epub.epub.md",
+  "md_sha256": "c9f53c09948cf1881acedce16e1e666b037f57e7b77176561f2eb5786be7de34",
+  "md_chars": 5466
+ },
+ "C1905A00015_2000-04-19_r0_epub.epub": {
+  "id": "C1905A00015_2000-04-19_r0_epub.epub",
+  "started_at": "2026-11-12T08:11:57.364Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2000-04-19_r0_epub.epub",
+  "bytes": 31821,
+  "sha256": "1ec588da5444971aa53bd2474f810cddc0e65009c157443c1bdf843cff428a4b",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 21772
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:11:57.409Z",
+  "md_file": "out/md-after/C1905A00015_2000-04-19_r0_epub.epub.md",
+  "md_sha256": "a81921087b650bff3fe48721fe1d3e8860677a8bba29dd0a95e481da92b3c070",
+  "md_chars": 21772
+ },
+ "F2020L00109_2020-02-10_r0_pdf.pdf": {
+  "id": "F2020L00109_2020-02-10_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:15:10.536Z",
+  "file": "raw/frl/F2020L00109/F2020L00109_2020-02-10_r0_pdf.pdf",
+  "bytes": 594408,
+  "sha256": "7a11aa527dec033133cbd95eae39894a3217426eff15ffa846fb3f09d2c39256",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.21,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 3345
+   }
+  ],
+  "pdf": {
+   "pages": 6,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 3220,
+   "native_chars": 3343,
+   "native_coverage_vs_poppler": 1.038
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:20.440Z",
+  "md_file": "out/md-after/F2020L00109_2020-02-10_r0_pdf.pdf.md",
+  "md_sha256": "6519435281f2afbf08b08e15caa650cdb6d95acd1576598bea03fc4ffbd8f834",
+  "md_chars": 3345
+ },
+ "C2004A03234_1985-12-16_r0_epub.epub": {
+  "id": "C2004A03234_1985-12-16_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:15.163Z",
+  "file": "raw/frl/C2004A03234/C2004A03234_1985-12-16_r0_epub.epub",
+  "bytes": 11420,
+  "sha256": "5e3458f84a3e0786ea72dade4e25fd12efbe1e531e408765d3cdb5296ec13f81",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1416
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:15.184Z",
+  "md_file": "out/md-after/C2004A03234_1985-12-16_r0_epub.epub.md",
+  "md_sha256": "db80bd4558df71627cc4639701bbec0d2e31bb20a821da9bd02442e5fcdcfba6",
+  "md_chars": 1416
+ },
+ "C1908L00066_1908-05-29_r0_pdf.pdf": {
+  "id": "C1908L00066_1908-05-29_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:01.426Z",
+  "file": "raw/frl/C1908L00066/C1908L00066_1908-05-29_r0_pdf.pdf",
+  "bytes": 104830,
+  "sha256": "29f93df419af16c1422fa2790c445b496678aac49df15a51a4713b121ec0a52a",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.06,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1343
+   }
+  ],
+  "pdf": {
+   "pages": 1,
+   "pages_with_image": 1,
+   "kind": "scanned-image pages",
+   "poppler_chars": 1294,
+   "native_chars": 1341,
+   "native_coverage_vs_poppler": 1.036
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:02.266Z",
+  "md_file": "out/md-after/C1908L00066_1908-05-29_r0_pdf.pdf.md",
+  "md_sha256": "9e26a1e3fcf911327a57f086fddfb6d6a5efef04a656e20aedf7f74aa6f8edc8",
+  "md_chars": 1343
+ },
+ "F2020L00098_2020-02-07_r0_epub.epub": {
+  "id": "F2020L00098_2020-02-07_r0_epub.epub",
+  "started_at": "2026-11-12T08:15:01.494Z",
+  "file": "raw/frl/F2020L00098/F2020L00098_2020-02-07_r0_epub.epub",
+  "bytes": 20931,
+  "sha256": "eb15806cf3f8fc9ebdbb4803f30dc458a46304e0a76297c06d230249f0a1e1c3",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.07,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1733
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:01.617Z",
+  "md_file": "out/md-after/F2020L00098_2020-02-07_r0_epub.epub.md",
+  "md_sha256": "36ebe72603f6324f58695f70f44d74e8c74862f81b6f3b0554472b61782ad026",
+  "md_chars": 1733
+ },
+ "C2015Q00096_2015-06-18_r0_epub.epub": {
+  "id": "C2015Q00096_2015-06-18_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:15.502Z",
+  "file": "raw/frl/C2015Q00096/C2015Q00096_2015-06-18_r0_epub.epub",
+  "bytes": 26408,
+  "sha256": "457a664a4d52152a3e8e4890b2908800ca9442b5ea48c81cbe190e0d599a00cb",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 33851
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:15.554Z",
+  "md_file": "out/md-after/C2015Q00096_2015-06-18_r0_epub.epub.md",
+  "md_sha256": "2602b2346bcdfb93810368c62a67f7b646a8001974cb60882b90c2489b73c42c",
+  "md_chars": 33851
+ },
+ "F2016L00706_2016-05-09_r0_word.docx": {
+  "id": "F2016L00706_2016-05-09_r0_word.docx",
+  "started_at": "2026-11-12T08:12:58.482Z",
+  "file": "raw/frl/F2016L00706/F2016L00706_2016-05-09_r0_word.docx",
+  "bytes": 123696,
+  "sha256": "78f80cd2b58137c23daa1c4dc28a723d5e2084a37779fdb503c5ef1e7866c66f",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.14,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 18867
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:58.621Z",
+  "md_file": "out/md-after/F2016L00706_2016-05-09_r0_word.docx.md",
+  "md_sha256": "4eb8b526308b8518fe087ce16c93af8b0ee9aa41b7d31ac2a6c7d915ad5035a0",
+  "md_chars": 18867
+ },
+ "C1909L00060_1909-05-26_r0_word.doc": {
+  "id": "C1909L00060_1909-05-26_r0_word.doc",
+  "started_at": "2026-11-12T08:12:04.330Z",
+  "file": "raw/frl/C1909L00060/C1909L00060_1909-05-26_r0_word.doc",
+  "bytes": 15107,
+  "sha256": "8a78eb4b922daada0eed0ceed2dd44353ed43c13924ec96966534dbc8eced203",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C1909L00060/C1909L00060_1909-05-26_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1560
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:04.372Z",
+  "md_file": "out/md-after/C1909L00060_1909-05-26_r0_word.doc.md",
+  "md_sha256": "9469d2a1f6f8c725b2b8dfb72f34284fa77a8b449a421cb58bbe497fb55d9c0c",
+  "md_chars": 1560,
+  "derived_from": {
+   "source_sha256": "8a78eb4b922daada0eed0ceed2dd44353ed43c13924ec96966534dbc8eced203",
+   "derived_docx_sha256": "5dc8943158e2509a36796d67290d4e23c6cd79e6c66f7fa1473d79ee5bd95120",
+   "derived_bytes": 8472,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "C1913L00033_1913-02-05_r0_epub.epub": {
+  "id": "C1913L00033_1913-02-05_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:11.098Z",
+  "file": "raw/frl/C1913L00033/C1913L00033_1913-02-05_r0_epub.epub",
+  "bytes": 14192,
+  "sha256": "44ae4513384985d095be6ec9f678f85da2cb92c63be1ff1329a193a102794476",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.06,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 16843
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:11.158Z",
+  "md_file": "out/md-after/C1913L00033_1913-02-05_r0_epub.epub.md",
+  "md_sha256": "5fcf57da756c27eb6986cbf99213622e00cd9e4fecdc5d886ee97992797d2e46",
+  "md_chars": 16843
+ },
+ "C1905A00015_2020-10-01_r0_word.docx": {
+  "id": "C1905A00015_2020-10-01_r0_word.docx",
+  "started_at": "2026-11-12T08:12:00.211Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2020-10-01_r0_word.docx",
+  "bytes": 123106,
+  "sha256": "221b8b80ac81d864a8a3a24c0d2a523ff9ef93e2ad878a4acab494a52b281c48",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.05,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 28575
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:00.262Z",
+  "md_file": "out/md-after/C1905A00015_2020-10-01_r0_word.docx.md",
+  "md_sha256": "4025cbb1047356ff663addb52187fcaa898607b05a8ed58dc9268c3dba935369",
+  "md_chars": 28575
+ },
+ "C1912L00227_1912-11-27_r0_epub.epub": {
+  "id": "C1912L00227_1912-11-27_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:10.026Z",
+  "file": "raw/frl/C1912L00227/C1912L00227_1912-11-27_r0_epub.epub",
+  "bytes": 10245,
+  "sha256": "cfae2ec7df7becc94a68d9ddbbc6404ad7376dd7e106d8175b4d78dca81affaf",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 12335
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:10.051Z",
+  "md_file": "out/md-after/C1912L00227_1912-11-27_r0_epub.epub.md",
+  "md_sha256": "ccb06061e64991b0c75c4415a49ba1582fef02c0fb57f9201a2a3cfafa245871",
+  "md_chars": 12335
+ },
+ "F2006B00784_1981-06-09_r0_word.docx": {
+  "id": "F2006B00784_1981-06-09_r0_word.docx",
+  "started_at": "2026-11-12T08:12:22.978Z",
+  "file": "raw/frl/F2006B00784/F2006B00784_1981-06-09_r0_word.docx",
+  "bytes": 21310,
+  "sha256": "991c9a35c7c9ad74abba3130ba3d0052dfc3e35e1dab4b3801bd24bd86523a76",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 5481
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:23.005Z",
+  "md_file": "out/md-after/F2006B00784_1981-06-09_r0_word.docx.md",
+  "md_sha256": "3e2b43f860fa999e01042b447a81a1493f05cb3341aa1ed5eccb465ed56efe63",
+  "md_chars": 5481
+ },
+ "F2015L02028_2015-12-16_r0_pdf.pdf": {
+  "id": "F2015L02028_2015-12-16_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:28.690Z",
+  "file": "raw/frl/F2015L02028/F2015L02028_2015-12-16_r0_pdf.pdf",
+  "bytes": 668573,
+  "sha256": "679479ec7530247b193bcdbadcf547d87192723dee02d4e64b5c187f9127eaa3",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.27,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 11591
+   }
+  ],
+  "pdf": {
+   "pages": 11,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 10512,
+   "native_chars": 11589,
+   "native_coverage_vs_poppler": 1.102
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:35.075Z",
+  "md_file": "out/md-after/F2015L02028_2015-12-16_r0_pdf.pdf.md",
+  "md_sha256": "e38ade2eeae3f13069524f19b03c1908fd05beac526bd12de341776134db0e31",
+  "md_chars": 11591
+ },
+ "F2016L00706_2024-10-29_r0_pdf.pdf": {
+  "id": "F2016L00706_2024-10-29_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:13:24.480Z",
+  "file": "raw/frl/F2016L00706/F2016L00706_2024-10-29_r0_pdf.pdf",
+  "bytes": 278123,
+  "sha256": "67bec4580a44831e1eb1f6cb5d7d70e6bd5168f84f4e33a157e705da726a4579",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.34,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 26738
+   }
+  ],
+  "pdf": {
+   "pages": 20,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 26797,
+   "native_chars": 26736,
+   "native_coverage_vs_poppler": 0.998
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:13:28.702Z",
+  "md_file": "out/md-after/F2016L00706_2024-10-29_r0_pdf.pdf.md",
+  "md_sha256": "d9853e5f682ac5bdb8e72d5b6047102f4d4c97eac859192f5cfeff6dae80b010",
+  "md_chars": 26738
+ },
+ "C1908L00095_1908-08-13_r0_epub.epub": {
+  "id": "C1908L00095_1908-08-13_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:03.314Z",
+  "file": "raw/frl/C1908L00095/C1908L00095_1908-08-13_r0_epub.epub",
+  "bytes": 4345,
+  "sha256": "baf71ffb59c78ab1aa7db52a75eb9c49a6cf9e6f9f12c954f43a6d3699b0e68b",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.06,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1159
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:03.372Z",
+  "md_file": "out/md-after/C1908L00095_1908-08-13_r0_epub.epub.md",
+  "md_sha256": "bd8d4171f9cb502a0e29d24c96156e07a99555b460c7f798cf66809c8fdb41e5",
+  "md_chars": 1159
+ },
+ "cpi-aug-2026_640101.xlsx": {
+  "id": "cpi-aug-2026_640101.xlsx",
+  "started_at": "2026-11-12T08:15:53.654Z",
+  "file": "raw/abs/cpi-aug-2026_640101.xlsx",
+  "bytes": 53760,
+  "sha256": "ef827f02cbea956af9816b986e965d596eaee6db1f632d94d4cdb250354eb545",
+  "ext": ".xlsx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 15915
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:53.676Z",
+  "md_file": "out/md-after/cpi-aug-2026_640101.xlsx.md",
+  "md_sha256": "88e3c0ab7cadd359d19fcf8c23a1c6c23d616d272982f46a57eb6f436c69f469",
+  "md_chars": 15915
+ },
+ "C1920A00033_1920-10-11_r0_word.docx": {
+  "id": "C1920A00033_1920-10-11_r0_word.docx",
+  "started_at": "2026-11-12T08:12:13.305Z",
+  "file": "raw/frl/C1920A00033/C1920A00033_1920-10-11_r0_word.docx",
+  "bytes": 19286,
+  "sha256": "662f8d041eb971252184535b0720ad001492bbb1065d3cefcbced7e11fdc55a2",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.05,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2988
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:13.353Z",
+  "md_file": "out/md-after/C1920A00033_1920-10-11_r0_word.docx.md",
+  "md_sha256": "3c00d4ca953a585433e8d1a81863f45d8e561d60a715f9640cf4f71ded709dad",
+  "md_chars": 2988
+ },
+ "table-slide.pptx": {
+  "id": "table-slide.pptx",
+  "started_at": "2026-11-12T08:15:53.745Z",
+  "file": "raw/gallery/table-slide.pptx",
+  "bytes": 28510,
+  "sha256": "75282c9a9ee24b093b681a1f348d15d2da5e33aecf400a6aec8d3d7f3a629fe2",
+  "ext": ".pptx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 125
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:53.758Z",
+  "md_file": "out/md-after/table-slide.pptx.md",
+  "md_sha256": "4fa1f4c32d8cd9b8defeef734b0d8a277d1410f5ada17972e2e134280a5bd452",
+  "md_chars": 125
+ },
+ "C1912L00137_1912-07-04_r0_epub.epub": {
+  "id": "C1912L00137_1912-07-04_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:06.768Z",
+  "file": "raw/frl/C1912L00137/C1912L00137_1912-07-04_r0_epub.epub",
+  "bytes": 15622,
+  "sha256": "67804e66d1a161625f87644a5cff23b5fff14e30d328eddd97543c8318626582",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.0,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 13779
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:06.776Z",
+  "md_file": "out/md-after/C1912L00137_1912-07-04_r0_epub.epub.md",
+  "md_sha256": "29a39d8a459ccf8e2c131d179693a69522a7c0e4f4a51e6c0e6279ee1179eabf",
+  "md_chars": 13779
+ },
+ "C2015Q00271_2015-06-18_r0_epub.epub": {
+  "id": "C2015Q00271_2015-06-18_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:16.542Z",
+  "file": "raw/frl/C2015Q00271/C2015Q00271_2015-06-18_r0_epub.epub",
+  "bytes": 13833,
+  "sha256": "5220d46fced18fa44aeab4b01d07ce1da326b91c290bbc32ba5a468cc46ac550",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1515
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:16.583Z",
+  "md_file": "out/md-after/C2015Q00271_2015-06-18_r0_epub.epub.md",
+  "md_sha256": "bab945edce0fac2f2102e75c5874ea326568f505b6a7b92d90100cb28afbc2db",
+  "md_chars": 1515
+ },
+ "F2020L00109_2020-02-10_r0_epub.epub": {
+  "id": "F2020L00109_2020-02-10_r0_epub.epub",
+  "started_at": "2026-11-12T08:15:10.356Z",
+  "file": "raw/frl/F2020L00109/F2020L00109_2020-02-10_r0_epub.epub",
+  "bytes": 21415,
+  "sha256": "25f09b290554d07354cce8ee76460b5803f9857da1c66c4ffbcfdb3026c4fae4",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.15,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2311
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:10.536Z",
+  "md_file": "out/md-after/F2020L00109_2020-02-10_r0_epub.epub.md",
+  "md_sha256": "f15fc8106d967d9a259e93e4d0a0c233f4ca1ac02cb85689fac016e2d6eef027",
+  "md_chars": 2311
+ },
+ "F2008B00221_2004-06-09_r0_epub.epub": {
+  "id": "F2008B00221_2004-06-09_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:24.578Z",
+  "file": "raw/frl/F2008B00221/F2008B00221_2004-06-09_r0_epub.epub",
+  "bytes": 20357,
+  "sha256": "4b68ace89c6411a13249b11988f95fb12bf0e6aadcb252439edeae53d7337d31",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 18226
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:24.622Z",
+  "md_file": "out/md-after/F2008B00221_2004-06-09_r0_epub.epub.md",
+  "md_sha256": "2c795fd9b639b70362b690f2f34466b77fa9af122b5b7113edce38f03f3cf9c4",
+  "md_chars": 18226
+ },
+ "C1913L00008_1913-01-08_r0_epub.epub": {
+  "id": "C1913L00008_1913-01-08_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:10.606Z",
+  "file": "raw/frl/C1913L00008/C1913L00008_1913-01-08_r0_epub.epub",
+  "bytes": 13565,
+  "sha256": "b64a9db74cab0f41363c00884e503c1226aba8e7239be0e6c1dcb1a28519b8c6",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 11658
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:10.632Z",
+  "md_file": "out/md-after/C1913L00008_1913-01-08_r0_epub.epub.md",
+  "md_sha256": "8f738739e8b744bd744216bc3961ed7a074778aa8b3fa1b2ecd68a3eda222409",
+  "md_chars": 11658
+ },
+ "F2017L01006_2017-08-17_r0_epub.epub": {
+  "id": "F2017L01006_2017-08-17_r0_epub.epub",
+  "started_at": "2026-11-12T08:14:11.830Z",
+  "file": "raw/frl/F2017L01006/F2017L01006_2017-08-17_r0_epub.epub",
+  "bytes": 27066,
+  "sha256": "df4a2acafef6408790195561821f668af77a3eb35d0bc28d35fdbd088bc924a3",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 8254
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:14:11.866Z",
+  "md_file": "out/md-after/F2017L01006_2017-08-17_r0_epub.epub.md",
+  "md_sha256": "12e99bc493bc9d5585c7817c33c2793aca5ecdfc916f4eb60b0da55b3874d704",
+  "md_chars": 8254
+ },
+ "C1913L00033_1913-02-05_r0_word.doc": {
+  "id": "C1913L00033_1913-02-05_r0_word.doc",
+  "started_at": "2026-11-12T08:12:12.588Z",
+  "file": "raw/frl/C1913L00033/C1913L00033_1913-02-05_r0_word.doc",
+  "bytes": 52544,
+  "sha256": "af45152f8a05637f736c22d7332037e2cbacb5d8309e160235451273badc960d",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C1913L00033/C1913L00033_1913-02-05_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 17053
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:12.606Z",
+  "md_file": "out/md-after/C1913L00033_1913-02-05_r0_word.doc.md",
+  "md_sha256": "b6dc76fbaa3bfc049a01cc86e9bbe84a063d49d7abfa94be34dcb6b032b2d782",
+  "md_chars": 17053,
+  "derived_from": {
+   "source_sha256": "af45152f8a05637f736c22d7332037e2cbacb5d8309e160235451273badc960d",
+   "derived_docx_sha256": "f42cd6532174ffd85205ad872e2a449fb4a770f8c27f20aeeec8552204fce486",
+   "derived_bytes": 26515,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "F2018L01114_2018-08-14_r0_word.docx": {
+  "id": "F2018L01114_2018-08-14_r0_word.docx",
+  "started_at": "2026-11-12T08:15:01.292Z",
+  "file": "raw/frl/F2018L01114/F2018L01114_2018-08-14_r0_word.docx",
+  "bytes": 121741,
+  "sha256": "d8c5b16db9e37263e94e8ce5ca9d01218d262b41e69e02f9d487fad1664ae35f",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.12,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 15474
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:01.414Z",
+  "md_file": "out/md-after/F2018L01114_2018-08-14_r0_word.docx.md",
+  "md_sha256": "4cb5195a27cf287d301c6e704bfe2f77134860ec30fed81867868e3d8d1c0520",
+  "md_chars": 15474
+ },
+ "F2026L01090_2026-08-21_r0_word.docx": {
+  "id": "F2026L01090_2026-08-21_r0_word.docx",
+  "started_at": "2026-11-12T08:15:52.512Z",
+  "file": "raw/frl/F2026L01090/F2026L01090_2026-08-21_r0_word.docx",
+  "bytes": 158476,
+  "sha256": "c38099c7d047531f10f55711203e25bd96c48aae003dc22f2881d18d5ffabd82",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 18926
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:52.633Z",
+  "md_file": "out/md-after/F2026L01090_2026-08-21_r0_word.docx.md",
+  "md_sha256": "a16aadcd1b8e05372ddcd3b30984116e1a43d3c567c16426377d258d867025d6",
+  "md_chars": 18926
+ },
+ "F2026N00249_2026-04-09_r0_word.docx": {
+  "id": "F2026N00249_2026-04-09_r0_word.docx",
+  "started_at": "2026-11-12T08:15:53.378Z",
+  "file": "raw/frl/F2026N00249/F2026N00249_2026-04-09_r0_word.docx",
+  "bytes": 100617,
+  "sha256": "54fef2f53396fb7e7bffecd22249086157f00e549973b22e36b80749d33f3069",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.11,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2375
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:53.499Z",
+  "md_file": "out/md-after/F2026N00249_2026-04-09_r0_word.docx.md",
+  "md_sha256": "8187a6d6128695795029caff76fdf5ea44969bf698c1565ce0ab1370dd5273aa",
+  "md_chars": 2375
+ },
+ "C1905A00015_2016-10-21_r0_epub.epub": {
+  "id": "C1905A00015_2016-10-21_r0_epub.epub",
+  "started_at": "2026-11-12T08:11:58.498Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2016-10-21_r0_epub.epub",
+  "bytes": 34572,
+  "sha256": "259a2e628c61902f3868a2922a9b41cd59fb73a70841e14c10d6c774f4928798",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 29349
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:11:58.525Z",
+  "md_file": "out/md-after/C1905A00015_2016-10-21_r0_epub.epub.md",
+  "md_sha256": "ec7236297e6e1773407fa3c5064dad4ad673b2dc03c250d40078849a5f514105",
+  "md_chars": 29349
+ },
+ "C1913L00008_1913-01-08_r0_word.doc": {
+  "id": "C1913L00008_1913-01-08_r0_word.doc",
+  "started_at": "2026-11-12T08:12:10.632Z",
+  "file": "raw/frl/C1913L00008/C1913L00008_1913-01-08_r0_word.doc",
+  "bytes": 52904,
+  "sha256": "c0733f77f01f7e4e6ccaa43005838c43eb547ec563d18316e562ea055dae031f",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C1913L00008/C1913L00008_1913-01-08_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 12050
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:10.642Z",
+  "md_file": "out/md-after/C1913L00008_1913-01-08_r0_word.doc.md",
+  "md_sha256": "1c7f03d79809d303c25aecb6867ee4eedfb12dd0c7d254e91cdebc6a064ffad2",
+  "md_chars": 12050,
+  "derived_from": {
+   "source_sha256": "c0733f77f01f7e4e6ccaa43005838c43eb547ec563d18316e562ea055dae031f",
+   "derived_docx_sha256": "a9ddbd44c4b8f231108264281559ca477e8ad8fa011fd8ac6f2bea95ba2b78ab",
+   "derived_bytes": 26946,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "C1912L00137_1912-07-04_r0_pdf.pdf": {
+  "id": "C1912L00137_1912-07-04_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:06.776Z",
+  "file": "raw/frl/C1912L00137/C1912L00137_1912-07-04_r0_pdf.pdf",
+  "bytes": 376590,
+  "sha256": "2e3cfc49a7f14dcaac9d28e16a0ca5860576ad9fbdce127a420f9cec7f412fa9",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.31,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 12247
+   }
+  ],
+  "pdf": {
+   "pages": 7,
+   "pages_with_image": 7,
+   "kind": "scanned-image pages",
+   "poppler_chars": 12188,
+   "native_chars": 12245,
+   "native_coverage_vs_poppler": 1.005
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:10.597Z",
+  "md_file": "out/md-after/C1912L00137_1912-07-04_r0_pdf.pdf.md",
+  "md_sha256": "80edf73c92429eaa22cc3b18b6ba02933c2fa0490a33194d3ba1c0cf5ce6e392",
+  "md_chars": 12247
+ },
+ "C1908L00037_1908-03-12_r0_word.doc": {
+  "id": "C1908L00037_1908-03-12_r0_word.doc",
+  "started_at": "2026-11-12T08:12:01.374Z",
+  "file": "raw/frl/C1908L00037/C1908L00037_1908-03-12_r0_word.doc",
+  "bytes": 25696,
+  "sha256": "682c1e56349931ad9c1199ba4cefdb0c7945d1e83697d26992e96b1d0c998f0b",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C1908L00037/C1908L00037_1908-03-12_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1965
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:01.414Z",
+  "md_file": "out/md-after/C1908L00037_1908-03-12_r0_word.doc.md",
+  "md_sha256": "19aed2e1049f076cddfd7a9ef1ae6b733f20c3ab6706c1797127a46c00b8ebb6",
+  "md_chars": 1965,
+  "derived_from": {
+   "source_sha256": "682c1e56349931ad9c1199ba4cefdb0c7945d1e83697d26992e96b1d0c998f0b",
+   "derived_docx_sha256": "c6d67e12c1c1cbf75f55f8003d2de45023d0879bce86eee4457357f63caf67bd",
+   "derived_bytes": 13213,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "F2025L00840_2025-07-10_r0_pdf.pdf": {
+  "id": "F2025L00840_2025-07-10_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:15:22.758Z",
+  "file": "raw/frl/F2025L00840/F2025L00840_2025-07-10_r0_pdf.pdf",
+  "bytes": 204549,
+  "sha256": "c16e27dc01a58d9e17e86a71d36e087e8c0dd1500547615fd672a56365df2f36",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.47,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2568
+   }
+  ],
+  "pdf": {
+   "pages": 5,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 2523,
+   "native_chars": 2566,
+   "native_coverage_vs_poppler": 1.017
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:25.016Z",
+  "md_file": "out/md-after/F2025L00840_2025-07-10_r0_pdf.pdf.md",
+  "md_sha256": "1642a2c1115a153a586ede522d11d6340ea656432e7549c49766aaacf4d08b4a",
+  "md_chars": 2568
+ },
+ "F2016N00003_2026-04-10_r0_epub.epub": {
+  "id": "F2016N00003_2026-04-10_r0_epub.epub",
+  "started_at": "2026-11-12T08:13:41.818Z",
+  "file": "raw/frl/F2016N00003/F2016N00003_2026-04-10_r0_epub.epub",
+  "bytes": 24675,
+  "sha256": "49184463a7f4ab519017bdb0ed1579a9c17aa82470a35c7ab5c807618141042e",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.14,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 12221
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:13:41.958Z",
+  "md_file": "out/md-after/F2016N00003_2026-04-10_r0_epub.epub.md",
+  "md_sha256": "411d7eeb3a6b49f00d29ce2f4c68c387124fccd865db555c96bc53bc6f4e5fb6",
+  "md_chars": 12221
+ },
+ "C1912L00216_1912-10-23_r0_word.doc": {
+  "id": "C1912L00216_1912-10-23_r0_word.doc",
+  "started_at": "2026-11-12T08:12:09.995Z",
+  "file": "raw/frl/C1912L00216/C1912L00216_1912-10-23_r0_word.doc",
+  "bytes": 58123,
+  "sha256": "5e3e896cf679d0dd32a6673e125aa1df11cd4361669f54d6589d858be16608d6",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C1912L00216/C1912L00216_1912-10-23_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 15585
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:10.026Z",
+  "md_file": "out/md-after/C1912L00216_1912-10-23_r0_word.doc.md",
+  "md_sha256": "7f3b7c76784949ebc9225dfb054206d1e07203bcd90c4fe58422a96e0c66622f",
+  "md_chars": 15585,
+  "derived_from": {
+   "source_sha256": "5e3e896cf679d0dd32a6673e125aa1df11cd4361669f54d6589d858be16608d6",
+   "derived_docx_sha256": "f9290db6ba48bbeec3a1c25a5f8f47e8ab26184dfc9eed4bb944312928de27bf",
+   "derived_bytes": 35066,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "F2008B00229_1985-07-29_r0_word.rtf": {
+  "id": "F2008B00229_1985-07-29_r0_word.rtf",
+  "started_at": "2026-11-12T08:12:26.143Z",
+  "file": "raw/frl/F2008B00229/F2008B00229_1985-07-29_r0_word.rtf",
+  "bytes": 150171,
+  "sha256": "e050fc433c94066bd30f4b7c2093a169d7c846ea5563faaaa64802bc4851dce9",
+  "ext": ".rtf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2419
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:26.183Z",
+  "md_file": "out/md-after/F2008B00229_1985-07-29_r0_word.rtf.md",
+  "md_sha256": "62cda91e50804b223fabda0017e6558b32b06cb716134e30d90f1c89d01863ea",
+  "md_chars": 2419
+ },
+ "F2018L01114_2018-08-14_r0_pdf.pdf": {
+  "id": "F2018L01114_2018-08-14_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:14:31.307Z",
+  "file": "raw/frl/F2018L01114/F2018L01114_2018-08-14_r0_pdf.pdf",
+  "bytes": 660493,
+  "sha256": "d94905e83a642d5da721ff9d66c00287e2d421226662b50ca611cfc56a2deb50",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.84,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 18559
+   }
+  ],
+  "pdf": {
+   "pages": 13,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 17935,
+   "native_chars": 18557,
+   "native_coverage_vs_poppler": 1.035
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:01.266Z",
+  "md_file": "out/md-after/F2018L01114_2018-08-14_r0_pdf.pdf.md",
+  "md_sha256": "68776b452f91abf4e97c0da78dce7d8b27c9d37f51b659a923cc57eee6bcbd67",
+  "md_chars": 18559
+ },
+ "cpi-latest-release.html": {
+  "id": "cpi-latest-release.html",
+  "started_at": "2026-11-12T08:15:53.677Z",
+  "file": "raw/abs/cpi-latest-release.html",
+  "bytes": 417676,
+  "sha256": "9e3d297d0a3a3c41c5158a36d05123f7a436984b33c1ed8152bd98e595986184",
+  "ext": ".html",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 26208
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:53.710Z",
+  "md_file": "out/md-after/cpi-latest-release.html.md",
+  "md_sha256": "9e89b222b36f60fc981ae0bf53404543dcdc12bb9e3830b89c57f04a500a0446",
+  "md_chars": 26808,
+  "md_links_rewritten": {
+   "script": "pipeline/rewrite_file_urls.py",
+   "rule": "file:/// -> https://www.abs.gov.au/",
+   "links": 40,
+   "md_sha256_before": "bd53af7b518dd01c530eb803440ce64f96b14837ba48be35f752a7e0bd68bd25",
+   "md_chars_before": 26208
+  }
+ },
+ "F2016L00706_2016-05-09_r0_epub.epub": {
+  "id": "F2016L00706_2016-05-09_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:35.158Z",
+  "file": "raw/frl/F2016L00706/F2016L00706_2016-05-09_r0_epub.epub",
+  "bytes": 28549,
+  "sha256": "76345886a8166d9c79c6b31ed34ed3baca35a6cff62c982d68c38ebffcb1abe9",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.08,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 19162
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:35.262Z",
+  "md_file": "out/md-after/F2016L00706_2016-05-09_r0_epub.epub.md",
+  "md_sha256": "dc4ad959619d1198f2c70f73a9a3672a84e528bd1364a22a8fe8f74ed6549183",
+  "md_chars": 19162
+ },
+ "F2006B00779_1961-04-27_r0_epub.epub": {
+  "id": "F2006B00779_1961-04-27_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:17.559Z",
+  "file": "raw/frl/F2006B00779/F2006B00779_1961-04-27_r0_epub.epub",
+  "bytes": 10755,
+  "sha256": "c04dcb0a13f01106e572a552c23762741d7ce55d08780a1c0f8958df30ff86b9",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 19932
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:17.578Z",
+  "md_file": "out/md-after/F2006B00779_1961-04-27_r0_epub.epub.md",
+  "md_sha256": "77c4097243df93068bcbd78194de0d3550822eabcec00f0ee403225be1c32fe1",
+  "md_chars": 19932
+ },
+ "F2016L00706_2016-05-09_r0_pdf.pdf": {
+  "id": "F2016L00706_2016-05-09_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:35.262Z",
+  "file": "raw/frl/F2016L00706/F2016L00706_2016-05-09_r0_pdf.pdf",
+  "bytes": 848920,
+  "sha256": "fe18d29b9bc29cb8ebd939a062dbcd8e3539b55d00d8ca06336ae553f5817eff",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.4,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 23899
+   }
+  ],
+  "pdf": {
+   "pages": 17,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 21374,
+   "native_chars": 23897,
+   "native_coverage_vs_poppler": 1.118
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:58.482Z",
+  "md_file": "out/md-after/F2016L00706_2016-05-09_r0_pdf.pdf.md",
+  "md_sha256": "35646b3262639711158b257e2a35614eb6db3fd00ff21316399424c662e12ce9",
+  "md_chars": 23899
+ },
+ "F2020L00109_2020-02-10_r0_word.docx": {
+  "id": "F2020L00109_2020-02-10_r0_word.docx",
+  "started_at": "2026-11-12T08:15:20.440Z",
+  "file": "raw/frl/F2020L00109/F2020L00109_2020-02-10_r0_word.docx",
+  "bytes": 106759,
+  "sha256": "9fe3a84bd998e2d920e8f127673140d875494ce0f8531a84e28e98a3324e0db8",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2290
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:20.485Z",
+  "md_file": "out/md-after/F2020L00109_2020-02-10_r0_word.docx.md",
+  "md_sha256": "334dc8ece9bcbb913cb1bd3404ef5e233d013942602e2a311ea327fdf4ae8002",
+  "md_chars": 2290
+ },
+ "C1905A00015_2000-04-19_r0_word.rtf": {
+  "id": "C1905A00015_2000-04-19_r0_word.rtf",
+  "started_at": "2026-11-12T08:11:57.419Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2000-04-19_r0_word.rtf",
+  "bytes": 515027,
+  "sha256": "ed468255ec2295c7adf7e6fe685834b70dd784db00b20eaecab24ef632487244",
+  "ext": ".rtf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 20997
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:11:57.487Z",
+  "md_file": "out/md-after/C1905A00015_2000-04-19_r0_word.rtf.md",
+  "md_sha256": "481f76557510e8a77eaf2115838de7099d8bd0e0b0465cb1fcda570bd1582aba",
+  "md_chars": 20997
+ },
+ "C1938A00017_1938-07-05_r0_pdf.pdf": {
+  "id": "C1938A00017_1938-07-05_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:13.759Z",
+  "file": "raw/frl/C1938A00017/C1938A00017_1938-07-05_r0_pdf.pdf",
+  "bytes": 111903,
+  "sha256": "e9a5594cc9b631fdcd6d8ec39603ccd3e55203139df50ffe1318cc9698898877",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1383
+   }
+  ],
+  "pdf": {
+   "pages": 2,
+   "pages_with_image": 2,
+   "kind": "scanned-image pages",
+   "poppler_chars": 1349,
+   "native_chars": 1381,
+   "native_coverage_vs_poppler": 1.024
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:14.974Z",
+  "md_file": "out/md-after/C1938A00017_1938-07-05_r0_pdf.pdf.md",
+  "md_sha256": "ea5603589efbc1c16d935e8e6b601f2dd40c733a5fbe682048dcf752dd2b65e8",
+  "md_chars": 1383
+ },
+ "C1905A00015_2006-04-20_r0_pdf.pdf": {
+  "id": "C1905A00015_2006-04-20_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:11:57.562Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2006-04-20_r0_pdf.pdf",
+  "bytes": 299072,
+  "sha256": "52f984808a0927cc9784dd12136de335cb2f39492b1263a05bade783390688e4",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.32,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 28614
+   }
+  ],
+  "pdf": {
+   "pages": 22,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 27982,
+   "native_chars": 28612,
+   "native_coverage_vs_poppler": 1.023
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:11:58.806Z",
+  "md_file": "out/md-after/C1905A00015_2006-04-20_r0_pdf.pdf.md",
+  "md_sha256": "9710174c1f22f955590ce5ec63aad04002bdb71057f44947dd55b68a56fd5b12",
+  "md_chars": 28614
+ },
+ "C1905A00015_2020-10-01_r0_pdf.pdf": {
+  "id": "C1905A00015_2020-10-01_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:11:58.926Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2020-10-01_r0_pdf.pdf",
+  "bytes": 797302,
+  "sha256": "061ed85b560a72dc00f1fdf2894930b49a2ec7eb39eac05cd02c18bea23502de",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.52,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 37329
+   }
+  ],
+  "pdf": {
+   "pages": 25,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 35325,
+   "native_chars": 37327,
+   "native_coverage_vs_poppler": 1.057
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:09.510Z",
+  "md_file": "out/md-after/C1905A00015_2020-10-01_r0_pdf.pdf.md",
+  "md_sha256": "9a5567e7c73717227e3925c3ece19ce57066d4af96217d6ff7e51ea0a829938a",
+  "md_chars": 37329
+ },
+ "speaker-notes.pptx": {
+  "id": "speaker-notes.pptx",
+  "started_at": "2026-11-12T08:15:53.743Z",
+  "file": "raw/gallery/speaker-notes.pptx",
+  "bytes": 36535,
+  "sha256": "c7da9a1da9e3ed6144780612fecce92bbe64150fc2490ad16158d265cac90a27",
+  "ext": ".pptx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.0,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 254
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:53.745Z",
+  "md_file": "out/md-after/speaker-notes.pptx.md",
+  "md_sha256": "d649fe7be438211d03693f0baba7e6f68d59b2328b792885917ad9cb523da066",
+  "md_chars": 254
+ },
+ "C1908L00066_1908-05-29_r0_word.doc": {
+  "id": "C1908L00066_1908-05-29_r0_word.doc",
+  "started_at": "2026-11-12T08:12:02.266Z",
+  "file": "raw/frl/C1908L00066/C1908L00066_1908-05-29_r0_word.doc",
+  "bytes": 23771,
+  "sha256": "0861359c0bc5268652c624fac60c0640bb8a11181f393b1654c789a52111f5d2",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C1908L00066/C1908L00066_1908-05-29_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1302
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:02.295Z",
+  "md_file": "out/md-after/C1908L00066_1908-05-29_r0_word.doc.md",
+  "md_sha256": "0eabab09d86bf8e3026b0b8e6e106bd2c13cfa80f1bd144e170e6d12866cba27",
+  "md_chars": 1302,
+  "derived_from": {
+   "source_sha256": "0861359c0bc5268652c624fac60c0640bb8a11181f393b1654c789a52111f5d2",
+   "derived_docx_sha256": "da083969d35833279dfa62101f844eed05c6efc4d36fe522b12e07c54cbac92e",
+   "derived_bytes": 11968,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "C1913L00008_1913-01-08_r0_pdf.pdf": {
+  "id": "C1913L00008_1913-01-08_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:10.625Z",
+  "file": "raw/frl/C1913L00008/C1913L00008_1913-01-08_r0_pdf.pdf",
+  "bytes": 332293,
+  "sha256": "fbaa0bbab3d4dcb3aaa5eab5ec40539378c8cd6aede65b952d81231caf54797c",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.35,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 10878
+   }
+  ],
+  "pdf": {
+   "pages": 6,
+   "pages_with_image": 6,
+   "kind": "scanned-image pages",
+   "poppler_chars": 10815,
+   "native_chars": 10876,
+   "native_coverage_vs_poppler": 1.006
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:13.679Z",
+  "md_file": "out/md-after/C1913L00008_1913-01-08_r0_pdf.pdf.md",
+  "md_sha256": "03862bd1d59c4de76b8cfcd7c482f88c4b51ffe7f07d026b6e3ad4f14653b92a",
+  "md_chars": 10878
+ },
+ "C1905A00015_2015-05-27_r0_epub.epub": {
+  "id": "C1905A00015_2015-05-27_r0_epub.epub",
+  "started_at": "2026-11-12T08:11:58.346Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2015-05-27_r0_epub.epub",
+  "bytes": 34233,
+  "sha256": "a38cc97f856d901fc1595c8b7e374764ada13cde53325fd51f3605d96723b28d",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 28488
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:11:58.378Z",
+  "md_file": "out/md-after/C1905A00015_2015-05-27_r0_epub.epub.md",
+  "md_sha256": "5efff988e9f30296b3f7051df32d65fe565e68f5885622d43f95e83501ad2547",
+  "md_chars": 28488
+ },
+ "C1909L00121_1909-10-08_r0_epub.epub": {
+  "id": "C1909L00121_1909-10-08_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:04.372Z",
+  "file": "raw/frl/C1909L00121/C1909L00121_1909-10-08_r0_epub.epub",
+  "bytes": 4274,
+  "sha256": "0976c4fcaeea1d9280c17afe8eadeb195bfdab1b60ad7e5003ea1b7dee2f8dbb",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1422
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:04.386Z",
+  "md_file": "out/md-after/C1909L00121_1909-10-08_r0_epub.epub.md",
+  "md_sha256": "f8c539844ae5aacfc6dc962198af257ee819af89f562dee6803e9b7cee994993",
+  "md_chars": 1422
+ },
+ "F2006B00783_1980-03-27_r0_pdf.pdf": {
+  "id": "F2006B00783_1980-03-27_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:15:42.053Z",
+  "file": "raw/frl/F2006B00783/F2006B00783_1980-03-27_r0_pdf.pdf",
+  "bytes": 590321,
+  "sha256": "d7b6ec5cde13c7ade81c85eb017aca442ca1ab7be460c002fb391e4491a72773",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.15,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 365,
+    "failure": "native text is only a stamp (363 chars for 5 image pages); page content unread"
+   },
+   {
+    "route": "ocr",
+    "cmd": "pipeline ocr_direct (pdftoppm -r 170 + tesseract --psm 3 -l eng)",
+    "rc": 0,
+    "wall_s": 119.34,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 10867
+   }
+  ],
+  "pdf": {
+   "pages": 5,
+   "pages_with_image": 5,
+   "kind": "scanned-image pages",
+   "poppler_chars": 287,
+   "native_chars": 363,
+   "native_coverage_vs_poppler": 1.265
+  },
+  "route": "ocr",
+  "ocr_page_chars": [
+   1665,
+   2030,
+   2224,
+   2447,
+   2492
+  ],
+  "page_line_starts": [
+   1,
+   4,
+   6,
+   8,
+   11,
+   13,
+   16,
+   19,
+   21,
+   24,
+   29,
+   32,
+   34,
+   37,
+   39,
+   42,
+   44,
+   46,
+   49,
+   52,
+   56,
+   60,
+   62,
+   64,
+   66,
+   71,
+   75,
+   79,
+   89,
+   92,
+   95,
+   102,
+   106,
+   109,
+   113,
+   117,
+   119,
+   121,
+   124,
+   128,
+   131,
+   134,
+   138,
+   141,
+   143,
+   145,
+   147,
+   149,
+   151,
+   155,
+   157,
+   159,
+   161,
+   163,
+   165,
+   168,
+   170,
+   172,
+   175,
+   178,
+   180,
+   188,
+   192,
+   199,
+   201,
+   208,
+   210,
+   212,
+   214,
+   219,
+   223,
+   227,
+   229,
+   234,
+   237,
+   239,
+   241,
+   243,
+   245,
+   247,
+   249,
+   251,
+   253,
+   255,
+   257,
+   259,
+   265,
+   270,
+   272,
+   275,
+   277,
+   280,
+   285,
+   289,
+   292,
+   296,
+   298,
+   302,
+   306,
+   309,
+   312,
+   315,
+   318,
+   321,
+   326,
+   329,
+   335,
+   337,
+   341,
+   344,
+   347,
+   349,
+   353,
+   363,
+   365,
+   367
+  ],
+  "finished_at": "2026-11-12T08:17:41.855Z",
+  "md_file": "out/md-after/F2006B00783_1980-03-27_r0_pdf.pdf.md",
+  "md_sha256": "f09d03ac7b9a499ccc8cf3ead4b3416092bdf971619533db0ced63f5f27dfe17",
+  "md_chars": 10867
+ },
+ "F2005L03411_2005-11-15_r0_word.doc": {
+  "id": "F2005L03411_2005-11-15_r0_word.doc",
+  "started_at": "2026-11-12T08:12:17.194Z",
+  "file": "raw/frl/F2005L03411/F2005L03411_2005-11-15_r0_word.doc",
+  "bytes": 115201,
+  "sha256": "c6dc872b09b798a58078531afd257dbb19f12342930e36eaab7dac77c2daef8a",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/F2005L03411/F2005L03411_2005-11-15_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 5962
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:17.214Z",
+  "md_file": "out/md-after/F2005L03411_2005-11-15_r0_word.doc.md",
+  "md_sha256": "d47cf660050ca3d4d6af6f7a4efb44d3a992455fb0c4d5a36d1ac939bd17e4fd",
+  "md_chars": 5962,
+  "derived_from": {
+   "source_sha256": "c6dc872b09b798a58078531afd257dbb19f12342930e36eaab7dac77c2daef8a",
+   "derived_docx_sha256": "3372945e6fcf412c8561a9a9415ca4d940e32fa039ecd4de2f4a60cdac34b66f",
+   "derived_bytes": 31085,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "C1920A00033_1920-10-11_r0_pdf.pdf": {
+  "id": "C1920A00033_1920-10-11_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:12.635Z",
+  "file": "raw/frl/C1920A00033/C1920A00033_1920-10-11_r0_pdf.pdf",
+  "bytes": 173011,
+  "sha256": "7029346b415fa9fa9fd74f8c5504e36c81435cef09efc9a286ecdcb2cece875a",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.12,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 3135
+   }
+  ],
+  "pdf": {
+   "pages": 2,
+   "pages_with_image": 2,
+   "kind": "scanned-image pages",
+   "poppler_chars": 3346,
+   "native_chars": 3133,
+   "native_coverage_vs_poppler": 0.936
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:13.809Z",
+  "md_file": "out/md-after/C1920A00033_1920-10-11_r0_pdf.pdf.md",
+  "md_sha256": "8ac2dc913c14d2beb511d0e754dcdac1e6af490c6e5ac98641ed4878450ec09a",
+  "md_chars": 3135
+ },
+ "F2015L02028_2015-12-16_r0_word.docx": {
+  "id": "F2015L02028_2015-12-16_r0_word.docx",
+  "started_at": "2026-11-12T08:12:35.090Z",
+  "file": "raw/frl/F2015L02028/F2015L02028_2015-12-16_r0_word.docx",
+  "bytes": 101113,
+  "sha256": "2801e8180dea0227f2cf76e1bbcac6c155de51297f2344ce7ffc25f0cd1ba55a",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.07,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 8714
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:35.157Z",
+  "md_file": "out/md-after/F2015L02028_2015-12-16_r0_word.docx.md",
+  "md_sha256": "abdce26ec5bab8299120ca8b292f6cc547624c23f98793abc2bd8e79e391be43",
+  "md_chars": 8714
+ },
+ "C2004A02554_1981-12-08_r0_word.docx": {
+  "id": "C2004A02554_1981-12-08_r0_word.docx",
+  "started_at": "2026-11-12T08:12:15.122Z",
+  "file": "raw/frl/C2004A02554/C2004A02554_1981-12-08_r0_word.docx",
+  "bytes": 77303,
+  "sha256": "b4298ed4d20d5611d53d610b705b755e092d6b001175868751fa83146330bc67",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 17447
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:15.163Z",
+  "md_file": "out/md-after/C2004A02554_1981-12-08_r0_word.docx.md",
+  "md_sha256": "8b8e12f83354f1c5f313150e2b007a956a8c64ca52e5169da7becf007c60436d",
+  "md_chars": 17447
+ },
+ "F2016L00706_2024-10-29_r0_word.docx": {
+  "id": "F2016L00706_2024-10-29_r0_word.docx",
+  "started_at": "2026-11-12T08:13:28.706Z",
+  "file": "raw/frl/F2016L00706/F2016L00706_2024-10-29_r0_word.docx",
+  "bytes": 123739,
+  "sha256": "0eaf34e75c703546143e48c725a8571319726041a83f223920053ab2b04cc2bc",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.12,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 23297
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:13:28.890Z",
+  "md_file": "out/md-after/F2016L00706_2024-10-29_r0_word.docx.md",
+  "md_sha256": "3a41323dc9ea8bb3d15425d4f2a72acb4657bc2dfb25a7dfd8298d0da8df2791",
+  "md_chars": 23297
+ },
+ "C1905A00015_2003-10-21_r0_pdf.pdf": {
+  "id": "C1905A00015_2003-10-21_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:11:57.451Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2003-10-21_r0_pdf.pdf",
+  "bytes": 54869,
+  "sha256": "59720858dc322eab5aa942805aa85f6e9d6aa6e2a89fc50cff26004dac14ec35",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.15,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 26859
+   }
+  ],
+  "pdf": {
+   "pages": 21,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 25832,
+   "native_chars": 26856,
+   "native_coverage_vs_poppler": 1.04
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:11:58.444Z",
+  "md_file": "out/md-after/C1905A00015_2003-10-21_r0_pdf.pdf.md",
+  "md_sha256": "cddd7995ddf83b55c28564a5bc881863caa70a0e7f62358c9362d5a52fead9ad",
+  "md_chars": 26859
+ },
+ "C1938A00017_1938-07-05_r0_word.docx": {
+  "id": "C1938A00017_1938-07-05_r0_word.docx",
+  "started_at": "2026-11-12T08:12:13.810Z",
+  "file": "raw/frl/C1938A00017/C1938A00017_1938-07-05_r0_word.docx",
+  "bytes": 15415,
+  "sha256": "a7b6e72e5ec47ea08c52a989eff1b20ae7892a469a07b3570e8bdb74abd04dd9",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1221
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:13.842Z",
+  "md_file": "out/md-after/C1938A00017_1938-07-05_r0_word.docx.md",
+  "md_sha256": "9cc60bfe51442cb189d0a582d0fdf2782b9103546de8347a1b60ac76c8074a83",
+  "md_chars": 1221
+ },
+ "F2006L01731_2006-06-05_r0_epub.epub": {
+  "id": "F2006L01731_2006-06-05_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:23.006Z",
+  "file": "raw/frl/F2006L01731/F2006L01731_2006-06-05_r0_epub.epub",
+  "bytes": 12572,
+  "sha256": "112d2485a6ca2e8b4b678f7c726bcc16cf63a24d8ee80bfb09eec9235097a14d",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 542
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:23.034Z",
+  "md_file": "out/md-after/F2006L01731_2006-06-05_r0_epub.epub.md",
+  "md_sha256": "23c1f32f99fcef6f581b54028ee9b9198595429cdb63eea18eb271f4c1d9a153",
+  "md_chars": 542
+ },
+ "F2018L01114_2018-08-14_r0_epub.epub": {
+  "id": "F2018L01114_2018-08-14_r0_epub.epub",
+  "started_at": "2026-11-12T08:14:31.265Z",
+  "file": "raw/frl/F2018L01114/F2018L01114_2018-08-14_r0_epub.epub",
+  "bytes": 25432,
+  "sha256": "8e4d8230b01a67e260c7cd18e4d16d023b94e603247a4a8f1fb9c0e9468c8faa",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 15375
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:14:31.306Z",
+  "md_file": "out/md-after/F2018L01114_2018-08-14_r0_epub.epub.md",
+  "md_sha256": "153de1bbc6e64607b146e3688cb5136b8e1472b8f61b23d973a4b1246316ad63",
+  "md_chars": 15375
+ },
+ "C1913L00032_1913-02-05_r0_pdf.pdf": {
+  "id": "C1913L00032_1913-02-05_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:10.682Z",
+  "file": "raw/frl/C1913L00032/C1913L00032_1913-02-05_r0_pdf.pdf",
+  "bytes": 316341,
+  "sha256": "7cf158a16c49aa14822a45d4f653333cb0db3627a02918d3545bffb6cabb47f2",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.18,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 11877
+   }
+  ],
+  "pdf": {
+   "pages": 6,
+   "pages_with_image": 6,
+   "kind": "scanned-image pages",
+   "poppler_chars": 12653,
+   "native_chars": 11875,
+   "native_coverage_vs_poppler": 0.939
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:13.305Z",
+  "md_file": "out/md-after/C1913L00032_1913-02-05_r0_pdf.pdf.md",
+  "md_sha256": "512038a1a0293f78db00d17e1d5fc8b3d13b18bec372a0761b15ff335fa48742",
+  "md_chars": 11877
+ },
+ "F2025L00840_2025-07-10_r0_epub.epub": {
+  "id": "F2025L00840_2025-07-10_r0_epub.epub",
+  "started_at": "2026-11-12T08:15:22.650Z",
+  "file": "raw/frl/F2025L00840/F2025L00840_2025-07-10_r0_epub.epub",
+  "bytes": 21729,
+  "sha256": "8331f134a6338ea02f36badcd37d30668ba1918be03125566da9510d866fc018",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1771
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:22.757Z",
+  "md_file": "out/md-after/F2025L00840_2025-07-10_r0_epub.epub.md",
+  "md_sha256": "262bbd92462b8b993ab7d3311c3c034cec57a24826a575ac7263d55ee09dafa8",
+  "md_chars": 1771
+ },
+ "F2026L01090_2026-08-21_r0_pdf.pdf": {
+  "id": "F2026L01090_2026-08-21_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:15:42.226Z",
+  "file": "raw/frl/F2026L01090/F2026L01090_2026-08-21_r0_pdf.pdf",
+  "bytes": 326080,
+  "sha256": "115ec610905b03c03c71d07e5e4283f844eb9453ad777ec1ba0e2cd1556d3f9f",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.35,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 21980
+   }
+  ],
+  "pdf": {
+   "pages": 17,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 21444,
+   "native_chars": 21978,
+   "native_coverage_vs_poppler": 1.025
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:52.512Z",
+  "md_file": "out/md-after/F2026L01090_2026-08-21_r0_pdf.pdf.md",
+  "md_sha256": "e69c365ea233d615f25b4983c7d623a86887353e2421becd85f322ea2d7e7d14",
+  "md_chars": 21980
+ },
+ "F2016N00003_2016-04-11_r0_epub.epub": {
+  "id": "F2016N00003_2016-04-11_r0_epub.epub",
+  "started_at": "2026-11-12T08:13:28.890Z",
+  "file": "raw/frl/F2016N00003/F2016N00003_2016-04-11_r0_epub.epub",
+  "bytes": 21909,
+  "sha256": "16348949ffb5079d872176ad04865fb6d0af80ed80c74b8ec02fd0d4bf23a971",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.05,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 7135
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:13:29.060Z",
+  "md_file": "out/md-after/F2016N00003_2016-04-11_r0_epub.epub.md",
+  "md_sha256": "e008d64c8dace1a31dbb5be0d4cd3e795ae1ea97f6e3d65877abfe49398599d1",
+  "md_chars": 7135
+ },
+ "F2015L01249_2015-08-11_r0_pdf.pdf": {
+  "id": "F2015L01249_2015-08-11_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:26.198Z",
+  "file": "raw/frl/F2015L01249/F2015L01249_2015-08-11_r0_pdf.pdf",
+  "bytes": 429537,
+  "sha256": "e29a6ede43af5d2431da5e0048fc33c0d6430e7c47e8d586db55141d92053ed7",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.15,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2529
+   }
+  ],
+  "pdf": {
+   "pages": 5,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 2456,
+   "native_chars": 2527,
+   "native_coverage_vs_poppler": 1.029
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:28.625Z",
+  "md_file": "out/md-after/F2015L01249_2015-08-11_r0_pdf.pdf.md",
+  "md_sha256": "d78d231fdd51b6dae723471e3a28124f23d649f5afe4b7e47a7bc5c4fccaf8b1",
+  "md_chars": 2529
+ },
+ "formulas-two-sheets.ods": {
+  "id": "formulas-two-sheets.ods",
+  "started_at": "2026-11-12T08:15:53.734Z",
+  "file": "raw/gallery/formulas-two-sheets.ods",
+  "bytes": 1922,
+  "sha256": "380df294a6d649fa3e42c3a07536151498b417a0dc9f5054b24d839817f63bbc",
+  "ext": ".ods",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.0,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 205
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:53.740Z",
+  "md_file": "out/md-after/formulas-two-sheets.ods.md",
+  "md_sha256": "6dd2c00b7614f072138ab3e9b07067c37fdfd8004419265d419a9586c5adfe65",
+  "md_chars": 205
+ },
+ "F2008B00229_1985-07-29_r0_pdf.pdf": {
+  "id": "F2008B00229_1985-07-29_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:25.560Z",
+  "file": "raw/frl/F2008B00229/F2008B00229_1985-07-29_r0_pdf.pdf",
+  "bytes": 229591,
+  "sha256": "6309561918bfb50f60ba81bad8946e25d946ac3ee23b19d97bcb58c0c0eda32d",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.09,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2648
+   }
+  ],
+  "pdf": {
+   "pages": 2,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 2526,
+   "native_chars": 2646,
+   "native_coverage_vs_poppler": 1.048
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:26.143Z",
+  "md_file": "out/md-after/F2008B00229_1985-07-29_r0_pdf.pdf.md",
+  "md_sha256": "17e76597f167676788716a5965b4727e07eed24c58d6b6374f1219354393a65d",
+  "md_chars": 2648
+ },
+ "C1905A00015_2006-04-20_r0_epub.epub": {
+  "id": "C1905A00015_2006-04-20_r0_epub.epub",
+  "started_at": "2026-11-12T08:11:57.514Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2006-04-20_r0_epub.epub",
+  "bytes": 33756,
+  "sha256": "99e087265448f846e6ed2593817d4cf475712a043d7e1a02b044a04c82396cff",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.05,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 24672
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:11:57.562Z",
+  "md_file": "out/md-after/C1905A00015_2006-04-20_r0_epub.epub.md",
+  "md_sha256": "42ac780db8ee9ac8503901896eea00c7c83ddfa6aaf7298e9b26842dac1b5685",
+  "md_chars": 24672
+ },
+ "F2017L01041_2017-08-16_r0_epub.epub": {
+  "id": "F2017L01041_2017-08-16_r0_epub.epub",
+  "started_at": "2026-11-12T08:14:27.118Z",
+  "file": "raw/frl/F2017L01041/F2017L01041_2017-08-16_r0_epub.epub",
+  "bytes": 25234,
+  "sha256": "eefcf8ad10e45913f2675b20013296910f59f432bc507b4fee986bd114a68354",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1733
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:14:27.162Z",
+  "md_file": "out/md-after/F2017L01041_2017-08-16_r0_epub.epub.md",
+  "md_sha256": "97a337f41311e5e2fbf9b4fd684a084f44cce6f93a413a0ccff98f823e4b1848",
+  "md_chars": 1733
+ },
+ "C1905A00015_1905-12-08_r0_epub.epub": {
+  "id": "C1905A00015_1905-12-08_r0_epub.epub",
+  "started_at": "2026-11-12T08:11:57.341Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_1905-12-08_r0_epub.epub",
+  "bytes": 8192,
+  "sha256": "f97ec6187e595da3cf6463fa730ff1c3758854c93ec14dd91c5c1ce488249dde",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.08,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 11600
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:11:57.419Z",
+  "md_file": "out/md-after/C1905A00015_1905-12-08_r0_epub.epub.md",
+  "md_sha256": "0fa84b4c62675111b839a28fba44ef819ef5ebbcc6dc3e431e6edf5b2de4c2b3",
+  "md_chars": 11600
+ },
+ "C2004A01653_1977-02-28_r0_epub.epub": {
+  "id": "C2004A01653_1977-02-28_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:14.856Z",
+  "file": "raw/frl/C2004A01653/C2004A01653_1977-02-28_r0_epub.epub",
+  "bytes": 4466,
+  "sha256": "2c03d1b06d6f0c2403cc5f13f75d63cbbc0e79daf64ae3845e3ee76f6950290f",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2450
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:14.902Z",
+  "md_file": "out/md-after/C2004A01653_1977-02-28_r0_epub.epub.md",
+  "md_sha256": "4cc0e0ec94ca70ee38a6bd5fa6571228565f411d31266cebee4464e44d3f1aca",
+  "md_chars": 2450
+ },
+ "C2015Q00096_2015-06-18_r0_pdf.pdf": {
+  "id": "C2015Q00096_2015-06-18_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:15.554Z",
+  "file": "raw/frl/C2015Q00096/C2015Q00096_2015-06-18_r0_pdf.pdf",
+  "bytes": 518267,
+  "sha256": "a0521ce7b19e227fe5f4fa67117e9eeac02984693c7289f50c546dc1ca37de6a",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.41,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 35898
+   }
+  ],
+  "pdf": {
+   "pages": 17,
+   "pages_with_image": 2,
+   "kind": "born-digital",
+   "poppler_chars": 32690,
+   "native_chars": 35896,
+   "native_coverage_vs_poppler": 1.098
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:22.978Z",
+  "md_file": "out/md-after/C2015Q00096_2015-06-18_r0_pdf.pdf.md",
+  "md_sha256": "6a3524fc6b5694bbce5779b7446a277faab3123d96ef6a73f6eef7beee54ec49",
+  "md_chars": 35898
+ },
+ "F2015L01249_2015-08-11_r0_epub.epub": {
+  "id": "F2015L01249_2015-08-11_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:26.183Z",
+  "file": "raw/frl/F2015L01249/F2015L01249_2015-08-11_r0_epub.epub",
+  "bytes": 19749,
+  "sha256": "a22fdd7864a2974af5650c1d1cc377f8972ccb5da583a9915074af18064f6328",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1678
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:26.198Z",
+  "md_file": "out/md-after/F2015L01249_2015-08-11_r0_epub.epub.md",
+  "md_sha256": "1c5c936d63a0535f45bea0aba0d954fc9de7755c22f602c56358ee38539a1d87",
+  "md_chars": 1678
+ },
+ "C1912L00118_1912-06-13_r0_word.doc": {
+  "id": "C1912L00118_1912-06-13_r0_word.doc",
+  "started_at": "2026-11-12T08:12:06.754Z",
+  "file": "raw/frl/C1912L00118/C1912L00118_1912-06-13_r0_word.doc",
+  "bytes": 21730,
+  "sha256": "394df3578d59d61494fd48486314fb8ce9b9025781b8ca9b01b9860b0c4e4ca0",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C1912L00118/C1912L00118_1912-06-13_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2618
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:06.768Z",
+  "md_file": "out/md-after/C1912L00118_1912-06-13_r0_word.doc.md",
+  "md_sha256": "7961a4f3406e9bcff662f638c6586f3c822cf2809a3b2be1982a3ea3d3124b7a",
+  "md_chars": 2618,
+  "derived_from": {
+   "source_sha256": "394df3578d59d61494fd48486314fb8ce9b9025781b8ca9b01b9860b0c4e4ca0",
+   "derived_docx_sha256": "08bad2a336c922c3ac3936115f70071b7c819d03c09c5bd41167a2fab9788e23",
+   "derived_bytes": 13630,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "C2004A02554_1981-12-08_r0_epub.epub": {
+  "id": "C2004A02554_1981-12-08_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:15.077Z",
+  "file": "raw/frl/C2004A02554/C2004A02554_1981-12-08_r0_epub.epub",
+  "bytes": 17039,
+  "sha256": "f2a5fd27e9813168ef417b001005a6c919ee6ce413f499052ec455a76048dca9",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 17251
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:15.122Z",
+  "md_file": "out/md-after/C2004A02554_1981-12-08_r0_epub.epub.md",
+  "md_sha256": "913f3ab67a48012141b862c1bdbbd4fa64b7414ad441c41ef5a213b0d73a9b1b",
+  "md_chars": 17251
+ },
+ "C1912L00216_1912-10-23_r0_pdf.pdf": {
+  "id": "C1912L00216_1912-10-23_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:09.643Z",
+  "file": "raw/frl/C1912L00216/C1912L00216_1912-10-23_r0_pdf.pdf",
+  "bytes": 1156356,
+  "sha256": "8181bbfe808a47ac2d5f48764c47c403b04ecc58dc04f3285fa7033c9014b5e5",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.32,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 13349
+   }
+  ],
+  "pdf": {
+   "pages": 7,
+   "pages_with_image": 7,
+   "kind": "scanned-image pages",
+   "poppler_chars": 11804,
+   "native_chars": 13347,
+   "native_coverage_vs_poppler": 1.131
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:10.605Z",
+  "md_file": "out/md-after/C1912L00216_1912-10-23_r0_pdf.pdf.md",
+  "md_sha256": "b885798c095b08cac694062b863a0e8ae7b2a36a9c841e83c2c014052a85a533",
+  "md_chars": 13349
+ },
+ "F2017L01006_2017-08-09_r0_pdf.pdf": {
+  "id": "F2017L01006_2017-08-09_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:14:07.363Z",
+  "file": "raw/frl/F2017L01006/F2017L01006_2017-08-09_r0_pdf.pdf",
+  "bytes": 516839,
+  "sha256": "24b06847a3ef381c0f49053d9ccef9ab18899f7e9d628a1508ed07c47fbdb751",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.19,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2219
+   }
+  ],
+  "pdf": {
+   "pages": 2,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 2085,
+   "native_chars": 2217,
+   "native_coverage_vs_poppler": 1.063
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:14:11.713Z",
+  "md_file": "out/md-after/F2017L01006_2017-08-09_r0_pdf.pdf.md",
+  "md_sha256": "8b0cc3166af37002b7170bb808d48af09e6279e60ec3c4c9b0242242214132f2",
+  "md_chars": 2219
+ },
+ "C1912L00184_1912-09-05_r0_epub.epub": {
+  "id": "C1912L00184_1912-09-05_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:09.536Z",
+  "file": "raw/frl/C1912L00184/C1912L00184_1912-09-05_r0_epub.epub",
+  "bytes": 6128,
+  "sha256": "983f426d942f7e0ba3e817fbdd63d90ba1476884e425bfe9943d65800e76f732",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2714
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:09.552Z",
+  "md_file": "out/md-after/C1912L00184_1912-09-05_r0_epub.epub.md",
+  "md_sha256": "194ab761973436d4a6ebf8508b2827b2c323c879f7319b7784ae8d4239e5c3de",
+  "md_chars": 2714
+ },
+ "F2017L01041_2017-08-16_r0_pdf.pdf": {
+  "id": "F2017L01041_2017-08-16_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:14:27.162Z",
+  "file": "raw/frl/F2017L01041/F2017L01041_2017-08-16_r0_pdf.pdf",
+  "bytes": 518053,
+  "sha256": "a9268b524e000eec730007da6e3ecef33c66e397be562857e6cc31abb96a8b99",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.32,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2011
+   }
+  ],
+  "pdf": {
+   "pages": 2,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 1904,
+   "native_chars": 2009,
+   "native_coverage_vs_poppler": 1.055
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:14:31.030Z",
+  "md_file": "out/md-after/F2017L01041_2017-08-16_r0_pdf.pdf.md",
+  "md_sha256": "fa862c3414b1083ae08775a4bb040384a286d19da27646a17a09cd2d63ecaea2",
+  "md_chars": 2011
+ },
+ "C1908L00095_1908-08-13_r0_pdf.pdf": {
+  "id": "C1908L00095_1908-08-13_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:03.373Z",
+  "file": "raw/frl/C1908L00095/C1908L00095_1908-08-13_r0_pdf.pdf",
+  "bytes": 106334,
+  "sha256": "4e0b3b097e39be711945ae077e29f21c2178e655363f1d1d0c9c778d2f1059b1",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1208
+   }
+  ],
+  "pdf": {
+   "pages": 1,
+   "pages_with_image": 1,
+   "kind": "scanned-image pages",
+   "poppler_chars": 1173,
+   "native_chars": 1206,
+   "native_coverage_vs_poppler": 1.028
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:04.039Z",
+  "md_file": "out/md-after/C1908L00095_1908-08-13_r0_pdf.pdf.md",
+  "md_sha256": "adce40151b87ee85076cc34516398b9ac258713c6317391b8b14ab3ddd1a27e6",
+  "md_chars": 1208
+ },
+ "C1905A00015_2006-04-20_r0_word.doc": {
+  "id": "C1905A00015_2006-04-20_r0_word.doc",
+  "started_at": "2026-11-12T08:11:58.313Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2006-04-20_r0_word.doc",
+  "bytes": 231936,
+  "sha256": "04989ebb85f50243d882f418150191f4431b1f0bf97a4713ec88da07ce498e34",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C1905A00015/C1905A00015_2006-04-20_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.08,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 23721
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:11:58.346Z",
+  "md_file": "out/md-after/C1905A00015_2006-04-20_r0_word.doc.md",
+  "md_sha256": "7e8282b0e4fe97a9cb314572fac4eaa580d086d4b60c0b6ccf6a6783caebb499",
+  "md_chars": 23721,
+  "derived_from": {
+   "source_sha256": "04989ebb85f50243d882f418150191f4431b1f0bf97a4713ec88da07ce498e34",
+   "derived_docx_sha256": "beb45e2b76079c08b284c7a089402401dc45f5bdb531e6d7336d351af5805f9b",
+   "derived_bytes": 53925,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "C1912L00118_1912-06-13_r0_epub.epub": {
+  "id": "C1912L00118_1912-06-13_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:05.272Z",
+  "file": "raw/frl/C1912L00118/C1912L00118_1912-06-13_r0_epub.epub",
+  "bytes": 6558,
+  "sha256": "e8fc638987f11b61f3023d8fe2eb5c6124767743995fcbe1b88bc0c504aba9f3",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.05,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2836
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:05.318Z",
+  "md_file": "out/md-after/C1912L00118_1912-06-13_r0_epub.epub.md",
+  "md_sha256": "720d741e5fd83e912a0a4bbe99cf385011fc99d209eada97a469786946e40b9d",
+  "md_chars": 2836
+ },
+ "F2016L00706_2024-10-29_r0_epub.epub": {
+  "id": "F2016L00706_2024-10-29_r0_epub.epub",
+  "started_at": "2026-11-12T08:13:24.291Z",
+  "file": "raw/frl/F2016L00706/F2016L00706_2024-10-29_r0_epub.epub",
+  "bytes": 35890,
+  "sha256": "bf49aa2994599e7b0bf06bca3c071b81802f8b7db5c0f8180ce5040b76e96e07",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 23749
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:13:24.328Z",
+  "md_file": "out/md-after/F2016L00706_2024-10-29_r0_epub.epub.md",
+  "md_sha256": "b625447e2df272bd6798bd9e8709da8739c99b3d66082afd1b3bdfc92a55ddf5",
+  "md_chars": 23749
+ },
+ "C1908L00037_1908-03-12_r0_epub.epub": {
+  "id": "C1908L00037_1908-03-12_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:00.262Z",
+  "file": "raw/frl/C1908L00037/C1908L00037_1908-03-12_r0_epub.epub",
+  "bytes": 4748,
+  "sha256": "f643a73de95117ace2f0a01d3b0020c75c5af0290d465019163b08fff1327686",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1941
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:00.290Z",
+  "md_file": "out/md-after/C1908L00037_1908-03-12_r0_epub.epub.md",
+  "md_sha256": "f9f955db4aa2ff7a4b199236f1b3467550a9ad4829f9db8469b273498618056a",
+  "md_chars": 1941
+ },
+ "F2008B00229_1985-07-29_r0_epub.epub": {
+  "id": "F2008B00229_1985-07-29_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:25.530Z",
+  "file": "raw/frl/F2008B00229/F2008B00229_1985-07-29_r0_epub.epub",
+  "bytes": 13240,
+  "sha256": "7ac85b262f0e5bd58f24a16daf92fa2908a4a9a4928fa93cc74458ec8299005d",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2423
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:25.559Z",
+  "md_file": "out/md-after/F2008B00229_1985-07-29_r0_epub.epub.md",
+  "md_sha256": "47e8906192eeeee19f152624c2fe85fd4f7f548849db1d69b026189e2e783489",
+  "md_chars": 2423
+ },
+ "F2017L01041_2017-08-16_r0_word.docx": {
+  "id": "F2017L01041_2017-08-16_r0_word.docx",
+  "started_at": "2026-11-12T08:14:31.030Z",
+  "file": "raw/frl/F2017L01041/F2017L01041_2017-08-16_r0_word.docx",
+  "bytes": 67668,
+  "sha256": "7446e438b363de530c76de0bd76b4ba77364dec4f22db7f328b1ff67846d742d",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.11,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1727
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:14:31.238Z",
+  "md_file": "out/md-after/F2017L01041_2017-08-16_r0_word.docx.md",
+  "md_sha256": "fedd3e2adc9f47927f49b4b98bde0e1b835030a45c24d5aa440814d83605570d",
+  "md_chars": 1727
+ },
+ "F2025L00840_2025-07-10_r0_word.docx": {
+  "id": "F2025L00840_2025-07-10_r0_word.docx",
+  "started_at": "2026-11-12T08:15:25.017Z",
+  "file": "raw/frl/F2025L00840/F2025L00840_2025-07-10_r0_word.docx",
+  "bytes": 117034,
+  "sha256": "c11ace81b5ad4ddd1b25570c1ed612ecc71e07e948f4cfe5039a2955072364e9",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.1,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1755
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:25.114Z",
+  "md_file": "out/md-after/F2025L00840_2025-07-10_r0_word.docx.md",
+  "md_sha256": "070a06c7f803252532f25272154379af98a9deeba226cc3de91b399738687215",
+  "md_chars": 1755
+ },
+ "F2006B00779_1981-06-16_r0_pdf.pdf": {
+  "id": "F2006B00779_1981-06-16_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:17.903Z",
+  "file": "raw/frl/F2006B00779/F2006B00779_1981-06-16_r0_pdf.pdf",
+  "bytes": 277866,
+  "sha256": "ffc7787410ddf2a782a55437d1b2dbb65ace80ac71c37b7ebfccb6b2a750c592",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.21,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 36061
+   }
+  ],
+  "pdf": {
+   "pages": 25,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 34927,
+   "native_chars": 36059,
+   "native_coverage_vs_poppler": 1.032
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:18.877Z",
+  "md_file": "out/md-after/F2006B00779_1981-06-16_r0_pdf.pdf.md",
+  "md_sha256": "b11de1098cd7f940f05e00513eeca81f3610b7e8996a2eacdcf9257d3bf9c615",
+  "md_chars": 36061
+ },
+ "F2017L01006_2017-08-09_r0_epub.epub": {
+  "id": "F2017L01006_2017-08-09_r0_epub.epub",
+  "started_at": "2026-11-12T08:14:07.272Z",
+  "file": "raw/frl/F2017L01006/F2017L01006_2017-08-09_r0_epub.epub",
+  "bytes": 25193,
+  "sha256": "d2b2749cfd060527373ce5e49da9a35432581ccac301cc119c4c3e71fd298991",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.09,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1909
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:14:07.363Z",
+  "md_file": "out/md-after/F2017L01006_2017-08-09_r0_epub.epub.md",
+  "md_sha256": "4677e4e691ee2050ba30b0eb663818c3faa731ed2006cf00599476a42b8d2f15",
+  "md_chars": 1909
+ },
+ "F2006B00779_1981-06-16_r0_word.doc": {
+  "id": "F2006B00779_1981-06-16_r0_word.doc",
+  "started_at": "2026-11-12T08:12:18.877Z",
+  "file": "raw/frl/F2006B00779/F2006B00779_1981-06-16_r0_word.doc",
+  "bytes": 174081,
+  "sha256": "283dcd88e04e290dabbd2c72fbf269a36ecac1880b0f435ff3362f04aa1c6872",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/F2006B00779/F2006B00779_1981-06-16_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 31501
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:18.912Z",
+  "md_file": "out/md-after/F2006B00779_1981-06-16_r0_word.doc.md",
+  "md_sha256": "0754ca89ed9791f6154f110d994245cb02b58be7b1f5c56c043360a083ca77f6",
+  "md_chars": 31501,
+  "derived_from": {
+   "source_sha256": "283dcd88e04e290dabbd2c72fbf269a36ecac1880b0f435ff3362f04aa1c6872",
+   "derived_docx_sha256": "903583d62fbd0eab4155a07eb0adc7e587cd2fef161d98bc88b2989b7fce90f7",
+   "derived_bytes": 48995,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "F2006B00779_1981-06-16_r0_epub.epub": {
+  "id": "F2006B00779_1981-06-16_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:17.845Z",
+  "file": "raw/frl/F2006B00779/F2006B00779_1981-06-16_r0_epub.epub",
+  "bytes": 28224,
+  "sha256": "0543bdddf1d65ca23318431fea379682d1dcce567799a19d48c5487a590664aa",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 32557
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:17.870Z",
+  "md_file": "out/md-after/F2006B00779_1981-06-16_r0_epub.epub.md",
+  "md_sha256": "babddd1ff903d6a1f7e649c9bb31329fd54f2653fc96f9735d596e87b05790a8",
+  "md_chars": 32557
+ },
+ "C2004A02426_1981-05-25_r0_word.docx": {
+  "id": "C2004A02426_1981-05-25_r0_word.docx",
+  "started_at": "2026-11-12T08:12:15.066Z",
+  "file": "raw/frl/C2004A02426/C2004A02426_1981-05-25_r0_word.docx",
+  "bytes": 62209,
+  "sha256": "5ab8b2fdb119a11bd815ca34a9b7c614d2ed7d3cdbb9c81e95298a8cf9d979eb",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 3322
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:15.088Z",
+  "md_file": "out/md-after/C2004A02426_1981-05-25_r0_word.docx.md",
+  "md_sha256": "9e4b26ffea5e994522d714945f76197a0b7f44e774ab90d743aaa6b0d21b5d7a",
+  "md_chars": 3322
+ },
+ "F2006B00783_1980-03-27_r0_epub.epub": {
+  "id": "F2006B00783_1980-03-27_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:18.912Z",
+  "file": "raw/frl/F2006B00783/F2006B00783_1980-03-27_r0_epub.epub",
+  "bytes": 7946,
+  "sha256": "288ed7e3db7dd3015c73cda578fb159c195b4ec2939f7ba3884ebe17f94ee847",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 10374
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:18.964Z",
+  "md_file": "out/md-after/F2006B00783_1980-03-27_r0_epub.epub.md",
+  "md_sha256": "6948c577ed5644d7d18d29783f36327e66f0439e7ad2c310b7842d5f97a8cc6d",
+  "md_chars": 10374
+ },
+ "C2015Q00271_2015-06-18_r0_word.doc": {
+  "id": "C2015Q00271_2015-06-18_r0_word.doc",
+  "started_at": "2026-11-12T08:12:16.691Z",
+  "file": "raw/frl/C2015Q00271/C2015Q00271_2015-06-18_r0_word.doc",
+  "bytes": 115712,
+  "sha256": "2106766700853321b1fe39858707019e494a066edcca1526eefe9057e9d36210",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C2015Q00271/C2015Q00271_2015-06-18_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1554
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:16.700Z",
+  "md_file": "out/md-after/C2015Q00271_2015-06-18_r0_word.doc.md",
+  "md_sha256": "4d12fb1bd5a3332a0b53ce2790bfc013393b1eca92f4b6a54f3d31316bb84091",
+  "md_chars": 1554,
+  "derived_from": {
+   "source_sha256": "2106766700853321b1fe39858707019e494a066edcca1526eefe9057e9d36210",
+   "derived_docx_sha256": "fab54e843443f8ffbc1310a152b78afda64fcace370ff1dcb77a71bdf48c48f5",
+   "derived_bytes": 46486,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "C1913L00032_1913-02-05_r0_word.doc": {
+  "id": "C1913L00032_1913-02-05_r0_word.doc",
+  "started_at": "2026-11-12T08:12:11.032Z",
+  "file": "raw/frl/C1913L00032/C1913L00032_1913-02-05_r0_word.doc",
+  "bytes": 47360,
+  "sha256": "212a1780094435887acec24c144af5dd2e936fe5878102235b6494b1b3e26313",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C1913L00032/C1913L00032_1913-02-05_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 11664
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:11.074Z",
+  "md_file": "out/md-after/C1913L00032_1913-02-05_r0_word.doc.md",
+  "md_sha256": "dc784d7d82158834cfcfcd6a2ce2a332f2d9f35198ae59c9de7d1642f922d760",
+  "md_chars": 11664,
+  "derived_from": {
+   "source_sha256": "212a1780094435887acec24c144af5dd2e936fe5878102235b6494b1b3e26313",
+   "derived_docx_sha256": "7aa60aa30ed50885fd6ac176eb05438072dc5928f69dbde40848ccdc8307f19d",
+   "derived_bytes": 23483,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "F2006B00783_1980-03-27_r0_word.docx": {
+  "id": "F2006B00783_1980-03-27_r0_word.docx",
+  "started_at": "2026-11-12T08:12:18.965Z",
+  "file": "raw/frl/F2006B00783/F2006B00783_1980-03-27_r0_word.docx",
+  "bytes": 21776,
+  "sha256": "6b4821b3f1e53a7d72632dc4d94869ea140fe0e8ca23595c44348fc1c2d29959",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 10556
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:18.978Z",
+  "md_file": "out/md-after/F2006B00783_1980-03-27_r0_word.docx.md",
+  "md_sha256": "e3ca4e753e97c1cbc1d3132033cae530bbcf4339188bb91cb0ace53d5dd6c039",
+  "md_chars": 10556
+ },
+ "C1908L00095_1908-08-13_r0_word.doc": {
+  "id": "C1908L00095_1908-08-13_r0_word.doc",
+  "started_at": "2026-11-12T08:12:04.039Z",
+  "file": "raw/frl/C1908L00095/C1908L00095_1908-08-13_r0_word.doc",
+  "bytes": 23425,
+  "sha256": "4ddf76d65fa92cb529728aabf9e3c2016d300877a92c426f61b27f69281ab84d",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C1908L00095/C1908L00095_1908-08-13_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.05,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1173
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:04.048Z",
+  "md_file": "out/md-after/C1908L00095_1908-08-13_r0_word.doc.md",
+  "md_sha256": "c2d1858f1e8a3e440b234cfb0456dd23a9e0fff1e2b37fcd53b6e8985d2cc238",
+  "md_chars": 1173,
+  "derived_from": {
+   "source_sha256": "4ddf76d65fa92cb529728aabf9e3c2016d300877a92c426f61b27f69281ab84d",
+   "derived_docx_sha256": "41f67ea2725e5ad0a9d79e19b858b96aafefbe2914064637f3dc2a80392bdaa4",
+   "derived_bytes": 11887,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "cpi-sep-2026_640101.xlsx": {
+  "id": "cpi-sep-2026_640101.xlsx",
+  "started_at": "2026-11-12T08:15:53.710Z",
+  "file": "raw/abs/cpi-sep-2026_640101.xlsx",
+  "bytes": 53911,
+  "sha256": "756e3e5a1bf286e2edb51e20b730002c74eeca772620ac34f483359b366bf77e",
+  "ext": ".xlsx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 16156
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:53.727Z",
+  "md_file": "out/md-after/cpi-sep-2026_640101.xlsx.md",
+  "md_sha256": "642b40b65a75400ce806307d910203c41c5384d45b1961fb8e823aedc3326da8",
+  "md_chars": 16156
+ },
+ "F2026N00249_2026-04-09_r0_pdf.pdf": {
+  "id": "F2026N00249_2026-04-09_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:15:52.645Z",
+  "file": "raw/frl/F2026N00249/F2026N00249_2026-04-09_r0_pdf.pdf",
+  "bytes": 240737,
+  "sha256": "f238236a06e2c49e3643b38dc1fb348b448e9f932fe7011ff3cfcf462378d947",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.14,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 3345
+   }
+  ],
+  "pdf": {
+   "pages": 6,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 3294,
+   "native_chars": 3343,
+   "native_coverage_vs_poppler": 1.015
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:53.378Z",
+  "md_file": "out/md-after/F2026N00249_2026-04-09_r0_pdf.pdf.md",
+  "md_sha256": "0e5ef9f02e0cea001ca171c3ba6b4593743310a39d0c1db772d41e516c31a9eb",
+  "md_chars": 3345
+ },
+ "F2006L01731_2006-06-05_r0_pdf.pdf": {
+  "id": "F2006L01731_2006-06-05_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:23.034Z",
+  "file": "raw/frl/F2006L01731/F2006L01731_2006-06-05_r0_pdf.pdf",
+  "bytes": 228399,
+  "sha256": "c30060c4054bf5b111be52a3c8f1444a94812db63ab52c4aef67394ee7524ef9",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.09,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 622
+   }
+  ],
+  "pdf": {
+   "pages": 1,
+   "pages_with_image": 1,
+   "kind": "scanned-image pages",
+   "poppler_chars": 571,
+   "native_chars": 620,
+   "native_coverage_vs_poppler": 1.086
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:23.670Z",
+  "md_file": "out/md-after/F2006L01731_2006-06-05_r0_pdf.pdf.md",
+  "md_sha256": "c37ca60926fc8b31332f060fb9b2c7f350f0097aca59ffaecce4c22f3864c7e3",
+  "md_chars": 622
+ },
+ "C1905A00015_1905-12-08_r0_word.docx": {
+  "id": "C1905A00015_1905-12-08_r0_word.docx",
+  "started_at": "2026-11-12T08:11:57.364Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_1905-12-08_r0_word.docx",
+  "bytes": 25972,
+  "sha256": "83dc8481a6f0ffd47b3c3042b5890514aa7f17d2571f173ae4ae5e3ce97c9bdc",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.06,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 11864
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:11:57.421Z",
+  "md_file": "out/md-after/C1905A00015_1905-12-08_r0_word.docx.md",
+  "md_sha256": "4d2197289c44f1d00b07dde18a86e7146c3c4dab3a6f517b9d5d69e32619096a",
+  "md_chars": 11864
+ },
+ "F2016N00003_2026-04-10_r1_word.docx": {
+  "id": "F2016N00003_2026-04-10_r1_word.docx",
+  "started_at": "2026-11-12T08:14:07.135Z",
+  "file": "raw/frl/F2016N00003/F2016N00003_2026-04-10_r1_word.docx",
+  "bytes": 111047,
+  "sha256": "b51292d2cc875695868ba3f928a72f2fbae584cfd2d96d63e7e94053e6a2dc63",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 12018
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:14:07.272Z",
+  "md_file": "out/md-after/F2016N00003_2026-04-10_r1_word.docx.md",
+  "md_sha256": "661d5fda966c6dc5dfed9f09c1c26751173d2ca962d01bc685e8d599e06557b4",
+  "md_chars": 12018
+ },
+ "F2020L00098_2020-02-07_r0_word.docx": {
+  "id": "F2020L00098_2020-02-07_r0_word.docx",
+  "started_at": "2026-11-12T08:15:10.211Z",
+  "file": "raw/frl/F2020L00098/F2020L00098_2020-02-07_r0_word.docx",
+  "bytes": 105410,
+  "sha256": "ffd89a4aea1453e0afc053d46a0d1cc432ba0850eaa37c1fe266519760d11d49",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.06,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1709
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:10.356Z",
+  "md_file": "out/md-after/F2020L00098_2020-02-07_r0_word.docx.md",
+  "md_sha256": "3e7697024294659ab20d65fb9f3a740add7e40515bba945a9b33524356e48993",
+  "md_chars": 1709
+ },
+ "C1909L00121_1909-10-08_r0_pdf.pdf": {
+  "id": "C1909L00121_1909-10-08_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:04.386Z",
+  "file": "raw/frl/C1909L00121/C1909L00121_1909-10-08_r0_pdf.pdf",
+  "bytes": 94651,
+  "sha256": "c4f9fb179a75cb0ecbafe986bf9415c55893d7b3101f03a8c55f2f44ae46f7f1",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.07,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1463
+   }
+  ],
+  "pdf": {
+   "pages": 1,
+   "pages_with_image": 1,
+   "kind": "scanned-image pages",
+   "poppler_chars": 1454,
+   "native_chars": 1460,
+   "native_coverage_vs_poppler": 1.004
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:05.246Z",
+  "md_file": "out/md-after/C1909L00121_1909-10-08_r0_pdf.pdf.md",
+  "md_sha256": "3b2c08e1b70667bfe6a3dd5d802a1799de312b3a81ce31093c15e5c0d43ed8f3",
+  "md_chars": 1463
+ },
+ "F2017L01006_2017-08-17_r0_word.docx": {
+  "id": "F2017L01006_2017-08-17_r0_word.docx",
+  "started_at": "2026-11-12T08:14:26.950Z",
+  "file": "raw/frl/F2017L01006/F2017L01006_2017-08-17_r0_word.docx",
+  "bytes": 124469,
+  "sha256": "7a99be6f3627c3ba72272319e2f0901305f4ee5905767ca2590710df387c2fd1",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.17,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 8239
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:14:27.118Z",
+  "md_file": "out/md-after/F2017L01006_2017-08-17_r0_word.docx.md",
+  "md_sha256": "10464cf68c964f3e276214dbf7929d591769a20dbd97f7a8d7666ac6ab2711a0",
+  "md_chars": 8239
+ },
+ "C2004A02426_1981-05-25_r0_epub.epub": {
+  "id": "C2004A02426_1981-05-25_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:14.982Z",
+  "file": "raw/frl/C2004A02426/C2004A02426_1981-05-25_r0_epub.epub",
+  "bytes": 12540,
+  "sha256": "6a6c1879d4b76883bd9e9863ca4eb089d6a6f4b364895b2c23d8861dd39c1b5b",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 3363
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:15.006Z",
+  "md_file": "out/md-after/C2004A02426_1981-05-25_r0_epub.epub.md",
+  "md_sha256": "edaf7b2aadf6c1f4db8fc296c64192420fe9b2e22c06aa4c884efbaf48dd1567",
+  "md_chars": 3363
+ },
+ "C1912L00227_1912-11-27_r0_word.doc": {
+  "id": "C1912L00227_1912-11-27_r0_word.doc",
+  "started_at": "2026-11-12T08:12:10.597Z",
+  "file": "raw/frl/C1912L00227/C1912L00227_1912-11-27_r0_word.doc",
+  "bytes": 55707,
+  "sha256": "babb3d1a54d207c5f0068df7739106ffea8574f9883fabbe7ec3056abad57039",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C1912L00227/C1912L00227_1912-11-27_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 12138
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:10.625Z",
+  "md_file": "out/md-after/C1912L00227_1912-11-27_r0_word.doc.md",
+  "md_sha256": "9f8a6ad5cf1b82f056b9936cfa1bebe1fa6a27cab6620b0e469562e265df4d91",
+  "md_chars": 12138,
+  "derived_from": {
+   "source_sha256": "babb3d1a54d207c5f0068df7739106ffea8574f9883fabbe7ec3056abad57039",
+   "derived_docx_sha256": "513984130f20278a2e5dd262db922c08d90a3a702c7b1aa0f4d9d6478ad1e0bb",
+   "derived_bytes": 28928,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "C1913L00033_1913-02-05_r0_pdf.pdf": {
+  "id": "C1913L00033_1913-02-05_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:11.158Z",
+  "file": "raw/frl/C1913L00033/C1913L00033_1913-02-05_r0_pdf.pdf",
+  "bytes": 383257,
+  "sha256": "e4a2538088ed87ce3658678a536f025f118586435ab3f28579b93c146b20c66e",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.42,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 16665
+   }
+  ],
+  "pdf": {
+   "pages": 8,
+   "pages_with_image": 8,
+   "kind": "scanned-image pages",
+   "poppler_chars": 18264,
+   "native_chars": 16663,
+   "native_coverage_vs_poppler": 0.912
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:14.810Z",
+  "md_file": "out/md-after/C1913L00033_1913-02-05_r0_pdf.pdf.md",
+  "md_sha256": "a937276e6c570ab6accb1007df53d5ed47407c8e12b2bd574f7469bf248a5ec6",
+  "md_chars": 16665
+ },
+ "C1920A00033_1920-10-11_r0_epub.epub": {
+  "id": "C1920A00033_1920-10-11_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:12.606Z",
+  "file": "raw/frl/C1920A00033/C1920A00033_1920-10-11_r0_epub.epub",
+  "bytes": 4905,
+  "sha256": "af600f8794af1430a44b33ba8c85f808dfe37aaab04cb664cfa5f4e3a79c699f",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2884
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:12.635Z",
+  "md_file": "out/md-after/C1920A00033_1920-10-11_r0_epub.epub.md",
+  "md_sha256": "097c9efa91e268a8c42b8725cf460822dafdf3067e48cecbfd4c261e2a7cc79d",
+  "md_chars": 2884
+ },
+ "C1912L00184_1912-09-05_r0_pdf.pdf": {
+  "id": "C1912L00184_1912-09-05_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:09.553Z",
+  "file": "raw/frl/C1912L00184/C1912L00184_1912-09-05_r0_pdf.pdf",
+  "bytes": 130709,
+  "sha256": "965084c4f551e1c02e7a47ba3a08337285eebb0b5b717447ccc00f35461edc92",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.08,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2767
+   }
+  ],
+  "pdf": {
+   "pages": 2,
+   "pages_with_image": 2,
+   "kind": "scanned-image pages",
+   "poppler_chars": 2815,
+   "native_chars": 2765,
+   "native_coverage_vs_poppler": 0.982
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:11.032Z",
+  "md_file": "out/md-after/C1912L00184_1912-09-05_r0_pdf.pdf.md",
+  "md_sha256": "7d883732e70d85c4ed0c91f454ccd626d6acb6a8ae71c1bbd2ef116895acdbea",
+  "md_chars": 2767
+ },
+ "F2015L02028_2015-12-16_r0_epub.epub": {
+  "id": "F2015L02028_2015-12-16_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:28.682Z",
+  "file": "raw/frl/F2015L02028/F2015L02028_2015-12-16_r0_epub.epub",
+  "bytes": 23412,
+  "sha256": "0bf7d692b2fc5358466dff20e1c8318689920f37f34ca3c1289ca289bfc603e3",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 8781
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:28.689Z",
+  "md_file": "out/md-after/F2015L02028_2015-12-16_r0_epub.epub.md",
+  "md_sha256": "ebfa24f095c0aec0b664d8d7c2efdda773265fcc77e64bf54b7cc30d0291556d",
+  "md_chars": 8781
+ },
+ "F2026N00249_2026-04-09_r0_epub.epub": {
+  "id": "F2026N00249_2026-04-09_r0_epub.epub",
+  "started_at": "2026-11-12T08:15:52.633Z",
+  "file": "raw/frl/F2026N00249/F2026N00249_2026-04-09_r0_epub.epub",
+  "bytes": 20960,
+  "sha256": "b144bc0849dc1cd58e7817699929d890f374c94208be44c7bd531ce4e8aed0a0",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2366
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:52.644Z",
+  "md_file": "out/md-after/F2026N00249_2026-04-09_r0_epub.epub.md",
+  "md_sha256": "627bfc83352f3da3536bfc3af17a797497ec406e3b502c91313bd1363ff26ca4",
+  "md_chars": 2366
+ },
+ "C2004A01653_1977-02-28_r0_word.docx": {
+  "id": "C2004A01653_1977-02-28_r0_word.docx",
+  "started_at": "2026-11-12T08:12:14.974Z",
+  "file": "raw/frl/C2004A01653/C2004A01653_1977-02-28_r0_word.docx",
+  "bytes": 21856,
+  "sha256": "a9c49039cceb7b1682e1b2013566a6c33e9369e9647cac6b06eefbe31bd4cb42",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2550
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:15.066Z",
+  "md_file": "out/md-after/C2004A01653_1977-02-28_r0_word.docx.md",
+  "md_sha256": "b79923070ff411644084716489fc8245c3ec89d03a5ec47dff5537f622bc6a40",
+  "md_chars": 2550
+ },
+ "C1946A00074_1946-12-14_r0_epub.epub": {
+  "id": "C1946A00074_1946-12-14_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:13.842Z",
+  "file": "raw/frl/C1946A00074/C1946A00074_1946-12-14_r0_epub.epub",
+  "bytes": 4110,
+  "sha256": "27c897a1f68cbef7eca8ab657cdd275f938d476c1948f4d7bb83e3485be29d1e",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 787
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:13.869Z",
+  "md_file": "out/md-after/C1946A00074_1946-12-14_r0_epub.epub.md",
+  "md_sha256": "db95114349dce93e8d3f5969eb6779cc4a28e1974dde6b800290bb1d26371e61",
+  "md_chars": 787
+ },
+ "C1905A00015_1905-12-08_r0_pdf.pdf": {
+  "id": "C1905A00015_1905-12-08_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:11:57.341Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_1905-12-08_r0_pdf.pdf",
+  "bytes": 345340,
+  "sha256": "69071460ef8694346214381c9d672d9961e0e3f82a917fd62de9ca6eefa4e0d4",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.16,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 12413
+   }
+  ],
+  "pdf": {
+   "pages": 5,
+   "pages_with_image": 5,
+   "kind": "scanned-image pages",
+   "poppler_chars": 11948,
+   "native_chars": 12411,
+   "native_coverage_vs_poppler": 1.039
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:00.210Z",
+  "md_file": "out/md-after/C1905A00015_1905-12-08_r0_pdf.pdf.md",
+  "md_sha256": "0d45c2d841d14e79e1554189b001e0c65658eb95f6a5aa6530ab4b30517c0f7b",
+  "md_chars": 12413
+ },
+ "C1912L00216_1912-10-23_r0_epub.epub": {
+  "id": "C1912L00216_1912-10-23_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:09.622Z",
+  "file": "raw/frl/C1912L00216/C1912L00216_1912-10-23_r0_epub.epub",
+  "bytes": 16430,
+  "sha256": "95df7ef8bb19d549b1fb524909b19e9b0b6f422f9adbc2bc65ebd308a45cd9e0",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 14510
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:09.643Z",
+  "md_file": "out/md-after/C1912L00216_1912-10-23_r0_epub.epub.md",
+  "md_sha256": "0d8bf349f43ec838914664d88e6710337bedae0d4de8175ac00585560ab10e53",
+  "md_chars": 14510
+ },
+ "C1912L00118_1912-06-13_r0_pdf.pdf": {
+  "id": "C1912L00118_1912-06-13_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:05.318Z",
+  "file": "raw/frl/C1912L00118/C1912L00118_1912-06-13_r0_pdf.pdf",
+  "bytes": 160519,
+  "sha256": "90f2004bcd79ccec069a8d5c01b37ba85ec93ae8c7ebffa181f8e5fcebf085e1",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.08,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2833
+   }
+  ],
+  "pdf": {
+   "pages": 2,
+   "pages_with_image": 2,
+   "kind": "scanned-image pages",
+   "poppler_chars": 2888,
+   "native_chars": 2831,
+   "native_coverage_vs_poppler": 0.98
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:06.754Z",
+  "md_file": "out/md-after/C1912L00118_1912-06-13_r0_pdf.pdf.md",
+  "md_sha256": "ce0a48b06b1589993f9c2d5ff4ac609ad00c1f10375312e4996126ec29ebb8c3",
+  "md_chars": 2833
+ },
+ "C1912L00184_1912-09-05_r0_word.doc": {
+  "id": "C1912L00184_1912-09-05_r0_word.doc",
+  "started_at": "2026-11-12T08:12:09.599Z",
+  "file": "raw/frl/C1912L00184/C1912L00184_1912-09-05_r0_word.doc",
+  "bytes": 26715,
+  "sha256": "d59227e46378a58eb36e54ac35ff6241052e090bc2302f8de9307a83ac7b36e1",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C1912L00184/C1912L00184_1912-09-05_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.0,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2454
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:09.622Z",
+  "md_file": "out/md-after/C1912L00184_1912-09-05_r0_word.doc.md",
+  "md_sha256": "f6a5d98d3fb96616457dfff5aae334d8cacc322e4bc9be3100f7584bdd7e44f8",
+  "md_chars": 2454,
+  "derived_from": {
+   "source_sha256": "d59227e46378a58eb36e54ac35ff6241052e090bc2302f8de9307a83ac7b36e1",
+   "derived_docx_sha256": "a2d4c79b9e045b7afaf8f66b5df667035a3ec694fe44accbd4a225e5c3460301",
+   "derived_bytes": 12320,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "F2005L03411_2009-11-14_r0_epub.epub": {
+  "id": "F2005L03411_2009-11-14_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:17.214Z",
+  "file": "raw/frl/F2005L03411/F2005L03411_2009-11-14_r0_epub.epub",
+  "bytes": 18142,
+  "sha256": "9e184e9c8f31d574a400003df9587a9c1917eb7345221a67fe4ea2f15f90734e",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 7050
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:17.225Z",
+  "md_file": "out/md-after/F2005L03411_2009-11-14_r0_epub.epub.md",
+  "md_sha256": "d854b42b5e9fbe41fe88bcd7fe436c86119e231271341e43330ad4162c08332c",
+  "md_chars": 7050
+ },
+ "F2008B00221_1983-02-16_r0_pdf.pdf": {
+  "id": "F2008B00221_1983-02-16_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:23.796Z",
+  "file": "raw/frl/F2008B00221/F2008B00221_1983-02-16_r0_pdf.pdf",
+  "bytes": 240017,
+  "sha256": "03f1cd7d5f16fe3f56b00bd88ec90e587c3771f72df3dd8bccf6a980141591dc",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.09,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 12249
+   }
+  ],
+  "pdf": {
+   "pages": 5,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 11923,
+   "native_chars": 12247,
+   "native_coverage_vs_poppler": 1.027
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:24.533Z",
+  "md_file": "out/md-after/F2008B00221_1983-02-16_r0_pdf.pdf.md",
+  "md_sha256": "a0ab2effdd8cc762ce1eccd958f9d947d591753ff24aba2afe5fbe65bebd6ebd",
+  "md_chars": 12249
+ },
+ "C2004A01653_1977-02-28_r0_pdf.pdf": {
+  "id": "C2004A01653_1977-02-28_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:14.902Z",
+  "file": "raw/frl/C2004A01653/C2004A01653_1977-02-28_r0_pdf.pdf",
+  "bytes": 64871,
+  "sha256": "b058f6a3d3c5e78748805cb655826f3d1957554bc0dc0a65c1b9486da47721bf",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.1,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2868
+   }
+  ],
+  "pdf": {
+   "pages": 2,
+   "pages_with_image": 2,
+   "kind": "scanned-image pages",
+   "poppler_chars": 2831,
+   "native_chars": 2866,
+   "native_coverage_vs_poppler": 1.012
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:15.462Z",
+  "md_file": "out/md-after/C2004A01653_1977-02-28_r0_pdf.pdf.md",
+  "md_sha256": "883957fa896ed9352c65bd7a2c31da98063f71804cb13f783291cf34fac70389",
+  "md_chars": 2868
+ },
+ "F2024L01356_2024-10-28_r0_epub.epub": {
+  "id": "F2024L01356_2024-10-28_r0_epub.epub",
+  "started_at": "2026-11-12T08:15:20.485Z",
+  "file": "raw/frl/F2024L01356/F2024L01356_2024-10-28_r0_epub.epub",
+  "bytes": 22809,
+  "sha256": "bfddc91903ab810a5223cb008a756e3d0eeb07c71cb91d3160614cb519c02544",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2420
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:20.522Z",
+  "md_file": "out/md-after/F2024L01356_2024-10-28_r0_epub.epub.md",
+  "md_sha256": "e7f6cf226148e8365803c2d7555f2152a0cec38827ebabdb408ef6e3ba6e2dd9",
+  "md_chars": 2420
+ },
+ "C1946A00074_1946-12-14_r0_word.docx": {
+  "id": "C1946A00074_1946-12-14_r0_word.docx",
+  "started_at": "2026-11-12T08:12:14.295Z",
+  "file": "raw/frl/C1946A00074/C1946A00074_1946-12-14_r0_word.docx",
+  "bytes": 19127,
+  "sha256": "245bfe82e50281f5df3312de437a10eae5638a949f1d6f0552a83fa52271d935",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 823
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:14.325Z",
+  "md_file": "out/md-after/C1946A00074_1946-12-14_r0_word.docx.md",
+  "md_sha256": "d6920bf4f2487662d72ae215323e320ab3266f51388f8e3d729343e5273d40c6",
+  "md_chars": 823
+ },
+ "C1908L00076_1908-06-22_r0_word.doc": {
+  "id": "C1908L00076_1908-06-22_r0_word.doc",
+  "started_at": "2026-11-12T08:12:03.290Z",
+  "file": "raw/frl/C1908L00076/C1908L00076_1908-06-22_r0_word.doc",
+  "bytes": 20932,
+  "sha256": "dfc15892aa88e95931c47dada0844f465e5ffdda4253a3d9d67c0e44d074f242",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C1908L00076/C1908L00076_1908-06-22_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1823
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:03.314Z",
+  "md_file": "out/md-after/C1908L00076_1908-06-22_r0_word.doc.md",
+  "md_sha256": "9ad34e137471568dd85e4eeb8f2ac5040ee9fba436ff7c02b34986abb98dc852",
+  "md_chars": 1823,
+  "derived_from": {
+   "source_sha256": "dfc15892aa88e95931c47dada0844f465e5ffdda4253a3d9d67c0e44d074f242",
+   "derived_docx_sha256": "bdc510332c65b2d877e119737a12cd1d8cf33d842a60544b951d5a5c6a555a7e",
+   "derived_bytes": 11751,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "C1949A00034_1949-07-12_r0_pdf.pdf": {
+  "id": "C1949A00034_1949-07-12_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:14.413Z",
+  "file": "raw/frl/C1949A00034/C1949A00034_1949-07-12_r0_pdf.pdf",
+  "bytes": 129946,
+  "sha256": "3342f1964df2e54ebafed76840ce402bd6d4a0d3147056c11b6b41f32d999e50",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.06,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2356
+   }
+  ],
+  "pdf": {
+   "pages": 2,
+   "pages_with_image": 2,
+   "kind": "scanned-image pages",
+   "poppler_chars": 2328,
+   "native_chars": 2354,
+   "native_coverage_vs_poppler": 1.011
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:14.982Z",
+  "md_file": "out/md-after/C1949A00034_1949-07-12_r0_pdf.pdf.md",
+  "md_sha256": "c4ff731233a71e862daf024abef7c1b235032d5782ed1daef0ddb0e43ab9000f",
+  "md_chars": 2356
+ },
+ "C1908L00066_1908-05-29_r0_epub.epub": {
+  "id": "C1908L00066_1908-05-29_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:01.415Z",
+  "file": "raw/frl/C1908L00066/C1908L00066_1908-05-29_r0_epub.epub",
+  "bytes": 4463,
+  "sha256": "7b2da08a07fb15c2c478d8f7a78e692dbd7f03886f82662f3eef01afa92daecd",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1290
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:01.426Z",
+  "md_file": "out/md-after/C1908L00066_1908-05-29_r0_epub.epub.md",
+  "md_sha256": "fc5748825b7160d28b98ce902c8d82062fcece5d1b08fc11743cb492ca8b1bd9",
+  "md_chars": 1290
+ },
+ "C1930A00018_1930-07-21_r0_epub.epub": {
+  "id": "C1930A00018_1930-07-21_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:13.353Z",
+  "file": "raw/frl/C1930A00018/C1930A00018_1930-07-21_r0_epub.epub",
+  "bytes": 3919,
+  "sha256": "9438d218f68aae0c9ceee4fb1c0722e1594a8bc6851fa276792cfe87843738d2",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 702
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:13.398Z",
+  "md_file": "out/md-after/C1930A00018_1930-07-21_r0_epub.epub.md",
+  "md_sha256": "14a260e7ffafe323502492fa5b70226b4b64f2c0fc0eaa19e1dd0a4a8ecea3b1",
+  "md_chars": 702
+ },
+ "C2015Q00271_2015-06-18_r0_pdf.pdf": {
+  "id": "C2015Q00271_2015-06-18_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:16.584Z",
+  "file": "raw/frl/C2015Q00271/C2015Q00271_2015-06-18_r0_pdf.pdf",
+  "bytes": 670656,
+  "sha256": "d7b32b4d91582f03bbd0da976331e0a0ab523ae494a4856245bd2d54806a7c12",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.18,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1490
+   }
+  ],
+  "pdf": {
+   "pages": 1,
+   "pages_with_image": 1,
+   "kind": "scanned-image pages",
+   "poppler_chars": 1411,
+   "native_chars": 1488,
+   "native_coverage_vs_poppler": 1.055
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:17.542Z",
+  "md_file": "out/md-after/C2015Q00271_2015-06-18_r0_pdf.pdf.md",
+  "md_sha256": "645cccb6dbc8aa6a4a1f2a67c35e92d6565e87963bfcd3a8f1e0328d26a4540d",
+  "md_chars": 1490
+ },
+ "C1912L00227_1912-11-27_r0_pdf.pdf": {
+  "id": "C1912L00227_1912-11-27_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:10.051Z",
+  "file": "raw/frl/C1912L00227/C1912L00227_1912-11-27_r0_pdf.pdf",
+  "bytes": 330871,
+  "sha256": "6d8df273c31ae72f7d5b1f9043dc9bb56ccd95b31d5f187946a9ed9a581a0aed",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.22,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 12009
+   }
+  ],
+  "pdf": {
+   "pages": 5,
+   "pages_with_image": 5,
+   "kind": "scanned-image pages",
+   "poppler_chars": 11844,
+   "native_chars": 12007,
+   "native_coverage_vs_poppler": 1.014
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:12.588Z",
+  "md_file": "out/md-after/C1912L00227_1912-11-27_r0_pdf.pdf.md",
+  "md_sha256": "f37187246dff7b251c666aca86e5cd12b5bc4940ff54129209f341df034ecf2b",
+  "md_chars": 12009
+ },
+ "C1908L00076_1908-06-22_r0_pdf.pdf": {
+  "id": "C1908L00076_1908-06-22_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:02.308Z",
+  "file": "raw/frl/C1908L00076/C1908L00076_1908-06-22_r0_pdf.pdf",
+  "bytes": 106232,
+  "sha256": "4cde0c689cf978ab2d521c9ec5240834da5f577331e01796df20687497f48aff",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.07,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1850
+   }
+  ],
+  "pdf": {
+   "pages": 1,
+   "pages_with_image": 1,
+   "kind": "scanned-image pages",
+   "poppler_chars": 1824,
+   "native_chars": 1848,
+   "native_coverage_vs_poppler": 1.013
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:03.289Z",
+  "md_file": "out/md-after/C1908L00076_1908-06-22_r0_pdf.pdf.md",
+  "md_sha256": "7c8d44c378d8290124f45a88d4d72d29992f5922644a0cbe4244dc35d96c5008",
+  "md_chars": 1850
+ },
+ "quoted-multiline-unicode.csv": {
+  "id": "quoted-multiline-unicode.csv",
+  "started_at": "2026-11-12T08:15:53.740Z",
+  "file": "raw/gallery/quoted-multiline-unicode.csv",
+  "bytes": 123,
+  "sha256": "966249e1dd8e69e0b05318ea776a877d83fbb7c446c2c82c3398a3423b2027ca",
+  "ext": ".csv",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.0,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 158
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:53.743Z",
+  "md_file": "out/md-after/quoted-multiline-unicode.csv.md",
+  "md_sha256": "73b1509ee420399706ec1644f617787120d76753f25024bf540a9670f4fce43b",
+  "md_chars": 158
+ },
+ "C1905A00015_2003-10-21_r0_word.rtf": {
+  "id": "C1905A00015_2003-10-21_r0_word.rtf",
+  "started_at": "2026-11-12T08:11:57.501Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2003-10-21_r0_word.rtf",
+  "bytes": 243687,
+  "sha256": "cc53b0ec008b5b9f9eb22ab4d34b280a5ed3aabbac21e4d766166b6d0a999c27",
+  "ext": ".rtf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 22389
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:11:57.514Z",
+  "md_file": "out/md-after/C1905A00015_2003-10-21_r0_word.rtf.md",
+  "md_sha256": "23d30281130f927889f2fa40939a43a15018a1622394f949b7f40de9ee1704ef",
+  "md_chars": 22389
+ },
+ "F2024L01356_2024-10-28_r0_word.docx": {
+  "id": "F2024L01356_2024-10-28_r0_word.docx",
+  "started_at": "2026-11-12T08:15:22.474Z",
+  "file": "raw/frl/F2024L01356/F2024L01356_2024-10-28_r0_word.docx",
+  "bytes": 114413,
+  "sha256": "760f214a1592a4e7e230b2b7973e801d769f88ee6d07cb3c0beba9a6e2cf4aae",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.11,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2435
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:22.650Z",
+  "md_file": "out/md-after/F2024L01356_2024-10-28_r0_word.docx.md",
+  "md_sha256": "b6cfc5b318d10a6fb85d086fe36548832e3eeb6c401cf859f4a5b8d1202812cc",
+  "md_chars": 2435
+ },
+ "F2016N00003_2016-04-11_r0_pdf.pdf": {
+  "id": "F2016N00003_2016-04-11_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:13:29.061Z",
+  "file": "raw/frl/F2016N00003/F2016N00003_2016-04-11_r0_pdf.pdf",
+  "bytes": 531830,
+  "sha256": "eae45f2976651a7d6af3ec01c9cd1c029309fd77204f2d3aa17123119ad9be67",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.27,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 8777
+   }
+  ],
+  "pdf": {
+   "pages": 8,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 8564,
+   "native_chars": 8775,
+   "native_coverage_vs_poppler": 1.025
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:13:41.697Z",
+  "md_file": "out/md-after/F2016N00003_2016-04-11_r0_pdf.pdf.md",
+  "md_sha256": "becd872c5a2a8387b967e7f1c80d3ea1b8ab7a72aa8e00e0d01858a26a3232a9",
+  "md_chars": 8777
+ },
+ "codepage-1251.rtf": {
+  "id": "codepage-1251.rtf",
+  "started_at": "2026-11-12T08:15:53.727Z",
+  "file": "raw/gallery/codepage-1251.rtf",
+  "bytes": 243,
+  "sha256": "19b92dc783a23011e46a5275114b58844e275e50aa056c74c1dcd6876ca7ba29",
+  "ext": ".rtf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.0,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 60
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:53.734Z",
+  "md_file": "out/md-after/codepage-1251.rtf.md",
+  "md_sha256": "d2e5cf2062ed729b966920dbb7e703d42150c4cc95c9de6850b885bad3262f46",
+  "md_chars": 60
+ },
+ "C1930A00018_1930-07-21_r0_word.docx": {
+  "id": "C1930A00018_1930-07-21_r0_word.docx",
+  "started_at": "2026-11-12T08:12:13.679Z",
+  "file": "raw/frl/C1930A00018/C1930A00018_1930-07-21_r0_word.docx",
+  "bytes": 14621,
+  "sha256": "4a962e78e0db3ca7d9f6353ad6e7e93bfc36019f0a8c073b36b2751e52f794dc",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 732
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:13.701Z",
+  "md_file": "out/md-after/C1930A00018_1930-07-21_r0_word.docx.md",
+  "md_sha256": "2ca7af4d7e0e498b96a076ecdebe645ec07f0d7e40e7bacabddfadf12217bbeb",
+  "md_chars": 732
+ },
+ "F2008B00221_2004-06-09_r0_pdf.pdf": {
+  "id": "F2008B00221_2004-06-09_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:24.624Z",
+  "file": "raw/frl/F2008B00221/F2008B00221_2004-06-09_r0_pdf.pdf",
+  "bytes": 40446,
+  "sha256": "08898229016600a3be532eac2675b67b3dbea983c328b41a6e54d797ea674c56",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.1,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 19280
+   }
+  ],
+  "pdf": {
+   "pages": 14,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 18641,
+   "native_chars": 19277,
+   "native_coverage_vs_poppler": 1.034
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:25.502Z",
+  "md_file": "out/md-after/F2008B00221_2004-06-09_r0_pdf.pdf.md",
+  "md_sha256": "124e14d65a58e5d72b2208f2ed71b2a24baec936c33c71795f511fd3b567ff54",
+  "md_chars": 19280
+ },
+ "C1909L00060_1909-05-26_r0_pdf.pdf": {
+  "id": "C1909L00060_1909-05-26_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:04.058Z",
+  "file": "raw/frl/C1909L00060/C1909L00060_1909-05-26_r0_pdf.pdf",
+  "bytes": 114518,
+  "sha256": "08d370eae4c1a61909ffe71fefa491b46e09b31a8e4baa2996bcd5d86e060b3a",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.05,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1591
+   }
+  ],
+  "pdf": {
+   "pages": 1,
+   "pages_with_image": 1,
+   "kind": "scanned-image pages",
+   "poppler_chars": 1573,
+   "native_chars": 1589,
+   "native_coverage_vs_poppler": 1.01
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:04.326Z",
+  "md_file": "out/md-after/C1909L00060_1909-05-26_r0_pdf.pdf.md",
+  "md_sha256": "e2ec9d92046cfcee64ff329d90d340ca63ee0655b2492eff518947c2a2d9663c",
+  "md_chars": 1591
+ },
+ "F2015L01249_2015-08-11_r0_word.docx": {
+  "id": "F2015L01249_2015-08-11_r0_word.docx",
+  "started_at": "2026-11-12T08:12:28.626Z",
+  "file": "raw/frl/F2015L01249/F2015L01249_2015-08-11_r0_word.docx",
+  "bytes": 87655,
+  "sha256": "3873861a4de3971342f5e65ef22ac04c2f8183a331325b1b2cc591c1704dfc11",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.05,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1648
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:28.681Z",
+  "md_file": "out/md-after/F2015L01249_2015-08-11_r0_word.docx.md",
+  "md_sha256": "0e90fc228bb1aa54f9eb753fd281a1f564be17d687176d42e4f3b99ec2202b97",
+  "md_chars": 1648
+ },
+ "C1905A00015_2000-04-19_r0_pdf.pdf": {
+  "id": "C1905A00015_2000-04-19_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:11:57.409Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2000-04-19_r0_pdf.pdf",
+  "bytes": 48821,
+  "sha256": "8987304ad4dfa589b082871c8a3ab20cffa3fdef691f9ef40d2dfbf2dbba8c79",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.12,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 24912
+   }
+  ],
+  "pdf": {
+   "pages": 18,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 23958,
+   "native_chars": 24909,
+   "native_coverage_vs_poppler": 1.04
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:11:58.312Z",
+  "md_file": "out/md-after/C1905A00015_2000-04-19_r0_pdf.pdf.md",
+  "md_sha256": "bac955dc297b1fc19769fbd7d13ef4efdac6ad0bb9d04fdcaa078b6a494a3214",
+  "md_chars": 24912
+ },
+ "F2016L00706_2020-02-11_r0_epub.epub": {
+  "id": "F2016L00706_2020-02-11_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:58.674Z",
+  "file": "raw/frl/F2016L00706/F2016L00706_2020-02-11_r0_epub.epub",
+  "bytes": 33637,
+  "sha256": "2687ec1bab10210cc678c276c4ad2cd2840511d24f0347a6f1d45e44b279cbe5",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.05,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 23760
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:58.726Z",
+  "md_file": "out/md-after/F2016L00706_2020-02-11_r0_epub.epub.md",
+  "md_sha256": "7ffe4826cbfb0f84d869ae5160f4385769aeaa18d3c2a18a35ccef58946795f9",
+  "md_chars": 23760
+ },
+ "C1905A00015_2016-10-21_r0_word.docx": {
+  "id": "C1905A00015_2016-10-21_r0_word.docx",
+  "started_at": "2026-11-12T08:11:58.822Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2016-10-21_r0_word.docx",
+  "bytes": 122164,
+  "sha256": "6aba72ebf2c950f9a261837e2804ab2f56d344b812ec1b38fd158d64d149f6e4",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 28379
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:11:58.856Z",
+  "md_file": "out/md-after/C1905A00015_2016-10-21_r0_word.docx.md",
+  "md_sha256": "37098851e0025be69ff2248ac964e2dfa8000b5722efc8d82e70d30c788f455d",
+  "md_chars": 28379
+ },
+ "C1946A00074_1946-12-14_r0_pdf.pdf": {
+  "id": "C1946A00074_1946-12-14_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:13.869Z",
+  "file": "raw/frl/C1946A00074/C1946A00074_1946-12-14_r0_pdf.pdf",
+  "bytes": 134738,
+  "sha256": "7772d85f1c7abb3e1f962ab9528246eb1e04dbf1e81e3780980d6e7cb406b6ae",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.08,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1034
+   }
+  ],
+  "pdf": {
+   "pages": 2,
+   "pages_with_image": 2,
+   "kind": "scanned-image pages",
+   "poppler_chars": 979,
+   "native_chars": 1032,
+   "native_coverage_vs_poppler": 1.054
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:15.077Z",
+  "md_file": "out/md-after/C1946A00074_1946-12-14_r0_pdf.pdf.md",
+  "md_sha256": "1436ac5aba8a50ca974c5705f070b0e442a11c161f4c54cc65df99804d746d23",
+  "md_chars": 1034
+ },
+ "C1912L00137_1912-07-04_r0_word.doc": {
+  "id": "C1912L00137_1912-07-04_r0_word.doc",
+  "started_at": "2026-11-12T08:12:09.510Z",
+  "file": "raw/frl/C1912L00137/C1912L00137_1912-07-04_r0_word.doc",
+  "bytes": 67629,
+  "sha256": "a2d90c6dca9688be1aa63ccf5a9b5bfab4b81098ea538d1b740e30343d9b84e8",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C1912L00137/C1912L00137_1912-07-04_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 14378
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:09.535Z",
+  "md_file": "out/md-after/C1912L00137_1912-07-04_r0_word.doc.md",
+  "md_sha256": "1c8d892c32c1800fd0984d39081ba2c02d9d556a0e6a036c77196e2d1dd97517",
+  "md_chars": 14378,
+  "derived_from": {
+   "source_sha256": "a2d90c6dca9688be1aa63ccf5a9b5bfab4b81098ea538d1b740e30343d9b84e8",
+   "derived_docx_sha256": "5e6f09fa3c8c11083968c4ec2224275068d59e99b7c8afe27dada898dc92bc73",
+   "derived_bytes": 32040,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "titles-bullets-notes.odp": {
+  "id": "titles-bullets-notes.odp",
+  "started_at": "2026-11-12T08:15:53.759Z",
+  "file": "raw/gallery/titles-bullets-notes.odp",
+  "bytes": 2032,
+  "sha256": "6cfe73e536aedb87ed00216261e02035219d96950ed5a72613b2295b1603f227",
+  "ext": ".odp",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 133
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:53.850Z",
+  "md_file": "out/md-after/titles-bullets-notes.odp.md",
+  "md_sha256": "b135814b5ba677b9f0f4fdcb91d051c71756dfa6119abafd7143ddfd770fb40e",
+  "md_chars": 133
+ },
+ "C1949A00034_1949-07-12_r0_word.docx": {
+  "id": "C1949A00034_1949-07-12_r0_word.docx",
+  "started_at": "2026-11-12T08:12:14.810Z",
+  "file": "raw/frl/C1949A00034/C1949A00034_1949-07-12_r0_word.docx",
+  "bytes": 21909,
+  "sha256": "bee2ba9653764c9b1fc4c3862600acf50dbb09e494fd20e630d4c4c6d966d2fc",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2216
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:14.855Z",
+  "md_file": "out/md-after/C1949A00034_1949-07-12_r0_word.docx.md",
+  "md_sha256": "909f12519ff54f4605381d2db959c107c49de994b9b59665323df11089463eef",
+  "md_chars": 2216
+ },
+ "F2017L01006_2017-08-09_r0_word.docx": {
+  "id": "F2017L01006_2017-08-09_r0_word.docx",
+  "started_at": "2026-11-12T08:14:11.713Z",
+  "file": "raw/frl/F2017L01006/F2017L01006_2017-08-09_r0_word.docx",
+  "bytes": 95219,
+  "sha256": "250a2f4a0eb374f618ec121d041fafe248a1885ee31266d6896afbd52eedf727",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.07,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1911
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:14:11.829Z",
+  "md_file": "out/md-after/F2017L01006_2017-08-09_r0_word.docx.md",
+  "md_sha256": "df5cb7d1a0cc9669c7c749aa2d136e5e3079190c42ac1b8fc00165b1a26173d6",
+  "md_chars": 1911
+ },
+ "C1905A00015_2003-10-21_r0_epub.epub": {
+  "id": "C1905A00015_2003-10-21_r0_epub.epub",
+  "started_at": "2026-11-12T08:11:57.421Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2003-10-21_r0_epub.epub",
+  "bytes": 33663,
+  "sha256": "5b5a25a2fdd37802c9a16faa7985a6a16bc8c1449f5bfc3e4e260e291beb9c6d",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 23415
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:11:57.451Z",
+  "md_file": "out/md-after/C1905A00015_2003-10-21_r0_epub.epub.md",
+  "md_sha256": "d7618871b67b116220ff10150b4c9eb877318c2b93636b0d328de2e5e308ac8f",
+  "md_chars": 23415
+ },
+ "C1909L00060_1909-05-26_r0_epub.epub": {
+  "id": "C1909L00060_1909-05-26_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:04.048Z",
+  "file": "raw/frl/C1909L00060/C1909L00060_1909-05-26_r0_epub.epub",
+  "bytes": 4333,
+  "sha256": "3e7726fb0c8c335c4a0fa248463aea9c23eac82aeb5ead5a07c5c207f5c82de4",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1548
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:04.058Z",
+  "md_file": "out/md-after/C1909L00060_1909-05-26_r0_epub.epub.md",
+  "md_sha256": "a7791ee6277ec3b77efac238316c5c66cff35597249e5ad267c675fb6041a59e",
+  "md_chars": 1548
+ },
+ "F2005L03411_2009-11-14_r0_word.doc": {
+  "id": "F2005L03411_2009-11-14_r0_word.doc",
+  "started_at": "2026-11-12T08:12:17.542Z",
+  "file": "raw/frl/F2005L03411/F2005L03411_2009-11-14_r0_word.doc",
+  "bytes": 113153,
+  "sha256": "24b965de51bdc7447a5b8079bfde4bafa542b8c78daf2141c58703ff22692023",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/F2005L03411/F2005L03411_2009-11-14_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.02,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 6870
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:17.559Z",
+  "md_file": "out/md-after/F2005L03411_2009-11-14_r0_word.doc.md",
+  "md_sha256": "68a2c62dc45245fc38a28946d5d9d3ce74ab7a590b419ca32abcec8833762bf0",
+  "md_chars": 6870,
+  "derived_from": {
+   "source_sha256": "24b965de51bdc7447a5b8079bfde4bafa542b8c78daf2141c58703ff22692023",
+   "derived_docx_sha256": "02971f7ae26787ee00da6262009c4dfe201c798c233baab19f79cb911349b7d0",
+   "derived_bytes": 40295,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "C2004A02554_1981-12-08_r0_pdf.pdf": {
+  "id": "C2004A02554_1981-12-08_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:15.090Z",
+  "file": "raw/frl/C2004A02554/C2004A02554_1981-12-08_r0_pdf.pdf",
+  "bytes": 566064,
+  "sha256": "f194ff14733fddfd937ebb679f342413a23c0eba5cdace76e1c85207f1337249",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.26,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 19095
+   }
+  ],
+  "pdf": {
+   "pages": 10,
+   "pages_with_image": 10,
+   "kind": "scanned-image pages",
+   "poppler_chars": 18087,
+   "native_chars": 19093,
+   "native_coverage_vs_poppler": 1.056
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:18.962Z",
+  "md_file": "out/md-after/C2004A02554_1981-12-08_r0_pdf.pdf.md",
+  "md_sha256": "d78162a4446f8f54509ba11ead256212c85cf981268683461d3281806d4df20f",
+  "md_chars": 19095
+ },
+ "F2005L03411_2005-11-15_r0_pdf.pdf": {
+  "id": "F2005L03411_2005-11-15_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:16.742Z",
+  "file": "raw/frl/F2005L03411/F2005L03411_2005-11-15_r0_pdf.pdf",
+  "bytes": 216511,
+  "sha256": "b0064d1ce55240d2737e5f67b13c48b4fa4039d4d7b3cb5685ee85cbc946c5b9",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.07,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 6864
+   }
+  ],
+  "pdf": {
+   "pages": 6,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 6590,
+   "native_chars": 6862,
+   "native_coverage_vs_poppler": 1.041
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:17.194Z",
+  "md_file": "out/md-after/F2005L03411_2005-11-15_r0_pdf.pdf.md",
+  "md_sha256": "97e4484bc4440f333302c68b5fe7d5c650d5852de243e872ea53d9045edc6de5",
+  "md_chars": 6864
+ },
+ "C1905A00015_2015-05-27_r0_word.docx": {
+  "id": "C1905A00015_2015-05-27_r0_word.docx",
+  "started_at": "2026-11-12T08:11:58.444Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2015-05-27_r0_word.docx",
+  "bytes": 122382,
+  "sha256": "347d2ca39ba60ebe434bf077073ad62d4d8db306d3fd3e739917086b7d175731",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 27523
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:11:58.497Z",
+  "md_file": "out/md-after/C1905A00015_2015-05-27_r0_word.docx.md",
+  "md_sha256": "f609f4fb868d49a48826e6e33e54f76ab72778ec062753a6cd4e170196057afe",
+  "md_chars": 27523
+ },
+ "C1905A00015_2016-10-21_r0_pdf.pdf": {
+  "id": "C1905A00015_2016-10-21_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:11:58.525Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2016-10-21_r0_pdf.pdf",
+  "bytes": 796098,
+  "sha256": "c3aaf20f93b79e1dcfb57ccc8e031f848727ce8b2779c56d1eeba68b6a39ba0b",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.57,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 37038
+   }
+  ],
+  "pdf": {
+   "pages": 25,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 35044,
+   "native_chars": 37036,
+   "native_coverage_vs_poppler": 1.057
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:09.598Z",
+  "md_file": "out/md-after/C1905A00015_2016-10-21_r0_pdf.pdf.md",
+  "md_sha256": "bd17ef4dc63308e0928b8ce6a70b0a341b6125b38b008c094ae86167d06d7f78",
+  "md_chars": 37038
+ },
+ "C1938A00017_1938-07-05_r0_epub.epub": {
+  "id": "C1938A00017_1938-07-05_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:13.701Z",
+  "file": "raw/frl/C1938A00017/C1938A00017_1938-07-05_r0_epub.epub",
+  "bytes": 4159,
+  "sha256": "63df741cacadac574c0bc114f8bff65647f2cb6839259b465a29f61171ceb59b",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.05,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1175
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:13.759Z",
+  "md_file": "out/md-after/C1938A00017_1938-07-05_r0_epub.epub.md",
+  "md_sha256": "a38a9d61beea555045575cc01acd72f8ab53351fcca94631e6a704d27a730691",
+  "md_chars": 1175
+ },
+ "F2016N00003_2016-04-11_r0_word.docx": {
+  "id": "F2016N00003_2016-04-11_r0_word.docx",
+  "started_at": "2026-11-12T08:13:41.703Z",
+  "file": "raw/frl/F2016N00003/F2016N00003_2016-04-11_r0_word.docx",
+  "bytes": 92592,
+  "sha256": "9bf7517cafc8fa1dd8be4b157c465e6b30a5d3fa3b698e9d6c9851252b8ee20c",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.1,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 7177
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:13:41.808Z",
+  "md_file": "out/md-after/F2016N00003_2016-04-11_r0_word.docx.md",
+  "md_sha256": "ef17961c724b7367c87993c8ae8bd28a28c72f259c12255b41ba524411d7929c",
+  "md_chars": 7177
+ },
+ "F2006L01731_2006-06-05_r0_word.doc": {
+  "id": "F2006L01731_2006-06-05_r0_word.doc",
+  "started_at": "2026-11-12T08:12:23.670Z",
+  "file": "raw/frl/F2006L01731/F2006L01731_2006-06-05_r0_word.doc",
+  "bytes": 76801,
+  "sha256": "78e08d77da748e764dcb0b6aa328c680aa7c8b56abb512357230a9ec6096c7d6",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/F2006L01731/F2006L01731_2006-06-05_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.06,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 487
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:23.720Z",
+  "md_file": "out/md-after/F2006L01731_2006-06-05_r0_word.doc.md",
+  "md_sha256": "5c2916db58ae77592cbaa8a5126161a0ad86dad5ba0f5dd86c3560d56e5b64a5",
+  "md_chars": 487,
+  "derived_from": {
+   "source_sha256": "78e08d77da748e764dcb0b6aa328c680aa7c8b56abb512357230a9ec6096c7d6",
+   "derived_docx_sha256": "3150c90f37101fcfce3037ceb4d4ca83b69c150f8f70ce1f7a7c49f729d409af",
+   "derived_bytes": 19645,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "F2026L01090_2026-08-21_r0_epub.epub": {
+  "id": "F2026L01090_2026-08-21_r0_epub.epub",
+  "started_at": "2026-11-12T08:15:25.114Z",
+  "file": "raw/frl/F2026L01090/F2026L01090_2026-08-21_r0_epub.epub",
+  "bytes": 30103,
+  "sha256": "23444a2d2843f4f8d607fd9d8e24a66e41ee50de7d4f58035f1ea17eabb5027f",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 19194
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:25.270Z",
+  "md_file": "out/md-after/F2026L01090_2026-08-21_r0_epub.epub.md",
+  "md_sha256": "2cce0910afb22f208f221b46a4ff93e2abaeeb2fa51a0cabd72017e575b777e6",
+  "md_chars": 19194
+ },
+ "F2020L00098_2020-02-07_r0_pdf.pdf": {
+  "id": "F2020L00098_2020-02-07_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:15:01.617Z",
+  "file": "raw/frl/F2020L00098/F2020L00098_2020-02-07_r0_pdf.pdf",
+  "bytes": 427846,
+  "sha256": "ae68a5c4357769b7f6c8c1246af9b50ddea3a7fcf942ce865dffdc0d7bb9b9b5",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.24,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 2546
+   }
+  ],
+  "pdf": {
+   "pages": 5,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 2475,
+   "native_chars": 2544,
+   "native_coverage_vs_poppler": 1.028
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:15:10.211Z",
+  "md_file": "out/md-after/F2020L00098_2020-02-07_r0_pdf.pdf.md",
+  "md_sha256": "071694a815de3f1332d15f08e191d22bce9795f26f38a213a94ca8f24aca60ee",
+  "md_chars": 2546
+ },
+ "F2016L00706_2020-02-11_r0_pdf.pdf": {
+  "id": "F2016L00706_2020-02-11_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:58.726Z",
+  "file": "raw/frl/F2016L00706/F2016L00706_2020-02-11_r0_pdf.pdf",
+  "bytes": 859435,
+  "sha256": "4b5d338ac74795c7789a5a53847222f170cb3b99077a1e8fd3b4b92a258300d1",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.48,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 30328
+   }
+  ],
+  "pdf": {
+   "pages": 20,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 27182,
+   "native_chars": 30326,
+   "native_coverage_vs_poppler": 1.116
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:13:24.078Z",
+  "md_file": "out/md-after/F2016L00706_2020-02-11_r0_pdf.pdf.md",
+  "md_sha256": "e9b80fd0924eee9d1d72d19ed2bd586bae8e0eb4ed66076f3dbcc336f419e156",
+  "md_chars": 30328
+ },
+ "C1908L00076_1908-06-22_r0_epub.epub": {
+  "id": "C1908L00076_1908-06-22_r0_epub.epub",
+  "started_at": "2026-11-12T08:12:02.295Z",
+  "file": "raw/frl/C1908L00076/C1908L00076_1908-06-22_r0_epub.epub",
+  "bytes": 4520,
+  "sha256": "953c4263f6acd9fe22c28d2666a1fc722ba6cd00b7d8bcb164bbdf733286f6f3",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1810
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:02.308Z",
+  "md_file": "out/md-after/C1908L00076_1908-06-22_r0_epub.epub.md",
+  "md_sha256": "432b1dfd697974646d9ab35c5f5edcc720d4c40a972773133836b7345551ac15",
+  "md_chars": 1810
+ },
+ "C2015Q00096_2015-06-18_r0_word.doc": {
+  "id": "C2015Q00096_2015-06-18_r0_word.doc",
+  "started_at": "2026-11-12T08:12:16.533Z",
+  "file": "raw/frl/C2015Q00096/C2015Q00096_2015-06-18_r0_word.doc",
+  "bytes": 237568,
+  "sha256": "8001caa90184ada0a92faf16ca5f0b97be128345f35f78e23d94dd3f23aded45",
+  "ext": ".doc",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 1,
+    "wall_s": 0.01,
+    "timed_out": false,
+    "stderr": "convert error: fetch error: could not read file \"/home/user/bench/demo/au-public-docs/raw/frl/C2015Q00096/C2015Q00096_2015-06-18_r0_word.doc\": stream did not contain valid UTF-8 \u2014 check the path exists and is readable, or pass a URL starting with http:// or https:// instead\n",
+    "chars": 0,
+    "failure": "legacy .doc (OLE2) is not supported"
+   },
+   {
+    "route": "other",
+    "cmd": "soffice --convert-to docx (LibreOffice 24.2.7.2 420(Build:2)) then webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 34620
+   }
+  ],
+  "route": "other:soffice-docx+native",
+  "finished_at": "2026-11-12T08:12:16.542Z",
+  "md_file": "out/md-after/C2015Q00096_2015-06-18_r0_word.doc.md",
+  "md_sha256": "a5d73a64b972c68029065cf6e8178f288ef80fef8ec0f9fe3d9fc5f98cbd4f53",
+  "md_chars": 34620,
+  "derived_from": {
+   "source_sha256": "8001caa90184ada0a92faf16ca5f0b97be128345f35f78e23d94dd3f23aded45",
+   "derived_docx_sha256": "37ef8ed6a688dffcf833931fdb78d5b16d09f0423a3f3c9ff685a9086d47ea90",
+   "derived_bytes": 95145,
+   "tool": "LibreOffice 24.2.7.2 420(Build:2)"
+  }
+ },
+ "C2004A03234_1985-12-16_r0_pdf.pdf": {
+  "id": "C2004A03234_1985-12-16_r0_pdf.pdf",
+  "started_at": "2026-11-12T08:12:15.184Z",
+  "file": "raw/frl/C2004A03234/C2004A03234_1985-12-16_r0_pdf.pdf",
+  "bytes": 175211,
+  "sha256": "eeafd27fd97be048ed1ddf6049d38da5442eb19d159cc760fddd2cd5cfd5e1ab",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.07,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 1532
+   }
+  ],
+  "pdf": {
+   "pages": 2,
+   "pages_with_image": 2,
+   "kind": "scanned-image pages",
+   "poppler_chars": 1482,
+   "native_chars": 1530,
+   "native_coverage_vs_poppler": 1.032
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:16.533Z",
+  "md_file": "out/md-after/C2004A03234_1985-12-16_r0_pdf.pdf.md",
+  "md_sha256": "90b723c21c73b8d6abe2d06747daba271c13cec052e87bccc8a42e86721ece94",
+  "md_chars": 1532
+ },
+ "F2006B00779_1961-04-27_r0_word.docx": {
+  "id": "F2006B00779_1961-04-27_r0_word.docx",
+  "started_at": "2026-11-12T08:12:17.807Z",
+  "file": "raw/frl/F2006B00779/F2006B00779_1961-04-27_r0_word.docx",
+  "bytes": 25361,
+  "sha256": "6905bed60e2a422a8118f9cd8b38860f5d483612953ba940af3d49444467ccac",
+  "ext": ".docx",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.03,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 20288
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:17.844Z",
+  "md_file": "out/md-after/F2006B00779_1961-04-27_r0_word.docx.md",
+  "md_sha256": "cc9aebefc150d28e0bbce507f105c257b0285f8a94b202393cf2a7a32872e260",
+  "md_chars": 20288
+ },
+ "C1905A00015_2020-10-01_r0_epub.epub": {
+  "id": "C1905A00015_2020-10-01_r0_epub.epub",
+  "started_at": "2026-11-12T08:11:58.856Z",
+  "file": "raw/frl/C1905A00015/C1905A00015_2020-10-01_r0_epub.epub",
+  "bytes": 34715,
+  "sha256": "3e7cdb25689c203426ac0c819a3960106fafa848858fae3765c7c68b0e9fa21e",
+  "ext": ".epub",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.05,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 29608
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:11:58.905Z",
+  "md_file": "out/md-after/C1905A00015_2020-10-01_r0_epub.epub.md",
+  "md_sha256": "39fbad225af80cb9872749fc8bf0ccaa1aa2535f979e4f648101d21f5fdacd18",
+  "md_chars": 29608
+ },
+ "F2008B00221_1983-02-16_r0_word.rtf": {
+  "id": "F2008B00221_1983-02-16_r0_word.rtf",
+  "started_at": "2026-11-12T08:12:24.534Z",
+  "file": "raw/frl/F2008B00221/F2008B00221_1983-02-16_r0_word.rtf",
+  "bytes": 181332,
+  "sha256": "aa415a971fa3aad4d56c56190355f509cb3b4b479afcc1942bb9288ef07ed88c",
+  "ext": ".rtf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "webfold convert",
+    "rc": 0,
+    "wall_s": 0.04,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 11644
+   }
+  ],
+  "route": "native",
+  "finished_at": "2026-11-12T08:12:24.577Z",
+  "md_file": "out/md-after/F2008B00221_1983-02-16_r0_word.rtf.md",
+  "md_sha256": "afbffa1fb65078da7694473aa033a7cb874bec7b518c5bc6e790e5e205cbc2a7",
+  "md_chars": 11644
+ },
+ "F2016N00003_2026-04-10_r1_pdf.pdf": {
+  "id": "F2016N00003_2026-04-10_r1_pdf.pdf",
+  "started_at": "2026-11-12T08:13:47.182Z",
+  "file": "raw/frl/F2016N00003/F2016N00003_2026-04-10_r1_pdf.pdf",
+  "bytes": 279942,
+  "sha256": "b3e6be83c75eaa2c4e7059417bcfa12ba3e7a4c2407e02eab2e867cd68f0771e",
+  "ext": ".pdf",
+  "attempts": [
+   {
+    "route": "native",
+    "cmd": "superdocuments example pdf_native (fix branch)",
+    "rc": 0,
+    "wall_s": 0.24,
+    "timed_out": false,
+    "stderr": "",
+    "chars": 13939
+   }
+  ],
+  "pdf": {
+   "pages": 12,
+   "pages_with_image": 1,
+   "kind": "born-digital",
+   "poppler_chars": 13548,
+   "native_chars": 13937,
+   "native_coverage_vs_poppler": 1.029
+  },
+  "route": "native",
+  "finished_at": "2026-11-12T08:14:07.083Z",
+  "md_file": "out/md-after/F2016N00003_2026-04-10_r1_pdf.pdf.md",
+  "md_sha256": "2882685a23c5981cb6c887189ef26c0f7a6a8584de883fd57902120b8edf5851",
+  "md_chars": 13939
+ }
+}

@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: target
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
+jobs:
+  # webfold-bench is documentation + benchmarks + peer-lane scripts.
+  # There is no Rust crate here; the CI work is to build the upstream
+  # `webfold-scanner` binary and run the verification scripts that
+  # exercise the lane machinery.
+  verify-darkweb-chain:
+    name: dark-web absorption chain verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe for the private webfold checkout credential
+        id: probe
+        env:
+          SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
+        run: |
+          if [ -n "${SUBSTRATE_TOKEN:-}" ]; then
+            echo "have=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "have=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Not run::This job builds the private Ptyktos/webfold crate, which needs the CARGO_SUBSTRATE_TOKEN secret. The repository's own evidence is checked by the 'Evidence self-check' workflow, which needs no secret."
+          fi
+      - name: Check out webfold as a sibling
+        if: steps.probe.outputs.have == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: Ptyktos/webfold
+          path: webfold-src
+          token: ${{ secrets.CARGO_SUBSTRATE_TOKEN || github.token }}
+      - name: Place webfold next to this checkout and authenticate private pins
+        if: steps.probe.outputs.have == 'true'
+        env:
+          SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          # the committed `webfold` entry is a symlink to a developer's machine; replace it
+          rm -f webfold
+          mv webfold-src webfold
+          ln -sfn "$PWD/webfold" ../webfold
+          if [ -n "${SUBSTRATE_TOKEN:-}" ]; then
+            git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.probe.outputs.have == 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.probe.outputs.have == 'true'
+      # Build webfold + webfold-bench as siblings so the scanner can be
+      # built without the Ptyktos substrate private network. Ptyktos
+      # forks the scanner so it builds from public GitHub pins only.
+      - name: Install jq
+        if: steps.probe.outputs.have == 'true'
+        run: sudo apt-get update && sudo apt-get install -y jq
+      - name: Build webfold-scanner
+        if: steps.probe.outputs.have == 'true'
+        # webfold-scanner is the binary in webfold that runs the
+        # fingerprint packs. It must be on PATH for verify_darkweb_chain.sh
+        # to do its work.
+        run: |
+          if [[ ! -d "../webfold" ]]; then
+            git clone --depth 1 https://github.com/Ptyktos/webfold.git ../webfold
+          fi
+          cd ../webfold
+          cargo build --manifest-path bench/Cargo.toml --release --bin webfold-scanner
+      - name: Run darkweb-iocs pack against the four substrate repos
+        if: steps.probe.outputs.have == 'true'
+        working-directory: bench/peer-lanes
+        env:
+          WEBFOLD_SCANNER_REPOS_DIR: ${{ github.workspace }}/..
+          PATH: ${{ github.workspace }}/../webfold/target/release:${{ env.PATH }}
+        # The driver soft-skips with exit 2 when webfold-scanner is
+        # missing. We allow 2 so a transient CI cache miss does not
+        # gate the doc / lane-PR pipeline.
+        run: |
+          ./verify_darkweb_chain.sh || test $? -eq 2 && \
+            echo "verify_darkweb_chain soft-skipped (webfold-scanner missing)"

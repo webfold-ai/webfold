@@ -1,0 +1,200 @@
+{
+  "bench": "daniel",
+  "scorer": "CLEANEVAL F (waddle cleaneval_tool, unchanged), waddle <p> format, macro over languages",
+  "tools": {
+    "webfold": {
+      "n_docs": 1689,
+      "multi_macro_f": 46.29,
+      "per_language_f": {
+        "Chinese": 44.0,
+        "English": 51.81,
+        "Greek": 53.69,
+        "Polish": 46.53,
+        "Russian": 35.41
+      },
+      "overall_mean_f": 46.82,
+      "runtime": {
+        "median_ms_per_page": 12.23,
+        "mean_ms_per_page": 13.91,
+        "workers": 2,
+        "wall_s": 12.64,
+        "process_model": "2 pool workers",
+        "pages_per_s": 133.623,
+        "errors": 0
+      }
+    },
+    "trafilatura": {
+      "n_docs": 1689,
+      "multi_macro_f": 80.69,
+      "per_language_f": {
+        "Chinese": 80.01,
+        "English": 89.56,
+        "Greek": 82.2,
+        "Polish": 79.91,
+        "Russian": 71.75
+      },
+      "overall_mean_f": 81.73,
+      "runtime": {
+        "median_ms_per_page": 27.31,
+        "mean_ms_per_page": 37.65,
+        "workers": 2,
+        "wall_s": 32.57,
+        "process_model": "2 pool workers",
+        "pages_per_s": 51.858,
+        "errors": 0
+      }
+    },
+    "readability": {
+      "n_docs": 1689,
+      "multi_macro_f": 73.53,
+      "per_language_f": {
+        "Chinese": 65.58,
+        "English": 79.6,
+        "Greek": 80.7,
+        "Polish": 71.8,
+        "Russian": 69.95
+      },
+      "overall_mean_f": 73.66,
+      "runtime": {
+        "median_ms_per_page": 20.28,
+        "mean_ms_per_page": 26.22,
+        "workers": 2,
+        "wall_s": 22.75,
+        "process_model": "2 pool workers",
+        "pages_per_s": 74.242,
+        "errors": 0
+      }
+    },
+    "justext": {
+      "n_docs": 1689,
+      "multi_macro_f": 65.82,
+      "per_language_f": {
+        "Chinese": 2.71,
+        "English": 81.94,
+        "Greek": 88.64,
+        "Polish": 80.81,
+        "Russian": 75.0
+      },
+      "overall_mean_f": 62.94,
+      "runtime": {
+        "median_ms_per_page": 175.78,
+        "mean_ms_per_page": 185.76,
+        "workers": 2,
+        "wall_s": 157.54,
+        "process_model": "2 pool workers",
+        "pages_per_s": 10.721,
+        "errors": 0
+      }
+    },
+    "boilerpy3": {
+      "n_docs": 1689,
+      "multi_macro_f": 74.59,
+      "per_language_f": {
+        "Chinese": 77.33,
+        "English": 82.97,
+        "Greek": 64.52,
+        "Polish": 80.38,
+        "Russian": 67.73
+      },
+      "overall_mean_f": 75.83,
+      "runtime": {
+        "median_ms_per_page": 13.41,
+        "mean_ms_per_page": 15.62,
+        "workers": 2,
+        "wall_s": 13.71,
+        "process_model": "2 pool workers",
+        "pages_per_s": 123.195,
+        "errors": 28
+      }
+    },
+    "goose3": {
+      "n_docs": 1689,
+      "multi_macro_f": 66.08,
+      "per_language_f": {
+        "Chinese": 3.68,
+        "English": 85.99,
+        "Greek": 87.93,
+        "Polish": 72.85,
+        "Russian": 79.94
+      },
+      "overall_mean_f": 63.68,
+      "runtime": {
+        "median_ms_per_page": 93.43,
+        "mean_ms_per_page": 109.05,
+        "workers": 2,
+        "wall_s": 92.72,
+        "process_model": "2 pool workers",
+        "pages_per_s": 18.216,
+        "errors": 0
+      }
+    },
+    "resiliparse": {
+      "n_docs": 1689,
+      "multi_macro_f": 63.3,
+      "per_language_f": {
+        "Chinese": 61.25,
+        "English": 72.93,
+        "Greek": 67.19,
+        "Polish": 65.53,
+        "Russian": 49.6
+      },
+      "overall_mean_f": 64.35,
+      "runtime": {
+        "median_ms_per_page": 1.46,
+        "mean_ms_per_page": 1.74,
+        "workers": 2,
+        "wall_s": 1.93,
+        "process_model": "2 pool workers",
+        "pages_per_s": 875.13,
+        "errors": 0
+      }
+    },
+    "html_text": {
+      "n_docs": 1689,
+      "multi_macro_f": 44.87,
+      "per_language_f": {
+        "Chinese": 44.26,
+        "English": 50.16,
+        "Greek": 49.41,
+        "Polish": 46.38,
+        "Russian": 34.13
+      },
+      "overall_mean_f": 45.5,
+      "runtime": {
+        "median_ms_per_page": 4.96,
+        "mean_ms_per_page": 5.64,
+        "workers": 2,
+        "wall_s": 5.39,
+        "process_model": "2 pool workers",
+        "pages_per_s": 313.358,
+        "errors": 0
+      }
+    },
+    "baseline": {
+      "n_docs": 1689,
+      "multi_macro_f": 66.16,
+      "per_language_f": {
+        "Chinese": 73.92,
+        "English": 75.78,
+        "Greek": 49.9,
+        "Polish": 66.71,
+        "Russian": 64.47
+      },
+      "overall_mean_f": 67.9,
+      "runtime": {
+        "median_ms_per_page": 6.0,
+        "mean_ms_per_page": 7.14,
+        "workers": 2,
+        "wall_s": 6.6,
+        "process_model": "2 pool workers",
+        "pages_per_s": 255.909,
+        "errors": 0
+      }
+    }
+  },
+  "webfold_raw": {
+    "pages": 1689,
+    "rejected": 0,
+    "examples": []
+  }
+}

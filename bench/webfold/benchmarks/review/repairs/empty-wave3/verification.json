@@ -1,0 +1,369 @@
+{
+  "schema": 1,
+  "date": "2026-10-01",
+  "timezone": "Australia/Melbourne",
+  "grade": "tested",
+  "meaning": "Scoped source/corpus/test/control and artifact-integrity results. No independent accuracy, full Rust-to-Lean refinement, current speed, authenticity or release-readiness claim.",
+  "source_set_sha256": "452c4ad9e51064dabdd61f2bfb78701f8b58b8334fbb742d8de6bc85a88c8875",
+  "source_members": 88,
+  "adapter": {
+    "bytes": 4428408,
+    "exists": true,
+    "path": "/tmp/webfold-empty-wave3-adapter",
+    "sha256": "b34569eaf699cb709067e9fe5c8541660a345b3f0837d0da5f5e571db33c2e2e"
+  },
+  "environment": {
+    "host": "leviathan",
+    "cpu": "Intel Core i9-14900KF",
+    "cpu_affinity": [
+      8
+    ],
+    "RUST_TEST_THREADS": 1
+  },
+  "gates": [
+    {
+      "command": [
+        "timeout",
+        "1800",
+        "taskset",
+        "-c",
+        "8",
+        "./tools/webfold/check.sh"
+      ],
+      "env": {
+        "RUST_TEST_THREADS": "1"
+      },
+      "budget_seconds": 1800,
+      "exit_code": 0,
+      "wall_seconds": 37.24741065299895,
+      "log": {
+        "path": "benchmarks/review/repairs/empty-wave3/logs/aggregate-check.log",
+        "bytes": 55473,
+        "sha256": "879626884d065d64a245bdc686da2db2f16da1fac48c5c6a307ba486722b1d63"
+      }
+    },
+    {
+      "command": [
+        "timeout",
+        "1800",
+        "taskset",
+        "-c",
+        "8",
+        "./tools/webfold/controls.sh"
+      ],
+      "env": {
+        "RUST_TEST_THREADS": "1"
+      },
+      "budget_seconds": 1800,
+      "exit_code": 0,
+      "wall_seconds": 752.3215001040007,
+      "log": {
+        "path": "benchmarks/review/repairs/empty-wave3/logs/aggregate-controls-final.log",
+        "bytes": 18798,
+        "sha256": "b52f5e68673069d5996cb008b87e0b1f36a141881d4aa3d8af0ba11b394b3ff7"
+      }
+    }
+  ],
+  "retained_failed_control_runs": [
+    {
+      "command": [
+        "timeout",
+        "1800",
+        "taskset",
+        "-c",
+        "8",
+        "./tools/webfold/controls.sh"
+      ],
+      "env": {
+        "RUST_TEST_THREADS": "1"
+      },
+      "budget_seconds": 1800,
+      "exit_code": 1,
+      "wall_seconds": 190.92226793099871,
+      "log": {
+        "path": "benchmarks/review/repairs/empty-wave3/logs/aggregate-controls.log",
+        "bytes": 6445,
+        "sha256": "db13de29f98cf3e521877b8bde6fcf251dc721e0832d6f2ffaa88f4f652107b6"
+      }
+    }
+  ],
+  "zero_empty_target": {
+    "command": [
+      "python3",
+      "tools/corpus_review/check_empty_cases.py",
+      "--require-zero-empty"
+    ],
+    "exit_code": 1,
+    "target_met": false,
+    "original_count": 58,
+    "remaining_empty_count": 50,
+    "recovered_nonempty_count": 8,
+    "newly_recovered_ids": [
+      "11",
+      "16",
+      "187"
+    ],
+    "newly_empty_ids": [],
+    "log": {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/zero-empty-target.log",
+      "bytes": 1869,
+      "sha256": "8d171e1b784a19649076bc2b305eaeb83a117232702f807c47c7fb8b77686ed2"
+    },
+    "meaning": "Expected explicit failing target; not a passing closure gate."
+  },
+  "counts": {
+    "default_rust_tests": 488,
+    "no_default_library_tests": 170,
+    "no_default_focused_tests": 14,
+    "lean_source_declarations": 105,
+    "transitive_axioms": 0,
+    "fixture_cases": 54,
+    "original_assertions": 211,
+    "structural_checks_passed": 785,
+    "structural_checks_total": 785,
+    "replay_records": 1048,
+    "replay_html_inputs": 694,
+    "replay_converter_calls": 1388,
+    "registered_repair_mutants": 55,
+    "standalone_form_mutants": 1,
+    "empty_tracker_corruption_controls": 6
+  },
+  "browser_acquisition": {
+    "status": "blocked_no_connected_browser",
+    "originally_remaining_ids_recorded": 53,
+    "navigation_attempts": 0,
+    "manifest": {
+      "path": "benchmarks/review/repairs/empty-wave1/browser/manifest.json",
+      "bytes": 47060,
+      "sha256": "d9d607bb6fb346ff296290d89920730ac82ed23fc0df903a414edc2e5f827704"
+    }
+  },
+  "receipts": [
+    {
+      "path": "benchmarks/review/repairs/empty-wave1/browser/manifest.json",
+      "bytes": 47060,
+      "sha256": "d9d607bb6fb346ff296290d89920730ac82ed23fc0df903a414edc2e5f827704"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave1/cms-readonly-review.json",
+      "bytes": 6400,
+      "sha256": "02aa4fb9c33d4e3333d3d05498871b90c4384d2a2741b83a04ea4444a9d5375f"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave1/forms-controls.json",
+      "bytes": 3619,
+      "sha256": "d62eaf8194971ff5fe7374abb9062e752919ab51e8038f0ee6bd07f938c4deea"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave1/hydration-controls.json",
+      "bytes": 15869,
+      "sha256": "3b0424c061c6fd9213d768a3a09003219b726c9dc867a76c95e0c8f310f7531b"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave2/cms-controls.json",
+      "bytes": 22609,
+      "sha256": "754d65f1447972b5212bc35ba99d1070ed2eefbfb599a3e5d7f35fe90062958b"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave2/cms-readonly-review.json",
+      "bytes": 659156,
+      "sha256": "b13940c59c093d8fb1b08c48bdac559c60872da4e9f5bc2725ef26f2a1dc3eaf"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/README.md",
+      "bytes": 4522,
+      "sha256": "7cee486c4ed2bc52e428d84214d1fd333503744fe3ad7173c6be0e4aa22e3c31"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/aggregate-check-execution.json",
+      "bytes": 436,
+      "sha256": "6b57b9c790656d9609964e04dae5c51f0da1eb66fd6e09dd5fb23a524797f99d"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/aggregate-controls-execution.json",
+      "bytes": 442,
+      "sha256": "19c4272802e733a30ae32140878c192ae122a33b1025fba719f5ec15ed9450ff"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/aggregate-controls-final-execution.json",
+      "bytes": 448,
+      "sha256": "452bb26f82be118d8a54d75b3ef6eea6728c83e6567bae8585fa4953f030485b"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/aggregate-controls.json",
+      "bytes": 204719,
+      "sha256": "807ee054ce32061ee8b3208261188714acc27faf1ff72d5706ef9c1d9504900f"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/aggregate-forms-controls.json",
+      "bytes": 3683,
+      "sha256": "195661474bff730a5889a2d97efe62593f336d9c4cc20dc5e74f40f7b9bea4a6"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/candidate-output-parity.json",
+      "bytes": 786635,
+      "sha256": "db7c06a37537e7f129ef4bdc74b7c5a40d2227682effd04eccd9688c695b1ca6"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/capture-validation.json",
+      "bytes": 14286,
+      "sha256": "4d67e5c698b900dccd5e65459e1b2321c0cb3e5652d41845207c21a2b31d1b0f"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/cms-comment-controls.json",
+      "bytes": 7212,
+      "sha256": "c270c73f96556aaffd49b54718d657f882ba49d21cd0a97539ee383ebc9f6874"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/cms-comment-review.json",
+      "bytes": 5931,
+      "sha256": "8952a91c2817b1cb45d6784b8e462eb1dcfeaeeb466812f5f61ae955b7aeed79"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/corpus-checkpoints.json",
+      "bytes": 586683,
+      "sha256": "9bd6d0f15b2234fecf02d634de628144e7a39455506a57efe72390f9b988a4cf"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/aggregate-check.log",
+      "bytes": 55473,
+      "sha256": "879626884d065d64a245bdc686da2db2f16da1fac48c5c6a307ba486722b1d63"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/aggregate-controls-final.log",
+      "bytes": 18798,
+      "sha256": "b52f5e68673069d5996cb008b87e0b1f36a141881d4aa3d8af0ba11b394b3ff7"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/aggregate-controls.log",
+      "bytes": 6445,
+      "sha256": "db13de29f98cf3e521877b8bde6fcf251dc721e0832d6f2ffaa88f4f652107b6"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/cms-comment-baseline.log",
+      "bytes": 1951,
+      "sha256": "1c7ddd60eeb25940af73c6e5a0887724d9b7e57c26bd9ce9993f72e4a359fee3"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/cms-comment-clean.log",
+      "bytes": 1110,
+      "sha256": "5cb38d367dbe3e47f25398e9a2794db5585becb422570f1f0169c38959316aff"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/cms-comment-controls.log",
+      "bytes": 188,
+      "sha256": "c6e8514a26db952c607de246837204934f17c6cec970b54f54c4eca4652793f0"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/cms-comment-no-default.log",
+      "bytes": 402,
+      "sha256": "400b82962bc9c657812c1135b100794aa2c0b74bfa0b195cc39ee79e22e10b9d"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/empty-adapter-build.log",
+      "bytes": 217,
+      "sha256": "a1d5c0a9bbd921e330625b973b139fc9faf2498f0c0e81389668b01a5c654965"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/empty-corpus-capture.log",
+      "bytes": 3920,
+      "sha256": "dfbd2761792e7499aabe3db35c2df0f21cd3ea3cad7b23b38f07e2a12940af68"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/empty-corpus-checkpoints.log",
+      "bytes": 381,
+      "sha256": "5e90dfb0dd177563a981bc0f3549a9fd0097dce85491a19b7d4b679485f4e3b1"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/empty-corpus-source-verify.log",
+      "bytes": 1219,
+      "sha256": "a666afeb44ecd449eb272c5990e7604f0942e8968e597d2dd5fb3151a28f9dfb"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/empty-live-replay-controls.log",
+      "bytes": 96,
+      "sha256": "39a32cf9fffe81558d6b939297d11f51873f2e40cdb73a9486b878bdcfb4c4e0"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/empty-live-replay.log",
+      "bytes": 714,
+      "sha256": "79e6b5377c39570df9b30d99faf63f19b26f545fd7f9803afe2c0ab8d8ca2236"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/format.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/original58-controls.log",
+      "bytes": 2832,
+      "sha256": "581dfdb354699b444413147432ce469d86a2e926c9a20611be3a04333b3e0ca5"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/parser-controls-focused.log",
+      "bytes": 756,
+      "sha256": "87d4bf0ada10d27ae26a41566fe0005b1a4b38f444445e04bded41bc0e650753"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/logs/zero-empty-target.log",
+      "bytes": 1869,
+      "sha256": "8d171e1b784a19649076bc2b305eaeb83a117232702f807c47c7fb8b77686ed2"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/original58.json",
+      "bytes": 47223,
+      "sha256": "b80017e0e44f7cb365fe26a457241f4be9cf7d084c5d4b580f23eab193b9a2da"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/original58.md",
+      "bytes": 8412,
+      "sha256": "db7f72ac31d3eb88eb5876944e87d3593ca53db3b721b6f9f0a782bb652487d3"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/parser-controls-focused.json",
+      "bytes": 33632,
+      "sha256": "5b859d22ed156d73e4092e8ad0c8f0538720fd4eb294b8cdb7fb7fe7b57fa998"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/parser-controls.json",
+      "bytes": 33689,
+      "sha256": "12ab24a96011a5a284d0469623a65bb06001285e0e6e39637f6149c9edcf0d6b"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/predecessor-provenance.json",
+      "bytes": 30477,
+      "sha256": "c04a0ccb8d09d9fbed03b5df62ddddc0f8be9534a39744869a64264487ebda7f"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/predecessor-validation.json",
+      "bytes": 2501,
+      "sha256": "d36ac0930ef2574f099ee49ccaedc183239442b1a7a2d678a7270eaa517a4f00"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/provenance-controls.json",
+      "bytes": 3483,
+      "sha256": "61d028f89e700974aa7cb367f5db57122c863a504ce53b41ead67029096cf4cc"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/provenance-validation.json",
+      "bytes": 1078,
+      "sha256": "03f34d2fd99a3aaeed73b4ba492da947055ee9232e2a3ffa5ee3aedeabf7573d"
+    },
+    {
+      "path": "benchmarks/review/repairs/empty-wave3/provenance.json",
+      "bytes": 30493,
+      "sha256": "00c9399f60ee2eae4dd813f7db19512a1667313de412e117c69e65d04e3ff070"
+    }
+  ],
+  "residuals": [
+    "50 original outputs remain empty; zero-empty target fails.",
+    "Input391 is zero bytes; fresh source is required to recover absent content.",
+    "Shell/challenge/login/redirect cases require separate acquisition and source-backed quality assessment; nothing excluded from denominator.",
+    "Typed video/booking/link state remains unsupported; arbitrary metadata is not page-body recovery.",
+    "Nonempty11 is captured login text, not the requested press release; 849 is parked-domain text.",
+    "Fresh browser capture is blocked; zero navigations and no new screenshot-aligned accuracy evidence.",
+    "Prior captures/archives and timing-sensitive unpinned stress failure are retained; no new speed claim.",
+    "Source integrity and separate archived predecessor verification do not establish authenticity, reproducible builds or a full recursive provenance checker.",
+    "General 184-item review ledger remains distinct from this 58-case cohort."
+  ]
+}

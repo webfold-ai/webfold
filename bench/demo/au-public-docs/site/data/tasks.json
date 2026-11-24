@@ -1,0 +1,151 @@
+[
+ {
+  "id": "t1",
+  "title": "Find the provision and subsection",
+  "question": "In the Census and Statistics Act 1905 (compilation 9), which section and subsection says information of a personal or domestic nature must not be disclosed in a way likely to identify the person?",
+  "answer": "Section 13, subsection (3) (the last subsection of 'Release of information').",
+  "answer_note": "Pipeline text: \u201c(3) Information of a personal or domestic nature relating to a person shall not be disclosed in accordance with a determination in a manner \u2026\u201d (block b0124, DOCX route, aligned to PDF page ?).",
+  "verification": {
+   "status": "hand-verified",
+   "method": "read section 13(3) on printed page 8 (PDF page 12) of the Register's authorised PDF C2020C00296, compared with the DOCX route's block and the section number from the structured hierarchy; both agree.",
+   "when": "2026-11-12"
+  },
+  "trail": [
+   {
+    "text": "Source: Federal Register of Legislation API document (titleid C1905A00015, start 2020-10-01, format Word), SHA-256 in the evidence panel.",
+    "doc": "C1905A00015_2020-10-01_r0_word.docx",
+    "block": "b0124"
+   },
+   {
+    "text": "Hierarchy: Part IV \u203a 13  Release of information (derived by structure.py from the heading levels webfold emitted)."
+   },
+   {
+    "text": "Original checked: authorised PDF, printed page 8 (the image is shown in view B for the PDF route of the same version)."
+   }
+  ]
+ },
+ {
+  "id": "t2",
+  "title": "A penalty and where it comes from",
+  "question": "What is the penalty in section 14(1) (failing to comply with a direction under subsection 10(4) or 11(2)), and does the document state its dollar value?",
+  "answer": "\u201cOne penalty unit.\u201d The document gives no dollar amount, and this demo does not supply one (the value of a penalty unit is set elsewhere and was not retrieved, so no fee or amount is claimed). Compilation start: 2020-10-01; effective date: unknown.",
+  "verification": {
+   "status": "hand-verified",
+   "method": "read 'Penalty: One penalty unit.' under section 14(1) on printed page 8 (PDF page 12) of the authorised PDF; the 'sections 10(4) or 11(2)' reference read on the same page.",
+   "when": "2026-11-12"
+  },
+  "trail": [
+   {
+    "text": "Offence block: section 14(1)",
+    "doc": "C1905A00015_2020-10-01_r0_word.docx",
+    "block": "b0126"
+   },
+   {
+    "text": "Penalty line",
+    "doc": "C1905A00015_2020-10-01_r0_word.docx",
+    "block": "b0129"
+   }
+  ]
+ },
+ {
+  "id": "t3",
+  "title": "A table value with sheet and cell",
+  "question": "In the ABS Consumer Price Index Table 1 workbook for the September 2026 release, what is the All groups CPI index number for Australia in September 2026, and in which sheet and cell is it?",
+  "answer": "104.34 (index numbers), sheet Data1, cell B40. Row 40 is dated Sep-2026 (column A); column B's series is \u201cIndex Numbers ;  All groups CPI ;  Australia ;\u201d, Series ID A130393720C.",
+  "answer_note": "Number format of the cell is 0.00;\\-0.00;0.00;@; the stored value is 104.34.",
+  "verification": {
+   "status": "hand-verified",
+   "method": "unzipped the workbook and read the sheet XML (xl/worksheets/sheet2.xml, sheet 'Data1'): <c r=\"B40\"><v>104.34</v>, A40 = 46266 (the serial for 1 September 2026); then opened it in LibreOffice (headless CSV export of sheet 2): row 40 reads 09/01/2026,104.34,\u2026 ; B1 and B10 (series name and ID) read from the shared strings as shown.",
+   "when": "2026-11-12"
+  },
+  "trail": [
+   {
+    "text": "Source: abs.gov.au September 2026 release link to 640101.xlsx (URL and SHA-256 in the evidence panel).",
+    "doc": "cpi-sep-2026_640101.xlsx",
+    "block": "b0003"
+   },
+   {
+    "text": "Webfold's Markdown wrote the date as ISO 2026-09-01 (source format mmm-yyyy): flagged on the cell as a warning."
+   }
+  ]
+ },
+ {
+  "id": "t4",
+  "title": "A changed obligation between versions",
+  "question": "How did section 9(1)(b) (how the Minister directs collection of additional statistical information) and section 10(2) (how the Statistician requires a class of persons to supply a form) change between compilation 8 (start 2016-10-21) and compilation 9 (start 2020-10-01)?",
+  "answer": "9(1)(b): \u201cby notice in writing\u201d became \u201cby legislative instrument\u201d (and \u201cspecified in the notice\u201d became \u201cspecified in the instrument\u201d). 10(2): \u201cby notice published in the Gazette\u201d became \u201cby notifiable instrument\u201d. No other operative text differs in this Act's DOCX; the other differences are compilation metadata and the amendment-history notes (Treasury Laws Amendment (2019 Measures No. 3) Act 2020, Act No. 64 of 2020).",
+  "verification": {
+   "status": "hand-verified",
+   "method": "read section 9 (PDF page 9) and section 10 (PDF page 10) of both authorised PDFs (C2016C01005 and C2020C00296) side by side; the four phrases match. The 'no other operative text differs' statement rests on difffold's line diff of the two DOCX conversions: 10 hunks, namely 5 in the compilation front matter, the 2 operative changes above, and 3 in the amendment-history notes (one table row added, two 'am No 64, 2020' entries); the rest of the Act was not re-read page by page.",
+   "when": "2026-11-12"
+  },
+  "trail": [
+   {
+    "text": "Compilation 8, 9(1)(b)",
+    "doc": "C1905A00015_2016-10-21_r0_word.docx",
+    "block": "b0097"
+   },
+   {
+    "text": "Compilation 9, 9(1)(b)",
+    "doc": "C1905A00015_2020-10-01_r0_word.docx",
+    "block": "b0097"
+   },
+   {
+    "text": "Compilation 8, 10(2)",
+    "doc": "C1905A00015_2016-10-21_r0_word.docx",
+    "block": "b0102"
+   },
+   {
+    "text": "Compilation 9, 10(2)",
+    "doc": "C1905A00015_2020-10-01_r0_word.docx",
+    "block": "b0102"
+   },
+   {
+    "text": "See view D for the difffold diff and the reuse counts."
+   }
+  ]
+ },
+ {
+  "id": "t5",
+  "title": "Documents matching explicit criteria",
+  "question": "Which titles in the slice are Acts (collection 'Act') that the Register records as in force at the check date (12 November 2026)?",
+  "answer": "5 titles: C1905A00015 Census and Statistics Act 1905; C1938A00017 Census and Statistics Act 1938; C1946A00074 Census and Statistics Act 1946; C1949A00034 Census and Statistics Act 1949; C2004A01653 Census and Statistics Amendment Act 1977. Status is as the Register records it; this demo does not interpret what 'in force' means for amending Acts.",
+  "verification": {
+   "status": "re-queried at the source (not a visual check)",
+   "method": "the pipeline's list (from the 46-title discovery) was compared with the Register API's answer to a different, server-side query (collection eq 'Act' and isInForce eq true); the two lists are identical (logged as stage 'verify'). The Register website was not opened.",
+   "when": "2026-11-12"
+  },
+  "trail": [
+   {
+    "text": "Inventory records for these ids are in 'Sources & licences' (status at check)."
+   },
+   {
+    "text": "Verification query and result: data/task5-verification.json; request in acquisition-log.jsonl stage 'verify'."
+   }
+  ]
+ },
+ {
+  "id": "t6",
+  "title": "A scanned document",
+  "question": "A scanned 1908 regulation in the slice (title id C1908L00095): what is its Statutory Rules number and year, and on what date was it made?",
+  "answer": "Statutory Rules 1908, No. 95; made (dated) on the thirteenth day of August 1908.",
+  "answer_note": "The PDF is a page image with the publisher's own OCR text layer. That text layer contains at least one error (it reads \u201cto coma into operation\u201d; the image reads \u201cto come into operation\u201d), so any number or date from a scanned source is checked against the image.",
+  "verification": {
+   "status": "hand-verified",
+   "method": "looked at the rendered page image: 'STATUTORY RULES 1908. No. 95.' and 'Dated this thirteenth day of August, One thousand nine hundred and eight.'; the API's version start (1908-08-13) agrees.",
+   "when": "2026-11-12"
+  },
+  "trail": [
+   {
+    "text": "Number and year block",
+    "doc": "C1908L00095_1908-08-13_r0_pdf.pdf",
+    "block": "b0001"
+   },
+   {
+    "text": "Date block",
+    "doc": "C1908L00095_1908-08-13_r0_pdf.pdf",
+    "block": "b0004"
+   }
+  ]
+ }
+]

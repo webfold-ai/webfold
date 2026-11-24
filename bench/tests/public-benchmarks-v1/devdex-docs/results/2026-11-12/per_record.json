@@ -1,0 +1,2520 @@
+[
+ {
+  "i": 0,
+  "id": "doc::src/content/docs/learning-paths/dns-best-practices/concepts/phase-2.mdx#0",
+  "site": "developers.cloudflare.com",
+  "url": "https://developers.cloudflare.com/learning-paths/dns-best-practices/concepts/phase-2/",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "24-48"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 106056,
+    "tokens": 38513,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 3706,
+    "tokens": 850,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 3327,
+    "tokens": 747,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 3547,
+    "tokens": 810,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 9722,
+    "tokens": 2431,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 3779,
+    "tokens": 860,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 1201,
+  "ceiling": true
+ },
+ {
+  "i": 1,
+  "id": "doc::src/content/docs/singlestore/seed-functions.mdx#1",
+  "site": "orm.drizzle.team",
+  "url": "https://orm.drizzle.team/docs/singlestore/seed-functions",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "arraySize"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 502531,
+    "tokens": 176414,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 45695,
+    "tokens": 17986,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 9065,
+    "tokens": 3112,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 28854,
+    "tokens": 7397,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 34119,
+    "tokens": 8946,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 46209,
+    "tokens": 18098,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 5637,
+  "ceiling": true
+ },
+ {
+  "i": 2,
+  "id": "doc::content/docs/functions/math-abs.md#0",
+  "site": "neon.com",
+  "url": "https://neon.com/docs/functions/math-abs",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "abs()",
+   "abs(latitude - 40.7300) <= 0.05 AND abs(longitude - (-73.9950)) <= 0.05"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 528134,
+    "tokens": 153832,
+    "found": 1,
+    "missing": [
+     "abs(latitude - 40.7300) <= 0.05 AND abs(longitude - (-73.9950)) <= 0.05"
+    ],
+    "all": false
+   },
+   "webfold": {
+    "error": null,
+    "chars": 5110,
+    "tokens": 1303,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 2371,
+    "tokens": 482,
+    "found": 1,
+    "missing": [
+     "abs(latitude - 40.7300) <= 0.05 AND abs(longitude - (-73.9950)) <= 0.05"
+    ],
+    "all": false
+   },
+   "readability": {
+    "error": null,
+    "chars": 4003,
+    "tokens": 1022,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 22410,
+    "tokens": 5975,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 5164,
+    "tokens": 1321,
+    "found": 2,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 1976,
+  "ceiling": true
+ },
+ {
+  "i": 3,
+  "id": "doc::bench/docs/errors/node-id-annotation.md#0",
+  "site": "strawberry.rocks",
+  "url": "https://strawberry.rocks/docs/errors/node-id-annotation",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "GraphQL",
+   "GlobalID"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 89928,
+    "tokens": 40268,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 991,
+    "tokens": 227,
+    "found": 1,
+    "missing": [
+     "GraphQL"
+    ],
+    "all": false
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 587,
+    "tokens": 131,
+    "found": 1,
+    "missing": [
+     "GraphQL"
+    ],
+    "all": false
+   },
+   "readability": {
+    "error": null,
+    "chars": 745,
+    "tokens": 152,
+    "found": 1,
+    "missing": [
+     "GraphQL"
+    ],
+    "all": false
+   },
+   "html2text": {
+    "error": null,
+    "chars": 6434,
+    "tokens": 1771,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 991,
+    "tokens": 227,
+    "found": 1,
+    "missing": [
+     "GraphQL"
+    ],
+    "all": false
+   }
+  },
+  "page_tokens": 487,
+  "ceiling": true
+ },
+ {
+  "i": 4,
+  "id": "doc::bench/docs/cloud/terraform-provider.mdx#2",
+  "site": "docs.temporal.io",
+  "url": "https://docs.temporal.io/cloud/terraform-provider",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "api_key"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 179543,
+    "tokens": 58321,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 28789,
+    "tokens": 6287,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 22676,
+    "tokens": 4748,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 36861,
+    "tokens": 7128,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 42563,
+    "tokens": 8650,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 29027,
+    "tokens": 6343,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 5721,
+  "ceiling": true
+ },
+ {
+  "i": 5,
+  "id": "doc::bench/docs/source/user-guide/sql/select.md#1",
+  "site": "docs.pola.rs",
+  "url": "https://docs.pola.rs/user-guide/sql/select/",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "ABS"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 126307,
+    "tokens": 43120,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 14510,
+    "tokens": 4379,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 13729,
+    "tokens": 4232,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 13527,
+    "tokens": 4076,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 22089,
+    "tokens": 6207,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 14510,
+    "tokens": 4379,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 3755,
+  "ceiling": true
+ },
+ {
+  "i": 6,
+  "id": "doc::apps/docs/content/troubleshooting/certain-operations-are-too-complex-to-perform-directly-using-the-client-libraries-8JaphH.mdx#0",
+  "site": "supabase.com",
+  "url": "https://supabase.com/kb/troubleshooting/certain-operations-are-too-complex-to-perform-directly-using-the-client-libraries-8JaphH",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "supabase.rpc",
+   "supabase.rpc(\"get_my_complex_query"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 64620,
+    "tokens": 23965,
+    "found": 1,
+    "missing": [
+     "supabase.rpc(\"get_my_complex_query"
+    ],
+    "all": false
+   },
+   "webfold": {
+    "error": null,
+    "chars": 1734,
+    "tokens": 404,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 1709,
+    "tokens": 396,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 627,
+    "tokens": 193,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 5271,
+    "tokens": 1458,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 1760,
+    "tokens": 410,
+    "found": 2,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 516,
+  "ceiling": true
+ },
+ {
+  "i": 7,
+  "id": "doc::src/content/docs/mysql/seed-functions.mdx#0",
+  "site": "orm.drizzle.team",
+  "url": "https://orm.drizzle.team/docs/mysql/seed-functions",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "arraySize"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 513383,
+    "tokens": 171523,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 48360,
+    "tokens": 18649,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 9675,
+    "tokens": 3323,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 32760,
+    "tokens": 8394,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 38076,
+    "tokens": 9865,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 49283,
+    "tokens": 18876,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 6488,
+  "ceiling": true
+ },
+ {
+  "i": 8,
+  "id": "doc::bench/docs/source/user-guide/expressions/numpy-functions.md#0",
+  "site": "docs.pola.rs",
+  "url": "https://docs.pola.rs/user-guide/expressions/numpy-functions/",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "to_numpy",
+   "np.nan"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 88889,
+    "tokens": 27203,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 1843,
+    "tokens": 527,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 1775,
+    "tokens": 521,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 1384,
+    "tokens": 386,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 7567,
+    "tokens": 2028,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 1841,
+    "tokens": 524,
+    "found": 2,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 691,
+  "ceiling": true
+ },
+ {
+  "i": 9,
+  "id": "doc::contents/docs/libraries/laravel.md#1",
+  "site": "posthog.com",
+  "url": "https://posthog.com/docs/libraries/laravel",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "'batch_size' => 1"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 1774533,
+    "tokens": 675202,
+    "found": 0,
+    "missing": [
+     "'batch_size' => 1"
+    ],
+    "all": false
+   },
+   "webfold": {
+    "error": null,
+    "chars": 15513,
+    "tokens": 3504,
+    "found": 0,
+    "missing": [
+     "'batch_size' => 1"
+    ],
+    "all": false
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 11462,
+    "tokens": 2454,
+    "found": 0,
+    "missing": [
+     "'batch_size' => 1"
+    ],
+    "all": false
+   },
+   "readability": {
+    "error": null,
+    "chars": 10645,
+    "tokens": 2264,
+    "found": 0,
+    "missing": [
+     "'batch_size' => 1"
+    ],
+    "all": false
+   },
+   "html2text": {
+    "error": null,
+    "chars": 20198,
+    "tokens": 4575,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 15325,
+    "tokens": 3464,
+    "found": 0,
+    "missing": [
+     "'batch_size' => 1"
+    ],
+    "all": false
+   }
+  },
+  "page_tokens": 3301,
+  "ceiling": true
+ },
+ {
+  "i": 10,
+  "id": "doc::bench/docs/types/maybe.md#0",
+  "site": "strawberry.rocks",
+  "url": "https://strawberry.rocks/docs/types/maybe",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "Maybe[str | None]",
+   "Some(None)",
+   "None"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 138574,
+    "tokens": 56527,
+    "found": 3,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 8745,
+    "tokens": 2162,
+    "found": 3,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 6746,
+    "tokens": 1754,
+    "found": 3,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 10076,
+    "tokens": 2407,
+    "found": 3,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 17207,
+    "tokens": 4292,
+    "found": 3,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 8864,
+    "tokens": 2197,
+    "found": 3,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 2280,
+  "ceiling": true
+ },
+ {
+  "i": 11,
+  "id": "doc::apps/docs/content/guides/platform/sso.mdx#4",
+  "site": "supabase.com",
+  "url": "https://supabase.com/docs/guides/platform/sso",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "GitHub"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 207766,
+    "tokens": 73747,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 10144,
+    "tokens": 2184,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 10243,
+    "tokens": 2200,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 8512,
+    "tokens": 1811,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 21684,
+    "tokens": 5506,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 10334,
+    "tokens": 2229,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 2079,
+  "ceiling": true
+ },
+ {
+  "i": 12,
+  "id": "doc::bench/docs/docs/genai/tracing/integrations/listing/haystack.mdx#1",
+  "site": "mlflow.org",
+  "url": "https://mlflow.org/docs/latest/genai/tracing/integrations/listing/haystack/",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "MLFLOW_USE_DEFAULT_TRACER_PROVIDER",
+   "mlflow.tracing.set_destination"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 76496,
+    "tokens": 22763,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 4979,
+    "tokens": 1091,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 5446,
+    "tokens": 1199,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 2731,
+    "tokens": 605,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 12736,
+    "tokens": 3061,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 5023,
+    "tokens": 1103,
+    "found": 2,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 1231,
+  "ceiling": true
+ },
+ {
+  "i": 13,
+  "id": "doc::content/docs/extensions/online_advisor.md#0",
+  "site": "neon.com",
+  "url": "https://neon.com/docs/extensions/online_advisor",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "online_advisor.max_index_proposals"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 530871,
+    "tokens": 154803,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 6349,
+    "tokens": 1405,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 3966,
+    "tokens": 876,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 4621,
+    "tokens": 1015,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 23705,
+    "tokens": 6109,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 6412,
+    "tokens": 1426,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 1959,
+  "ceiling": true
+ },
+ {
+  "i": 14,
+  "id": "doc::bench/docs/runtime/cron.mdx#7",
+  "site": "bun.com",
+  "url": "https://bun.com/docs/runtime/cron",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "title"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 236134,
+    "tokens": 75524,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 18303,
+    "tokens": 5052,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 18687,
+    "tokens": 5213,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 13288,
+    "tokens": 3486,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 22819,
+    "tokens": 6252,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 18303,
+    "tokens": 5052,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 3905,
+  "ceiling": true
+ },
+ {
+  "i": 15,
+  "id": "doc::src/content/docs/web-analytics/limits.mdx#0",
+  "site": "developers.cloudflare.com",
+  "url": "https://developers.cloudflare.com/web-analytics/limits/",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "1,000"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 94482,
+    "tokens": 34327,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 1013,
+    "tokens": 248,
+    "found": 0,
+    "missing": [
+     "1,000"
+    ],
+    "all": false
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 762,
+    "tokens": 185,
+    "found": 0,
+    "missing": [
+     "1,000"
+    ],
+    "all": false
+   },
+   "readability": {
+    "error": null,
+    "chars": 824,
+    "tokens": 161,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 6833,
+    "tokens": 1703,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 1030,
+    "tokens": 243,
+    "found": 0,
+    "missing": [
+     "1,000"
+    ],
+    "all": false
+   }
+  },
+  "page_tokens": 579,
+  "ceiling": true
+ },
+ {
+  "i": 16,
+  "id": "doc::bench/docs/docs/genai/tracing/integrations/listing/claude_agent_sdk_typescript.mdx#1",
+  "site": "mlflow.org",
+  "url": "https://mlflow.org/docs/latest/genai/tracing/integrations/listing/claude_agent_sdk_typescript/",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "createTracedQuery(query)",
+   "query()"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 56965,
+    "tokens": 17278,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 2830,
+    "tokens": 659,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 2966,
+    "tokens": 699,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 1004,
+    "tokens": 221,
+    "found": 1,
+    "missing": [
+     "query()"
+    ],
+    "all": false
+   },
+   "html2text": {
+    "error": null,
+    "chars": 9559,
+    "tokens": 2468,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 2830,
+    "tokens": 659,
+    "found": 2,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 812,
+  "ceiling": true
+ },
+ {
+  "i": 17,
+  "id": "doc::bench/docs/bundler/bytecode.mdx#3",
+  "site": "bun.com",
+  "url": "https://bun.com/docs/compiler/bytecode",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "--minify",
+   ".jsc"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 168481,
+    "tokens": 51154,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 18819,
+    "tokens": 4343,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 19120,
+    "tokens": 4447,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 15969,
+    "tokens": 3556,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 21008,
+    "tokens": 4900,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 18819,
+    "tokens": 4343,
+    "found": 2,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 3742,
+  "ceiling": true
+ },
+ {
+  "i": 18,
+  "id": "doc::contents/docs/workflows/push-notifications/ios.mdx#0",
+  "site": "posthog.com",
+  "url": "https://posthog.com/docs/workflows/push-notifications/ios",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "config.capturePushNotificationOpened = true",
+   "PostHog"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 1545027,
+    "tokens": 605742,
+    "found": 1,
+    "missing": [
+     "config.capturePushNotificationOpened = true"
+    ],
+    "all": false
+   },
+   "webfold": {
+    "error": null,
+    "chars": 6997,
+    "tokens": 1473,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 5101,
+    "tokens": 1072,
+    "found": 1,
+    "missing": [
+     "config.capturePushNotificationOpened = true"
+    ],
+    "all": false
+   },
+   "readability": {
+    "error": null,
+    "chars": 4810,
+    "tokens": 1011,
+    "found": 1,
+    "missing": [
+     "config.capturePushNotificationOpened = true"
+    ],
+    "all": false
+   },
+   "html2text": {
+    "error": null,
+    "chars": 10323,
+    "tokens": 2327,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 7045,
+    "tokens": 1485,
+    "found": 2,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 1531,
+  "ceiling": true
+ },
+ {
+  "i": 19,
+  "id": "doc::bench/docs/content/howto/visualization/geospatial-data.md#1",
+  "site": "rerun.io",
+  "url": "https://rerun.io/docs/howto/visualization/geospatial-data",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "RERUN_MAPBOX_ACCESS_TOKEN"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 377386,
+    "tokens": 118662,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 4953,
+    "tokens": 1203,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 4364,
+    "tokens": 1041,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 3711,
+    "tokens": 866,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 33642,
+    "tokens": 8551,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 4533,
+    "tokens": 1077,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 2330,
+  "ceiling": true
+ },
+ {
+  "i": 20,
+  "id": "doc::content/manuals/security/security-announcements.md#13",
+  "site": "docs.docker.com",
+  "url": "https://docs.docker.com/security/security-announcements/",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "1700",
+   "2021",
+   "Log4j"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 586963,
+    "tokens": 211028,
+    "found": 3,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 30611,
+    "tokens": 8146,
+    "found": 3,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 31168,
+    "tokens": 8401,
+    "found": 3,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 23859,
+    "tokens": 5767,
+    "found": 3,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 126789,
+    "tokens": 32693,
+    "found": 3,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 30627,
+    "tokens": 8150,
+    "found": 3,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 8814,
+  "ceiling": true
+ },
+ {
+  "i": 21,
+  "id": "doc::bench/docs/docs/self-hosting/kubernetes-helm.mdx#0",
+  "site": "mlflow.org",
+  "url": "https://mlflow.org/docs/latest/self-hosting/kubernetes-helm/",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "mlflow gc",
+   "CronJob"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 95090,
+    "tokens": 28758,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 10054,
+    "tokens": 2576,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 10348,
+    "tokens": 2626,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 11734,
+    "tokens": 2572,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 14532,
+    "tokens": 3290,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 10054,
+    "tokens": 2576,
+    "found": 2,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 2137,
+  "ceiling": true
+ },
+ {
+  "i": 22,
+  "id": "doc::contents/docs/self-host/deploy/troubleshooting.md#1",
+  "site": "posthog.com",
+  "url": "https://posthog.com/docs/self-host/deploy/troubleshooting",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "$POSTHOG_WEB_POD_NAME",
+   "manage.py",
+   "shell_plus"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 1542425,
+    "tokens": 609138,
+    "found": 0,
+    "missing": [
+     "$POSTHOG_WEB_POD_NAME",
+     "manage.py",
+     "shell_plus"
+    ],
+    "all": false
+   },
+   "webfold": {
+    "error": null,
+    "chars": 11090,
+    "tokens": 2635,
+    "found": 0,
+    "missing": [
+     "$POSTHOG_WEB_POD_NAME",
+     "manage.py",
+     "shell_plus"
+    ],
+    "all": false
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 6995,
+    "tokens": 1532,
+    "found": 0,
+    "missing": [
+     "$POSTHOG_WEB_POD_NAME",
+     "manage.py",
+     "shell_plus"
+    ],
+    "all": false
+   },
+   "readability": {
+    "error": null,
+    "chars": 9031,
+    "tokens": 2003,
+    "found": 0,
+    "missing": [
+     "$POSTHOG_WEB_POD_NAME",
+     "manage.py",
+     "shell_plus"
+    ],
+    "all": false
+   },
+   "html2text": {
+    "error": null,
+    "chars": 13999,
+    "tokens": 3419,
+    "found": 0,
+    "missing": [
+     "$POSTHOG_WEB_POD_NAME",
+     "manage.py",
+     "shell_plus"
+    ],
+    "all": false
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 11210,
+    "tokens": 2665,
+    "found": 0,
+    "missing": [
+     "$POSTHOG_WEB_POD_NAME",
+     "manage.py",
+     "shell_plus"
+    ],
+    "all": false
+   }
+  },
+  "page_tokens": 2597,
+  "ceiling": false
+ },
+ {
+  "i": 23,
+  "id": "doc::src/content/docs/learning-paths/cybersafe/gateway-onboarding/gateway-create-cipa-policy.mdx#0",
+  "site": "developers.cloudflare.com",
+  "url": "https://developers.cloudflare.com/learning-paths/cybersafe/gateway-onboarding/gateway-create-cipa-policy/",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "_CIPA",
+   "Filter_"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 99136,
+    "tokens": 35419,
+    "found": 0,
+    "missing": [
+     "_CIPA",
+     "Filter_"
+    ],
+    "all": false
+   },
+   "webfold": {
+    "error": null,
+    "chars": 723,
+    "tokens": 179,
+    "found": 0,
+    "missing": [
+     "_CIPA",
+     "Filter_"
+    ],
+    "all": false
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 456,
+    "tokens": 100,
+    "found": 0,
+    "missing": [
+     "_CIPA",
+     "Filter_"
+    ],
+    "all": false
+   },
+   "readability": {
+    "error": null,
+    "chars": 364,
+    "tokens": 88,
+    "found": 0,
+    "missing": [
+     "_CIPA",
+     "Filter_"
+    ],
+    "all": false
+   },
+   "html2text": {
+    "error": null,
+    "chars": 7388,
+    "tokens": 1880,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 816,
+    "tokens": 191,
+    "found": 0,
+    "missing": [
+     "_CIPA",
+     "Filter_"
+    ],
+    "all": false
+   }
+  },
+  "page_tokens": 495,
+  "ceiling": false
+ },
+ {
+  "i": 24,
+  "id": "doc::bench/docs/guides/http/file-uploads.mdx#0",
+  "site": "bun.com",
+  "url": "https://bun.com/guides/http/file-uploads",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "Bun.write(\"profilePicture.png",
+   "profilePicture"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 162534,
+    "tokens": 53537,
+    "found": 1,
+    "missing": [
+     "Bun.write(\"profilePicture.png"
+    ],
+    "all": false
+   },
+   "webfold": {
+    "error": null,
+    "chars": 2691,
+    "tokens": 686,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 2664,
+    "tokens": 680,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 926,
+    "tokens": 234,
+    "found": 1,
+    "missing": [
+     "Bun.write(\"profilePicture.png"
+    ],
+    "all": false
+   },
+   "html2text": {
+    "error": null,
+    "chars": 16352,
+    "tokens": 4653,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 2699,
+    "tokens": 688,
+    "found": 2,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 1417,
+  "ceiling": true
+ },
+ {
+  "i": 25,
+  "id": "doc::bench/docs/weaviate/model-providers/jinaai/embeddings-colbert.md#2",
+  "site": "docs.weaviate.io",
+  "url": "https://docs.weaviate.io/weaviate/model-providers/jinaai/embeddings-colbert",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "JINAAI_APIKEY"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 235282,
+    "tokens": 65394,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 23917,
+    "tokens": 5526,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 23144,
+    "tokens": 5434,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 20733,
+    "tokens": 4463,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 30352,
+    "tokens": 7036,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 24283,
+    "tokens": 5635,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 4377,
+  "ceiling": true
+ },
+ {
+  "i": 26,
+  "id": "doc::src/content/docs/latest-releases/drizzle-orm-v0291.mdx#1",
+  "site": "orm.drizzle.team",
+  "url": "https://orm.drizzle.team/docs/latest-releases/drizzle-orm-v0291",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "drizzleObjectName"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 316014,
+    "tokens": 114658,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 20023,
+    "tokens": 10562,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 3425,
+    "tokens": 787,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 8348,
+    "tokens": 1944,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 13557,
+    "tokens": 3430,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 20067,
+    "tokens": 10572,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 1987,
+  "ceiling": true
+ },
+ {
+  "i": 27,
+  "id": "doc::bench/docs/guides/test/coverage.mdx#0",
+  "site": "bun.com",
+  "url": "https://bun.com/guides/test/coverage",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "bunfig.toml"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 134728,
+    "tokens": 42709,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 1077,
+    "tokens": 282,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 1115,
+    "tokens": 291,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 520,
+    "tokens": 122,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 14645,
+    "tokens": 4276,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 1077,
+    "tokens": 282,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 1162,
+  "ceiling": true
+ },
+ {
+  "i": 28,
+  "id": "doc::bench/docs/source/user-guide/expressions/user-defined-python-functions.md#1",
+  "site": "docs.pola.rs",
+  "url": "https://docs.pola.rs/user-guide/expressions/user-defined-python-functions/",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "map_elements"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 156916,
+    "tokens": 70026,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 11138,
+    "tokens": 3059,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 11752,
+    "tokens": 3311,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 10521,
+    "tokens": 2869,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 18969,
+    "tokens": 5006,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 11068,
+    "tokens": 3031,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 3014,
+  "ceiling": true
+ },
+ {
+  "i": 29,
+  "id": "doc::bench/docs/production-deployment/temporal-proxy/configure.mdx#6",
+  "site": "docs.temporal.io",
+  "url": "https://docs.temporal.io/production-deployment/temporal-proxy/configure",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "auth.external.name",
+   "extensionServers"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 122534,
+    "tokens": 39664,
+    "found": 1,
+    "missing": [
+     "auth.external.name"
+    ],
+    "all": false
+   },
+   "webfold": {
+    "error": null,
+    "chars": 27211,
+    "tokens": 6144,
+    "found": 1,
+    "missing": [
+     "auth.external.name"
+    ],
+    "all": false
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 27455,
+    "tokens": 6340,
+    "found": 1,
+    "missing": [
+     "auth.external.name"
+    ],
+    "all": false
+   },
+   "readability": {
+    "error": null,
+    "chars": 29662,
+    "tokens": 6465,
+    "found": 1,
+    "missing": [
+     "auth.external.name"
+    ],
+    "all": false
+   },
+   "html2text": {
+    "error": null,
+    "chars": 33215,
+    "tokens": 7563,
+    "found": 1,
+    "missing": [
+     "auth.external.name"
+    ],
+    "all": false
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 27364,
+    "tokens": 6189,
+    "found": 1,
+    "missing": [
+     "auth.external.name"
+    ],
+    "all": false
+   }
+  },
+  "page_tokens": 5535,
+  "ceiling": false
+ },
+ {
+  "i": 30,
+  "id": "doc::bench/docs/weaviate/config-refs/datatypes.md#1",
+  "site": "docs.weaviate.io",
+  "url": "https://docs.weaviate.io/weaviate/config-refs/datatypes",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "date-time"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 303023,
+    "tokens": 86896,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 37894,
+    "tokens": 9515,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 35491,
+    "tokens": 9077,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 28221,
+    "tokens": 6493,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 42994,
+    "tokens": 10419,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 38948,
+    "tokens": 9825,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 6350,
+  "ceiling": true
+ },
+ {
+  "i": 31,
+  "id": "doc::src/content/docs/cloudflare-one/traffic-policies/egress-policies/dedicated-egress-ips.mdx#1",
+  "site": "developers.cloudflare.com",
+  "url": "https://developers.cloudflare.com/cloudflare-one/traffic-controls/egress-policies/dedicated-egress-ips/",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "HTTP/3"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 325901,
+    "tokens": 101870,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 10554,
+    "tokens": 2347,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 10273,
+    "tokens": 2211,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 9867,
+    "tokens": 2143,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 95770,
+    "tokens": 22545,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 10939,
+    "tokens": 2399,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 5373,
+  "ceiling": true
+ },
+ {
+  "i": 32,
+  "id": "doc::content/docs/manage/roles.md#0",
+  "site": "neon.com",
+  "url": "https://neon.com/docs/manage/roles",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "500"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 505406,
+    "tokens": 151494,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 13885,
+    "tokens": 3196,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 12787,
+    "tokens": 2938,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 10262,
+    "tokens": 2323,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 21775,
+    "tokens": 5358,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 14065,
+    "tokens": 3256,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 3106,
+  "ceiling": true
+ },
+ {
+  "i": 33,
+  "id": "doc::bench/docs/test/configuration.mdx#3",
+  "site": "bun.com",
+  "url": "https://bun.com/docs/test/configuration",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "coverageIgnoreSourcemaps = true",
+   "[test]",
+   "bunfig.toml"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 245222,
+    "tokens": 81740,
+    "found": 2,
+    "missing": [
+     "coverageIgnoreSourcemaps = true"
+    ],
+    "all": false
+   },
+   "webfold": {
+    "error": null,
+    "chars": 13126,
+    "tokens": 3243,
+    "found": 2,
+    "missing": [
+     "coverageIgnoreSourcemaps = true"
+    ],
+    "all": false
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 16502,
+    "tokens": 4101,
+    "found": 3,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 9550,
+    "tokens": 2183,
+    "found": 2,
+    "missing": [
+     "coverageIgnoreSourcemaps = true"
+    ],
+    "all": false
+   },
+   "html2text": {
+    "error": null,
+    "chars": 19000,
+    "tokens": 4589,
+    "found": 3,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 13158,
+    "tokens": 3251,
+    "found": 2,
+    "missing": [
+     "coverageIgnoreSourcemaps = true"
+    ],
+    "all": false
+   }
+  },
+  "page_tokens": 3434,
+  "ceiling": true
+ },
+ {
+  "i": 34,
+  "id": "doc::bench/docs/source/user-guide/sql/show.md#0",
+  "site": "docs.pola.rs",
+  "url": "https://docs.pola.rs/user-guide/sql/show/",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "SHOW TABLES",
+   "SQLContext"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 87719,
+    "tokens": 26856,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 1752,
+    "tokens": 473,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 1739,
+    "tokens": 477,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 2079,
+    "tokens": 534,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 7785,
+    "tokens": 2039,
+    "found": 2,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 1752,
+    "tokens": 473,
+    "found": 2,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 716,
+  "ceiling": true
+ },
+ {
+  "i": 35,
+  "id": "doc::bench/docs/integrations/flask.md#2",
+  "site": "strawberry.rocks",
+  "url": "https://strawberry.rocks/docs/integrations/flask",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "info.context"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 118307,
+    "tokens": 49814,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 5913,
+    "tokens": 1371,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 3763,
+    "tokens": 906,
+    "found": 0,
+    "missing": [
+     "info.context"
+    ],
+    "all": false
+   },
+   "readability": {
+    "error": null,
+    "chars": 5998,
+    "tokens": 1348,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 12892,
+    "tokens": 3276,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 5913,
+    "tokens": 1371,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 1497,
+  "ceiling": true
+ },
+ {
+  "i": 36,
+  "id": "doc::src/content/docs/web3/how-to/enable-gateways.mdx#0",
+  "site": "developers.cloudflare.com",
+  "url": "https://developers.cloudflare.com/web3/how-to/enable-gateways/",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "Web3"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 104708,
+    "tokens": 37424,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 1217,
+    "tokens": 292,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 1001,
+    "tokens": 246,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 1216,
+    "tokens": 300,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 8196,
+    "tokens": 2142,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 1267,
+    "tokens": 294,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 627,
+  "ceiling": true
+ },
+ {
+  "i": 37,
+  "id": "doc::bench/docs/docs/guides/observe/alerts/example-config.md#0",
+  "site": "dagster.io",
+  "url": "https://dagster.io/docs/guides/observe/alerts/example-config",
+  "status": "ok",
+  "http": 200,
+  "anchors": [
+   "/path/to/alert_policies.yaml"
+  ],
+  "ex": {
+   "raw_html": {
+    "error": null,
+    "chars": 232430,
+    "tokens": 67247,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold": {
+    "error": null,
+    "chars": 5186,
+    "tokens": 1324,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "trafilatura": {
+    "error": null,
+    "chars": 16396,
+    "tokens": 4075,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "readability": {
+    "error": null,
+    "chars": 4660,
+    "tokens": 1052,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "html2text": {
+    "error": null,
+    "chars": 26269,
+    "tokens": 6286,
+    "found": 1,
+    "missing": [],
+    "all": true
+   },
+   "webfold_live": {
+    "error": null,
+    "chars": 5208,
+    "tokens": 1330,
+    "found": 1,
+    "missing": [],
+    "all": true
+   }
+  },
+  "page_tokens": 3457,
+  "ceiling": true
+ }
+]

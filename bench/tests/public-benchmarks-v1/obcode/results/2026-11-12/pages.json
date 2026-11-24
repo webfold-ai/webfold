@@ -1,0 +1,274 @@
+[
+ {
+  "idx": 0,
+  "url": "https://community.sap.com/t5/technology-blog-posts-by-members/how-to-consume-s4-hana-cloud-api-in-sap-btp-abap-environment-by-using/ba-p/13549731",
+  "fetched_at": "2026-11-12T07:19:46Z",
+  "status": "robots_disallow"
+ },
+ {
+  "idx": 1,
+  "url": "https://community.sap.com/t5/technology-blog-posts-by-sap/sap-cloud-application-programming-model-deep-insert-1/ba-p/13392754",
+  "fetched_at": "2026-11-12T07:19:46Z",
+  "status": "robots_disallow"
+ },
+ {
+  "idx": 2,
+  "url": "https://community.sap.com/t5/enterprise-resource-planning-q-a/cannot-post-goods-receipt-movement-type-101-against-po-using-released-apis/qaq-p/14230305",
+  "fetched_at": "2026-11-12T07:19:47Z",
+  "status": "robots_disallow"
+ },
+ {
+  "idx": 3,
+  "url": "https://community.sap.com/t5/enterprise-resource-planning-blog-posts-by-sap/s-4hana-cloud-integration-an-instructive-example/ba-p/13380764",
+  "fetched_at": "2026-11-12T07:19:47Z",
+  "status": "robots_disallow"
+ },
+ {
+  "idx": 4,
+  "url": "https://community.sap.com/t5/technology-blog-posts-by-members/odata-function-import-with-eclipse-odata-modeler/ba-p/13263779",
+  "fetched_at": "2026-11-12T07:19:47Z",
+  "status": "robots_disallow"
+ },
+ {
+  "idx": 5,
+  "url": "https://community.sap.com/t5/technology-blog-posts-by-members/updating-customer-in-sap-s-4-hana-public-cloud-via-odata-http-adapter/ba-p/14109511",
+  "fetched_at": "2026-11-12T07:19:47Z",
+  "status": "robots_disallow"
+ },
+ {
+  "idx": 6,
+  "url": "https://community.sap.com/t5/enterprise-resource-planning-q-a/production-order-confirmation-api-prod-order-confirmation-2-srv/qaq-p/12308759",
+  "fetched_at": "2026-11-12T07:19:47Z",
+  "status": "robots_disallow"
+ },
+ {
+  "idx": 7,
+  "url": "https://community.sap.com/t5/technology-blog-posts-by-members/let-s-code-crudq-and-function-import-operations-in-odata-service/ba-p/13047933",
+  "fetched_at": "2026-11-12T07:19:47Z",
+  "status": "robots_disallow"
+ },
+ {
+  "idx": 8,
+  "url": "https://community.sap.com/t5/technology-q-a/s-4hana-cloud-public-executing-soap-api-upon-sales-order-creation-before/qaq-p/14278471",
+  "fetched_at": "2026-11-12T07:19:47Z",
+  "status": "robots_disallow"
+ },
+ {
+  "idx": 9,
+  "url": "https://community.sap.com/t5/technology-blog-posts-by-sap/solution-order-simulation-apis-odata-v4/ba-p/14253152",
+  "fetched_at": "2026-11-12T07:19:47Z",
+  "status": "robots_disallow"
+ },
+ {
+  "idx": 10,
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/versions-api.html",
+  "fetched_at": "2026-11-12T07:19:47Z",
+  "http": 200,
+  "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/versions-api.html",
+  "content_type": "text/html;charset=UTF-8",
+  "ms": 1004,
+  "truncated": false,
+  "bytes": 8457,
+  "sha256": "649f3ca2050e3476c430ec4b20fadd680ae03122debe798ef198ecc1fdf305ee",
+  "status": "ok"
+ },
+ {
+  "idx": 11,
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/wsd_reservation_invitees-api.html",
+  "fetched_at": "2026-11-12T07:19:47Z",
+  "http": 200,
+  "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/wsd_reservation_invitees-api.html",
+  "content_type": "text/html;charset=UTF-8",
+  "ms": 440,
+  "truncated": false,
+  "bytes": 8455,
+  "sha256": "4b5937eab31ac304e2d0904dbedbcd3802660103226b38063a8e7f1476d3841b",
+  "status": "ok"
+ },
+ {
+  "idx": 12,
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/agent-api.html",
+  "fetched_at": "2026-11-12T07:20:08Z",
+  "http": 200,
+  "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/agent-api.html",
+  "content_type": "text/html;charset=UTF-8",
+  "ms": 639,
+  "truncated": false,
+  "bytes": 8457,
+  "sha256": "5929d23b136b3333cacf84b130ddb3a268161070878b286f73ba870b503127ab",
+  "status": "ok"
+ },
+ {
+  "idx": 13,
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/c_AttachmentAPI.html",
+  "fetched_at": "2026-11-12T07:20:10Z",
+  "http": 200,
+  "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/c_AttachmentAPI.html",
+  "content_type": "text/html;charset=UTF-8",
+  "ms": 465,
+  "truncated": false,
+  "bytes": 8457,
+  "sha256": "7da61a4c1524b0b68b82c0add7ada0f23bb690895ed358c4d4d4a92a25e53bb7",
+  "status": "ok"
+ },
+ {
+  "idx": 14,
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/ai-assets-inventory-api.html",
+  "fetched_at": "2026-11-12T07:20:12Z",
+  "http": 200,
+  "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/ai-assets-inventory-api.html",
+  "content_type": "text/html;charset=UTF-8",
+  "ms": 405,
+  "truncated": false,
+  "bytes": 8457,
+  "sha256": "765bb4491a0ce97281b6e7e55d1620f6836464849a1ed198d126ff870bed285f",
+  "status": "ok"
+ },
+ {
+  "idx": 15,
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/c_ServiceCatalogAPI.html",
+  "fetched_at": "2026-11-12T07:20:14Z",
+  "http": 200,
+  "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/c_ServiceCatalogAPI.html",
+  "content_type": "text/html;charset=UTF-8",
+  "ms": 862,
+  "truncated": false,
+  "bytes": 8457,
+  "sha256": "32b64e9b93431468414eab0d3b8e7e8a8d99491e30727ff178f08a80f5bc229f",
+  "status": "ok"
+ },
+ {
+  "idx": 16,
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/external-content-ingestion-api.html",
+  "fetched_at": "2026-11-12T07:20:16Z",
+  "http": 200,
+  "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/external-content-ingestion-api.html",
+  "content_type": "text/html;charset=UTF-8",
+  "ms": 783,
+  "truncated": false,
+  "bytes": 8456,
+  "sha256": "e11eb7a953a306ae1b62e33c07fdfe7a34ef296f23f86bf26a98a03acc89cccd",
+  "status": "ok"
+ },
+ {
+  "idx": 17,
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/changesets-api.html",
+  "fetched_at": "2026-11-12T07:20:18Z",
+  "http": 200,
+  "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/changesets-api.html",
+  "content_type": "text/html;charset=UTF-8",
+  "ms": 957,
+  "truncated": false,
+  "bytes": 8457,
+  "sha256": "810ae6ffc4ad03040bcccfb4805f580b297d71f17fdd535ed0ee520ce2610169",
+  "status": "ok"
+ },
+ {
+  "idx": 18,
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/service-order-open-api.html",
+  "fetched_at": "2026-11-12T07:20:20Z",
+  "http": 200,
+  "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/service-order-open-api.html",
+  "content_type": "text/html;charset=UTF-8",
+  "ms": 424,
+  "truncated": false,
+  "bytes": 8456,
+  "sha256": "59492db573533eb9c1c87d8f46625ff6e126f265feaec8e1b3f6a7ad47f54ce4",
+  "status": "ok"
+ },
+ {
+  "idx": 19,
+  "url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/wsd_unified-search-api.html",
+  "fetched_at": "2026-11-12T07:20:22Z",
+  "http": 200,
+  "final_url": "https://www.servicenow.com/docs/r/api-reference/rest-apis/wsd_unified-search-api.html",
+  "content_type": "text/html;charset=UTF-8",
+  "ms": 389,
+  "truncated": false,
+  "bytes": 8456,
+  "sha256": "57ad50918bafdb24af849c3d896fa6c32c77e2c21c291a65b30388fcade0ef09",
+  "status": "ok"
+ },
+ {
+  "idx": 20,
+  "url": "https://community.workday.com/sites/default/files/file-hosting/restapi/talentManagement_v2_20260817_oas2.json",
+  "fetched_at": "2026-11-12T07:20:24Z",
+  "status": "http_error",
+  "http": 404
+ },
+ {
+  "idx": 21,
+  "url": "https://community.workday.com/sites/default/files/file-hosting/restapi/customObjectDefinition_v1_20260817_oas2.json",
+  "fetched_at": "2026-11-12T07:20:25Z",
+  "status": "http_error",
+  "http": 404
+ },
+ {
+  "idx": 22,
+  "url": "https://community.workday.com/sites/default/files/file-hosting/restapi/globalPayroll_v1_20260817_oas2.json",
+  "fetched_at": "2026-11-12T07:20:26Z",
+  "status": "http_error",
+  "http": 404
+ },
+ {
+  "idx": 23,
+  "url": "https://community.workday.com/sites/default/files/file-hosting/restapi/learning_v1_20260817_oas2.json",
+  "fetched_at": "2026-11-12T07:20:28Z",
+  "status": "http_error",
+  "http": 404
+ },
+ {
+  "idx": 24,
+  "url": "https://community.workday.com/sites/default/files/file-hosting/restapi/wql_v1_20260817_oas2.json",
+  "fetched_at": "2026-11-12T07:20:29Z",
+  "status": "http_error",
+  "http": 404
+ },
+ {
+  "idx": 25,
+  "url": "https://community.workday.com/sites/default/files/file-hosting/restapi/staffing_v7_20260817_oas2.json",
+  "fetched_at": "2026-11-12T07:20:31Z",
+  "status": "http_error",
+  "http": 404
+ },
+ {
+  "idx": 26,
+  "url": "https://doc.workday.com/workday-education/en-us/course-manuals/creating-integrations-using-workday-orchestrate/web-services-and-api-integrations.html",
+  "fetched_at": "2026-11-12T07:20:33Z",
+  "http": 200,
+  "final_url": "https://doc.workday.com/workday-education/en-us/course-manuals/creating-integrations-using-workday-orchestrate/web-services-and-api-integrations.html",
+  "content_type": "text/html;charset=utf-8",
+  "ms": 760,
+  "truncated": false,
+  "bytes": 151876,
+  "sha256": "f6889717a7dc9754445025e93cf059b582ec60b24e8d98a089e06b3be4af372d",
+  "status": "ok"
+ },
+ {
+  "idx": 27,
+  "url": "https://community.workday.com/sites/default/files/file-hosting/restapi/customerAccounts_v1_20260817_oas2.json",
+  "fetched_at": "2026-11-12T07:20:34Z",
+  "status": "http_error",
+  "http": 404
+ },
+ {
+  "idx": 28,
+  "url": "https://doc.workday.com/workday-education/en-us/course-manuals/creating-integrations-using-workday-studio/using-report-data-with-workday-studio.html",
+  "fetched_at": "2026-11-12T07:20:36Z",
+  "http": 200,
+  "final_url": "https://doc.workday.com/workday-education/en-us/course-manuals/creating-integrations-using-workday-studio/using-report-data-with-workday-studio.html",
+  "content_type": "text/html;charset=utf-8",
+  "ms": 512,
+  "truncated": false,
+  "bytes": 82516,
+  "sha256": "478ad87ff73a8cd40793b9c3f5007ba86cbfe0934939dae29ddba128e7003f19",
+  "status": "ok"
+ },
+ {
+  "idx": 29,
+  "url": "https://community.workday.com/sites/default/files/file-hosting/restapi/businessProcess_v1_20260817_oas2.json",
+  "fetched_at": "2026-11-12T07:20:36Z",
+  "status": "http_error",
+  "http": 404
+ }
+]

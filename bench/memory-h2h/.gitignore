@@ -1,0 +1,7 @@
+# frozen raw snapshots and upstream installs are fetched, never committed (see data/MANIFEST.sha256 + bench/scripts/fetch.sh)
+data/raw/
+upstream/
+work/
+corpus/
+bin/
+data/shots/

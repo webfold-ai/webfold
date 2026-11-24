@@ -1,0 +1,20 @@
+# one venv for every Python extractor and both scorers (Python 3.13)
+pymupdf==2.1
+pymupdf4llm==2.1
+pymupdf_layout==2.1
+pdfminer.six==20260107
+pdfplumber==0.11.10
+pypdf==7.0.1
+pypdfium2==5.15.2
+markitdown==0.1.9
+# olmOCR-bench scorer (vendor/olmocr) and opendataloader-bench evaluator
+playwright==1.65.1
+rapidfuzz==3.14.6
+fuzzysearch==0.8.1
+beautifulsoup4==4.15.0
+lxml==6.1.3
+apted==1.0.3
+numpy==2.5.4
+python-Levenshtein==0.27.5
+pydantic==2.14.3
+py-cpuinfo

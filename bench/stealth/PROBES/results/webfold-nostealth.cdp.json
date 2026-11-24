@@ -1,0 +1,6 @@
+{
+  "label": "webfold-nostealth",
+  "status": "NO_RESULT",
+  "last_err": null,
+  "cdp_endpoint": "ws://127.0.0.1:9225"
+}

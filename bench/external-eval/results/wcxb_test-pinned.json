@@ -1,0 +1,108 @@
+{
+  "bench": "wcxb_test-pinned",
+  "scorer": "WCXB evaluate.py word-bag F1 (official functions, unchanged), test split",
+  "tools": {
+    "trafilatura": {
+      "n": 511,
+      "precision": 0.8858,
+      "recall": 0.8283,
+      "f1": 0.8258,
+      "f1_ci95": [
+        0.8019,
+        0.8486
+      ],
+      "with_rate": 0.7618,
+      "without_rate": 0.0731,
+      "f1_by_type": {
+        "article": {
+          "n": 257,
+          "f1": 0.9424
+        },
+        "collection": {
+          "n": 34,
+          "f1": 0.5927
+        },
+        "documentation": {
+          "n": 42,
+          "f1": 0.9537
+        },
+        "forum": {
+          "n": 51,
+          "f1": 0.6277
+        },
+        "listing": {
+          "n": 40,
+          "f1": 0.6493
+        },
+        "product": {
+          "n": 28,
+          "f1": 0.6475
+        },
+        "service": {
+          "n": 59,
+          "f1": 0.7364
+        }
+      },
+      "runtime": {
+        "median_ms_per_page": 32.25,
+        "mean_ms_per_page": 42.26,
+        "workers": 2,
+        "wall_s": 11.24,
+        "process_model": "2 pool workers",
+        "pages_per_s": 45.463,
+        "errors": 0
+      }
+    },
+    "readability": {
+      "n": 511,
+      "precision": 0.8792,
+      "recall": 0.637,
+      "f1": 0.6659,
+      "f1_ci95": [
+        0.632,
+        0.6982
+      ],
+      "with_rate": 0.5803,
+      "without_rate": 0.0528,
+      "f1_by_type": {
+        "article": {
+          "n": 257,
+          "f1": 0.8701
+        },
+        "collection": {
+          "n": 34,
+          "f1": 0.4305
+        },
+        "documentation": {
+          "n": 42,
+          "f1": 0.7149
+        },
+        "forum": {
+          "n": 51,
+          "f1": 0.4537
+        },
+        "listing": {
+          "n": 40,
+          "f1": 0.3687
+        },
+        "product": {
+          "n": 28,
+          "f1": 0.401
+        },
+        "service": {
+          "n": 59,
+          "f1": 0.3882
+        }
+      },
+      "runtime": {
+        "median_ms_per_page": 24.07,
+        "mean_ms_per_page": 31.0,
+        "workers": 2,
+        "wall_s": 8.34,
+        "process_model": "2 pool workers",
+        "pages_per_s": 61.271,
+        "errors": 0
+      }
+    }
+  }
+}

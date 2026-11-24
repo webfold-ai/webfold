@@ -1,0 +1,151 @@
+# Internet-scale scanning / attack-surface-indexing fingerprints for `webfold-scanner`.
+#
+# Heuristics only: each tool is recognised by the module paths, packages,
+# container images, commands, file names or source patterns a repository ships.
+# Used by bench/peer-lanes/INTERNET-SCAN-LANE.md §1. Short names are anchored because
+# the scanner's dependency match is a substring match (see CTI-LANE.md §1, gap 3).
+id: internet-scan
+version: 1
+classes:
+  - PORT_SCANNER       # stateless / async L4 sweep (SYN, UDP probes)
+  - L7_GRABBER         # application-layer handshakes and banners after L4
+  - DNS_ENUM           # high-rate DNS resolution / enumeration
+  - FINGERPRINT_DB     # service/product fingerprint databases and template engines
+  - TLS_FINGERPRINT    # server/client TLS fingerprinting (JARM, JA4+, cert parsing)
+  - GEOIP_ASN          # IP → geo / ASN / org annotation
+  - CT_LOG             # Certificate Transparency ingestion
+  - SCAN_PLATFORM      # store + search + UI over scan results (self-hosted "Shodan")
+tools:
+  - id: zmap
+    label: ZMap
+    classification: PORT_SCANNER
+    commands:
+      - "zmap -p"
+      - "zmap --"
+    source_patterns:
+      - "zmap_"
+      - "probe_modules"
+
+  - id: masscan
+    label: masscan
+    classification: PORT_SCANNER
+    commands:
+      - "masscan -p"
+      - "masscan --"
+    source_patterns:
+      - "masscan"
+
+  - id: naabu
+    label: naabu (ProjectDiscovery)
+    classification: PORT_SCANNER
+    deps:
+      - "github.com/projectdiscovery/naabu"
+
+  - id: zgrab2
+    label: ZGrab2 / zcrypto
+    classification: L7_GRABBER
+    deps:
+      - "github.com/zmap/zgrab2"
+      - "github.com/zmap/zcrypto"
+      - "github.com/zmap/zflags"
+
+  - id: lzr
+    label: LZR
+    classification: L7_GRABBER
+    deps:
+      - "github.com/stanford-esrg/lzr"
+
+  - id: pd-httpx
+    label: httpx / tlsx (ProjectDiscovery)
+    classification: L7_GRABBER
+    deps:
+      - "github.com/projectdiscovery/httpx"
+      - "github.com/projectdiscovery/tlsx"
+      - "github.com/projectdiscovery/fastdialer"
+
+  - id: zdns
+    label: ZDNS
+    classification: DNS_ENUM
+    deps:
+      - "github.com/zmap/zdns"
+      - "github.com/miekg/dns"
+
+  - id: dnsx
+    label: dnsx / retryabledns (ProjectDiscovery)
+    classification: DNS_ENUM
+    deps:
+      - "github.com/projectdiscovery/dnsx"
+      - "github.com/projectdiscovery/retryabledns"
+
+  - id: nmap-probes
+    label: Nmap service-probe database
+    classification: FINGERPRINT_DB
+    strong_paths:
+      - "**/nmap-service-probes"
+      - "**/nmap-os-db"
+    deps:
+      - "python-nmap"
+
+  - id: recog
+    label: Rapid7 Recog
+    classification: FINGERPRINT_DB
+    strong_paths:
+      - "xml/*.xml"
+    source_patterns:
+      - "<fingerprints matches="
+
+  - id: nuclei
+    label: Nuclei templates / engine
+    classification: FINGERPRINT_DB
+    deps:
+      - "github.com/projectdiscovery/nuclei"
+    docker_images:
+      - "projectdiscovery/nuclei"
+
+  - id: jarm-ja4
+    label: JARM / JA4+
+    classification: TLS_FINGERPRINT
+    deps:
+      - "github.com/hdm/jarm-go"
+    source_patterns:
+      - "jarm_hash"
+      - "JA4S"
+      - "JA4X"
+
+  - id: geoip
+    label: MaxMind / GeoIP / IP2Location
+    classification: GEOIP_ASN
+    deps:
+      - "github.com/oschwald/maxminddb-golang"
+      - "github.com/oschwald/geoip2-golang"
+      - "geoip2=="
+      - "geoip2>="
+      - "\"geoip2\""
+      - "maxminddb"
+      - "IP2Location"
+      - "pyasn"
+    source_patterns:
+      - "GeoLite2-City.mmdb"
+      - "GeoLite2-ASN.mmdb"
+      - "GeoLite2-Country.mmdb"
+      - "dbip-city-lite"
+
+  - id: ct-log
+    label: Certificate Transparency
+    classification: CT_LOG
+    deps:
+      - "github.com/google/certificate-transparency-go"
+      - "certstream"
+    source_patterns:
+      - "ct.googleapis.com/logs"
+      - "crt.sh/?"
+
+  - id: ivre
+    label: IVRE
+    classification: SCAN_PLATFORM
+    docker_images:
+      - "ivre/client"
+      - "ivre/db"
+      - "ivre/web"
+    source_patterns:
+      - "ivre.db"

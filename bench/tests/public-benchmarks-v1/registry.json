@@ -1,0 +1,752 @@
+{
+ "read": "2026-11-12",
+ "entries": [
+  {
+   "id": "firecrawl-scrape-content-v1",
+   "name": "Firecrawl scrape-content-dataset-v1 (1,000-URL scrape coverage / extraction benchmark)",
+   "publisher": "Firecrawl",
+   "run_by": "Firecrawl (page: run Jan 13, 2026)",
+   "sources": [
+    "https://huggingface.co/datasets/firecrawl/scrape-content-dataset-v1",
+    "https://www.firecrawl.dev/benchmarks"
+   ],
+   "licence": "dataset card: MIT (HF metadata license: mit). Page text behind the URLs is third-party and not licensed by the card.",
+   "public": "Yes, whole dataset: HF revision aad2b002cd74147236ee6fb4fd7e2bcf28955c3c, last modified 2025-10-23; files 1-0-0.csv (1,000 rows: id, url, truth_text, lie_text, error), README.md. Card: created 2025-10-21, 'may become outdated'.",
+   "task": "A scrape is good if it contains truth_text (core snippet) and not lie_text (non-core snippet). The page counts a URL as covered at >= 10% of the expected core text.",
+   "status": "registered_only",
+   "reason": "The harness is owned by the bench/tests/firecrawl-scrape-v1 work item; this entry only registers and links it. Firecrawl's own evaluation code was not found by that work (see its METHOD.md section 2), so its scorer there is a reimplementation.",
+   "harness": "bench/tests/firecrawl-scrape-v1/ (METHOD.md, OTHER-BENCHMARKS.md, run.py, score.py); dataset facts re-measured here by registry/dataset_facts.py",
+   "quoted": [
+    {
+     "page": "fc_bench",
+     "url": "https://www.firecrawl.dev/benchmarks",
+     "read": "2026-11-12",
+     "claim": "Coverage (success rate)",
+     "value": "96%",
+     "needle": "96%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_bench",
+     "url": "https://www.firecrawl.dev/benchmarks",
+     "read": "2026-11-12",
+     "claim": "Extraction accuracy (F1)",
+     "value": "0.638",
+     "needle": "0.638",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_bench",
+     "url": "https://www.firecrawl.dev/benchmarks",
+     "read": "2026-11-12",
+     "claim": "Content recall",
+     "value": "0.639",
+     "needle": "0.639",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_bench",
+     "url": "https://www.firecrawl.dev/benchmarks",
+     "read": "2026-11-12",
+     "claim": "Latency (P95)",
+     "value": "3,387 ms",
+     "needle": "3,387",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    }
+   ],
+   "caveats": [
+    "Denominator, tokenisation, F1 precision definition and which categories ('ten categories') are not stated; the dataset has no category column.",
+    "The card says ~100-word truth and ~10-word lie snippets; the measured values are in results/<date>/dataset_facts.json.",
+    "133 rows carry an `error` recorded at annotation time; 150 rows have empty truth_text; URLs rot (created 2025-10-21)."
+   ],
+   "does_not_show": "Nothing here is a webfold result. Respect each site's terms and rate-limit when re-fetching the 1,000 URLs."
+  },
+  {
+   "id": "openbenchmarks-coding-tickets",
+   "name": "Openbenchmarks: web search for coding agents (hard retrieval, incl. the token-efficiency boards)",
+   "publisher": "OpenBenchmarks Labs",
+   "run_by": "OpenBenchmarks (third party to Firecrawl); page text: 'No vendor sponsors or controls this benchmark' (multi-turn README)",
+   "sources": [
+    "https://openbenchmarks.com/web-search-for-coding-agents/most-token-efficient-search-api",
+    "https://openbenchmarks.com/web-search/best-web-search-api-for-developers",
+    "https://github.com/openbenchmarks-labs/web-search-for-coding-agents",
+    "https://huggingface.co/datasets/openbenchmarks/OB-Code-Websearch",
+    "https://huggingface.co/datasets/openbenchmarks/OB-Code-Websearch-Val"
+   ],
+   "licence": "runner repo: MIT (Copyright (c) 2026 OpenBenchmarks Labs), pinned a4fc6411013b504385d035fa74f57fab9fd83940. HF datasets: no licence declared (HF metadata license: null).",
+   "public": "Runner code only. Scored set: 100 held-out tickets, NOT distributed. Public: OB-Code-Websearch 30 tickets (10 SAP, 10 ServiceNow, 10 Workday; 'format only', scores 'not comparable to the boards'); a validation set OB-Code-Websearch-Val (55 tickets, 'for developing and tuning', listed, not downloaded here). No run dumps, no leaderboard snapshots in the repo.",
+   "task": "Fixed LLM agent (gpt-5.6-sol; 32 turns, 5 searches, 5 fetches) patches a script from vendor docs; a ticket passes if it compiles, contains every gold token, each gold token has a `# source:` URL, and that URL or the token itself appeared in that run's search/fetch results. Two boards: search-only, and search + fetch (each vendor's own fetch/extract endpoint). Metrics: task completion (3 runs), median task tokens (LLM tokens per ticket), time, cost.",
+   "status": "proxy_run",
+   "reason": "BOARDS NOT RUN, NOT REPRODUCIBLE: scored tickets are private; the runner needs OPENAI_API_KEY (gpt-5.6-sol) plus a search-vendor key, neither available; a board row is a vendor's own search and fetch together, so a fetch-only component cannot form a row; the judge's gold tokens come from the private catalog. What exists here is an LLM-free PAGE-READING PROXY on the 30 public tickets' gold source pages (answer-token survival and tokens per page for open-source extractors vs webfold). It is not the study's metric and is not placed on any board.",
+   "harness": "bench/tests/public-benchmarks-v1/obcode/ (PROTOCOL.md, run.sh, results/<date>/); webfold fetch adapter for the public runner: obcode/adapter/webfold_backend.py (contract-tested offline, NOT run end to end)",
+   "quoted": [
+    {
+     "page": "ob_token",
+     "url": "https://openbenchmarks.com/web-search-for-coding-agents/most-token-efficient-search-api",
+     "read": "2026-11-12",
+     "claim": "Search-only, median task tokens, Firecrawl (rank 1)",
+     "value": "7,456",
+     "needle": "7,456",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "ob_token",
+     "url": "https://openbenchmarks.com/web-search-for-coding-agents/most-token-efficient-search-api",
+     "read": "2026-11-12",
+     "claim": "Search-only, median task tokens, TinyFish (rank 2)",
+     "value": "7,469",
+     "needle": "7,469",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "ob_token",
+     "url": "https://openbenchmarks.com/web-search-for-coding-agents/most-token-efficient-search-api",
+     "read": "2026-11-12",
+     "claim": "Search-only, task completion, Firecrawl",
+     "value": "70.3 +/- 1.5",
+     "needle": "70.3",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "ob_token",
+     "url": "https://openbenchmarks.com/web-search-for-coding-agents/most-token-efficient-search-api",
+     "read": "2026-11-12",
+     "claim": "Search & fetch, median task tokens, TinyFish (rank 1)",
+     "value": "12,844",
+     "needle": "12,844",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "ob_token",
+     "url": "https://openbenchmarks.com/web-search-for-coding-agents/most-token-efficient-search-api",
+     "read": "2026-11-12",
+     "claim": "Search & fetch, median task tokens, Firecrawl (rank 3)",
+     "value": "17,379",
+     "needle": "17,379",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "ob_token",
+     "url": "https://openbenchmarks.com/web-search-for-coding-agents/most-token-efficient-search-api",
+     "read": "2026-11-12",
+     "claim": "Search & fetch, task completion, Firecrawl",
+     "value": "76.0 +/- 1.0",
+     "needle": "76.0",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "ob_token",
+     "url": "https://openbenchmarks.com/web-search-for-coding-agents/most-token-efficient-search-api",
+     "read": "2026-11-12",
+     "claim": "Search & fetch, median task tokens, Linkup standard (rank 14)",
+     "value": "57,791",
+     "needle": "57,791",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "ob_dev",
+     "url": "https://openbenchmarks.com/web-search/best-web-search-api-for-developers",
+     "read": "2026-11-12",
+     "claim": "Developer search, task completion, Perplexity low (rank 1)",
+     "value": "77.3 +/- 2.1",
+     "needle": "77.3",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "ob_dev",
+     "url": "https://openbenchmarks.com/web-search/best-web-search-api-for-developers",
+     "read": "2026-11-12",
+     "claim": "Developer search, task completion, Firecrawl /v2/search (rank 2)",
+     "value": "70.3 +/- 1.5",
+     "needle": "70.3",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "ob_dev",
+     "url": "https://openbenchmarks.com/web-search/best-web-search-api-for-developers",
+     "read": "2026-11-12",
+     "claim": "Page date",
+     "value": "updated 21 Oct 2026",
+     "needle": "21 Oct 2026",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    }
+   ],
+   "caveats": [
+    "Snapshots disagree: the repo README (snapshot 2026-09-15) lists Brave (LLM Context) 43.0% / 21,000 median tokens and Tavily fast 47.3%; the live developer page (updated 21 Oct 2026) lists Brave 38.0 +/- 2.6 / 14,103 and Tavily basic 51.0 +/- 5.3 / 16,299. Each is quoted with its own URL/date; they are not reconciled.",
+    "The token-efficiency page does not name the tokenizer or itemise what is counted ('median LLM tokens per ticket'); its headings say 'Top 8' while its tables list 14 rows.",
+    "Search-only has no fetch step: the agent never opens a page, so a page-reading tool does not enter that board at all."
+   ],
+   "does_not_show": "No webfold score on this study, no rank, no 'would place'. The proxy says nothing about search quality, agent behaviour, task completion or the study's token totals."
+  },
+  {
+   "id": "openbenchmarks-multi-hop-company",
+   "name": "Openbenchmarks: multi-turn company search (multi-hop discovery, F1)",
+   "publisher": "OpenBenchmarks Labs",
+   "run_by": "OpenBenchmarks",
+   "sources": [
+    "https://openbenchmarks.com/multi-turn-company-search",
+    "https://github.com/openbenchmarks-labs/multi-turn-company-search",
+    "https://huggingface.co/datasets/openbenchmarks/OB-Company-Websearch",
+    "https://huggingface.co/datasets/openbenchmarks/OB-Company-Websearch-Val"
+   ],
+   "licence": "runner repo: MIT (Copyright (c) 2026 OpenBenchmarks Labs), pinned d5398ca44d253d2a74a8f3ad859d75b9d2be782e. HF datasets: no licence declared.",
+   "public": "Runner, fixed agent, vendor adapters and a deterministic offline judge are public. Scored set: 45 private questions (375 gold memberships). Public: 10 questions with gold (103 memberships); validation set 25 questions.",
+   "task": "Fixed agent gpt-5.6-sol (medium reasoning; <= 8 turns, 14 searches, 14 fetches) returns the full company set meeting 3-4 constraints; precision, recall, F1, exact-set accuracy over 3 trials; search-only and search + fetch boards.",
+   "status": "not_run",
+   "reason": "not run: needs OPENAI_API_KEY (gpt-5.6-sol) and a search-vendor key; the scored 45 questions are private. A page reader contributes only through the search + fetch board, where the agent decides what to fetch; no agent-free page-reading task exists in this benchmark, so no proxy was built.",
+   "harness": "none",
+   "quoted": [
+    {
+     "page": "ob_dev",
+     "url": "https://openbenchmarks.com/web-search/best-web-search-api-for-developers",
+     "read": "2026-11-12",
+     "claim": "Multi-hop F1, Parallel basic (rank 1)",
+     "value": "46.5 +/- 1.9",
+     "needle": "46.5",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "ob_dev",
+     "url": "https://openbenchmarks.com/web-search/best-web-search-api-for-developers",
+     "read": "2026-11-12",
+     "claim": "Multi-hop F1, Firecrawl (rank 15 of 20 on this page)",
+     "value": "30.4 +/- 1.1",
+     "needle": "30.4",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    }
+   ],
+   "caveats": [
+    "Firecrawl's own page ranks Firecrawl '12th of 16 configurations' for this task; the live openbenchmarks developer page lists it 15th of 20; the repo README (2026-09-15) lists it 14th of 19 (search-only) and 13th of 19 (search + fetch, F1 33.2). Different snapshots; not reconciled.",
+    "Precision runs far ahead of recall on every row (README): the study's own finding is that completeness, not correctness, is the hard part."
+   ],
+   "does_not_show": "No webfold figure."
+  },
+  {
+   "id": "openbenchmarks-company-news",
+   "name": "Openbenchmarks: company-news factual lookup (grounding), 300 questions",
+   "publisher": "OpenBenchmarks Labs",
+   "run_by": "OpenBenchmarks",
+   "sources": [
+    "https://openbenchmarks.com/company-news",
+    "https://huggingface.co/datasets/openbenchmarks/OB-News-Websearch"
+   ],
+   "licence": "HF dataset: no licence declared. No runner repo found for this track in this pass.",
+   "public": "Scored set: 300 private questions. Public: OB-News-Websearch, 100 question/answer pairs (HF sha cc30689f..., last modified 2026-11-11), gold answers included, 'not contamination-free'.",
+   "task": "A search API returns up to 10 results; a fixed extract model reads the snippets and a fixed judge (claude-opus-5 via Bedrock per the card) grades; metrics accuracy, AR@1, AR@5, $ per 1k correct.",
+   "status": "not_run",
+   "reason": "not run: needs a search-vendor key and two LLMs (extract model gpt-5.6-terra, judge); search-only snippet task, no page-reading step, so a page reader has nothing to do.",
+   "harness": "none",
+   "quoted": [
+    {
+     "page": "ob_dev",
+     "url": "https://openbenchmarks.com/web-search/best-web-search-api-for-developers",
+     "read": "2026-11-12",
+     "claim": "Grounding accuracy, Exa fast (rank 1)",
+     "value": "99.3%",
+     "needle": "99.3%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "ob_dev",
+     "url": "https://openbenchmarks.com/web-search/best-web-search-api-for-developers",
+     "read": "2026-11-12",
+     "claim": "Grounding accuracy, Firecrawl (rank 7)",
+     "value": "95.3%",
+     "needle": "95.3%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    }
+   ],
+   "caveats": [
+    "Public subset (100) differs from the scored set (300)."
+   ],
+   "does_not_show": "Nothing about page reading."
+  },
+  {
+   "id": "firecrawl-legal-retrieval",
+   "name": "Firecrawl Legal Information Retrieval Benchmark 2026 (581 requests)",
+   "publisher": "Firecrawl",
+   "run_by": "Firecrawl (scored run 3 Nov 2026; latency run 31 Oct 2026)",
+   "sources": [
+    "https://www.firecrawl.dev/benchmarks/legal-retrieval",
+    "https://github.com/firecrawl/benchmark-legal-retrieval"
+   ],
+   "licence": "repo MIT (pinned eda276a85d31a6c3a554dba20b539ea3d6a111d5); the README says data CC-BY-4.0 (read in bench/tests/firecrawl-scrape-v1/OTHER-BENCHMARKS.md). Do not commit decrypted data: the canary string exists to keep it out of repositories.",
+   "public": "290 of 581 requests public; the dataset/ and runs/ files ship encrypted (canary string in the README); 291 held out.",
+   "task": "Search APIs return top-10 URLs for a model-written legal query; score = exact canonical URL match (gold@1, gold@10, bad@10); no model judges the scores, models labelled the pooled results beforehand.",
+   "status": "not_run",
+   "reason": "not run: a search-ranking task (needs a search backend with US government/legal coverage); no page is read. Agent reference arms need an Anthropic key.",
+   "harness": "none; see bench/tests/firecrawl-scrape-v1/OTHER-BENCHMARKS.md section 1",
+   "quoted": [
+    {
+     "page": "fc_legal",
+     "url": "https://www.firecrawl.dev/benchmarks/legal-retrieval",
+     "read": "2026-11-12",
+     "claim": "gold@1 Firecrawl Government & Legal Index",
+     "value": "76.2%",
+     "needle": "76.2%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_legal",
+     "url": "https://www.firecrawl.dev/benchmarks/legal-retrieval",
+     "read": "2026-11-12",
+     "claim": "gold@1 Claude Code + built-in search",
+     "value": "71.4%",
+     "needle": "71.4%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_legal",
+     "url": "https://www.firecrawl.dev/benchmarks/legal-retrieval",
+     "read": "2026-11-12",
+     "claim": "gold@1 Exa",
+     "value": "59.6%",
+     "needle": "59.6%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_legal",
+     "url": "https://www.firecrawl.dev/benchmarks/legal-retrieval",
+     "read": "2026-11-12",
+     "claim": "gold@1 Parallel",
+     "value": "54.2%",
+     "needle": "54.2%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_legal",
+     "url": "https://www.firecrawl.dev/benchmarks/legal-retrieval",
+     "read": "2026-11-12",
+     "claim": "gold@1 Claude Code, no tools",
+     "value": "47.8%",
+     "needle": "47.8%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    }
+   ],
+   "caveats": [
+    "Vendor-run; the page says it sells the top-ranked system. Page states '5 systems' and 'Three search APIs' while the headline table shows 4 rows on the benchmarks index.",
+    "Requests are model-written 'twins' of real requests, not real customer searches.",
+    "The repo README (pinned commit) discloses: 'On 1 Nov the workshop sent Firecrawl's search team the query, gold and accepted URLs of 49 public rows the index had missed, and the team fixed the index's ingestion; its crews ran all 581 rows, held-out half included', so 'neither half is unseen by the engine'."
+   ],
+   "does_not_show": "Nothing about page reading."
+  },
+  {
+   "id": "firecrawl-fantasy",
+   "name": "Firecrawl FantasyBench: Fantasy Data Benchmark 2026 (272 questions)",
+   "publisher": "Firecrawl",
+   "run_by": "Firecrawl (page: first run Oct 16, 2026; updated Oct 15, 2026 as shown)",
+   "sources": [
+    "https://www.firecrawl.dev/benchmarks/fantasy",
+    "https://github.com/firecrawl/benchmark-fantasy"
+   ],
+   "licence": "repo MIT (pinned 0d584eb3d53b1c62212662437ad0764977809733)",
+   "public": "137 of 272 questions public with every answer and grade; grader, answer keys and live-projection page captures (7 sites) public. Offline re-grade of the shipped answers needs no keys (per the repo README).",
+   "task": "One agent (claude-opus-5-5) answers NFL fantasy questions in a fresh session per answer; only the tools differ (Alexandria MCP, native web search, Flaim MCP); a frozen program grades copied values.",
+   "status": "not_run",
+   "reason": "not run: needs an Anthropic key to drive the agent; the live questions are tied to Week 6 2026 pages saved in October; no agent-free page-reading task.",
+   "harness": "none; see bench/tests/firecrawl-scrape-v1/OTHER-BENCHMARKS.md section 2",
+   "quoted": [
+    {
+     "page": "fc_fantasy",
+     "url": "https://www.firecrawl.dev/benchmarks/fantasy",
+     "read": "2026-11-12",
+     "claim": "Success rate, Firecrawl Alexandria",
+     "value": "80.5%",
+     "needle": "80.5%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_fantasy",
+     "url": "https://www.firecrawl.dev/benchmarks/fantasy",
+     "read": "2026-11-12",
+     "claim": "Success rate, native web search",
+     "value": "71.7%",
+     "needle": "71.7%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_fantasy",
+     "url": "https://www.firecrawl.dev/benchmarks/fantasy",
+     "read": "2026-11-12",
+     "claim": "Success rate, Flaim",
+     "value": "71.3%",
+     "needle": "71.3%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    }
+   ],
+   "caveats": [
+    "Vendor-run; one model, one try per question; past-game differences small, intervals overlap; injury subset 42 questions."
+   ],
+   "does_not_show": "Nothing about page reading."
+  },
+  {
+   "id": "firecrawl-company-enrichment",
+   "name": "Firecrawl Company Enrichment API Benchmark 2026 (200 companies)",
+   "publisher": "Firecrawl",
+   "run_by": "Firecrawl (first run Oct 2, 2026; page also lists an Oct 7 entry); discloses that it sells access to four of the six providers",
+   "sources": [
+    "https://www.firecrawl.dev/benchmarks/company-enrichment",
+    "https://github.com/firecrawl/benchmark-company-enrichment"
+   ],
+   "licence": "repo MIT (pinned 3aef8877551eda62dc9f7fd3d2ea84a043a84a32)",
+   "public": "102 of 200 public (company_enrichment/gt/companies_public.jsonl, with per-field provenance quotes); full set not public; 42 public-sample answer-key corrections listed, 25 held-out corrections counted only.",
+   "task": "Providers get only a company website domain and return a profile; four 'common' fields (HQ, employees, founded, LinkedIn) are code-scored, three extra fields (industry, ticker, revenue) partly AI-judged; answer key from SEC filings, federal labour filings and company sites.",
+   "status": "not_run",
+   "reason": "not run: the task is structured field extraction for a company database provider (needs an LLM or hand-written extraction, and a company database for employees/revenue/ticker); a page reader is only the fetch layer of such an arm. No page-reading sub-metric is claimed.",
+   "harness": "none; see bench/tests/firecrawl-scrape-v1/OTHER-BENCHMARKS.md section 3",
+   "quoted": [
+    {
+     "page": "fc_enrich",
+     "url": "https://www.firecrawl.dev/benchmarks/company-enrichment",
+     "read": "2026-11-12",
+     "claim": "Common fields, Apollo.io",
+     "value": "89.3%",
+     "needle": "89.3%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_enrich",
+     "url": "https://www.firecrawl.dev/benchmarks/company-enrichment",
+     "read": "2026-11-12",
+     "claim": "Common fields, People Data Labs",
+     "value": "80.6%",
+     "needle": "80.6%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_enrich",
+     "url": "https://www.firecrawl.dev/benchmarks/company-enrichment",
+     "read": "2026-11-12",
+     "claim": "Common fields, Ocean.io",
+     "value": "78.7%",
+     "needle": "78.7%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_enrich",
+     "url": "https://www.firecrawl.dev/benchmarks/company-enrichment",
+     "read": "2026-11-12",
+     "claim": "Common fields, FullEnrich",
+     "value": "72.7%",
+     "needle": "72.7%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_enrich",
+     "url": "https://www.firecrawl.dev/benchmarks/company-enrichment",
+     "read": "2026-11-12",
+     "claim": "Common fields, ContactOut",
+     "value": "72.7%",
+     "needle": "72.7%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_enrich",
+     "url": "https://www.firecrawl.dev/benchmarks/company-enrichment",
+     "read": "2026-11-12",
+     "claim": "Common fields, Data Legion",
+     "value": "52.2%",
+     "needle": "52.2%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    }
+   ],
+   "caveats": [
+    "Answer-key corrections were made after the provider calls (public-sample 42, held-out 25 per the repo); missing fields and wrong-company records score 0, so the score mixes coverage and accuracy.",
+    "On the benchmarks index page the header says 6 providers while the table shows 5."
+   ],
+   "does_not_show": "Nothing about page reading."
+  },
+  {
+   "id": "firecrawl-devdex",
+   "name": "Firecrawl DevDex: Developer Retrieval Benchmark 2026 (1,179 tasks, 3 tracks)",
+   "publisher": "Firecrawl",
+   "run_by": "Firecrawl (snapshot Aug 21, 2026, DevDex v1.0.0)",
+   "sources": [
+    "https://www.firecrawl.dev/benchmarks/devdex",
+    "https://github.com/firecrawl/benchmark-devdex"
+   ],
+   "licence": "repo MIT (pinned 2118595750c971b6460f0674ecf6ca9390f1fc8c)",
+   "public": "594 of 1,179 public (198 repo, 195 issue/PR, 201 docs); devdex/gt/*_public.jsonl; scorer, harness, 132 tests public. Docs track records carry query, expected_answer (one sentence) and canonical_sources (repo file + site + page stem), not a docs-page URL.",
+   "task": "An agent (claude-opus-4-8) with one search tool (10 results per call) cites the repo, issue/PR or docs page; deterministic scoring by canonical URL; recall@10 and MRR@10.",
+   "status": "not_run",
+   "reason": "not run (the benchmark): the agent arms need an Anthropic key (about $0.28 per item, about $165 per arm per the README) and a developer search index. webfold could be plugged in only through the harness's --fetch-tool option (HTTP MCP, stdio not supported). The separate DERIVED page-reading metric over the docs-track public records is reported under its own id (firecrawl-devdex-docs-survival-derived) and is not DevDex's metric.",
+   "harness": "none for the benchmark; derived metric: bench/tests/public-benchmarks-v1/devdex-docs/",
+   "quoted": [
+    {
+     "page": "fc_devdex",
+     "url": "https://www.firecrawl.dev/benchmarks/devdex",
+     "read": "2026-11-12",
+     "claim": "Overall recall, Firecrawl Developer Index",
+     "value": "63.1%",
+     "needle": "63.1%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_devdex",
+     "url": "https://www.firecrawl.dev/benchmarks/devdex",
+     "read": "2026-11-12",
+     "claim": "Overall recall, Parallel",
+     "value": "57.7%",
+     "needle": "57.7%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_devdex",
+     "url": "https://www.firecrawl.dev/benchmarks/devdex",
+     "read": "2026-11-12",
+     "claim": "Overall recall, Mintlify",
+     "value": "54.6%",
+     "needle": "54.6%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_devdex",
+     "url": "https://www.firecrawl.dev/benchmarks/devdex",
+     "read": "2026-11-12",
+     "claim": "Overall recall, Exa",
+     "value": "53.7%",
+     "needle": "53.7%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_devdex",
+     "url": "https://www.firecrawl.dev/benchmarks/devdex",
+     "read": "2026-11-12",
+     "claim": "Overall recall, native web search (control)",
+     "value": "45.4%",
+     "needle": "45.4%",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    }
+   ],
+   "caveats": [
+    "The headline label is 'overall recall' on the benchmarks index while the method text says recall@10 and MRR@10: label and metric are not stated consistently.",
+    "On the benchmarks index the header says 8 systems and the table shows 5. Single-track leads are often statistically tied (page text)."
+   ],
+   "does_not_show": "No webfold figure for DevDex."
+  },
+  {
+   "id": "firecrawl-devdex-docs-survival-derived",
+   "name": "DERIVED by us from the DevDex docs-track public records: gold-snippet survival through page extraction (NOT DevDex's metric)",
+   "publisher": "webfold (ours); data: Firecrawl DevDex public sample",
+   "run_by": "us, 2026-11-12",
+   "sources": [
+    "https://github.com/firecrawl/benchmark-devdex (devdex/gt/docs_public.jsonl, pinned 2118595750c971b6460f0674ecf6ca9390f1fc8c)"
+   ],
+   "licence": "records: MIT (repo). Fetched documentation pages are third-party and not redistributed.",
+   "public": "201 public docs-track records (query, expected_answer, canonical repo file + site + page stem; no page URL). Our sitemap-based page resolution: 63 resolved, 38 ambiguous, 100 none (of 201); 90 records carry no checkable anchor; 38 records (resolved and with an anchor) were scored.",
+   "task": "Fetch the resolved docs page, extract with each tool, test whether the checkable anchors of expected_answer (code spans, numbers, identifiers) survive, on pages whose own visible text contains them (ceiling).",
+   "status": "proxy_run",
+   "reason": "OUR derived metric; no LLM, no search, no agent. It says nothing about DevDex recall@10 or MRR@10 and is never compared with a DevDex arm.",
+   "harness": "bench/tests/public-benchmarks-v1/devdex-docs/ (PROTOCOL.md, run.sh, results/<date>/report.md)",
+   "quoted": [],
+   "caveats": [
+    "Anchors are weak discriminators (false-positive control in the report: other same-site records' anchors appear in 4 to 12 of 88 outputs), so survival is an upper bound.",
+    "Resolution covers 38 scored records on 14 sites; read the per-site table."
+   ],
+   "does_not_show": "Not DevDex's metric; not search or agent quality; not a vendor comparison."
+  },
+  {
+   "id": "firecrawl-search-lift",
+   "name": "Firecrawl Web Search LLM Leaderboard: Search Lift (4,703 questions)",
+   "publisher": "Firecrawl",
+   "run_by": "Firecrawl (data as of Nov 10, 2026)",
+   "sources": [
+    "https://www.firecrawl.dev/benchmarks/search-lift"
+   ],
+   "licence": "not stated; no repository linked",
+   "public": "BrowseComp (1,266), DeepSearchQA (900), HLE text-only (2,108) are other publishers' sets; Firecrawl Search Bench (429) is private, 'only scores are published'. No harness is linked from the page.",
+   "task": "Each model answers every question with and without Firecrawl Alexandria; LLM grader; lift = with minus without.",
+   "status": "not_run",
+   "reason": "not run: no released harness; the Firecrawl Search Bench set is private; needs many LLM keys; scores an LLM-plus-index system, not a page reader.",
+   "harness": "none",
+   "quoted": [
+    {
+     "page": "fc_lift",
+     "url": "https://www.firecrawl.dev/benchmarks/search-lift",
+     "read": "2026-11-12",
+     "claim": "Claude Opus 5.5 with Alexandria, score",
+     "value": "79.0",
+     "needle": "79.0",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_lift",
+     "url": "https://www.firecrawl.dev/benchmarks/search-lift",
+     "read": "2026-11-12",
+     "claim": "Average lift, all models",
+     "value": "+40.6",
+     "needle": "40.6",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    }
+   ],
+   "caveats": [
+    "Published by the vendor that built the private set and sells the tool; the page names no independent party."
+   ],
+   "does_not_show": "Nothing about page reading."
+  },
+  {
+   "id": "firecrawl-fable-5-2",
+   "name": "Firecrawl: Claude Fable 5.2 on the Search Lift benchmarks (3,437 rows, 3 sets)",
+   "publisher": "Firecrawl",
+   "run_by": "Firecrawl (data as of Nov 10, 2026)",
+   "sources": [
+    "https://www.firecrawl.dev/benchmarks/fable-5-2"
+   ],
+   "licence": "not stated; no repository linked",
+   "public": "DeepSearchQA (900, public via Kaggle and arXiv 2601.20975) and HLE (2,108, lastexam.ai) are other publishers' sets; FSB (429) is private. No harness is linked.",
+   "task": "Claude Fable 5.2 with built-in Claude Code web search, no tools, or Firecrawl MCP; gpt-5.5 judge.",
+   "status": "not_run",
+   "reason": "not run: no released harness; private FSB set; needs a Claude/OpenRouter key and a judge key; agent-level task.",
+   "harness": "none",
+   "quoted": [
+    {
+     "page": "fc_fable",
+     "url": "https://www.firecrawl.dev/benchmarks/fable-5-2",
+     "read": "2026-11-12",
+     "claim": "Firecrawl MCP overall score",
+     "value": "84.7",
+     "needle": "84.7",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_fable",
+     "url": "https://www.firecrawl.dev/benchmarks/fable-5-2",
+     "read": "2026-11-12",
+     "claim": "Cost per row with Firecrawl MCP vs builtin tools",
+     "value": "$0.28 vs $0.53",
+     "needle": "$0.28",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    }
+   ],
+   "caveats": [
+    "The page says results are 'Not comparable to published full-HLE scores'; a model safety-filter block was rerun on another model and counted wrong for Fable."
+   ],
+   "does_not_show": "Nothing about page reading."
+  },
+  {
+   "id": "alexandria-benchmarks",
+   "name": "Firecrawl Alexandria 'Tool and provider benchmarks' (53 use cases, live telemetry)",
+   "publisher": "Firecrawl",
+   "run_by": "Firecrawl (continuously updated)",
+   "sources": [
+    "https://alexandria.firecrawl.dev/benchmarks"
+   ],
+   "licence": "not stated",
+   "public": "No dataset. The page reports a rolling 24-hour window over Alexandria calls ('providers need 20+ calls'); the snapshot taken by registry/snapshot_alexandria.py is retained in results/<date>/alexandria_snapshot.json.",
+   "task": "Per use case: best provider on 'quality' and fastest provider, measured on every Alexandria call.",
+   "status": "not_run",
+   "reason": "not reproducible: live production telemetry over a 24 h window, no task set and no scoring code; the index page does not define 'quality', and the per-use-case page (alexandria.firecrawl.dev/benchmarks/company-enrichment, section 'How we measure', read 2026-11-12) defines it as 'Calls answered without a tool error, on this use case's tools', i.e. an availability measure, not answer correctness.",
+   "harness": "snapshot only (registry/snapshot_alexandria.py)",
+   "quoted": [
+    {
+     "page": "alex",
+     "url": "https://alexandria.firecrawl.dev/benchmarks",
+     "read": "2026-11-12",
+     "claim": "Header",
+     "value": "53 use cases",
+     "needle": "53 use cases",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    }
+   ],
+   "caveats": [
+    "The headline call count changes between reads (1.5M and 709.8K were observed on the same day by two readers, 24 h window)."
+   ],
+   "does_not_show": "Nothing about page reading or about webfold."
+  },
+  {
+   "id": "aimultiple-agentic-search",
+   "name": "AIMultiple agentic search benchmark (third-party study Firecrawl cites, Dec 2025 snapshot)",
+   "publisher": "AIMultiple",
+   "run_by": "AIMultiple",
+   "sources": [
+    "https://aimultiple.com/agentic-search",
+    "https://www.firecrawl.dev/benchmarks"
+   ],
+   "licence": "not stated",
+   "public": "No harness or dataset located. The live page (read 2026-11-12) describes a different edition (24 configurations of six APIs, 120 English questions: 50 retrieval queries, 70 answer questions, fixed OpenCode agent, openai/gpt-5.6-luna) from the Dec 2025 edition Firecrawl quotes (8 search APIs, 100 AI/LLM queries).",
+   "task": "Agent Score, mean relevant results, quality (Dec 2025 edition, as quoted by Firecrawl); answer accuracy, cost, latency, nDCG@10, freshness, source support (current edition).",
+   "status": "not_run",
+   "reason": "not reproducible: no public harness; the cited edition is not the one on the live page.",
+   "harness": "none",
+   "quoted": [
+    {
+     "page": "fc_bench",
+     "url": "https://www.firecrawl.dev/benchmarks",
+     "read": "2026-11-12",
+     "claim": "Dec 2025 edition as quoted by Firecrawl: Agent Score",
+     "value": "14.58",
+     "needle": "14.58",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "fc_bench",
+     "url": "https://www.firecrawl.dev/benchmarks",
+     "read": "2026-11-12",
+     "claim": "Dec 2025 edition as quoted by Firecrawl: mean relevant results",
+     "value": "4.30",
+     "needle": "4.30",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    },
+    {
+     "page": "aimult",
+     "url": "https://aimultiple.com/agentic-search",
+     "read": "2026-11-12",
+     "claim": "Current edition: 120 English questions, 24 configurations from six APIs",
+     "value": "24 configurations / 120 questions",
+     "needle": "24 configurations",
+     "label": "quoted, not re-run by us",
+     "verified_in_page_text": true
+    }
+   ],
+   "caveats": [
+    "Firecrawl's own page notes the top intervals overlap, so the ordering is a ranking, not a proven gap."
+   ],
+   "does_not_show": "Nothing about page reading."
+  }
+ ],
+ "quote_verification": "registry/results/2026-11-12/quote_verification.json"
+}

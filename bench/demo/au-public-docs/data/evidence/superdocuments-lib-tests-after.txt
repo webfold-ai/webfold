@@ -1,0 +1,4 @@
+# same AFTER the fix
+test pdf::parser::xref::tests::corpus_mutations_never_panic_or_hang ... FAILED
+test graph::tests::from_pdf_path_handles_mixed_native_and_scanned_fixture ... FAILED
+test result: FAILED. 103 passed; 2 failed; 1 ignored; 0 measured; 336 filtered out; finished in 120.64s

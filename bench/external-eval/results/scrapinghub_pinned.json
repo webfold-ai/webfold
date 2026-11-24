@@ -1,0 +1,44 @@
+{
+  "benchmark": "ScrapingHub article-extraction-benchmark",
+  "scorer": "official evaluate.py (unchanged), shingle P/R/F1 with bootstrap std",
+  "tools": {
+    "trafilatura": {
+      "median_ms": 17.29,
+      "mean_ms": 20.79,
+      "errors": 0,
+      "runtime": {
+        "median_ms_per_page": 17.29,
+        "mean_ms_per_page": 20.79,
+        "workers": 2,
+        "wall_s": 2.23,
+        "process_model": "2 pool workers",
+        "pages_per_s": 81.166
+      },
+      "precision": 0.9382893160492266,
+      "recall": 0.9775190256027831,
+      "f1": 0.9575025204943414,
+      "accuracy": 0.292817679558011,
+      "f1_std": 0.00565287272237795,
+      "version": "trafilatura"
+    },
+    "readability": {
+      "median_ms": 18.12,
+      "mean_ms": 24.5,
+      "errors": 0,
+      "runtime": {
+        "median_ms_per_page": 18.12,
+        "mean_ms_per_page": 24.5,
+        "workers": 2,
+        "wall_s": 2.59,
+        "process_model": "2 pool workers",
+        "pages_per_s": 69.884
+      },
+      "precision": 0.913289605134515,
+      "recall": 0.9314529345548805,
+      "f1": 0.9222818518016552,
+      "accuracy": 0.3149171270718232,
+      "f1_std": 0.013155770910587101,
+      "version": "readability"
+    }
+  }
+}

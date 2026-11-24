@@ -1,0 +1,297 @@
+{
+ "intro": "Two controlled updates built from real versions of public documents that were fetched on 12 November 2026 (they are <b>historical</b> versions replayed as if they had just been published, not live changes). A third panel measures a real monitoring pass over the whole collection. Passage changes come from <b>difffold</b> (<code>dfdiff</code>, a line differ, built from the local difffold checkout); block and cell mapping, reuse counts and highlighting are this demo's own structural diff, and are labelled that way.",
+ "scenarios": [
+  {
+   "id": "act",
+   "title": "Census and Statistics Act 1905: compilation 8 \u2192 compilation 9 (DOCX route)",
+   "before_label": "compilation 8, start 2016-10-21",
+   "after_label": "compilation 9, start 2020-10-01",
+   "description": "Both DOCX files were downloaded from the Register API (SHA-256 6aba72ebf2c9\u2026 and 221b8b80ac81\u2026). The file hashes differ, so the new file is re-converted; <b>only the blocks whose content hash is new need their derived structure (and anything built from it, such as an index or an answer) recomputed</b>; the counts below are measured, but this demo does not build a search index, so no index refresh is shown. The changed passages are highlighted. The Register gives a 'start' date per version; this page calls it a <b>compilation start</b>, not an effective date (effective dates: unknown).",
+   "stats": [
+    [
+     226,
+     "blocks in compilation 9"
+    ],
+    [
+     219,
+     "blocks reused unchanged (content hash seen in compilation 8)"
+    ],
+    [
+     7,
+     "blocks new or modified (re-indexed)"
+    ],
+    [
+     10,
+     "difffold hunks"
+    ],
+    [
+     "0.05 s",
+     "webfold convert wall time, new file (whole-file; not incremental)"
+    ]
+   ],
+   "diff_tool": "Passage diff by difffold <code>dfdiff</code> (line differ, minimal objective). Reuse counts and word highlighting are the demo's own structural diff over the structured blocks, not difffold.",
+   "changes": [
+    {
+     "where": "front matter \u00b7 new-version block b0003 \u00b7 Markdown line 7",
+     "before_html": "**Compilation No. <span class=\"del\">8**</span>",
+     "after_html": "**Compilation No. <span class=\"ins\">9**</span>",
+     "doc_after": "C1905A00015_2020-10-01_r0_word.docx",
+     "block_after": "b0003",
+     "kind": "modified"
+    },
+    {
+     "where": "front matter \u00b7 new-version block b0004 \u00b7 Markdown line 9",
+     "before_html": "**Compilation date:** <span class=\"del\">21</span> October <span class=\"del\">2016</span>",
+     "after_html": "**Compilation date:** <span class=\"ins\">1</span> October <span class=\"ins\">2020</span>",
+     "doc_after": "C1905A00015_2020-10-01_r0_word.docx",
+     "block_after": "b0004",
+     "kind": "modified"
+    },
+    {
+     "where": "front matter \u00b7 new-version block b0005 \u00b7 Markdown line 11",
+     "before_html": "**Includes amendments up to:** Act No. <span class=\"del\">61, 2016</span>",
+     "after_html": "**Includes amendments up to:** Act No. <span class=\"ins\">64, 2020</span>",
+     "doc_after": "C1905A00015_2020-10-01_r0_word.docx",
+     "block_after": "b0005",
+     "kind": "modified"
+    },
+    {
+     "where": "front matter \u00b7 new-version block b0006 \u00b7 Markdown line 13",
+     "before_html": "**Registered:** <span class=\"del\">28</span> October <span class=\"del\">2016</span>",
+     "after_html": "**Registered:** <span class=\"ins\">1</span> October <span class=\"ins\">2020</span>",
+     "doc_after": "C1905A00015_2020-10-01_r0_word.docx",
+     "block_after": "b0006",
+     "kind": "modified"
+    },
+    {
+     "where": "front matter \u00b7 new-version block b0009 \u00b7 Markdown line 19",
+     "before_html": "This is a compilation of the *Census and Statistics Act 1905* that shows the text of the law as amended and in force on <span class=\"del\">21</span> October <span class=\"del\">2016</span> (the ***compilation date***).",
+     "after_html": "This is a compilation of the *Census and Statistics Act 1905* that shows the text of the law as amended and in force on <span class=\"ins\">1</span> October <span class=\"ins\">2020</span> (the ***compilation date***).",
+     "doc_after": "C1905A00015_2020-10-01_r0_word.docx",
+     "block_after": "b0009",
+     "kind": "modified"
+    },
+    {
+     "where": "section 9 \u00b7 new-version block b0097 \u00b7 Markdown line 195",
+     "before_html": "(b) shall, if the Minister so directs by <span class=\"del\">notice in writing,</span> collect such statistical information in relation to the matters so prescribed as is specified in the <span class=\"del\">notice.</span>",
+     "after_html": "(b) shall, if the Minister so directs by <span class=\"ins\">legislative instrument,</span> collect such statistical information in relation to the matters so prescribed as is specified in the <span class=\"ins\">instrument.</span>",
+     "doc_after": "C1905A00015_2020-10-01_r0_word.docx",
+     "block_after": "b0097",
+     "kind": "modified"
+    },
+    {
+     "where": "section 10 \u00b7 new-version block b0102 \u00b7 Markdown line 205",
+     "before_html": "(2) For the purposes of section 8, the Statistician may, by <span class=\"del\">notice published in the *Gazette*,</span> require persons included in a specified class of persons to fill up and supply, in accordance with instructions contained in or accompanying a specified form, the particulars specified in that form and to cause the form so filled up to be furnished to the Statistician, or to an authorized officer, in accordance with those instructions.",
+     "after_html": "(2) For the purposes of section 8, the Statistician may, by <span class=\"ins\">notifiable instrument,</span> require persons included in a specified class of persons to fill up and supply, in accordance with instructions contained in or accompanying a specified form, the particulars specified in that form and to cause the form so filled up to be furnished to the Statistician, or to an authorized officer, in accordance with those instructions.",
+     "doc_after": "C1905A00015_2020-10-01_r0_word.docx",
+     "block_after": "b0102",
+     "kind": "modified"
+    },
+    {
+     "where": "section 27 \u00b7 new-version block b0223 \u00b7 Markdown line 470",
+     "before_html": "<i>(no counterpart)</i>",
+     "after_html": "<span class=\"ins\">Act | Number and year | Assent | Commencement | Application, saving and transitional provisions</span>",
+     "doc_after": "C1905A00015_2020-10-01_r0_word.docx",
+     "block_after": "b0223",
+     "kind": "added"
+    },
+    {
+     "where": "section 27 \u00b7 new-version block b0225 \u00b7 Markdown line 494",
+     "before_html": "Provision affected | How affected",
+     "after_html": "Provision affected | How affected",
+     "doc_after": "C1905A00015_2020-10-01_r0_word.docx",
+     "block_after": "b0225",
+     "kind": "modified"
+    }
+   ],
+   "answer": "<b>Question: how must the Minister direct the Statistician to collect additional statistical information under section 9(1)(b)?</b><br>Against <b>compilation 8</b> (start 2016-10-21): by <i>notice in writing</i>.<br>Against <b>compilation 9</b> (start 2020-10-01): by <i>legislative instrument</i>. The answer for the new version cites registerId C2020C00296 (compilation start 2020-10-01). No search index or answer engine is part of this demo; the two answers are read from the two versions' blocks.",
+   "unified": "diff --git a//home/user/bench/demo/au-public-docs/out/md-after/C1905A00015_2020-10-01_r0_word.docx.md b//home/user/bench/demo/au-public-docs/out/md-after/C1905A00015_2020-10-01_r0_word.docx.md\n--- a//home/user/bench/demo/au-public-docs/out/md-after/C1905A00015_2020-10-01_r0_word.docx.md\n+++ b//home/user/bench/demo/au-public-docs/out/md-after/C1905A00015_2020-10-01_r0_word.docx.md\n@@ -7,1 +7,1 @@\n-**Compilation No.\u00a08**\n+**Compilation No.\u00a09**\n@@ -9,1 +9,1 @@\n-**Compilation date:**   21 October 2016\n+**Compilation date:** 1\u00a0October 2020\n@@ -11,1 +11,1 @@\n-**Includes amendments up to:** Act No. 61, 2016\n+**Includes amendments up to:** Act No. 64, 2020\n@@ -13,1 +13,1 @@\n-**Registered:**    28 October 2016\n+**Registered:** 1\u00a0October 2020\n@@ -19,1 +19,1 @@\n-This is a compilation of the *Census and Statistics Act 1905* that shows the text of the law as amended and in force on 21 October 2016 (the ***compilation date***).\n+This is a compilation of the *Census and Statistics Act 1905* that shows the text of the law as amended and in force on 1\u00a0October 2020 (the ***compilation date***).\n@@ -195,1 +195,1 @@\n-(b) shall, if the Minister so directs by notice in writing, collect such statistical information in relation to the matters so prescribed as is specified in the notice.\n+(b) shall, if the Minister so directs by legislative instrument, collect such statistical information in relation to the matters so prescribed as is specified in the instrument.\n@@ -205,1 +205,1 @@\n-(2) For the purposes of section\u00a08, the Statistician may, by notice published in the *Gazette*, require persons included in a specified class of persons to fill up and supply, in accordance with instructions contained in or accompanying a specified form, the particulars specified in that form and to cause the form so filled up to be furnished to the Statistician, or to an authorized officer, in accordance with those instructions.\n+(2) For the purposes of section\u00a08, the Statistician may, by notifiable instrument, require persons included in a specified class of persons to fill up and supply, in accordance with instructions contained in or accompanying a specified form, the particulars specified in that form and to cause the form so filled up to be furnished to the Statistician, or to an authorized officer, in accordance with those instructions.\n@@ -489,0 +490,1 @@\n+| Treasury Laws Amendment (2019 Measures No. 3) Act 2020 | 64, 2020 | 22\u00a0June 2020 | Sch 3 (items\u00a0164\u2013166, 325, 326): 1 Oct 2020 (s 2(1) item\u00a06) | Sch 3 (items\u00a0325, 326) |\n@@ -516,1 +517,1 @@\n-|  | am No\u00a038, 1988 |\n+|  | am No\u00a038, 1988; No 64, 2020 |\n@@ -520,0 +522,1 @@\n+|  | am No 64, 2020 |\n",
+   "n_hunks": 10,
+   "reused_blocks": 219,
+   "blocks_new": 226,
+   "blocks_old": 226
+  },
+  {
+   "id": "cpi",
+   "title": "ABS Consumer Price Index Table 1: August 2026 release \u2192 September 2026 release (XLSX route)",
+   "before_label": "August 2026 release (released 30/09/2026 11:30am AEST per its page)",
+   "after_label": "September 2026 release (released 28/10/2026 11:30am AEDT per its page)",
+   "description": "Both workbooks were downloaded from the ABS release pages (the previous-release link was taken from the September page, not guessed). Cells are compared by sheet and A1 coordinate; only cells that differ are re-derived. The list below shows a sample of the metadata changes and the new month's cells.",
+   "stats": [
+    [
+     1292,
+     "cells in the September workbook"
+    ],
+    [
+     1156,
+     "cells unchanged"
+    ],
+    [
+     0,
+     "existing observations whose value was revised"
+    ],
+    [
+     108,
+     "metadata cells updated (Series End, No. Obs.)"
+    ],
+    [
+     28,
+     "new cells (the new month's row)"
+    ],
+    [
+     0,
+     "cells removed"
+    ]
+   ],
+   "diff_tool": "difffold <code>dfdiff</code> was run on the Markdown of the two workbooks (line = spreadsheet row) and found 3 hunk(s); the cell mapping below is the demo's own cell-by-cell comparison from the XLSX XML.",
+   "changes": [
+    {
+     "where": "Data1!AA8 \u00b7 Percentage Change from Previous Period ;  All groups CPI ;  Darwin ; | Series End",
+     "before_html": "2026-08-01T00:00:00",
+     "after_html": "<span class=\"ins\">2026-09-01T00:00:00</span>",
+     "doc_after": "cpi-sep-2026_640101.xlsx",
+     "block_after": "b0003",
+     "kind": "changed"
+    },
+    {
+     "where": "Data1!AB8 \u00b7 Percentage Change from Previous Period ;  All groups CPI ;  Canberra ; | Series End",
+     "before_html": "2026-08-01T00:00:00",
+     "after_html": "<span class=\"ins\">2026-09-01T00:00:00</span>",
+     "doc_after": "cpi-sep-2026_640101.xlsx",
+     "block_after": "b0003",
+     "kind": "changed"
+    },
+    {
+     "where": "Data1!B8 \u00b7 Index Numbers ;  All groups CPI ;  Australia ; | Series End",
+     "before_html": "2026-08-01T00:00:00",
+     "after_html": "<span class=\"ins\">2026-09-01T00:00:00</span>",
+     "doc_after": "cpi-sep-2026_640101.xlsx",
+     "block_after": "b0003",
+     "kind": "changed"
+    },
+    {
+     "where": "Data1!C8 \u00b7 Index Numbers ;  All groups CPI ;  Sydney ; | Series End",
+     "before_html": "2026-08-01T00:00:00",
+     "after_html": "<span class=\"ins\">2026-09-01T00:00:00</span>",
+     "doc_after": "cpi-sep-2026_640101.xlsx",
+     "block_after": "b0003",
+     "kind": "changed"
+    },
+    {
+     "where": "Data1!D8 \u00b7 Index Numbers ;  All groups CPI ;  Melbourne ; | Series End",
+     "before_html": "2026-08-01T00:00:00",
+     "after_html": "<span class=\"ins\">2026-09-01T00:00:00</span>",
+     "doc_after": "cpi-sep-2026_640101.xlsx",
+     "block_after": "b0003",
+     "kind": "changed"
+    },
+    {
+     "where": "Data1!E8 \u00b7 Index Numbers ;  All groups CPI ;  Brisbane ; | Series End",
+     "before_html": "2026-08-01T00:00:00",
+     "after_html": "<span class=\"ins\">2026-09-01T00:00:00</span>",
+     "doc_after": "cpi-sep-2026_640101.xlsx",
+     "block_after": "b0003",
+     "kind": "changed"
+    },
+    {
+     "where": "Data1!A40 (new cell) \u00b7  | Sep-2026",
+     "before_html": "<i>(cell absent)</i>",
+     "after_html": "<span class=\"ins\">2026-09-01T00:00:00</span>",
+     "doc_after": "cpi-sep-2026_640101.xlsx",
+     "block_after": "b0003",
+     "kind": "added"
+    },
+    {
+     "where": "Data1!AA40 (new cell) \u00b7 Percentage Change from Previous Period ;  All groups CPI ;  Darwin ; | Sep-2026",
+     "before_html": "<i>(cell absent)</i>",
+     "after_html": "<span class=\"ins\">1.1</span>",
+     "doc_after": "cpi-sep-2026_640101.xlsx",
+     "block_after": "b0003",
+     "kind": "added"
+    },
+    {
+     "where": "Data1!AB40 (new cell) \u00b7 Percentage Change from Previous Period ;  All groups CPI ;  Canberra ; | Sep-2026",
+     "before_html": "<i>(cell absent)</i>",
+     "after_html": "<span class=\"ins\">1</span>",
+     "doc_after": "cpi-sep-2026_640101.xlsx",
+     "block_after": "b0003",
+     "kind": "added"
+    },
+    {
+     "where": "Data1!B40 (new cell) \u00b7 Index Numbers ;  All groups CPI ;  Australia ; | Sep-2026",
+     "before_html": "<i>(cell absent)</i>",
+     "after_html": "<span class=\"ins\">104.34</span>",
+     "doc_after": "cpi-sep-2026_640101.xlsx",
+     "block_after": "b0003",
+     "kind": "added"
+    },
+    {
+     "where": "Data1!C40 (new cell) \u00b7 Index Numbers ;  All groups CPI ;  Sydney ; | Sep-2026",
+     "before_html": "<i>(cell absent)</i>",
+     "after_html": "<span class=\"ins\">104.31</span>",
+     "doc_after": "cpi-sep-2026_640101.xlsx",
+     "block_after": "b0003",
+     "kind": "added"
+    },
+    {
+     "where": "Data1!D40 (new cell) \u00b7 Index Numbers ;  All groups CPI ;  Melbourne ; | Sep-2026",
+     "before_html": "<i>(cell absent)</i>",
+     "after_html": "<span class=\"ins\">104.01</span>",
+     "doc_after": "cpi-sep-2026_640101.xlsx",
+     "block_after": "b0003",
+     "kind": "added"
+    },
+    {
+     "where": "Data1!E40 (new cell) \u00b7 Index Numbers ;  All groups CPI ;  Brisbane ; | Sep-2026",
+     "before_html": "<i>(cell absent)</i>",
+     "after_html": "<span class=\"ins\">104.41</span>",
+     "doc_after": "cpi-sep-2026_640101.xlsx",
+     "block_after": "b0003",
+     "kind": "added"
+    },
+    {
+     "where": "Data1!F40 (new cell) \u00b7 Index Numbers ;  All groups CPI ;  Adelaide ; | Sep-2026",
+     "before_html": "<i>(cell absent)</i>",
+     "after_html": "<span class=\"ins\">105.01</span>",
+     "doc_after": "cpi-sep-2026_640101.xlsx",
+     "block_after": "b0003",
+     "kind": "added"
+    },
+    {
+     "where": "Data1!G40 (new cell) \u00b7 Index Numbers ;  All groups CPI ;  Perth ; | Sep-2026",
+     "before_html": "<i>(cell absent)</i>",
+     "after_html": "<span class=\"ins\">104.52</span>",
+     "doc_after": "cpi-sep-2026_640101.xlsx",
+     "block_after": "b0003",
+     "kind": "added"
+    },
+    {
+     "where": "Data1!H40 (new cell) \u00b7 Index Numbers ;  All groups CPI ;  Hobart ; | Sep-2026",
+     "before_html": "<i>(cell absent)</i>",
+     "after_html": "<span class=\"ins\">105.28</span>",
+     "doc_after": "cpi-sep-2026_640101.xlsx",
+     "block_after": "b0003",
+     "kind": "added"
+    }
+   ],
+   "answer": "<b>Question: what is the CPI index number for All groups, Australia, for the latest month?</b><br>August release: 103.5 (Data1!B39, Aug-2026). September release: <b>104.34</b> (Data1!B40, Sep-2026), cited to the September 2026 release workbook.",
+   "unified": "diff --git a//home/user/bench/demo/au-public-docs/out/md-after/cpi-sep-2026_640101.xlsx.md b//home/user/bench/demo/au-public-docs/out/md-after/cpi-sep-2026_640101.xlsx.md\n--- a//home/user/bench/demo/au-public-docs/out/md-after/cpi-sep-2026_640101.xlsx.md\n+++ b//home/user/bench/demo/au-public-docs/out/md-after/cpi-sep-2026_640101.xlsx.md\n@@ -9,27 +9,27 @@\n-| Index Numbers ;  All groups CPI ;  Australia ; |  |  | Original | A130393720C | 2024-04-01 | 2026-08-01 | 29 | Index Numbers | INDEX | Month | 1 |\n-| Index Numbers ;  All groups CPI ;  Sydney ; |  |  | Original | A130397375X | 2024-04-01 | 2026-08-01 | 29 | Index Numbers | INDEX | Month | 1 |\n-| Index Numbers ;  All groups CPI ;  Melbourne ; |  |  | Original | A130396086K | 2024-04-01 | 2026-08-01 | 29 | Index Numbers | INDEX | Month | 1 |\n-| Index Numbers ;  All groups CPI ;  Brisbane ; |  |  | Original | A130397382W | 2024-04-01 | 2026-08-01 | 29 | Index Numbers | INDEX | Month | 1 |\n-| Index Numbers ;  All groups CPI ;  Adelaide ; |  |  | Original | A130395001V | 2024-04-01 | 2026-08-01 | 29 | Index Numbers | INDEX | Month | 1 |\n-| Index Numbers ;  All groups CPI ;  Perth ; |  |  | Original | A130393713F | 2024-04-01 | 2026-08-01 | 29 | Index Numbers | INDEX | Month | 1 |\n-| Index Numbers ;  All groups CPI ;  Hobart ; |  |  | Original | A130392355X | 2024-04-01 | 2026-08-01 | 29 | Index Numbers | INDEX | Month | 1 |\n-| Index Numbers ;  All groups CPI ;  Darwin ; |  |  | Original | A130395008K | 2024-04-01 | 2026-08-01 | 29 | Index Numbers | INDEX | Month | 1 |\n-| Index Numbers ;  All groups CPI ;  Canberra ; |  |  | Original | A130393727V | 2024-04-01 | 2026-08-01 | 29 | Index Numbers | INDEX | Month | 1 |\n-| Percentage Change from Corresponding Month of Previous Year ;  All groups CPI ;  Australia ; |  |  | Original | A130393721F | 2025-04-01 | 2026-08-01 | 17 | Percent | PERCENT | Month | 1 |\n-| Percentage Change from Corresponding Month of Previous Year ;  All groups CPI ;  Sydney ; |  |  | Original | A130397376A | 2025-04-01 | 2026-08-01 | 17 | Percent | PERCENT | Month | 1 |\n-| Percentage Change from Corresponding Month of Previous Year ;  All groups CPI ;  Melbourne ; |  |  | Original | A130396087L | 2025-04-01 | 2026-08-01 | 17 | Percent | PERCENT | Month | 1 |\n-| Percentage Change from Corresponding Month of Previous Year ;  All groups CPI ;  Brisbane ; |  |  | Original | A130397383X | 2025-04-01 | 2026-08-01 | 17 | Percent | PERCENT | Month | 1 |\n-| Percentage Change from Corresponding Month of Previous Year ;  All groups CPI ;  Adelaide ; |  |  | Original | A130395002W | 2025-04-01 | 2026-08-01 | 17 | Percent | PERCENT | Month | 1 |\n-| Percentage Change from Corresponding Month of Previous Year ;  All groups CPI ;  Perth ; |  |  | Original | A130393714J | 2025-04-01 | 2026-08-01 | 17 | Percent | PERCENT | Month | 1 |\n-| Percentage Change from Corresponding Month of Previous Year ;  All groups CPI ;  Hobart ; |  |  | Original | A130392356A | 2025-04-01 | 2026-08-01 | 17 | Percent | PERCENT | Month | 1 |\n-| Percentage Change from Corresponding Month of Previous Year ;  All groups CPI ;  Darwin ; |  |  | Original | A130395009L | 2025-04-01 | 2026-08-01 | 17 | Percent | PERCENT | Month | 1 |\n-| Percentage Change from Corresponding Month of Previous Year ;  All groups CPI ;  Canberra ; |  |  | Original | A130393728W | 2025-04-01 | 2026-08-01 | 17 | Percent | PERCENT | Month | 1 |\n-| Percentage Change from Previous Period ;  All groups CPI ;  Australia ; |  |  | Original | A130393722J | 2024-05-01 | 2026-08-01 | 28 | Percent | PERCENT | Month | 1 |\n-| Percentage Change from Previous Period ;  All groups CPI ;  Sydney ; |  |  | Original | A130397377C | 2024-05-01 | 2026-08-01 | 28 | Percent | PERCENT | Month | 1 |\n-| Percentage Change from Previous Period ;  All groups CPI ;  Melbourne ; |  |  | Original | A130396088R | 2024-05-01 | 2026-08-01 | 28 | Percent | PERCENT | Month | 1 |\n-| Percentage Change from Previous Period ;  All groups",
+   "n_changed": 108,
+   "n_added": 28,
+   "n_removed": 0
+  }
+ ],
+ "monitor_pass": {
+  "expected_titles": 46,
+  "found_titles": 46,
+  "documents_before": 225,
+  "documents_after": 225,
+  "new": [],
+  "withdrawn": [],
+  "changed": [],
+  "unchanged": 225,
+  "requests": 51,
+  "bytes": 128390,
+  "span_s": 99.0
+ }
+}

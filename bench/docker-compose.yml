@@ -1,0 +1,63 @@
+# The chaos stack: webfold under test, rustfs as the S3 chaos target, toxiproxy for
+# network-layer fault injection. No host `sudo` / `NET_ADMIN` needed — toxiproxy is a
+# userspace TCP proxy (latency/bandwidth/reset injection at the app layer), not `tc netem`.
+#
+#   docker compose up -d
+#   docker compose logs -f webfold
+
+name: webfold
+
+services:
+  webfold:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      additional_contexts:
+        # Override if CARGO_TARGET_DIR differs — this workspace defaults to
+        # /dev/shm/cargo-target-1000/release (see README's Quickstart).
+        webfold-release: ${WEBFOLD_RELEASE_DIR:-../webfold/target/release}
+    container_name: webfold-bench-target
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9222:9222"
+    environment:
+      RUSTFS_ENDPOINT: http://rustfs:9000
+    depends_on:
+      rustfs:
+        condition: service_healthy
+
+  # S3-compatible chaos target. webfold has no S3/Wasabi client integration yet (see
+  # bench/docs/DISTRIBUTED-HOSTING-REQUIREMENTS.md) — this service exists so that integration has
+  # something real and fault-injectable to develop and chaos-test against from day one.
+  rustfs:
+    image: rustfs/rustfs:${RUSTFS_IMAGE_TAG:-latest}   # PIN THIS in .env before relying on it
+    container_name: webfold-bench-rustfs
+    restart: unless-stopped
+    environment:
+      RUSTFS_ROOT_USER: ${S3_ACCESS_KEY_ID:-webfoldbench}
+      RUSTFS_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?set a strong secret in .env}
+    command: ["/data"]
+    volumes:
+      - rustfs-data:/data
+    ports:
+      - "127.0.0.1:9000:9000"   # S3 API
+      - "127.0.0.1:9001:9001"   # web console
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9000/ >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  # Network chaos: latency, bandwidth caps, connection resets, timeouts — injected per-proxy
+  # via the HTTP control API on :8474. See bench/docs/BREAKING-IT.md for the toxic recipes.
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.9.0
+    container_name: webfold-bench-toxiproxy
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8474:8474"   # control API
+      - "127.0.0.1:19222:19222" # proxied CDP endpoint (webfold sits behind this)
+      - "127.0.0.1:19000:19000" # proxied S3 endpoint (rustfs sits behind this)
+
+volumes:
+  rustfs-data:
