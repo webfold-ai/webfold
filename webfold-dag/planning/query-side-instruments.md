@@ -14,11 +14,29 @@ shape is what picks the instrument.
 | # | question | shape of the answer | instrument | the law that licenses it |
 |---|---|---|---|---|
 | Q1 | which vocabulary terms might the user have meant? (spell correction) | a **bound**: each candidate term carries an interval of plausible distances | the interval cell: `ofBounds`, `meet`, `normForm` | `meet_ofBounds_iff` - the meet is the values compatible with both |
-| Q2 | which term is the stem of this one? (stemming) | a **ranking** among candidate stems | the fold: Gram over the vocabulary, cone, ridge solve | the Gram's merge is exact and order-free |
+| Q2 | which term is the stem of this one? (stemming) | a **mapping** over a finite vocabulary, and a count over the mapping | the exact table (surface -> stem), and the counts as a count | the table's exact merge; Kneser-Ney for the counts |
 | Q3 | where are the word boundaries? (segmentation) | a **count** over the corpus of n-grams | the count language model | Kneser-Ney backoff |
-| Q4 | which documents answer this query? (the index itself) | a **ranking** among candidates | the fold; the incumbent is BM25 over `iotadb_bm25` | as Q2 |
+| Q4 | which documents answer this query? (the index itself) | a **ranking** among candidates | **BM25 over the postings** (`iotadb_bm25`), and the **exact RRF fusion** (`src/rrf.rs`) | BM25's scoring law over term statistics; RRF's fixed-point integers and its pruning that never changes the answer |
 
-One tool per question. Never a Gram on a cell; never a count where a ranking is asked.
+**THE FOLD IS NOT THE ANSWER FOR THE RANKING HERE, and a Gram on it would be a substitution.**
+The search core already carries the ranking law this question needs: BM25 over the postings, and
+the exact RRF fusion that merges the engines' rankings. A Gram + ridge would answer a different
+question - "which candidates are most consistent with the folded statistic" - and a result
+obtained that way is a statement about the tool, not a finding about the workload (VERF-9). The
+fold stays where it belongs: on the **image** lift in the modality crate and on the multimodal
+read, where the question really is a ranking over a folded statistic.
+
+One tool per question. Never a Gram on a cell; never a count where a ranking is asked; never a
+ridge where the ranking law already exists.
+
+**The laws are tested as laws, not as cases.** The interval cell's meet is a theorem, so its
+properties are a property test (`proptest`, per `caretaker/docs/practices/testing-engine.md`), not
+a table of hand-picked cases: the oracle is the law. The count language model's backoff and the
+table's exact merge get the same treatment.
+
+**The gates are caretaker's, not mine.** Every completion claim runs `caretakerctl verify
+--profile ...` on the build box and carries its signed evidence row; a gate's real output is
+what is reported, never a grepped exit code (`caretaker/docs/practices/nix-gates-on-the-build-box.md`).
 
 ## 1. What the owner wants measured
 
