@@ -88,7 +88,14 @@ impl FakeGuest {
             .env("PATH", "/usr/local/bin:/usr/bin:/bin")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            // The agent's own account of why it did not start is the only thing that can explain a
+            // missing READY line, so it is kept and quoted back in the error below.
+            .stderr(Stdio::piped());
+        // The agent inherits a cleared environment, so a server named by WEBFOLD_XVFB must be
+        // forwarded explicitly or the guest's display cannot start at all.
+        if let Some(xvfb) = std::env::var_os("WEBFOLD_XVFB") {
+            cmd.env("WEBFOLD_XVFB", xvfb);
+        }
         if let Some((u, g)) = o.drop_to {
             cmd.arg("--drop").arg(format!("{u}:{g}"));
         }
@@ -98,6 +105,23 @@ impl FakeGuest {
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("cannot start the agent: {e}"))?;
+        let stderr = child.stderr.take().map(|e| {
+            let seen = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+            let sink = seen.clone();
+            std::thread::Builder::new()
+                .name("fake-guest-stderr".into())
+                .spawn(move || {
+                    for line in BufReader::new(e).lines().map_while(Result::ok) {
+                        let mut seen = sink.lock().expect("stderr sink");
+                        if seen.len() == 20 {
+                            seen.remove(0);
+                        }
+                        seen.push(line);
+                    }
+                })
+                .ok();
+            seen
+        });
         let ready = child.stdout.take().map(BufReader::new).and_then(|mut r| {
             let mut line = String::new();
             r.read_line(&mut line).ok()?;
@@ -106,7 +130,16 @@ impl FakeGuest {
         if ready.as_deref().map(str::trim) != Some("READY") {
             let _ = child.kill();
             let _ = child.wait();
-            return Err("the guest agent did not become ready".into());
+            let detail = stderr
+                .and_then(|s| {
+                    let seen = s.lock().expect("stderr sink");
+                    (!seen.is_empty()).then(|| seen.join("; "))
+                })
+                .unwrap_or_else(|| "no stderr from the agent".into());
+            return Err(format!(
+                "the guest agent did not become ready (first stdout line: {:?}; agent stderr: {detail})",
+                ready.as_deref().map(str::trim)
+            ));
         }
         let _ = std::fs::write(o.workdir.join("agent.pid"), child.id().to_string());
         let stop = Arc::new(AtomicBool::new(false));
