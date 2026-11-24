@@ -353,11 +353,18 @@ fn a_hung_signer_costs_one_timeout_not_one_per_flush() {
 
 #[test]
 fn only_the_listed_uids_are_answered_and_the_wrong_secret_is_refused() {
-    // Allowed uid list excludes us (we are root, uid 0): the connection is dropped unanswered.
+    // The runner is not necessarily root: ask the kernel for the uid the signer will see, and
+    // build both lists around it so the test means the same thing wherever it runs.
+    let me = rustix::process::getuid().as_raw();
+    assert_ne!(
+        me, 4242,
+        "the excluded-uid case needs a uid that is not this process"
+    );
+    // Allowed uid list excludes us: the connection is dropped unanswered.
     let d = Daemon::start(serde_json::json!({ "allowed_uids": [4242] }), None);
     assert!(d.client().identity().is_err());
     drop(d);
-    let d = Daemon::start(serde_json::json!({ "allowed_uids": [0, 4242] }), None);
+    let d = Daemon::start(serde_json::json!({ "allowed_uids": [me, 4242] }), None);
     assert!(d.client().identity().is_ok());
     // The right uid with the wrong secret learns nothing.
     let bad = UnixSigner::new(
