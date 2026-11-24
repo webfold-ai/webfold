@@ -38,11 +38,21 @@ fn b64(bytes: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
     for c in bytes.chunks(3) {
-        let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+        let n = (u32::from(c[0]) << 16)
+            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*c.get(2).unwrap_or(&0));
         out.push(T[(n >> 18) as usize & 63] as char);
         out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if c.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -59,7 +69,9 @@ fn hash_matches(sources: &[String], body: &str) -> bool {
         let l = s.to_ascii_lowercase();
         digests.iter().any(|(prefix, d)| {
             l.starts_with(prefix)
-                && s[prefix.len()..].strip_suffix('\'').is_some_and(|want| want.replace('-', "+").replace('_', "/") == *d)
+                && s[prefix.len()..]
+                    .strip_suffix('\'')
+                    .is_some_and(|want| want.replace('-', "+").replace('_', "/") == *d)
         })
     })
 }
@@ -70,10 +82,23 @@ fn origin_parts(url: &str) -> Option<(String, String, u16)> {
     let authority = rest.split(['/', '?', '#']).next()?;
     let authority = authority.rsplit('@').next()?;
     let (host, port) = match authority.rsplit_once(':') {
-        Some((h, p)) if p.chars().all(|c| c.is_ascii_digit()) && !p.is_empty() => (h, p.parse().ok()?),
-        _ => (authority, if scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("wss") { 443 } else { 80 }),
+        Some((h, p)) if p.chars().all(|c| c.is_ascii_digit()) && !p.is_empty() => {
+            (h, p.parse().ok()?)
+        }
+        _ => (
+            authority,
+            if scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("wss") {
+                443
+            } else {
+                80
+            },
+        ),
     };
-    Some((scheme.to_ascii_lowercase(), host.trim_matches(['[', ']']).to_ascii_lowercase(), port))
+    Some((
+        scheme.to_ascii_lowercase(),
+        host.trim_matches(['[', ']']).to_ascii_lowercase(),
+        port,
+    ))
 }
 
 /// Does the source expression `src` allow loading `url` from a page at `page_url`?
@@ -81,11 +106,16 @@ fn source_allows(src: &str, url: &str, page_url: &str) -> bool {
     let l = src.to_ascii_lowercase();
     let Some((scheme, host, port)) = origin_parts(url) else {
         // data:, blob:, … : only a source naming the scheme allows them
-        return url.split_once(':').is_some_and(|(s, _)| l == format!("{}:", s.to_ascii_lowercase()));
+        return url
+            .split_once(':')
+            .is_some_and(|(s, _)| l == format!("{}:", s.to_ascii_lowercase()));
     };
     match l.as_str() {
         "*" => return matches!(scheme.as_str(), "http" | "https" | "ws" | "wss"),
-        "'self'" => return origin_parts(page_url).is_some_and(|(s, h, p)| s == scheme && h == host && p == port),
+        "'self'" => {
+            return origin_parts(page_url)
+                .is_some_and(|(s, h, p)| s == scheme && h == host && p == port)
+        }
         _ => {}
     }
     if l.starts_with('\'') {
@@ -93,7 +123,9 @@ fn source_allows(src: &str, url: &str, page_url: &str) -> bool {
     }
     if let Some(only) = l.strip_suffix(':') {
         // a scheme source; `http:` also admits `https:` (an upgrade)
-        return only == scheme || (only == "http" && scheme == "https") || (only == "ws" && scheme == "wss");
+        return only == scheme
+            || (only == "http" && scheme == "https")
+            || (only == "ws" && scheme == "wss");
     }
     // host source: [scheme://]host[:port][/path]
     let (want_scheme, rest) = match l.split_once("://") {
@@ -112,7 +144,10 @@ fn source_allows(src: &str, url: &str, page_url: &str) -> bool {
     }
     let authority_and_path = rest;
     let authority = authority_and_path.split(['/', '?']).next().unwrap_or("");
-    let path = authority_and_path[authority.len()..].split(['?', '#']).next().unwrap_or("");
+    let path = authority_and_path[authority.len()..]
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("");
     let (want_host, want_port) = match authority.rsplit_once(':') {
         Some((h, p)) => (h, Some(p)),
         None => (authority, None),
@@ -126,15 +161,25 @@ fn source_allows(src: &str, url: &str, page_url: &str) -> bool {
         Some(p) => p.parse::<u16>().ok() == Some(port),
         None => port == if scheme == "https" { 443 } else { 80 },
     };
-    let url_path = url.split_once("://").map_or("", |(_, r)| &r[r.find('/').unwrap_or(r.len())..]).split(['?', '#']).next().unwrap_or("");
-    let path_ok = path.is_empty() || (path.ends_with('/') && url_path.starts_with(path)) || url_path == path;
+    let url_path = url
+        .split_once("://")
+        .map_or("", |(_, r)| &r[r.find('/').unwrap_or(r.len())..])
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("");
+    let path_ok =
+        path.is_empty() || (path.ends_with('/') && url_path.starts_with(path)) || url_path == path;
     host_ok && port_ok && path_ok
 }
 
 impl Policy {
     /// The policies of a header value (`a; b, c; d` is two policies).
     pub fn parse_header(value: &str) -> Vec<Policy> {
-        value.split(',').filter(|p| !p.trim().is_empty()).map(Policy::parse).collect()
+        value
+            .split(',')
+            .filter(|p| !p.trim().is_empty())
+            .map(Policy::parse)
+            .collect()
     }
 
     pub fn parse(text: &str) -> Policy {
@@ -149,11 +194,17 @@ impl Policy {
             }
             directives.push((name, parts.map(str::to_string).collect()));
         }
-        Policy { raw: text.trim().to_string(), directives }
+        Policy {
+            raw: text.trim().to_string(),
+            directives,
+        }
     }
 
     fn directive(&self, name: &str) -> Option<&[String]> {
-        self.directives.iter().find(|(n, _)| n == name).map(|(_, s)| s.as_slice())
+        self.directives
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, s)| s.as_slice())
     }
 
     /// The directive that governs scripts of `kind`, with its name as a browser reports a violation of it.
@@ -162,7 +213,10 @@ impl Policy {
             Kind::Element => ("script-src-elem", "script-src-elem"),
             Kind::Attribute => ("script-src-attr", "script-src-attr"),
         };
-        self.directive(specific).or_else(|| self.directive("script-src")).or_else(|| self.directive("default-src")).map(|s| (s, name))
+        self.directive(specific)
+            .or_else(|| self.directive("script-src"))
+            .or_else(|| self.directive("default-src"))
+            .map(|s| (s, name))
     }
 
     /// `Some(violated directive)` if this policy refuses an inline script of `kind`.
@@ -176,7 +230,9 @@ impl Policy {
         let hash_sources = has(&|s| s.to_ascii_lowercase().starts_with("'sha"));
         if kind == Kind::Element {
             if let Some(n) = inline.nonce {
-                if sources.iter().any(|s| s.strip_prefix("'nonce-").and_then(|r| r.strip_suffix('\'')) == Some(n)) {
+                if sources.iter().any(|s| {
+                    s.strip_prefix("'nonce-").and_then(|r| r.strip_suffix('\'')) == Some(n)
+                }) {
                     return None;
                 }
             }
@@ -192,17 +248,29 @@ impl Policy {
     }
 
     /// `Some(violated directive)` if this policy refuses to load the script at `url` into a page at `page_url`.
-    pub fn refuses_external(&self, url: &str, page_url: &str, nonce: Option<&str>) -> Option<&'static str> {
+    pub fn refuses_external(
+        &self,
+        url: &str,
+        page_url: &str,
+        nonce: Option<&str>,
+    ) -> Option<&'static str> {
         let (sources, name) = self.governing(Kind::Element)?;
         if sources.iter().all(|s| s.eq_ignore_ascii_case("'none'")) {
             return Some(name);
         }
-        let nonce_ok = nonce.is_some_and(|n| sources.iter().any(|s| s.strip_prefix("'nonce-").and_then(|r| r.strip_suffix('\'')) == Some(n)));
+        let nonce_ok = nonce.is_some_and(|n| {
+            sources
+                .iter()
+                .any(|s| s.strip_prefix("'nonce-").and_then(|r| r.strip_suffix('\'')) == Some(n))
+        });
         if nonce_ok {
             return None;
         }
         // `'strict-dynamic'` trusts what a nonce or hash trusted, and ignores host lists
-        if sources.iter().any(|s| s.eq_ignore_ascii_case("'strict-dynamic'")) {
+        if sources
+            .iter()
+            .any(|s| s.eq_ignore_ascii_case("'strict-dynamic'"))
+        {
             return Some(name);
         }
         if sources.iter().any(|s| source_allows(s, url, page_url)) {
@@ -216,14 +284,27 @@ impl Policy {
 /// The first violation among `policies` for an inline script.
 pub fn check_inline(policies: &[Policy], kind: Kind, inline: &Inline<'_>) -> Option<Violation> {
     policies.iter().find_map(|p| {
-        p.refuses_inline(kind, inline).map(|d| Violation { directive: d.to_string(), policy: p.raw.clone(), blocked: "inline".to_string() })
+        p.refuses_inline(kind, inline).map(|d| Violation {
+            directive: d.to_string(),
+            policy: p.raw.clone(),
+            blocked: "inline".to_string(),
+        })
     })
 }
 
 /// The first violation among `policies` for loading the script at `url`.
-pub fn check_external(policies: &[Policy], url: &str, page_url: &str, nonce: Option<&str>) -> Option<Violation> {
+pub fn check_external(
+    policies: &[Policy],
+    url: &str,
+    page_url: &str,
+    nonce: Option<&str>,
+) -> Option<Violation> {
     policies.iter().find_map(|p| {
-        p.refuses_external(url, page_url, nonce).map(|d| Violation { directive: d.to_string(), policy: p.raw.clone(), blocked: url.to_string() })
+        p.refuses_external(url, page_url, nonce).map(|d| Violation {
+            directive: d.to_string(),
+            policy: p.raw.clone(),
+            blocked: url.to_string(),
+        })
     })
 }
 
@@ -240,7 +321,13 @@ mod tests {
     }
 
     fn external(header: &str, url: &str) -> bool {
-        check_external(&Policy::parse_header(header), url, "https://app.test/page", None).is_some()
+        check_external(
+            &Policy::parse_header(header),
+            url,
+            "https://app.test/page",
+            None,
+        )
+        .is_some()
     }
 
     #[test]
@@ -258,15 +345,31 @@ mod tests {
     #[test]
     fn nonce_must_match() {
         assert!(refused("script-src 'nonce-abc'", Kind::Element, None));
-        assert!(refused("script-src 'nonce-abc'", Kind::Element, Some("zzz")));
-        assert!(!refused("script-src 'nonce-abc'", Kind::Element, Some("abc")));
+        assert!(refused(
+            "script-src 'nonce-abc'",
+            Kind::Element,
+            Some("zzz")
+        ));
+        assert!(!refused(
+            "script-src 'nonce-abc'",
+            Kind::Element,
+            Some("abc")
+        ));
     }
 
     #[test]
     fn unsafe_inline_is_ignored_beside_a_nonce_or_hash() {
         assert!(!refused("script-src 'unsafe-inline'", Kind::Element, None));
-        assert!(refused("script-src 'unsafe-inline' 'nonce-abc'", Kind::Element, None));
-        assert!(refused("script-src 'unsafe-inline' 'sha256-AAAA'", Kind::Element, None));
+        assert!(refused(
+            "script-src 'unsafe-inline' 'nonce-abc'",
+            Kind::Element,
+            None
+        ));
+        assert!(refused(
+            "script-src 'unsafe-inline' 'sha256-AAAA'",
+            Kind::Element,
+            None
+        ));
     }
 
     #[test]
@@ -283,18 +386,34 @@ mod tests {
     fn default_src_covers_scripts_and_handlers() {
         assert!(refused("default-src 'self'", Kind::Element, None));
         assert!(refused("default-src 'self'", Kind::Attribute, None));
-        assert!(!refused("default-src 'self'; script-src 'unsafe-inline'", Kind::Element, None));
+        assert!(!refused(
+            "default-src 'self'; script-src 'unsafe-inline'",
+            Kind::Element,
+            None
+        ));
     }
 
     #[test]
     fn every_policy_of_a_header_must_allow() {
-        assert!(refused("script-src 'unsafe-inline', script-src 'none'", Kind::Element, None));
+        assert!(refused(
+            "script-src 'unsafe-inline', script-src 'none'",
+            Kind::Element,
+            None
+        ));
     }
 
     #[test]
     fn element_and_attribute_directives_are_separate() {
-        assert!(!refused("script-src-elem 'self'; script-src-attr 'unsafe-inline'", Kind::Attribute, None));
-        assert!(refused("script-src-elem 'self'; script-src-attr 'unsafe-inline'", Kind::Element, None));
+        assert!(!refused(
+            "script-src-elem 'self'; script-src-attr 'unsafe-inline'",
+            Kind::Attribute,
+            None
+        ));
+        assert!(refused(
+            "script-src-elem 'self'; script-src-attr 'unsafe-inline'",
+            Kind::Element,
+            None
+        ));
     }
 
     #[test]
@@ -309,13 +428,31 @@ mod tests {
     fn host_sources_match_hosts_wildcards_ports_and_paths() {
         assert!(!external("script-src cdn.test", "https://cdn.test/a.js"));
         assert!(external("script-src cdn.test", "https://other.test/a.js"));
-        assert!(!external("script-src *.cdn.test", "https://x.cdn.test/a.js"));
+        assert!(!external(
+            "script-src *.cdn.test",
+            "https://x.cdn.test/a.js"
+        ));
         assert!(external("script-src *.cdn.test", "https://cdn.test/a.js"));
-        assert!(!external("script-src https://cdn.test:8443", "https://cdn.test:8443/a.js"));
-        assert!(external("script-src https://cdn.test", "https://cdn.test:8443/a.js"));
-        assert!(!external("script-src cdn.test/lib/", "https://cdn.test/lib/a.js"));
-        assert!(external("script-src cdn.test/lib/", "https://cdn.test/other/a.js"));
-        assert!(!external("script-src cdn.test/a.js", "https://cdn.test/a.js"));
+        assert!(!external(
+            "script-src https://cdn.test:8443",
+            "https://cdn.test:8443/a.js"
+        ));
+        assert!(external(
+            "script-src https://cdn.test",
+            "https://cdn.test:8443/a.js"
+        ));
+        assert!(!external(
+            "script-src cdn.test/lib/",
+            "https://cdn.test/lib/a.js"
+        ));
+        assert!(external(
+            "script-src cdn.test/lib/",
+            "https://cdn.test/other/a.js"
+        ));
+        assert!(!external(
+            "script-src cdn.test/a.js",
+            "https://cdn.test/a.js"
+        ));
     }
 
     #[test]
@@ -330,7 +467,13 @@ mod tests {
     #[test]
     fn a_nonce_admits_an_external_script_and_strict_dynamic_ignores_hosts() {
         let p = Policy::parse_header("script-src 'nonce-abc' 'strict-dynamic' cdn.test");
-        assert!(check_external(&p, "https://cdn.test/a.js", "https://app.test/", Some("abc")).is_none());
+        assert!(check_external(
+            &p,
+            "https://cdn.test/a.js",
+            "https://app.test/",
+            Some("abc")
+        )
+        .is_none());
         assert!(check_external(&p, "https://cdn.test/a.js", "https://app.test/", None).is_some());
     }
 }

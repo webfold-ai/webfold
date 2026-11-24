@@ -128,7 +128,12 @@ impl StealthConfig {
             _ => "Linux",
         };
         vec![
-            ("sec-ch-ua", format!("\"Chromium\";v=\"{v}\", \"Google Chrome\";v=\"{v}\", \"Not=A?Brand\";v=\"24\"")),
+            (
+                "sec-ch-ua",
+                format!(
+                    "\"Chromium\";v=\"{v}\", \"Google Chrome\";v=\"{v}\", \"Not=A?Brand\";v=\"24\""
+                ),
+            ),
             ("sec-ch-ua-mobile", "?0".to_string()),
             ("sec-ch-ua-platform", format!("\"{platform}\"")),
             ("Sec-Fetch-Dest", "document".to_string()),

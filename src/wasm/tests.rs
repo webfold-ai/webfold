@@ -475,8 +475,7 @@ fn a_normal_function_fits_a_small_budget() {
 #[test]
 fn budget_is_counted_per_instruction_and_refills_on_every_call() {
     let bytes = one_func_module(&[I32], &[I32], &[I32], &sum_down_code(), "sum_down");
-    let mut inst =
-        Instance::instantiate(Module::parse(&bytes).unwrap(), HashMap::new()).unwrap();
+    let mut inst = Instance::instantiate(Module::parse(&bytes).unwrap(), HashMap::new()).unwrap();
     // One call of sum_down(5) costs about 54 instructions, so a limit of 40 must stop it.
     inst.set_step_limit(40);
     assert_eq!(
@@ -560,9 +559,15 @@ fn depth_counter_unwinds_after_a_refused_call() {
                 Instance::instantiate(Module::parse(&bytes).unwrap(), HashMap::new()).unwrap();
             let shallow = WasmValue::I32(10);
             let deep = WasmValue::I32(MAX_CALL_DEPTH as i32 + 5);
-            assert_eq!(inst.call_typed("f", &[shallow]).unwrap(), vec![WasmValue::I32(7)]);
+            assert_eq!(
+                inst.call_typed("f", &[shallow]).unwrap(),
+                vec![WasmValue::I32(7)]
+            );
             assert_eq!(inst.call_typed("f", &[deep]), Err(WasmError::Depth));
-            assert_eq!(inst.call_typed("f", &[shallow]).unwrap(), vec![WasmValue::I32(7)]);
+            assert_eq!(
+                inst.call_typed("f", &[shallow]).unwrap(),
+                vec![WasmValue::I32(7)]
+            );
         })
         .unwrap()
         .join()
@@ -621,7 +626,10 @@ fn local_declarations_above_the_cap_are_refused() {
         let err = Module::parse_typed(&with_local_count(count))
             .err()
             .expect("too many locals must be refused");
-        assert!(matches!(err, WasmError::Limit(_)), "count {count}: got {err:?}");
+        assert!(
+            matches!(err, WasmError::Limit(_)),
+            "count {count}: got {err:?}"
+        );
     }
     assert!(
         Module::parse_typed(&with_local_count(MAX_LOCALS as u32)).is_ok(),
@@ -723,8 +731,20 @@ fn float_to_int_truncation_traps_on_nan_and_out_of_range() {
 #[test]
 fn signed_division_of_min_by_minus_one_traps_and_remainder_is_zero() {
     // i32.div_s (0x6D) and i32.rem_s (0x6F) over two i32 parameters.
-    let div = one_func_module(&[I32, I32], &[I32], &[], &[0x20, 0, 0x20, 1, 0x6D, 0x0B], "f");
-    let rem = one_func_module(&[I32, I32], &[I32], &[], &[0x20, 0, 0x20, 1, 0x6F, 0x0B], "f");
+    let div = one_func_module(
+        &[I32, I32],
+        &[I32],
+        &[],
+        &[0x20, 0, 0x20, 1, 0x6D, 0x0B],
+        "f",
+    );
+    let rem = one_func_module(
+        &[I32, I32],
+        &[I32],
+        &[],
+        &[0x20, 0, 0x20, 1, 0x6F, 0x0B],
+        "f",
+    );
     let args = [WasmValue::I32(i32::MIN), WasmValue::I32(-1)];
     let mut d = Instance::instantiate(Module::parse(&div).unwrap(), HashMap::new()).unwrap();
     assert!(d.call_typed("f", &args).is_err(), "MIN / -1 must trap");
@@ -735,16 +755,30 @@ fn signed_division_of_min_by_minus_one_traps_and_remainder_is_zero() {
 #[test]
 fn shift_counts_are_masked_to_the_operand_width() {
     // i32.shl (0x74): 1 << 33 == 1 << 1. i32.shr_s (0x75): -8 >> 35 == -8 >> 3 == -1.
-    let shl = one_func_module(&[I32, I32], &[I32], &[], &[0x20, 0, 0x20, 1, 0x74, 0x0B], "f");
-    let shr = one_func_module(&[I32, I32], &[I32], &[], &[0x20, 0, 0x20, 1, 0x75, 0x0B], "f");
+    let shl = one_func_module(
+        &[I32, I32],
+        &[I32],
+        &[],
+        &[0x20, 0, 0x20, 1, 0x74, 0x0B],
+        "f",
+    );
+    let shr = one_func_module(
+        &[I32, I32],
+        &[I32],
+        &[],
+        &[0x20, 0, 0x20, 1, 0x75, 0x0B],
+        "f",
+    );
     let mut a = Instance::instantiate(Module::parse(&shl).unwrap(), HashMap::new()).unwrap();
     assert_eq!(
-        a.call_typed("f", &[WasmValue::I32(1), WasmValue::I32(33)]).unwrap(),
+        a.call_typed("f", &[WasmValue::I32(1), WasmValue::I32(33)])
+            .unwrap(),
         vec![WasmValue::I32(2)]
     );
     let mut b = Instance::instantiate(Module::parse(&shr).unwrap(), HashMap::new()).unwrap();
     assert_eq!(
-        b.call_typed("f", &[WasmValue::I32(-8), WasmValue::I32(35)]).unwrap(),
+        b.call_typed("f", &[WasmValue::I32(-8), WasmValue::I32(35)])
+            .unwrap(),
         vec![WasmValue::I32(-1)]
     );
 }
@@ -753,9 +787,11 @@ fn shift_counts_are_masked_to_the_operand_width() {
 fn memory_access_with_overflowing_address_and_offset_is_a_trap() {
     // i32.const -1 (address 0xFFFF_FFFF); i32.load with offset 0xFFFF_FFFF: far past one page.
     let code = [0x41, 0x7F, 0x28, 0x02, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F, 0x0B];
-    let mut inst =
-        Instance::instantiate(Module::parse(&grow_module(1, None, &code)).unwrap(), HashMap::new())
-            .unwrap();
+    let mut inst = Instance::instantiate(
+        Module::parse(&grow_module(1, None, &code)).unwrap(),
+        HashMap::new(),
+    )
+    .unwrap();
     assert!(matches!(inst.call_typed("g", &[]), Err(WasmError::Trap(_))));
 }
 
@@ -776,8 +812,7 @@ fn negative_call_indirect_index_is_a_trap() {
         (9, vec![0x01, 0x00, 0x41, 0x00, 0x0B, 0x01, 0x00]),
         code_section(&[f0, caller]),
     ]);
-    let mut inst =
-        Instance::instantiate(Module::parse(&bytes).unwrap(), HashMap::new()).unwrap();
+    let mut inst = Instance::instantiate(Module::parse(&bytes).unwrap(), HashMap::new()).unwrap();
     assert!(matches!(inst.call_typed("f", &[]), Err(WasmError::Trap(_))));
 }
 
@@ -795,7 +830,9 @@ fn fuzz_corpus() -> Vec<(Vec<u8>, &'static str, Vec<WasmValue>)> {
         &[I32],
         &[I32],
         &[],
-        &[0x20, 0x00, 0x04, I32, 0x41, 0x01, 0x05, 0x41, 0x00, 0x0B, 0x0B],
+        &[
+            0x20, 0x00, 0x04, I32, 0x41, 0x01, 0x05, 0x41, 0x00, 0x0B, 0x0B,
+        ],
         "is_nonzero",
     );
     let mut roundtrip_code = vec![0x41];
@@ -850,7 +887,10 @@ fn fuzz_corpus() -> Vec<(Vec<u8>, &'static str, Vec<WasmValue>)> {
             c.extend(export_entry("outer", 0x00, 1));
             c
         }),
-        code_section(&[body(&[0x03, 0x40, 0x0C, 0x00, 0x0B, 0x0B]), body(&[0x10, 0x00, 0x0B])]),
+        code_section(&[
+            body(&[0x03, 0x40, 0x0C, 0x00, 0x0B, 0x0B]),
+            body(&[0x10, 0x00, 0x0B]),
+        ]),
     ]);
     vec![
         (add, "add", vec![WasmValue::I32(2), WasmValue::I32(3)]),
@@ -940,10 +980,15 @@ fn mutated_modules_never_panic() {
         panics.len()
     );
     assert!(panics.is_empty(), "panics: {panics:?}");
-    assert!(instantiated > 0, "no mutant reached instantiate: the fuzz is vacuous");
-    assert!(budget > 0, "no mutant reached the budget: the budget path is untested");
+    assert!(
+        instantiated > 0,
+        "no mutant reached instantiate: the fuzz is vacuous"
+    );
+    assert!(
+        budget > 0,
+        "no mutant reached the budget: the budget path is untested"
+    );
 }
-
 
 // ---------------------------------------------------------------------------------------------
 // Control-frame bookkeeping for `if` / `else` / `end`. Every block/loop/if pushes one frame and

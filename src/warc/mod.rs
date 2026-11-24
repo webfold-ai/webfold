@@ -149,12 +149,12 @@ pub fn verify_payload_digest(headers: &[(String, String)], body: &[u8]) -> Resul
 
 #[cfg(test)]
 use sha2::Sha256;
-#[cfg(test)]
-use uuid::Uuid;
 use std::fs::File;
 use std::io::{self, BufWriter, Seek, Write};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
+#[cfg(test)]
+use uuid::Uuid;
 
 use chrono::{DateTime, Utc};
 use flate2::write::GzEncoder;
@@ -787,7 +787,6 @@ fn cdx_path_for(warc_path: &Path) -> std::path::PathBuf {
     std::path::PathBuf::from(s)
 }
 
-
 /// Pull a header value out of a `Vec<(String, String)>`, case-insensitive.
 fn header_value(headers: &[(String, String)], name: &str) -> Option<String> {
     headers
@@ -911,7 +910,6 @@ pub fn now_rfc3339() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
 
     #[test]
     fn base64_round_trips_sha256_length() {

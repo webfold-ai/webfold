@@ -157,7 +157,14 @@ impl PaperIndex {
             let df = plist.len() as f32;
             for p in plist {
                 let len = self.doc_len.get(p.doc_id as usize).copied().unwrap_or(0);
-                let s = iotadb_bm25::term(p.term_freq as f32, df, n_docs_u32 as f32, len as f32, avgdl, self.params);
+                let s = iotadb_bm25::term(
+                    p.term_freq as f32,
+                    df,
+                    n_docs_u32 as f32,
+                    len as f32,
+                    avgdl,
+                    self.params,
+                );
                 *acc.entry(p.doc_id).or_insert(0.0) += s;
             }
         }

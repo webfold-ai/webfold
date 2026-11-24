@@ -152,7 +152,9 @@ fn the_labelled_query_set_is_kept() {
             kinds.push(kind.to_string());
         }
     }
-    for kind in ["tech", "au", "fact", "academic", "health", "science", "general"] {
+    for kind in [
+        "tech", "au", "fact", "academic", "health", "science", "general",
+    ] {
         assert!(
             kinds.iter().any(|k| k == kind),
             "the labelled set has no {kind:?} queries; the slice would go unmeasured."
@@ -208,7 +210,10 @@ fn the_search_stack_stays_ours() {
         "typesense",
     ] {
         assert!(
-            !deps.iter().any(|l| l.starts_with(&format!("{service} ")) || l.starts_with(&format!("{service}="))),
+            !deps
+                .iter()
+                .any(|l| l.starts_with(&format!("{service} "))
+                    || l.starts_with(&format!("{service}="))),
             "the manifest declares a dependency on `{service}`. The search and vector stack \
              is iotaDB's (the BM25 face, the vector face, the meili-compatible surface); a \
              hosted search service would break the self-host story."

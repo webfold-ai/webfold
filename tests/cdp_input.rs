@@ -508,9 +508,19 @@ async fn preventing_the_default_of_a_tab_keydown_keeps_focus_where_the_page_put_
     let mut seen = Vec::new();
     for _ in 0..6 {
         c.key("Tab", "", 0).await;
-        seen.push(c.eval_value("document.activeElement.id").await.as_str().unwrap_or("").to_string());
+        seen.push(
+            c.eval_value("document.activeElement.id")
+                .await
+                .as_str()
+                .unwrap_or("")
+                .to_string(),
+        );
     }
-    assert_eq!(seen, ["a1", "t1", "t2", "t1", "t2", "t1"], "focus stays inside the dialog and never reaches #out");
+    assert_eq!(
+        seen,
+        ["a1", "t1", "t2", "t1", "t2", "t1"],
+        "focus stays inside the dialog and never reaches #out"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -518,5 +528,8 @@ async fn preventing_the_default_of_a_keydown_stops_the_character_being_typed() {
     let (mut c, _fx) = load(r#"<input id="i"><script>document.getElementById('i').addEventListener('keydown',function(e){if(e.key==='x')e.preventDefault();});</script>"#).await;
     c.click("#i").await;
     c.type_text("axb").await;
-    assert_eq!(c.eval_value("document.getElementById('i').value").await, "ab");
+    assert_eq!(
+        c.eval_value("document.getElementById('i').value").await,
+        "ab"
+    );
 }

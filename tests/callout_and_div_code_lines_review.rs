@@ -7,7 +7,11 @@
 use webfold::html_extract::to_blocks;
 
 fn markdown(html: &str) -> String {
-    to_blocks(html, "https://fixture.test/").iter().map(|b| b.md.clone()).collect::<Vec<_>>().join("\n")
+    to_blocks(html, "https://fixture.test/")
+        .iter()
+        .map(|b| b.md.clone())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[test]
@@ -30,7 +34,9 @@ fn plain_aside_inside_main_is_still_dropped() {
 
 #[test]
 fn aside_outside_main_is_still_dropped_even_with_role_note() {
-    let md = markdown("<body><aside role='note'><p>OUTSIDE ASIDE</p></aside><main><p>Body.</p></main></body>");
+    let md = markdown(
+        "<body><aside role='note'><p>OUTSIDE ASIDE</p></aside><main><p>Body.</p></main></body>",
+    );
     assert!(!md.contains("OUTSIDE ASIDE"), "{md}");
 }
 
@@ -49,7 +55,8 @@ fn div_wrapped_code_with_newline_text_does_not_double_newlines() {
 
 #[test]
 fn div_wrapper_around_whole_code_block_adds_no_blank_line_before_fence() {
-    let md = markdown("<main><p>Run:</p><pre><div><code>a\nb</code></div></pre><p>After.</p></main>");
+    let md =
+        markdown("<main><p>Run:</p><pre><div><code>a\nb</code></div></pre><p>After.</p></main>");
     assert!(md.contains("a\nb"), "{md}");
     assert!(!md.contains("b\n\n```"), "{md}");
 }

@@ -67,7 +67,10 @@ const BENCHES: &[Bench] = &[
 
 async fn evaluate(c: &mut Cdp, expr: &str) -> serde_json::Value {
     let r = c
-        .page("Runtime.evaluate", json!({"expression": expr, "returnByValue": true}))
+        .page(
+            "Runtime.evaluate",
+            json!({"expression": expr, "returnByValue": true}),
+        )
         .await
         .expect("evaluate");
     assert!(r.get("exceptionDetails").is_none(), "{expr}: {r}");
@@ -92,13 +95,29 @@ async fn interpreter_micro_benchmarks() {
             evaluate(&mut c, b.setup).await;
         }
         // `N` in a script is the element count of the array benchmark: 1e6, or `BENCH_N` for a run on slow code
-        let n: u64 = std::env::var("BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
+        let n: u64 = std::env::var("BENCH_N")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1_000_000);
         let run = b.run.replace('N', &n.to_string());
-        let expect = if b.name.starts_with("c:") { (n * (n - 1) / 2) as f64 } else { b.expect };
+        let expect = if b.name.starts_with("c:") {
+            (n * (n - 1) / 2) as f64
+        } else {
+            b.expect
+        };
         let start = std::time::Instant::now();
         let v = evaluate(&mut c, &run).await;
         let ms = start.elapsed().as_secs_f64() * 1000.0;
         assert_eq!(v.as_f64(), Some(expect), "{}: {v}", b.name);
-        eprintln!("BENCH {:<42} {:>9.1} ms{}", b.name, ms, if b.name.starts_with("c:") { format!("  (n = {n})") } else { String::new() });
+        eprintln!(
+            "BENCH {:<42} {:>9.1} ms{}",
+            b.name,
+            ms,
+            if b.name.starts_with("c:") {
+                format!("  (n = {n})")
+            } else {
+                String::new()
+            }
+        );
     }
 }

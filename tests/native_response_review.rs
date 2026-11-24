@@ -68,7 +68,11 @@ async fn direct_native_fetch_sends_one_transport_user_agent() {
     // One agent line, and it is ours: the stealth profile's Chrome agent (it agrees with the client hints sent beside
     // it) or webfold's own, never the transport's.
     let stealth = webfold::stealth::StealthConfig::new();
-    let want = if stealth.is_enabled() { stealth.user_agent() } else { format!("webfold/{}", env!("CARGO_PKG_VERSION")) };
+    let want = if stealth.is_enabled() {
+        stealth.user_agent()
+    } else {
+        format!("webfold/{}", env!("CARGO_PKG_VERSION"))
+    };
     assert_eq!(user_agents, [format!("User-Agent: {want}")]);
 }
 
@@ -90,7 +94,10 @@ async fn head_seen_by_server(options: FetchOptions) -> String {
             request.push(byte[0]);
         }
         *recorded.lock().unwrap() = String::from_utf8_lossy(&request).into_owned();
-        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok").await.unwrap();
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+            .await
+            .unwrap();
     });
     let fetcher = webfold::fetch::native::NativeFetcher::new();
     fetcher.fetch(&url, &options).await.unwrap();
@@ -100,7 +107,9 @@ async fn head_seen_by_server(options: FetchOptions) -> String {
 }
 
 fn agent_lines(head: &str) -> Vec<&str> {
-    head.lines().filter(|l| l.to_ascii_lowercase().starts_with("user-agent:")).collect()
+    head.lines()
+        .filter(|l| l.to_ascii_lowercase().starts_with("user-agent:"))
+        .collect()
 }
 
 #[tokio::test]
@@ -117,11 +126,18 @@ async fn direct_native_fetch_sends_the_callers_user_agent_exactly_once() {
 #[tokio::test]
 async fn an_extra_user_agent_header_is_sent_once_and_is_not_doubled() {
     let head = head_seen_by_server(FetchOptions {
-        extra_headers: Some(vec![("uSeR-aGeNt".to_string(), "custom-agent/2".to_string())]),
+        extra_headers: Some(vec![(
+            "uSeR-aGeNt".to_string(),
+            "custom-agent/2".to_string(),
+        )]),
         timeout_ms: 5_000,
         ..Default::default()
     })
     .await;
-    assert_eq!(agent_lines(&head).len(), 1, "exactly one User-Agent line: {head}");
+    assert_eq!(
+        agent_lines(&head).len(),
+        1,
+        "exactly one User-Agent line: {head}"
+    );
     assert!(agent_lines(&head)[0].ends_with("custom-agent/2"), "{head}");
 }

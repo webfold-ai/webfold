@@ -489,8 +489,6 @@ fn walk_uses_tree_optimize_costs() {
 /// `cargo test --lib real_pdf_text_tree_builds_and_retrieves -- --ignored`
 // ── PageIndex tree import ─────────────────────────────────────────────────────────────────
 
-
-
 /// The defect and its fix, in the shape that triggered it: a term that exists ONLY in a
 /// deep leaf's summary, and separately ONLY in a mid-level child's title.
 ///

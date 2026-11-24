@@ -8,8 +8,8 @@
 //! next step comes from [`next_route`], and the whole run is written to a JSONL manifest.
 
 use crate::search::fetch_policy::{
-    classify, next_route, Egress, History, HostLimiter, HostPolicy, Next, Observation,
-    Outcome, PolicyTable, Route,
+    classify, next_route, Egress, History, HostLimiter, HostPolicy, Next, Observation, Outcome,
+    PolicyTable, Route,
 };
 use crate::search::resolve::{self, Candidate, Kind};
 use crate::search::urlset::{ManifestRecord, UrlSet};

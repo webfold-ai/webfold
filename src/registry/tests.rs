@@ -1,6 +1,5 @@
 use super::*;
 
-
 #[test]
 fn candidate_set_is_bounded_and_finite() {
     // The set is constructed as 1 baseline + 13 stealth bits + 7
@@ -181,8 +180,7 @@ fn no_extension_rule_drops_external_extension_on_recaptcha_v3() {
     ];
     // Unknown vendor: the extension survives (the score says
     // it's "best", the rule does not fire).
-    let survived_unknown =
-        Registry::apply_safety_filters(recs.clone(), DetectedVendor::Unknown);
+    let survived_unknown = Registry::apply_safety_filters(recs.clone(), DetectedVendor::Unknown);
     assert_eq!(survived_unknown.len(), 2);
     assert!(survived_unknown
         .iter()
@@ -462,13 +460,19 @@ mod transport_probe_tests {
         );
         probe.probe(&candidate, &url).expect("probe succeeds");
         let head = seen.lock().unwrap()[0].clone();
-        let agents: Vec<&str> = head.lines().filter(|l| l.to_ascii_lowercase().starts_with("user-agent:")).collect();
+        let agents: Vec<&str> = head
+            .lines()
+            .filter(|l| l.to_ascii_lowercase().starts_with("user-agent:"))
+            .collect();
         assert_eq!(
             agents,
             [format!("User-Agent: {}", user_agent_for(&candidate))],
             "the candidate's agent, once, not the transport's: {head}"
         );
-        assert!(agents[0].contains("Chrome/145.0.3.0"), "profile_index 3 is the trailing version digit: {agents:?}");
+        assert!(
+            agents[0].contains("Chrome/145.0.3.0"),
+            "profile_index 3 is the trailing version digit: {agents:?}"
+        );
     }
 
     #[test]

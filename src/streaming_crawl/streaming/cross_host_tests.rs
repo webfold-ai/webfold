@@ -16,7 +16,10 @@ struct OriginFixture {
     /// requests observed; used by the per-host serialisation
     /// test to assert "never more than one at a time".
     max_concurrent: Arc<AtomicUsize>,
-    #[expect(dead_code, reason = "test helper with no caller: see docs/DISCONNECTED-CODE.md")]
+    #[expect(
+        dead_code,
+        reason = "test helper with no caller: see docs/DISCONNECTED-CODE.md"
+    )]
     current: Arc<AtomicUsize>,
     shutdown: Arc<AtomicBool>,
 }
@@ -93,7 +96,6 @@ impl OriginFixture {
     fn max_concurrent_seen(&self) -> usize {
         self.max_concurrent.load(Ordering::SeqCst)
     }
-
 }
 
 impl Drop for OriginFixture {
@@ -126,9 +128,10 @@ fn serve(
     let path = path.split(['?', '#']).next().unwrap_or("/").to_string();
 
     *hits.lock().unwrap().entry(path.clone()).or_insert(0) += 1;
-    let body = routes.get(&path).cloned().unwrap_or_else(|| {
-        "<html><body><main><h1>404</h1></main></body></html>".to_string()
-    });
+    let body = routes
+        .get(&path)
+        .cloned()
+        .unwrap_or_else(|| "<html><body><main><h1>404</h1></main></body></html>".to_string());
     let _ = stream.write_all(
         format!(
             "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -151,8 +154,7 @@ impl FetchBackend for MultiOriginBackend {
         &'a self,
         url: &'a str,
         _options: &'a FetchOptions,
-    ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>>
-    {
+    ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>> {
         let target = url.to_string();
         Box::pin(async move {
             tokio::task::spawn_blocking(move || http_get(&target))
@@ -402,8 +404,7 @@ impl FetchBackend for ScriptedBackend {
         &'a self,
         url: &'a str,
         _options: &'a FetchOptions,
-    ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>>
-    {
+    ) -> Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>> {
         Box::pin(async move {
             let seen = {
                 let mut hits = self.hits.lock().unwrap();
@@ -540,8 +541,7 @@ async fn empty_and_duplicate_seed_lists_complete() {
         "http://h.test/#top".to_string(),
         "http://h.test/".to_string(),
     ];
-    let (rx, _handle) =
-        crawl_cross_host(backend.clone(), seeds, CrossHostConfig::default()).await;
+    let (rx, _handle) = crawl_cross_host(backend.clone(), seeds, CrossHostConfig::default()).await;
     assert_eq!(done_totals(&collect(rx).await), (1, 0));
     assert_eq!(backend.hits("http://h.test/"), 1);
 }

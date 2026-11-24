@@ -241,7 +241,8 @@ fn spectral_radius(graph: &TermGraph, iterations: usize) -> f64 {
 /// Nodes that depend on `Var` (data-dependent, external input) are NOT deterministic.
 fn identify_cone(graph: &TermGraph) -> apeiron::map::hashtrinity::Table<usize, bool> {
     let n = graph.node_count();
-    let mut cone: apeiron::map::hashtrinity::Table<usize, bool> = apeiron::map::hashtrinity::Table::new();
+    let mut cone: apeiron::map::hashtrinity::Table<usize, bool> =
+        apeiron::map::hashtrinity::Table::new();
     let mut worklist: Vec<NodeId> = Vec::new();
 
     // Base cases: combinators, literals, and primitives are deterministic

@@ -2030,7 +2030,6 @@ fn urlencode_query(q: &str) -> String {
     out
 }
 
-
 #[cfg(feature = "native")]
 /// A job report as `{"url": ..., "results": [{"check": label, "result": ...}]}`: the `run_job`
 /// tool's answer, shared so a server renders the same shape without a second renderer.

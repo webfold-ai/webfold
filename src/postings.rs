@@ -205,10 +205,16 @@ impl Postings {
             Ok(idx) => postings[idx].term_freq as f32,
             Err(_) => return 0.0,
         };
-        iotadb_bm25::term(tf, postings.len() as f32, n_docs as f32, doc_length as f32, avgdl, params)
+        iotadb_bm25::term(
+            tf,
+            postings.len() as f32,
+            n_docs as f32,
+            doc_length as f32,
+            avgdl,
+            params,
+        )
     }
 }
-
 
 // ─── Tests ────────────────────────────────────────────────────────
 

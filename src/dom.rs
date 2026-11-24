@@ -544,7 +544,11 @@ impl Document {
         if let Some(root) = self.document_element {
             self.walk_children(root, &mut |idx, el| {
                 // an HTML element matches ignoring case, an SVG/MathML/XML one by its exact qualified name
-                if if el.is_html() { el.tag_name.eq_ignore_ascii_case(tag) } else { el.tag_name == tag } {
+                if if el.is_html() {
+                    el.tag_name.eq_ignore_ascii_case(tag)
+                } else {
+                    el.tag_name == tag
+                } {
                     out.push(idx);
                 }
             });
@@ -779,29 +783,117 @@ pub fn decode_html_entities(s: &str) -> String {
 /// "Adjust SVG tag names": the tokenizer lowercases every tag name, these get their camel case back.
 pub fn svg_tag_adjust(lower: &str) -> &str {
     const T: &[&str] = &[
-        "altGlyph", "altGlyphDef", "altGlyphItem", "animateColor", "animateMotion", "animateTransform", "clipPath", "feBlend",
-        "feColorMatrix", "feComponentTransfer", "feComposite", "feConvolveMatrix", "feDiffuseLighting", "feDisplacementMap",
-        "feDistantLight", "feDropShadow", "feFlood", "feFuncA", "feFuncB", "feFuncG", "feFuncR", "feGaussianBlur", "feImage",
-        "feMerge", "feMergeNode", "feMorphology", "feOffset", "fePointLight", "feSpecularLighting", "feSpotLight", "feTile",
-        "feTurbulence", "foreignObject", "glyphRef", "linearGradient", "radialGradient", "textPath",
+        "altGlyph",
+        "altGlyphDef",
+        "altGlyphItem",
+        "animateColor",
+        "animateMotion",
+        "animateTransform",
+        "clipPath",
+        "feBlend",
+        "feColorMatrix",
+        "feComponentTransfer",
+        "feComposite",
+        "feConvolveMatrix",
+        "feDiffuseLighting",
+        "feDisplacementMap",
+        "feDistantLight",
+        "feDropShadow",
+        "feFlood",
+        "feFuncA",
+        "feFuncB",
+        "feFuncG",
+        "feFuncR",
+        "feGaussianBlur",
+        "feImage",
+        "feMerge",
+        "feMergeNode",
+        "feMorphology",
+        "feOffset",
+        "fePointLight",
+        "feSpecularLighting",
+        "feSpotLight",
+        "feTile",
+        "feTurbulence",
+        "foreignObject",
+        "glyphRef",
+        "linearGradient",
+        "radialGradient",
+        "textPath",
     ];
-    T.iter().find(|n| n.eq_ignore_ascii_case(lower)).copied().unwrap_or(lower)
+    T.iter()
+        .find(|n| n.eq_ignore_ascii_case(lower))
+        .copied()
+        .unwrap_or(lower)
 }
 
 /// "Adjust SVG attributes" (and MathML's `definitionURL`): the lowercased attribute name with its camel case restored.
 pub fn foreign_attr_adjust<'a>(ns: &str, lower: &'a str) -> &'a str {
     const SVG: &[&str] = &[
-        "attributeName", "attributeType", "baseFrequency", "baseProfile", "calcMode", "clipPathUnits", "diffuseConstant", "edgeMode",
-        "filterUnits", "glyphRef", "gradientTransform", "gradientUnits", "kernelMatrix", "kernelUnitLength", "keyPoints", "keySplines",
-        "keyTimes", "lengthAdjust", "limitingConeAngle", "markerHeight", "markerUnits", "markerWidth", "maskContentUnits", "maskUnits",
-        "numOctaves", "pathLength", "patternContentUnits", "patternTransform", "patternUnits", "pointsAtX", "pointsAtY", "pointsAtZ",
-        "preserveAlpha", "preserveAspectRatio", "primitiveUnits", "refX", "refY", "repeatCount", "repeatDur", "requiredExtensions",
-        "requiredFeatures", "specularConstant", "specularExponent", "spreadMethod", "startOffset", "stdDeviation", "stitchTiles",
-        "surfaceScale", "systemLanguage", "tableValues", "targetX", "targetY", "textLength", "viewBox", "viewTarget", "xChannelSelector",
-        "yChannelSelector", "zoomAndPan",
+        "attributeName",
+        "attributeType",
+        "baseFrequency",
+        "baseProfile",
+        "calcMode",
+        "clipPathUnits",
+        "diffuseConstant",
+        "edgeMode",
+        "filterUnits",
+        "glyphRef",
+        "gradientTransform",
+        "gradientUnits",
+        "kernelMatrix",
+        "kernelUnitLength",
+        "keyPoints",
+        "keySplines",
+        "keyTimes",
+        "lengthAdjust",
+        "limitingConeAngle",
+        "markerHeight",
+        "markerUnits",
+        "markerWidth",
+        "maskContentUnits",
+        "maskUnits",
+        "numOctaves",
+        "pathLength",
+        "patternContentUnits",
+        "patternTransform",
+        "patternUnits",
+        "pointsAtX",
+        "pointsAtY",
+        "pointsAtZ",
+        "preserveAlpha",
+        "preserveAspectRatio",
+        "primitiveUnits",
+        "refX",
+        "refY",
+        "repeatCount",
+        "repeatDur",
+        "requiredExtensions",
+        "requiredFeatures",
+        "specularConstant",
+        "specularExponent",
+        "spreadMethod",
+        "startOffset",
+        "stdDeviation",
+        "stitchTiles",
+        "surfaceScale",
+        "systemLanguage",
+        "tableValues",
+        "targetX",
+        "targetY",
+        "textLength",
+        "viewBox",
+        "viewTarget",
+        "xChannelSelector",
+        "yChannelSelector",
+        "zoomAndPan",
     ];
     if ns == SVG_NS {
-        SVG.iter().find(|n| n.eq_ignore_ascii_case(lower)).copied().unwrap_or(lower)
+        SVG.iter()
+            .find(|n| n.eq_ignore_ascii_case(lower))
+            .copied()
+            .unwrap_or(lower)
     } else if ns == MATHML_NS && lower == "definitionurl" {
         "definitionURL"
     } else {
@@ -814,9 +906,49 @@ pub fn foreign_attr_adjust<'a>(ns: &str, lower: &'a str) -> &'a str {
 pub fn breaks_out_of_foreign(tag: &str, font_attrs: bool) -> bool {
     matches!(
         tag,
-        "b" | "big" | "blockquote" | "body" | "br" | "center" | "code" | "dd" | "div" | "dl" | "dt" | "em" | "embed" | "h1" | "h2"
-            | "h3" | "h4" | "h5" | "h6" | "head" | "hr" | "i" | "img" | "li" | "listing" | "menu" | "meta" | "nobr" | "ol" | "p"
-            | "pre" | "ruby" | "s" | "small" | "span" | "strong" | "strike" | "sub" | "sup" | "table" | "tt" | "u" | "ul" | "var"
+        "b" | "big"
+            | "blockquote"
+            | "body"
+            | "br"
+            | "center"
+            | "code"
+            | "dd"
+            | "div"
+            | "dl"
+            | "dt"
+            | "em"
+            | "embed"
+            | "h1"
+            | "h2"
+            | "h3"
+            | "h4"
+            | "h5"
+            | "h6"
+            | "head"
+            | "hr"
+            | "i"
+            | "img"
+            | "li"
+            | "listing"
+            | "menu"
+            | "meta"
+            | "nobr"
+            | "ol"
+            | "p"
+            | "pre"
+            | "ruby"
+            | "s"
+            | "small"
+            | "span"
+            | "strong"
+            | "strike"
+            | "sub"
+            | "sup"
+            | "table"
+            | "tt"
+            | "u"
+            | "ul"
+            | "var"
     ) || (tag == "font" && font_attrs)
 }
 
@@ -828,7 +960,10 @@ impl Element {
             Some(SVG_NS) => matches!(self.tag_name.as_str(), "foreignObject" | "desc" | "title"),
             Some(MATHML_NS) => {
                 self.tag_name == "annotation-xml"
-                    && self.attr("encoding").is_some_and(|e| e.eq_ignore_ascii_case("text/html") || e.eq_ignore_ascii_case("application/xhtml+xml"))
+                    && self.attr("encoding").is_some_and(|e| {
+                        e.eq_ignore_ascii_case("text/html")
+                            || e.eq_ignore_ascii_case("application/xhtml+xml")
+                    })
             }
             _ => false,
         }
@@ -836,6 +971,7 @@ impl Element {
 
     /// A MathML text integration point (`mi`, `mo`, `mn`, `ms`, `mtext`).
     pub fn is_mathml_text_integration_point(&self) -> bool {
-        self.namespace_uri.as_deref() == Some(MATHML_NS) && matches!(self.tag_name.as_str(), "mi" | "mo" | "mn" | "ms" | "mtext")
+        self.namespace_uri.as_deref() == Some(MATHML_NS)
+            && matches!(self.tag_name.as_str(), "mi" | "mo" | "mn" | "ms" | "mtext")
     }
 }

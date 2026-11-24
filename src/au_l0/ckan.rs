@@ -50,10 +50,8 @@ use std::time::Duration;
 #[cfg(test)]
 use wirefold::codec::syntax::render_surface;
 
-use wirefold::codec::syntax::{
-    parse_surface, Atom, Surface, SyntaxError, SyntaxTerm as Json,
-};
 use apeiron::map::hashtrinity::Table;
+use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxError, SyntaxTerm as Json};
 
 use super::portal::{Platform, Portal, PORTALS};
 use super::rights::{RightsError, SourceClaim, SourceRights};

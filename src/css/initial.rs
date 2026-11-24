@@ -343,7 +343,9 @@ pub const INITIAL: &[(&str, &str)] = &[
 
 /// A colour in its computed form (`rgb(10, 120, 30)`); anything else as it is.
 fn normalize(prop: &str, value: String) -> String {
-    if prop.ends_with("color") && !matches!(value.as_str(), "auto" | "currentcolor" | "currentColor") {
+    if prop.ends_with("color")
+        && !matches!(value.as_str(), "auto" | "currentcolor" | "currentColor")
+    {
         if let Some(c) = super::color::parse_css_color(&value) {
             return super::color::serialize_color(c);
         }
@@ -361,13 +363,23 @@ pub fn complete(cs: &ComputedStyle) -> Vec<(String, String)> {
         out.insert(k.to_string(), v.to_string());
     }
     let _ = SIDES;
-    out.into_iter().map(|(k, v)| { let v = normalize(&k, v); (k, v) }).collect()
+    out.into_iter()
+        .map(|(k, v)| {
+            let v = normalize(&k, v);
+            (k, v)
+        })
+        .collect()
 }
 
 /// The value of `prop` for `cs`, falling back to its initial value.
 pub fn value_of(cs: &ComputedStyle, prop: &str) -> Option<String> {
     cs.get(prop)
         .map(str::to_string)
-        .or_else(|| INITIAL.iter().find(|(k, _)| *k == prop).map(|(_, v)| (*v).to_string()))
+        .or_else(|| {
+            INITIAL
+                .iter()
+                .find(|(k, _)| *k == prop)
+                .map(|(_, v)| (*v).to_string())
+        })
         .map(|v| normalize(prop, v))
 }

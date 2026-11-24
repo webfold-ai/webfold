@@ -558,8 +558,9 @@ fn parse_simple_pseudo(name: &str) -> Option<PseudoClass> {
         "default" => PseudoClass::Default,
         "indeterminate" => PseudoClass::Indeterminate,
         "target" => PseudoClass::Target,
-        "target-within" | "playing" | "paused" | "fullscreen" | "modal" | "popover-open" | "autofill" | "user-invalid"
-        | "user-valid" | "past" | "future" | "current" | "local-link" | "host" => PseudoClass::Never,
+        "target-within" | "playing" | "paused" | "fullscreen" | "modal" | "popover-open"
+        | "autofill" | "user-invalid" | "user-valid" | "past" | "future" | "current"
+        | "local-link" | "host" => PseudoClass::Never,
         "valid" | "in-range" => PseudoClass::Defined,
         "invalid" | "out-of-range" => PseudoClass::Never,
         _ => return None,
@@ -576,7 +577,9 @@ fn split_of(arg: &str) -> Option<(&str, &str)> {
         match b[i] {
             b'(' | b'[' => depth += 1,
             b')' | b']' => depth -= 1,
-            _ if depth == 0 && lower[i..].starts_with(" of ") => return Some((&arg[..i], &arg[i + 4..])),
+            _ if depth == 0 && lower[i..].starts_with(" of ") => {
+                return Some((&arg[..i], &arg[i + 4..]))
+            }
             _ => {}
         }
         i += 1;
@@ -911,18 +914,44 @@ fn pseudo_matches(doc: &Document, el: usize, p: &PseudoClass, ms: &MatchState) -
         },
         PseudoClass::Target => doc.target.as_deref().is_some_and(|t| {
             let t = t.trim_start_matches('#');
-            !t.is_empty() && doc.elements.get(el).is_some_and(|e| e.attr("id") == Some(t) || (e.tag_name.eq_ignore_ascii_case("a") && e.attr("name") == Some(t)))
+            !t.is_empty()
+                && doc.elements.get(el).is_some_and(|e| {
+                    e.attr("id") == Some(t)
+                        || (e.tag_name.eq_ignore_ascii_case("a") && e.attr("name") == Some(t))
+                })
         }),
         PseudoClass::Defined => true,
         PseudoClass::Never => false,
         PseudoClass::ReadOnly | PseudoClass::ReadWrite => {
             let e = &doc.elements[el];
             let tag = tag_of(doc, el);
-            let editable_control = (tag == "textarea" || (tag == "input" && !matches!(e.attr("type").unwrap_or("text"), "checkbox" | "radio" | "button" | "submit" | "reset" | "image" | "file" | "range" | "color" | "hidden")))
+            let editable_control = (tag == "textarea"
+                || (tag == "input"
+                    && !matches!(
+                        e.attr("type").unwrap_or("text"),
+                        "checkbox"
+                            | "radio"
+                            | "button"
+                            | "submit"
+                            | "reset"
+                            | "image"
+                            | "file"
+                            | "range"
+                            | "color"
+                            | "hidden"
+                    )))
                 && e.attr("readonly").is_none()
                 && !natively_disabled(doc, el);
-            let editable = editable_control || matches!(e.attr("contenteditable"), Some("" | "true" | "plaintext-only"));
-            if matches!(p, PseudoClass::ReadWrite) { editable } else { !editable }
+            let editable = editable_control
+                || matches!(
+                    e.attr("contenteditable"),
+                    Some("" | "true" | "plaintext-only")
+                );
+            if matches!(p, PseudoClass::ReadWrite) {
+                editable
+            } else {
+                !editable
+            }
         }
         PseudoClass::PlaceholderShown => {
             let e = &doc.elements[el];
@@ -932,11 +961,13 @@ fn pseudo_matches(doc: &Document, el: usize, p: &PseudoClass, ms: &MatchState) -
         }
         PseudoClass::Default => {
             let e = &doc.elements[el];
-            matches!(tag_of(doc, el).as_str(), "input" | "option") && (e.attr("checked").is_some() || e.attr("selected").is_some())
+            matches!(tag_of(doc, el).as_str(), "input" | "option")
+                && (e.attr("checked").is_some() || e.attr("selected").is_some())
         }
         PseudoClass::Indeterminate => {
             let e = &doc.elements[el];
-            tag_of(doc, el) == "progress" && e.attr("value").is_none() || tag_of(doc, el) == "input" && e.attr("indeterminate").is_some()
+            tag_of(doc, el) == "progress" && e.attr("value").is_none()
+                || tag_of(doc, el) == "input" && e.attr("indeterminate").is_some()
         }
         PseudoClass::NthChildOf(nth, list, from_end) => {
             if !list.iter().any(|s| selector_matches_with(doc, el, s, ms)) {
@@ -944,13 +975,20 @@ fn pseudo_matches(doc: &Document, el: usize, p: &PseudoClass, ms: &MatchState) -
             }
             let sibs: Vec<usize> = element_siblings(doc, el)
                 .into_iter()
-                .filter(|s| list.iter().any(|sel| selector_matches_with(doc, *s, sel, ms)))
+                .filter(|s| {
+                    list.iter()
+                        .any(|sel| selector_matches_with(doc, *s, sel, ms))
+                })
                 .collect();
-            let Some(pos) = sibs.iter().position(|s| *s == el) else { return false };
+            let Some(pos) = sibs.iter().position(|s| *s == el) else {
+                return false;
+            };
             let p1 = if *from_end { sibs.len() - pos } else { pos + 1 };
             nth.matches(p1 as i64)
         }
-        PseudoClass::Has(rels) => rels.iter().any(|(comb, sel)| has_relative(doc, el, *comb, sel, ms)),
+        PseudoClass::Has(rels) => rels
+            .iter()
+            .any(|(comb, sel)| has_relative(doc, el, *comb, sel, ms)),
         PseudoClass::Not(list) => !list.iter().any(|s| selector_matches_with(doc, el, s, ms)),
         PseudoClass::Is(list) | PseudoClass::Where(list) => {
             list.iter().any(|s| selector_matches_with(doc, el, s, ms))
@@ -964,7 +1002,19 @@ fn related(doc: &Document, el: usize, comb: Combinator) -> Vec<usize> {
         Combinator::Child => doc
             .elements
             .get(el)
-            .map(|e| e.node.children.iter().filter_map(|c| if let ChildRef::Element(i) = c { Some(*i) } else { None }).collect())
+            .map(|e| {
+                e.node
+                    .children
+                    .iter()
+                    .filter_map(|c| {
+                        if let ChildRef::Element(i) = c {
+                            Some(*i)
+                        } else {
+                            None
+                        }
+                    })
+                    .collect()
+            })
             .unwrap_or_default(),
         Combinator::Descendant => {
             let mut out = Vec::new();
@@ -976,7 +1026,11 @@ fn related(doc: &Document, el: usize, comb: Combinator) -> Vec<usize> {
             match sibs.iter().position(|s| *s == el) {
                 Some(pos) => {
                     let after = &sibs[pos + 1..];
-                    if comb == Combinator::NextSibling { after.iter().take(1).copied().collect() } else { after.to_vec() }
+                    if comb == Combinator::NextSibling {
+                        after.iter().take(1).copied().collect()
+                    } else {
+                        after.to_vec()
+                    }
                 }
                 None => Vec::new(),
             }
@@ -985,7 +1039,13 @@ fn related(doc: &Document, el: usize, comb: Combinator) -> Vec<usize> {
 }
 
 /// Does `sel`, read left to right starting from the elements `comb` away from `el`, match something?
-fn has_relative(doc: &Document, el: usize, comb: Combinator, sel: &Selector, ms: &MatchState) -> bool {
+fn has_relative(
+    doc: &Document,
+    el: usize,
+    comb: Combinator,
+    sel: &Selector,
+    ms: &MatchState,
+) -> bool {
     fn forward(doc: &Document, at: usize, sel: &Selector, k: usize, ms: &MatchState) -> bool {
         if !compound_matches_with(doc, at, &sel.compounds[k], ms) {
             return false;
@@ -993,22 +1053,31 @@ fn has_relative(doc: &Document, el: usize, comb: Combinator, sel: &Selector, ms:
         if k + 1 == sel.compounds.len() {
             return true;
         }
-        related(doc, at, sel.combinators[k]).into_iter().any(|n| forward(doc, n, sel, k + 1, ms))
+        related(doc, at, sel.combinators[k])
+            .into_iter()
+            .any(|n| forward(doc, n, sel, k + 1, ms))
     }
     if sel.compounds.is_empty() {
         return false;
     }
-    related(doc, el, comb).into_iter().any(|c| forward(doc, c, sel, 0, ms))
+    related(doc, el, comb)
+        .into_iter()
+        .any(|c| forward(doc, c, sel, 0, ms))
 }
 
 fn attr_matches(doc: &Document, el: usize, a: &AttrSelector) -> bool {
-    let Some(e) = doc.elements.get(el) else { return false };
+    let Some(e) = doc.elements.get(el) else {
+        return false;
+    };
     let Some(raw) = (if e.xml {
         e.content_attr(&a.name)
     } else {
         // names are matched case-insensitively in an HTML document, but an SVG element keeps `viewBox`
-        e.content_attr(&a.name.to_ascii_lowercase())
-            .or_else(|| e.attrs().find(|(k, _)| k.eq_ignore_ascii_case(&a.name)).and_then(|(k, _)| e.content_attr(k)))
+        e.content_attr(&a.name.to_ascii_lowercase()).or_else(|| {
+            e.attrs()
+                .find(|(k, _)| k.eq_ignore_ascii_case(&a.name))
+                .and_then(|(k, _)| e.content_attr(k))
+        })
     }) else {
         return false;
     };
@@ -1039,7 +1108,9 @@ fn compound_matches_with(doc: &Document, el_idx: usize, c: &Compound, ms: &Match
         // an HTML document matches type names case-insensitively whatever the element's namespace (`foreignobject`
         // finds `<foreignObject>`); an XML document is exact
         let ok = if el.xml {
-            c.type_raw.as_deref().is_some_and(|raw| raw == el.local_name())
+            c.type_raw
+                .as_deref()
+                .is_some_and(|raw| raw == el.local_name())
         } else {
             el.local_name().eq_ignore_ascii_case(t)
         };

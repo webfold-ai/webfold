@@ -281,7 +281,10 @@ pub fn compare(old: &Snapshot, new: &Snapshot) -> Vec<Delta> {
 
     let op = old.fields.field("price");
     let np = new.fields.field("price");
-    match (op.and_then(|f| f.number.map(|n| (n, f))), np.and_then(|f| f.number.map(|n| (n, f)))) {
+    match (
+        op.and_then(|f| f.number.map(|n| (n, f))),
+        np.and_then(|f| f.number.map(|n| (n, f))),
+    ) {
         (Some((a, af)), Some((b, bf))) => {
             if af.currency.is_some() && bf.currency.is_some() && af.currency != bf.currency {
                 out.push(Delta::Currency {
@@ -298,7 +301,8 @@ pub fn compare(old: &Snapshot, new: &Snapshot) -> Vec<Delta> {
             }
         }
         (None, None) => {
-            if let (Some(a), Some(b)) = (price_from(&old.record.text), price_from(&new.record.text)) {
+            if let (Some(a), Some(b)) = (price_from(&old.record.text), price_from(&new.record.text))
+            {
                 if (a - b).abs() > 0.005 {
                     out.push(Delta::Price {
                         old: a,
@@ -312,7 +316,10 @@ pub fn compare(old: &Snapshot, new: &Snapshot) -> Vec<Delta> {
         _ => {} // a price appeared or vanished: reported by the content diff, not as a move
     }
 
-    if let (Some(a), Some(b)) = (old.fields.field("availability"), new.fields.field("availability")) {
+    if let (Some(a), Some(b)) = (
+        old.fields.field("availability"),
+        new.fields.field("availability"),
+    ) {
         if a.value != b.value {
             out.push(Delta::Availability {
                 old: a.value.clone(),
@@ -394,8 +401,16 @@ mod tests {
                 extract(b, "https://shop.example/p/1", Some(Template::Product)),
             );
             compare(
-                &Snapshot { record: &ra, fields: &fa, available: avail.0 },
-                &Snapshot { record: &rb, fields: &fb, available: avail.1 },
+                &Snapshot {
+                    record: &ra,
+                    fields: &fa,
+                    available: avail.0,
+                },
+                &Snapshot {
+                    record: &rb,
+                    fields: &fb,
+                    available: avail.1,
+                },
             )
         }
 
@@ -412,7 +427,15 @@ mod tests {
                 &page("79.95", "InStock", "Kettle", "steel"),
                 (true, true),
             );
-            assert_eq!(d[0], Delta::Price { old: 100.0, new: 79.95, currency: Some("AUD".into()), confidence: 0.95 });
+            assert_eq!(
+                d[0],
+                Delta::Price {
+                    old: 100.0,
+                    new: 79.95,
+                    currency: Some("AUD".into()),
+                    confidence: 0.95
+                }
+            );
             assert_eq!(d[0].kind(), "price_down");
         }
 
@@ -427,7 +450,10 @@ mod tests {
             assert!(kinds.contains(&"availability"), "{kinds:?}");
             assert!(kinds.contains(&"title"), "{kinds:?}");
             assert!(!kinds.contains(&"price_down") && !kinds.contains(&"price_up"));
-            assert!(d.contains(&Delta::Availability { old: "in_stock".into(), new: "out_of_stock".into() }));
+            assert!(d.contains(&Delta::Availability {
+                old: "in_stock".into(),
+                new: "out_of_stock".into()
+            }));
         }
 
         #[test]
@@ -443,7 +469,13 @@ mod tests {
             let a = page("50", "InStock", "Mug", "x");
             let b = a.replace("AUD", "USD");
             let d = deltas(&a, &b, (true, true));
-            assert!(d.contains(&Delta::Currency { old: "AUD".into(), new: "USD".into() }), "{d:?}");
+            assert!(
+                d.contains(&Delta::Currency {
+                    old: "AUD".into(),
+                    new: "USD".into()
+                }),
+                "{d:?}"
+            );
             assert!(!d.iter().any(|x| matches!(x, Delta::Price { .. })));
         }
 
@@ -456,9 +488,14 @@ mod tests {
             );
             assert_eq!(d.len(), 1, "{d:?}");
             match &d[0] {
-                Delta::Content { modified, sample, .. } => {
+                Delta::Content {
+                    modified, sample, ..
+                } => {
                     assert!(*modified >= 1);
-                    assert!(sample.iter().any(|s| s.contains("green glaze")), "{sample:?}");
+                    assert!(
+                        sample.iter().any(|s| s.contains("green glaze")),
+                        "{sample:?}"
+                    );
                 }
                 other => panic!("{other:?}"),
             }
@@ -466,10 +503,17 @@ mod tests {
 
         #[test]
         fn text_fallback_price_when_no_structured_price() {
-            let mk = |p: &str| format!("<html><title>Item</title><body><p>Now AU ${p} only</p></body></html>");
+            let mk = |p: &str| {
+                format!("<html><title>Item</title><body><p>Now AU ${p} only</p></body></html>")
+            };
             let d = deltas(&mk("120.00"), &mk("99.00"), (true, true));
             match d.iter().find(|x| matches!(x, Delta::Price { .. })) {
-                Some(Delta::Price { old, new, confidence, .. }) => {
+                Some(Delta::Price {
+                    old,
+                    new,
+                    confidence,
+                    ..
+                }) => {
                     assert_eq!((*old, *new), (120.0, 99.0));
                     assert!(*confidence < 0.5);
                 }

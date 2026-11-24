@@ -648,7 +648,10 @@ async fn dialogs_open_then_close_when_handled() {
 
     // As in Chrome, the evaluation that opened a dialog does not answer until the dialog is handled.
     let alert = c
-        .start("Runtime.evaluate", json!({"expression": "alert(\"hello-dialog\")", "returnByValue": true}))
+        .start(
+            "Runtime.evaluate",
+            json!({"expression": "alert(\"hello-dialog\")", "returnByValue": true}),
+        )
         .await;
     c.wait_event("Page.javascriptDialogOpening").await;
     let opened = c.events_named("Page.javascriptDialogOpening");
@@ -658,7 +661,9 @@ async fn dialogs_open_then_close_when_handled() {
     c.page("Page.handleJavaScriptDialog", json!({"accept": true}))
         .await
         .unwrap();
-    c.finish(alert).await.expect("the evaluation answers once the dialog is handled");
+    c.finish(alert)
+        .await
+        .expect("the evaluation answers once the dialog is handled");
     let closed = c.events_named("Page.javascriptDialogClosed");
     assert_eq!(closed.len(), 1);
     assert_eq!(closed[0]["params"]["result"], true);
@@ -671,7 +676,10 @@ async fn dialogs_open_then_close_when_handled() {
     // prompt: the supplied text is reported back
     c.clear_events();
     let prompt = c
-        .start("Runtime.evaluate", json!({"expression": "prompt(\"name?\", \"dflt\")", "returnByValue": true}))
+        .start(
+            "Runtime.evaluate",
+            json!({"expression": "prompt(\"name?\", \"dflt\")", "returnByValue": true}),
+        )
         .await;
     c.wait_event("Page.javascriptDialogOpening").await;
     assert_eq!(
@@ -697,7 +705,10 @@ async fn dialogs_open_then_close_when_handled() {
     // an unhandled dialog is dismissed by navigation
     c.clear_events();
     let confirm = c
-        .start("Runtime.evaluate", json!({"expression": "confirm(\"sure?\")", "returnByValue": true}))
+        .start(
+            "Runtime.evaluate",
+            json!({"expression": "confirm(\"sure?\")", "returnByValue": true}),
+        )
         .await;
     c.wait_event("Page.javascriptDialogOpening").await;
     let _ = confirm;

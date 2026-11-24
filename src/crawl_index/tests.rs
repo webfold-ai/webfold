@@ -403,8 +403,7 @@ fn map_options_defaults_match_webclaw() {
 #[cfg(feature = "native")]
 fn crawls_full_gearhaven_fixture_offline() {
     let manifest = env!("CARGO_MANIFEST_DIR");
-    let seed =
-        format!("file://{manifest}/bench/dev-search-bench/fixtures/gearhaven/index.html");
+    let seed = format!("file://{manifest}/bench/dev-search-bench/fixtures/gearhaven/index.html");
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     let fetched = rt.block_on(async {
         let backend = Arc::new(crate::fetch::FileFetchBackend);
@@ -426,8 +425,7 @@ fn crawls_full_gearhaven_fixture_offline() {
 #[cfg(feature = "native")]
 fn search_ranks_best_match_first_on_gearhaven_fixture() {
     let manifest = env!("CARGO_MANIFEST_DIR");
-    let seed =
-        format!("file://{manifest}/bench/dev-search-bench/fixtures/gearhaven/index.html");
+    let seed = format!("file://{manifest}/bench/dev-search-bench/fixtures/gearhaven/index.html");
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     let results = rt.block_on(async {
         let backend = Arc::new(crate::fetch::FileFetchBackend);
@@ -472,8 +470,7 @@ fn is_crawlable_link_filters_fragments_and_empty() {
 #[test]
 fn crawl_skips_fragment_only_outlinks() {
     let manifest = env!("CARGO_MANIFEST_DIR");
-    let seed =
-        format!("file://{manifest}/bench/dev-search-bench/fixtures/gearhaven/index.html");
+    let seed = format!("file://{manifest}/bench/dev-search-bench/fixtures/gearhaven/index.html");
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     // A crawl that picks up `#main-content` would either expand into
     // more fetched pages or fail the same-origin test; either way the
@@ -720,7 +717,11 @@ impl crate::fetch::FetchBackend for FakeSite {
         url: &'a str,
         _options: &'a FetchOptions,
     ) -> std::pin::Pin<
-        Box<dyn std::future::Future<Output = Result<crate::fetch::FetchResponse, String>> + Send + 'a>,
+        Box<
+            dyn std::future::Future<Output = Result<crate::fetch::FetchResponse, String>>
+                + Send
+                + 'a,
+        >,
     > {
         Box::pin(async move {
             if let Some(e) = self.errors.get(url) {
@@ -729,7 +730,10 @@ impl crate::fetch::FetchBackend for FakeSite {
             if let Some((ct, body)) = self.files.get(url) {
                 return Ok(crate::fetch::FetchResponse {
                     status: 200,
-                    headers: ct.iter().map(|c| ("Content-Type".to_string(), c.clone())).collect(),
+                    headers: ct
+                        .iter()
+                        .map(|c| ("Content-Type".to_string(), c.clone()))
+                        .collect(),
                     body: body.clone(),
                 });
             }
@@ -754,17 +758,26 @@ fn fake_site(n: usize) -> FakeSite {
     let mut pages = HashMap::new();
     let mut hub = String::from("<html><body><h1>Home</h1>");
     for i in 0..n {
-        hub.push_str(&format!("<a href=\"https://site.test/p/{i}\">page {i}</a> "));
+        hub.push_str(&format!(
+            "<a href=\"https://site.test/p/{i}\">page {i}</a> "
+        ));
     }
     hub.push_str("</body></html>");
     pages.insert("https://site.test/".to_string(), (200, hub));
     for i in 0..n {
         pages.insert(
             format!("https://site.test/p/{i}"),
-            (200, format!("<html><body><h1>Page {i}</h1><p>body {i}</p></body></html>")),
+            (
+                200,
+                format!("<html><body><h1>Page {i}</h1><p>body {i}</p></body></html>"),
+            ),
         );
     }
-    FakeSite { pages, errors: HashMap::new(), files: HashMap::new() }
+    FakeSite {
+        pages,
+        errors: HashMap::new(),
+        files: HashMap::new(),
+    }
 }
 
 #[test]
@@ -802,7 +815,10 @@ async fn asking_for_more_pages_than_the_site_has_returns_every_page() {
     assert!(r.failed.is_empty());
     assert!(!r.capped, "the site ran out before the limit");
     assert_eq!(r.discovered, 30);
-    assert_eq!(r.parents.get("https://site.test/p/3").map(String::as_str), Some("https://site.test/"));
+    assert_eq!(
+        r.parents.get("https://site.test/p/3").map(String::as_str),
+        Some("https://site.test/")
+    );
     assert_eq!(r.depths["https://site.test/p/3"], 1);
 }
 
@@ -810,10 +826,15 @@ async fn asking_for_more_pages_than_the_site_has_returns_every_page() {
 async fn failing_pages_are_reported_and_the_rest_is_kept() {
     let mut site = fake_site(29);
     for i in 0..3 {
-        site.pages.insert(format!("https://site.test/p/{i}"), (500, String::new()));
+        site.pages
+            .insert(format!("https://site.test/p/{i}"), (500, String::new()));
     }
-    site.errors.insert("https://site.test/p/3".into(), "operation timed out".into());
-    site.errors.insert("https://site.test/p/4".into(), "dns error: lookup failed".into());
+    site.errors
+        .insert("https://site.test/p/3".into(), "operation timed out".into());
+    site.errors.insert(
+        "https://site.test/p/4".into(),
+        "dns error: lookup failed".into(),
+    );
     let mut index = CrawlIndex::new(Arc::new(site));
     let r = index.crawl_report("https://site.test/", None, 3).await;
     assert_eq!(r.fetched.len(), 25, "30 - 5 failures");
@@ -826,17 +847,22 @@ async fn failing_pages_are_reported_and_the_rest_is_kept() {
     // The old API still works and still skips failures.
     let mut again = CrawlIndex::new(Arc::new({
         let mut s = fake_site(29);
-        s.errors.insert("https://site.test/p/3".into(), "boom".into());
+        s.errors
+            .insert("https://site.test/p/3".into(), "boom".into());
         s
     }));
-    let urls = again.crawl("https://site.test/", 50, 3).await.expect("crawl never errors on a page");
+    let urls = again
+        .crawl("https://site.test/", 50, 3)
+        .await
+        .expect("crawl never errors on a page");
     assert_eq!(urls.len(), 29);
 }
 
 #[tokio::test]
 async fn a_dead_seed_is_a_report_not_an_error() {
     let mut site = fake_site(2);
-    site.errors.insert("https://site.test/".into(), "dns error".into());
+    site.errors
+        .insert("https://site.test/".into(), "dns error".into());
     let mut index = CrawlIndex::new(Arc::new(site));
     let r = index.crawl_report("https://site.test/", None, 3).await;
     assert!(r.fetched.is_empty());
@@ -851,8 +877,12 @@ async fn the_page_cap_is_reported_and_the_frontier_is_breadth_first() {
     let mut site = fake_site(10);
     for i in 0..10 {
         let body = format!("<html><body><a href=\"https://site.test/g/{i}\">g</a></body></html>");
-        site.pages.insert(format!("https://site.test/p/{i}"), (200, body));
-        site.pages.insert(format!("https://site.test/g/{i}"), (200, "<html><body>leaf</body></html>".into()));
+        site.pages
+            .insert(format!("https://site.test/p/{i}"), (200, body));
+        site.pages.insert(
+            format!("https://site.test/g/{i}"),
+            (200, "<html><body>leaf</body></html>".into()),
+        );
     }
     let mut index = CrawlIndex::new(Arc::new(site));
     let r = index.crawl_report("https://site.test/", Some(5), 3).await;
@@ -875,23 +905,44 @@ fn site_with_files(links: &[&str], files: Vec<(&str, Option<&str>, Vec<u8>)>) ->
     hub.push_str("</body></html>");
     site.pages.insert("https://site.test/".into(), (200, hub));
     for (u, ct, b) in files {
-        site.files.insert(u.to_string(), (ct.map(str::to_string), b));
+        site.files
+            .insert(u.to_string(), (ct.map(str::to_string), b));
     }
     site
 }
 
 #[test]
 fn media_types_and_sniffing() {
-    for ct in ["application/pdf", "image/png", "IMAGE/JPEG", "audio/mpeg", "video/mp4"] {
+    for ct in [
+        "application/pdf",
+        "image/png",
+        "IMAGE/JPEG",
+        "audio/mpeg",
+        "video/mp4",
+    ] {
         assert!(is_media_type(ct), "{ct}");
     }
-    for ct in ["text/html", "application/json", "application/octet-stream", ""] {
+    for ct in [
+        "text/html",
+        "application/json",
+        "application/octet-stream",
+        "",
+    ] {
         assert!(!is_media_type(ct), "{ct}");
     }
     assert_eq!(sniff_content_type(b"%PDF-1.7 ..."), Some("application/pdf"));
-    assert_eq!(sniff_content_type(b"\x89PNG\r\n\x1a\n.."), Some("image/png"));
-    assert_eq!(sniff_content_type(b"\xff\xd8\xff\xe0.."), Some("image/jpeg"));
-    assert_eq!(sniff_content_type(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+    assert_eq!(
+        sniff_content_type(b"\x89PNG\r\n\x1a\n.."),
+        Some("image/png")
+    );
+    assert_eq!(
+        sniff_content_type(b"\xff\xd8\xff\xe0.."),
+        Some("image/jpeg")
+    );
+    assert_eq!(
+        sniff_content_type(b"RIFF\0\0\0\0WEBPVP8 "),
+        Some("image/webp")
+    );
     assert_eq!(sniff_content_type(b"\0\0\0\x18ftypmp42"), Some("video/mp4"));
     assert_eq!(sniff_content_type(b"<html>"), None);
     assert_eq!(sniff_content_type(b""), None);
@@ -911,14 +962,26 @@ async fn a_pdf_is_recorded_as_media_with_its_original_bytes_not_failed_as_not_ht
     let site = site_with_files(
         &["https://site.test/a.pdf", "https://site.test/b"],
         vec![
-            ("https://site.test/a.pdf", Some("application/pdf; charset=binary"), pdf.clone()),
+            (
+                "https://site.test/a.pdf",
+                Some("application/pdf; charset=binary"),
+                pdf.clone(),
+            ),
             // No usable header: the bytes say it is a PNG.
-            ("https://site.test/b", Some("application/octet-stream"), b"\x89PNG\r\n\x1a\nxxxx".to_vec()),
+            (
+                "https://site.test/b",
+                Some("application/octet-stream"),
+                b"\x89PNG\r\n\x1a\nxxxx".to_vec(),
+            ),
         ],
     );
     let mut index = CrawlIndex::new(Arc::new(site));
     let r = index.crawl_report("https://site.test/", None, 3).await;
-    assert_eq!(r.fetched, vec!["https://site.test/".to_string()], "media is not a read page");
+    assert_eq!(
+        r.fetched,
+        vec!["https://site.test/".to_string()],
+        "media is not a read page"
+    );
     assert!(r.failed.is_empty(), "{:?}", r.failed);
     assert_eq!(r.media.len(), 2);
     let a = r.media.iter().find(|m| m.url.ends_with("a.pdf")).unwrap();
@@ -926,15 +989,25 @@ async fn a_pdf_is_recorded_as_media_with_its_original_bytes_not_failed_as_not_ht
     assert_eq!(a.bytes.as_deref(), Some(pdf.as_slice()), "byte-identical");
     assert!(!a.truncated);
     let b = r.media.iter().find(|m| m.url.ends_with("/b")).unwrap();
-    assert_eq!(b.content_type, "image/png", "sniffed past application/octet-stream");
-    assert_eq!(r.content_types["https://site.test/a.pdf"], "application/pdf");
+    assert_eq!(
+        b.content_type, "image/png",
+        "sniffed past application/octet-stream"
+    );
+    assert_eq!(
+        r.content_types["https://site.test/a.pdf"],
+        "application/pdf"
+    );
 }
 
 #[tokio::test]
 async fn a_text_page_that_is_not_utf8_fails_as_not_html_with_its_content_type() {
     let site = site_with_files(
         &["https://site.test/latin"],
-        vec![("https://site.test/latin", Some("text/html"), vec![0x3c, 0x70, 0x3e, 0xe9, 0xff, 0x3c])],
+        vec![(
+            "https://site.test/latin",
+            Some("text/html"),
+            vec![0x3c, 0x70, 0x3e, 0xe9, 0xff, 0x3c],
+        )],
     );
     let mut index = CrawlIndex::new(Arc::new(site));
     let r = index.crawl_report("https://site.test/", None, 3).await;
@@ -950,7 +1023,11 @@ async fn an_oversize_media_file_is_recorded_without_bytes_and_flagged() {
     big_pdf.extend_from_slice(&big);
     let site = site_with_files(
         &["https://site.test/big.pdf"],
-        vec![("https://site.test/big.pdf", Some("application/pdf"), big_pdf)],
+        vec![(
+            "https://site.test/big.pdf",
+            Some("application/pdf"),
+            big_pdf,
+        )],
     );
     let mut index = CrawlIndex::new(Arc::new(site));
     let r = index.crawl_report("https://site.test/", None, 3).await;

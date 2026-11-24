@@ -17,6 +17,8 @@ mod cli_arxiv;
 mod cli_ask;
 #[path = "cli/dataset.rs"]
 mod cli_dataset;
+#[path = "dns/cli.rs"]
+mod cli_dns;
 #[path = "cli/document.rs"]
 mod cli_document;
 #[path = "cli/epub_walk.rs"]
@@ -27,14 +29,12 @@ mod cli_gain;
 mod cli_replay;
 #[path = "cli/report.rs"]
 mod cli_report;
-#[path = "cli/seo_audit.rs"]
-mod cli_seo_audit;
-#[path = "dns/cli.rs"]
-mod cli_dns;
 #[path = "cli/route.rs"]
 mod cli_route;
 #[path = "cli/search.rs"]
 mod cli_search;
+#[path = "cli/seo_audit.rs"]
+mod cli_seo_audit;
 #[path = "cli/username.rs"]
 mod cli_username;
 #[path = "cli/warc.rs"]
@@ -45,9 +45,8 @@ mod cli_youtube;
 mod pdf_objstm;
 use cli_document::{
     collect_html_files, emit_markdown_or_chunks, json_escape, markdown_source,
-    markdown_source_with_options, note_cmd,
-    pdf_to_markdown_opts, print_chunks, query_component, read_source, read_source_bytes_typed,
-    read_source_with_timeout,
+    markdown_source_with_options, note_cmd, pdf_to_markdown_opts, print_chunks, query_component,
+    read_source, read_source_bytes_typed, read_source_with_timeout,
 };
 use cli_search::{engine_report, engines_from_args, run_consensus, search_eval_cmd, search_url};
 use cli_warc::{bench_batch, bench_warc, bench_warc_par, dump_warc};
@@ -257,14 +256,18 @@ fn main() {
                 });
             let base = arg_val(&args, "--base");
             let converted = if arg_present(&args, "--no-ocr")
-                && Path::new(source).extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+                && Path::new(source)
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
             {
                 pdf_to_markdown_opts(source, false)
                     .map(|md| (md, String::new()))
                     .map_err(|e| format!("pdffold error: {e}"))
             } else {
                 let options = cli_extraction_options(&args);
-                if options.form_content == webfold::html_extract::FormContentPolicy::ExcludeOrdinaryFormText {
+                if options.form_content
+                    == webfold::html_extract::FormContentPolicy::ExcludeOrdinaryFormText
+                {
                     markdown_source(source, base.as_deref())
                 } else {
                     markdown_source_with_options(source, base.as_deref(), &options)
@@ -792,8 +795,11 @@ fn main() {
             let mut tmpl = Template::new();
             let mut total_blocks = 0usize;
             for (name, html, base) in &pages {
-                let blocks =
-                    webfold::html_extract::to_blocks_with_options(html, base, &cli_extraction_options(&args));
+                let blocks = webfold::html_extract::to_blocks_with_options(
+                    html,
+                    base,
+                    &cli_extraction_options(&args),
+                );
                 total_blocks += blocks.len();
                 tmpl.fold(&blocks);
                 all.push((name.clone(), blocks));
@@ -853,17 +859,23 @@ fn main() {
                 .filter(|s| !s.starts_with("--"))
                 .map(String::as_str);
             let options = cli_extraction_options(&args);
-            let (md, label) = markdown_source_with_options(src, base, &options).unwrap_or_else(|e| {
-                eprintln!("{e}");
-                std::process::exit(1)
-            });
+            let (md, label) =
+                markdown_source_with_options(src, base, &options).unwrap_or_else(|e| {
+                    eprintln!("{e}");
+                    std::process::exit(1)
+                });
             print_chunks(&label, &md, size, wants_jsonl(&args));
         }
         "pdf" => {
             // The file is the first argument that is neither a flag nor a flag's value, wherever
             // the flags stand (`webfold pdf --no-ocr f.pdf` and `webfold pdf f.pdf --no-ocr`).
-            const VALUE_FLAGS: [&str; 5] =
-                ["--chunk", "--ocr-lang", "--ocr-max-pages", "--ocr-max-dim", "--ocr-timeout"];
+            const VALUE_FLAGS: [&str; 5] = [
+                "--chunk",
+                "--ocr-lang",
+                "--ocr-max-pages",
+                "--ocr-max-dim",
+                "--ocr-timeout",
+            ];
             let src = args
                 .iter()
                 .enumerate()
@@ -876,8 +888,17 @@ fn main() {
                     eprintln!("usage: webfold pdf <file.pdf> [--no-ocr] [--chunk n] [--ocr-lang eng+chi_sim] [--ocr-max-pages n] [--ocr-max-dim px] [--ocr-timeout secs]");
                     std::process::exit(2)
                 });
-            for (flag, var) in [("--ocr-lang", "WEBFOLD_OCR_LANG"), ("--ocr-max-pages", "WEBFOLD_OCR_MAX_PAGES"), ("--ocr-max-dim", "WEBFOLD_OCR_MAX_DIM"), ("--ocr-timeout", "WEBFOLD_OCR_TIMEOUT_SECS")] {
-                if let Some(v) = args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)) {
+            for (flag, var) in [
+                ("--ocr-lang", "WEBFOLD_OCR_LANG"),
+                ("--ocr-max-pages", "WEBFOLD_OCR_MAX_PAGES"),
+                ("--ocr-max-dim", "WEBFOLD_OCR_MAX_DIM"),
+                ("--ocr-timeout", "WEBFOLD_OCR_TIMEOUT_SECS"),
+            ] {
+                if let Some(v) = args
+                    .iter()
+                    .position(|a| a == flag)
+                    .and_then(|i| args.get(i + 1))
+                {
                     std::env::set_var(var, v);
                 }
             }
@@ -1021,7 +1042,10 @@ fn main() {
             });
             // `--timeout N` (seconds) bounds every navigation of the run; the spec's `timeout_ms` is the default.
             // `--resume` continues from the spec's checkpoint instead of starting over.
-            let spec = match (arg_usize(&args, "--timeout"), arg_present(&args, "--resume")) {
+            let spec = match (
+                arg_usize(&args, "--timeout"),
+                arg_present(&args, "--resume"),
+            ) {
                 (timeout, resume) => {
                     let mut spec = spec;
                     if let Some(object) = spec.as_object_mut() {
@@ -1082,19 +1106,23 @@ fn main() {
                     }
                     // `--profile DIR`: keep the default context's cookies in DIR across runs (locked,
                     // atomic, sealed when WEBFOLD_PROFILE_SEED[_FILE] is set; see src/profile.rs).
-                    let profile = arg_val(&args, "--profile").map(|dir| {
-                        match webfold::profile::Profile::open(std::path::Path::new(&dir)) {
-                            Ok(p) => std::sync::Arc::new(p),
-                            Err(e) => {
-                                eprintln!("profile: {e}");
-                                std::process::exit(1)
-                            }
-                        }
-                    });
+                    let profile =
+                        arg_val(&args, "--profile").map(
+                            |dir| match webfold::profile::Profile::open(std::path::Path::new(&dir))
+                            {
+                                Ok(p) => std::sync::Arc::new(p),
+                                Err(e) => {
+                                    eprintln!("profile: {e}");
+                                    std::process::exit(1)
+                                }
+                            },
+                        );
                     eprintln!("webfold headless server starting on ws://{addr} ...");
                     eprintln!("connect Puppeteer/Playwright with browserWSEndpoint: ws://{addr}");
                     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-                    if let Err(e) = rt.block_on(webfold::cdp::serve_with_profile(engine, &addr, profile)) {
+                    if let Err(e) =
+                        rt.block_on(webfold::cdp::serve_with_profile(engine, &addr, profile))
+                    {
                         eprintln!("cdp server error: {e}");
                         std::process::exit(1);
                     }
@@ -1154,7 +1182,9 @@ fn main() {
         #[cfg(feature = "secrets")]
         "totp-put" => {
             let Some(name) = args.get(2) else {
-                eprintln!("usage: webfold totp-put <name>   (base32 secret or otpauth:// URI on stdin)");
+                eprintln!(
+                    "usage: webfold totp-put <name>   (base32 secret or otpauth:// URI on stdin)"
+                );
                 std::process::exit(2)
             };
             let mut value = String::new();
@@ -1176,7 +1206,12 @@ fn main() {
             let profile = arg_val(&args, "--profile");
             let url = arg_val(&args, "--url");
             let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-            match rt.block_on(webfold::cdp::login_in_process(name, url.as_deref(), None, profile.as_deref().map(std::path::Path::new))) {
+            match rt.block_on(webfold::cdp::login_in_process(
+                name,
+                url.as_deref(),
+                None,
+                profile.as_deref().map(std::path::Path::new),
+            )) {
                 Ok(v) => {
                     println!("{v}");
                     std::process::exit(match v["state"].as_str() {
@@ -1403,10 +1438,7 @@ fn doctor_cmd(args: &[String]) {
         "  wirefold:                {}",
         env!("WEBFOLD_PIN_WIREFOLD")
     );
-    println!(
-        "  apeiron:                 {}",
-        env!("WEBFOLD_PIN_APEIRON")
-    );
+    println!("  apeiron:                 {}", env!("WEBFOLD_PIN_APEIRON"));
     println!(
         "  superdocuments:          {}",
         env!("WEBFOLD_PIN_SUPERDOCUMENTS")
@@ -2388,7 +2420,10 @@ fn maybe_gunzip(bytes: Vec<u8>) -> Option<Vec<u8>> {
         return Some(bytes);
     }
     let mut out = Vec::new();
-    flate2::read::GzDecoder::new(bytes.as_slice()).take(64 << 20).read_to_end(&mut out).ok()?;
+    flate2::read::GzDecoder::new(bytes.as_slice())
+        .take(64 << 20)
+        .read_to_end(&mut out)
+        .ok()?;
     (out.len() < (64 << 20)).then_some(out)
 }
 
@@ -2405,7 +2440,11 @@ fn gather_live(target: &str, max: usize, shape_cap: usize) -> Vec<(String, Strin
     frontier.push(target);
     // robots.txt: 4xx/missing -> allow everything (the body of an error page parses to no rules)
     let robots = match read_source_bytes_typed(&format!("{origin}/robots.txt"), "10") {
-        Ok((b, _, ct)) if ct.as_deref().map_or(true, |c| c.contains("text/plain") || !c.contains("html")) => {
+        Ok((b, _, ct))
+            if ct
+                .as_deref()
+                .map_or(true, |c| c.contains("text/plain") || !c.contains("html")) =>
+        {
             cp::Robots::parse(&String::from_utf8_lossy(&b))
         }
         _ => cp::Robots::default(),
@@ -2420,7 +2459,9 @@ fn gather_live(target: &str, max: usize, shape_cap: usize) -> Vec<(String, Strin
         if sm_seen.len() >= 50 || !sm_seen.insert(sm.clone()) || cp::host_of(&sm) != host {
             continue;
         }
-        let Ok((bytes, _, _)) = read_source_bytes_typed(&sm, "20") else { continue };
+        let Ok((bytes, _, _)) = read_source_bytes_typed(&sm, "20") else {
+            continue;
+        };
         let Some(bytes) = maybe_gunzip(bytes) else {
             eprintln!("webfold: sitemap {sm} expands to more than 64 MiB; skipped");
             continue;
@@ -2435,29 +2476,42 @@ fn gather_live(target: &str, max: usize, shape_cap: usize) -> Vec<(String, Strin
             }
         }
     }
-    let (mut fetched, mut robots_skipped, mut dup_canonical, mut non_html) = (0usize, 0usize, 0usize, 0usize);
+    let (mut fetched, mut robots_skipped, mut dup_canonical, mut non_html) =
+        (0usize, 0usize, 0usize, 0usize);
     let mut emitted = std::collections::HashSet::new();
     while let Some(url) = frontier.pop() {
         if fetched >= max {
             break;
         }
-        let path_q = url.split_once("://").map(|(_, r)| r.find('/').map_or("/", |i| &r[i..])).unwrap_or("/");
+        let path_q = url
+            .split_once("://")
+            .map(|(_, r)| r.find('/').map_or("/", |i| &r[i..]))
+            .unwrap_or("/");
         if !robots.allows(path_q) {
             robots_skipped += 1;
             continue;
         }
-        let Ok((bytes, base, ctype)) = read_source_bytes_typed(&url, "20") else { continue };
+        let Ok((bytes, base, ctype)) = read_source_bytes_typed(&url, "20") else {
+            continue;
+        };
         fetched += 1;
         frontier.mark_seen(&base); // where the redirects ended is covered too
         let ct = ctype.as_deref().unwrap_or("").to_ascii_lowercase();
-        let looks_html = ct.contains("html") || (ct.is_empty() && bytes.iter().take(512).any(|&b| b == b'<'));
-        let looks_text = ct.starts_with("text/") || ct.contains("json") || ct.contains("xml") || ct.contains("rss") || ct.contains("atom");
+        let looks_html =
+            ct.contains("html") || (ct.is_empty() && bytes.iter().take(512).any(|&b| b == b'<'));
+        let looks_text = ct.starts_with("text/")
+            || ct.contains("json")
+            || ct.contains("xml")
+            || ct.contains("rss")
+            || ct.contains("atom");
         if looks_html {
             let html = webfold::charset::decode(ctype.as_deref(), &bytes).text;
             if html.is_empty() {
                 continue;
             }
-            let canon = cp::canonical_link(&html).and_then(|c| cp::resolve(&base, &c)).unwrap_or_else(|| base.clone());
+            let canon = cp::canonical_link(&html)
+                .and_then(|c| cp::resolve(&base, &c))
+                .unwrap_or_else(|| base.clone());
             let id = cp::normalize(&canon).unwrap_or_else(|| canon.clone());
             if !emitted.insert(id) {
                 dup_canonical += 1;
@@ -2470,9 +2524,19 @@ fn gather_live(target: &str, max: usize, shape_cap: usize) -> Vec<(String, Strin
                     frontier.push(&l);
                 }
             }
-            eprintln!("  fetched {} ({}/{})", url, out.len() + 1, if max == usize::MAX { 0 } else { max });
+            eprintln!(
+                "  fetched {} ({}/{})",
+                url,
+                out.len() + 1,
+                if max == usize::MAX { 0 } else { max }
+            );
             out.push((url.clone(), html, base));
-        } else if looks_text || bytes.iter().take(256).all(|&b| b == b'\n' || b == b'\t' || (0x20..0x7f).contains(&b)) {
+        } else if looks_text
+            || bytes
+                .iter()
+                .take(256)
+                .all(|&b| b == b'\n' || b == b'\t' || (0x20..0x7f).contains(&b))
+        {
             non_html += 1;
             let text = String::from_utf8_lossy(&bytes);
             if text.contains("<urlset") || text.contains("<sitemapindex") {
@@ -2506,8 +2570,12 @@ fn refuse_if_depth_exceeded(src: &str, html: &str, blocks_empty: bool) {
     if !blocks_empty || html.len() < 64 {
         return;
     }
-    use webfold::html_extract::extraction_state::{extract_traced, ExtractionBounds, ExtractionRefusal};
-    if let Err(ExtractionRefusal::DepthExceeded { limit, .. }) = extract_traced(html, ExtractionBounds::for_source(html.len())) {
+    use webfold::html_extract::extraction_state::{
+        extract_traced, ExtractionBounds, ExtractionRefusal,
+    };
+    if let Err(ExtractionRefusal::DepthExceeded { limit, .. }) =
+        extract_traced(html, ExtractionBounds::for_source(html.len()))
+    {
         eprintln!(
             "webfold: {src}: nothing extracted: the document is nested deeper than {limit} elements (a malformed or hostile page); refused rather than truncated"
         );

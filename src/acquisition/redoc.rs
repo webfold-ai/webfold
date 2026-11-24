@@ -526,7 +526,6 @@ fn is_hidden_wrapper(tag: &[u8], attrs: &[u8]) -> Result<bool, String> {
     Ok(false)
 }
 
-
 fn is_raw_text_tag(tag: &[u8]) -> bool {
     [
         b"script".as_slice(),

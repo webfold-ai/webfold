@@ -53,7 +53,6 @@ impl Node {
     }
 }
 
-
 /// `<style>`/`<script>` content is raw text, not markup — HTML5's own rule,
 /// needed here because CSS can legitimately contain `<`/`>` in comments or
 /// (for script) in expressions, which would otherwise desync the tokenizer.

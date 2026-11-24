@@ -47,7 +47,10 @@ mod unix {
             if let Ok(s) = UnixStream::connect(sock) {
                 return BufReader::new(s);
             }
-            assert!(t.elapsed() < Duration::from_secs(60), "serve did not come up");
+            assert!(
+                t.elapsed() < Duration::from_secs(60),
+                "serve did not come up"
+            );
             std::thread::sleep(Duration::from_millis(10));
         }
     }
@@ -102,7 +105,10 @@ mod unix {
         assert!(first_path(&ask(&mut one, "quick brown fox")).ends_with("b_phrase.txt"));
 
         // A file written while the server runs is found by the next query (refresh before every query).
-        assert!(ask(&mut two, "zyzzyva")["hits"].as_array().unwrap().is_empty());
+        assert!(ask(&mut two, "zyzzyva")["hits"]
+            .as_array()
+            .unwrap()
+            .is_empty());
         std::thread::sleep(Duration::from_millis(20));
         fs::write(docs.join("c_new.txt"), "a zyzzyva appears\n").unwrap();
         assert!(first_path(&ask(&mut two, "zyzzyva")).ends_with("c_new.txt"));
@@ -170,9 +176,15 @@ fn standard_input_serves_json_and_plain_lines_until_it_closes() {
         .map(|l| serde_json::from_str(l).unwrap())
         .collect();
     assert_eq!(lines.len(), 2);
-    assert!(lines[0]["hits"][0]["path"].as_str().unwrap().ends_with("a.txt"));
+    assert!(lines[0]["hits"][0]["path"]
+        .as_str()
+        .unwrap()
+        .ends_with("a.txt"));
     assert_eq!(lines[0]["hits"].as_array().unwrap().len(), 1);
-    assert!(lines[1]["hits"][0]["path"].as_str().unwrap().ends_with("b.txt"));
+    assert!(lines[1]["hits"][0]["path"]
+        .as_str()
+        .unwrap()
+        .ends_with("b.txt"));
     let _ = fs::remove_dir_all(&dir);
     let _ = fs::remove_dir_all(&cache);
 }
