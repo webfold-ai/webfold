@@ -51,9 +51,9 @@ timeout 240 ./proof/regen.sh --check
 timeout 180 ./proof/regen_acquisition.sh --check
 timeout 180 python3 proof/audit.py
 timeout 240 bash -c 'cd proof && lake build ScannerProofs'
-# PR-45: compile the standalone webfold-dag proof package too. Its current
+# PR-45: compile the standalone docs/dag proof package too. Its current
 # proof file is an explicit status stub, not a verified engine refinement.
-timeout 600 bash -c 'cd webfold-dag/proof && lake build'
+timeout 600 bash -c 'cd docs/dag/proof && lake build'
 echo "PASS: Regeneration matches and all proof targets compile; root axiom audit is clean."
 
 echo "=== [5/5] Structural Perimeter & Boundary Audit ==="

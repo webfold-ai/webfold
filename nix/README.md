@@ -20,7 +20,7 @@ identical to it by the repo's existing rule).
 ## Private dependencies
 
 All seven git sources in `Cargo.lock` (wirefold, apeiron, transcode, superdocuments (also the calamine member), ruler,
-relayfold, iotadb (kleis)) are private repositories. transport is a path member (`third_party/transport`), not an input. `flake.nix` declares each as an input pinned by `rev=`
+relayfold, iotadb (kleis)) are private repositories. transport is a path member (`vendor/transport`), not an input. `flake.nix` declares each as an input pinned by `rev=`
 equal to the revision in `Cargo.lock`, and `lib/pipeline.nix` refuses to evaluate if one is missing or at a
 different rev. Build-time vendoring therefore never touches the network or a credential.
 

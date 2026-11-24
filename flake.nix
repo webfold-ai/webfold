@@ -1,11 +1,11 @@
 # webfold on the Tasmanian Cloud build layer (tas-nix-build). See docs/NIX.md.
 #   nix build .#webfold                          the CLI (also .#webfold-mcp .#flaresolverr .#webfold-scanner)
-#   nix build .#webfold-sbom                     CycloneDX 1.5 SBOM (webfold, webfold-exad)
+#   nix build .#webfold-sbom                     CycloneDX 1.5 SBOM (webfold)
 #   nix build .#webfold-mcp-oci-layout           OCI image layout (manifest digest = index.json)
 #   nix flake check                              all six gates (fmt clippy test doc deny audit)
 #   nix run .#repro-check -- .#webfold           build twice, compare
 # Only git-tracked files are visible to Nix: `git add` before building.
-# Out of scope: computesdk-webfold/ and compat/ (TypeScript), proof/ and webfold-dag/proof (Lean), tools/ (Python
+# Out of scope: bench/computesdk-webfold/ and compat/ (TypeScript), proof/ and docs/dag/proof (Lean), tools/ (Python
 # and the separate tools/corpus_review crate), the dev binaries `bench` and `dev-search-bench`.
 {
   description = "webfold: web extraction, document conversion and crawling engine on tas-nix-build";
@@ -20,7 +20,7 @@
     tas-nix.url = "git+https://github.com/Tasmanian-Cloud/hosting-runtime?dir=nix&rev=b55ee121bef91ab494841349173268819e052543&shallow=1";
 
     # Git dependencies named by Cargo.lock (flake = false, pinned by the same rev as the lock). One apeiron and one
-    # wirefold for the whole graph; transport is a path member (third_party/transport), not an input.
+    # wirefold for the whole graph; transport is a path member (vendor/transport), not an input.
     apeiron = {
       url = "git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c&shallow=1";
       flake = false;
@@ -133,7 +133,7 @@
         extraNativeBuildInputs = pkgs: [ pkgs.pkg-config ];
       };
       # Binaries, SBOM, images, test, clippy: AGENTS.md section 6 gates on `cargo test|clippy --workspace
-      # --locked` (webfold and webfold-exad).
+      # --locked` (webfold).
       p = tas-nix.lib.mkRustPipeline (common // { cargoExtraArgs = "--locked --workspace"; });
       # doc: the library's doc gate appends `--workspace` itself and cargo rejects it twice, so it cannot
       # share the pipeline above (tas-nix defect 06). Its dependency build is therefore a second one.

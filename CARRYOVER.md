@@ -90,7 +90,7 @@ Required before any quote: a held-out video frame corpus + the screenpipe-engine
 
 ## Repo state
 
-- Build dir: `~/projects/worktrees/webfold-scanner/apeiron-resonance-build/` (clean target under
+- Build dir: `~/projects/worktrees/webfold-scanner/tests/apeiron-resonance/` (clean target under
   `../target/apeiron-resonance-target/`)
 - Tests: `cargo test --release` — 5 passed across 3 suites (smoke, KGRAM-threshold, corpus
   round-trip, baseline build, baseline query)
@@ -105,12 +105,12 @@ Required before any quote: a held-out video frame corpus + the screenpipe-engine
 ```
 screenpipe-bench-doc.md       ← the dead agent's bench doc, downloaded for context
 video-contract.md            ← the dead agent's video frame contract
-apeiron-resonance-build/Cargo.toml ← their Cargo.toml (the root copy was byte-identical bar a header and was removed)
-apeiron-resonance-build/src/lib.rs  ← their lib.rs (likewise)
+tests/apeiron-resonance/Cargo.toml ← their Cargo.toml (the root copy was byte-identical bar a header and was removed)
+tests/apeiron-resonance/src/lib.rs  ← their lib.rs (likewise)
 run-text-h2h.sh              ← their text-h2h script
 apeiron-measure.log          ← the new measurement (this session)
 CARRYOVER.md                 ← this file
-apeiron-resonance-build/     ← local build of the seam
+tests/apeiron-resonance/     ← local build of the seam
   ├── Cargo.toml             (copy of dead agent's)
   ├── src/lib.rs             (copy of dead agent's)
   ├── tests/seam.rs          (new: smoke + corpus round-trip)

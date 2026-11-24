@@ -4,7 +4,7 @@
 (`Tasmanian-Cloud/hosting-runtime`, `nix/`; design `docs/tas-nix-build.md` there): the four product binaries, an SBOM,
 reproducible OCI images and the six gates, with every dependency pinned by rev and narHash.
 
-**Out of scope here:** `computesdk-webfold/` and `compat/` (TypeScript), `proof/` and `webfold-dag/proof` (Lean 4,
+**Out of scope here:** `bench/computesdk-webfold/` and `compat/` (TypeScript), `proof/` and `docs/dag/proof` (Lean 4,
 `lake`), `tools/` (Python and the separate `tools/corpus_review` crate), and the development binaries `bench` and
 `dev-search-bench`. AGENTS.md's own harness (`tools/webfold/check.sh`, `controls.sh`) is unchanged and still the
 acceptance gate; Nix does not replace it.
@@ -13,7 +13,7 @@ acceptance gate; Nix does not replace it.
 
 ```sh
 nix build .#webfold .#webfold-mcp .#flaresolverr .#webfold-scanner
-nix build .#webfold-sbom                         # CycloneDX 1.5 (webfold, webfold-exad)
+nix build .#webfold-sbom                         # CycloneDX 1.5 (webfold)
 nix build .#webfold-oci-layout .#webfold-mcp-oci-layout   # manifest digest = index.json
 nix build .#checks.x86_64-linux.webfold-fmt      # one gate: fmt clippy test doc deny audit
 nix flake check                                  # all six
@@ -29,7 +29,7 @@ No source file, `Cargo.toml` or `Cargo.lock` was edited. `flake.nix`, `flake.loc
 
 - The git sources of `Cargo.lock` are flake inputs pinned by rev and narHash (`wirefold`, `apeiron`, `relayfold`, `ruler`,
   `superdocuments`, `transcode` and `iotadb`; wirefold and apeiron are the webfold-ai repositories). `transport` is a
-  path member (`third_party/transport`), not an input. `rustChannel = "1.99.0"` (no
+  path member (`vendor/transport`), not an input. `rustChannel = "1.99.0"` (no
   `rust-toolchain.toml`; CI uses `stable`). `cleanSource = false`: the tests read `fixtures/`, `tests/**`, `assets/`
   at run time. Policy `deny.toml` is the repository's own (valid TOML; its `[sources.allow-org]` covers the inputs).
 - Three pipelines are composed because of tas-nix defect 06 (a `--workspace` in `cargoExtraArgs` breaks the doc

@@ -27,9 +27,9 @@ Against that, three things are true and uncomfortable:
 1. **The retrieval baseline is 0.277 nDCG@10**, and **two of the four engines answer
    0 of 41 queries** from datacentre egress. The scraped free HTML engines are not a
    production source.
-2. **The corpus has no document/version model.** `webfold-exad` — the crate left
+2. **The corpus has no document/version model.** The exad scaffold — the crate left
    deliberately empty for "the declarative derived-state engine" — still has no engine in
-   it, and `webfold-dag/` is docs, eval and proof with no `src/`.
+   it, and `docs/dag/` is docs, eval and proof with no `src/`.
 3. **The vector face is RAM-only** in iotaDB, so a dense index cannot yet be a durable
    stage output.
 
@@ -86,9 +86,9 @@ Read, not assumed. Paths are in the repo named.
 
 | Thing | State |
 |---|---|
-| `webfold-exad/` | **A scaffold with no engine logic, by owner decision** — the crate skeleton, one marker item, the policy string, and a banned-deps guard test. This is where the declarative derived-state engine was meant to land. |
-| `webfold-dag/` | `blog`, `docs`, `eval`, `planning`, `proof`, `reports`, `sre`, `tools` — **no `src/`**. The M1–M6 engine task is `pending`. |
-| `webfold-dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json` | `status: PENDING_RIGHTS_REVIEW_AND_FREEZE` — a corpus proposal, not a corpus. |
+| (removed 2026-11-23) | **The `webfold-exad` scaffold is gone** — the crate skeleton, one marker item, the policy string and a banned-deps guard test, with no engine logic. The declarative derived-state engine lands in the search's own modules or iotadb's row face. |
+| `docs/dag/` | `blog`, `docs`, `eval`, `planning`, `proof`, `reports`, `sre`, `tools` — **no `src/`**. The M1–M6 engine task is `pending`. |
+| `docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json` | `status: PENDING_RIGHTS_REVIEW_AND_FREEZE` — a corpus proposal, not a corpus. |
 | `webfold`'s vector path | `src/embed.rs` exists and is used by the MCP server and `folder.rs`; **it is not wired into the search or crawl-index path.** |
 
 ---
@@ -136,7 +136,7 @@ Three readings, and they are the whole roadmap:
 | # | Gap | Evidence | Why it blocks |
 |---|---|---|---|
 | **G1** | **No capture→replay.** `search-eval` re-queries the live web every time; no provider response, candidate list or corpus snapshot is persisted. | the CLI takes only `--queries` | changing a fusion weight re-queries every engine. Nothing can be compared A/B/n, because the inputs move between runs. |
-| **G2** | **No document/version/provenance model.** Nothing joins "the same page" across a live crawl, a WARC capture and a provider result; there is no `document_id → versions` with `observed_url / final_url / declared_canonical / fetch_time / source / status / content_hash / near-dup cluster / title / language / doc_type / body / sections / passages / outgoing_links / published_at / modified_at / confidence / extraction_version / access_policy / deletion_state`. | `webfold-exad` has no engine; `webfold-dag/` has no `src/` | dedupe, freshness, reprocessing and deletion all need it. It is the layer the pasted analysis is right about. |
+| **G2** | **No document/version/provenance model.** Nothing joins "the same page" across a live crawl, a WARC capture and a provider result; there is no `document_id → versions` with `observed_url / final_url / declared_canonical / fetch_time / source / status / content_hash / near-dup cluster / title / language / doc_type / body / sections / passages / outgoing_links / published_at / modified_at / confidence / extraction_version / access_policy / deletion_state`. | nothing implements it: the exad scaffold is removed and `docs/dag/` has no `src/` | dedupe, freshness, reprocessing and deletion all need it. It is the layer the pasted analysis is right about. |
 | **G3** | **No stage graph for retrieval.** iotadb's `workflow` + `experiment` exist, but nothing writes a *retrieval* run, no artifact holds a candidate list, and no lineage joins a query to a corpus snapshot. | `iotadb/src/experiment.rs` is unused by the search path | A/B/n needs per-stage runs and per-stage artefacts; without them, a sweep is a loop of shell commands. |
 | **G4** | **No dense index in the path.** `src/embed.rs` is not wired into search or the crawl index; iotaDB's **vector face is RAM-only** ("Still RAM-only: the column/fold, vector, stream, S3, Meilisearch, rel-graph and SQL faces"). | `iotadb/README.md`; `iotadb/EMBED_PLANE_NOTES.md` | the MRL and graph-vector numbers are measured (recall@10 **0.732 / 0.975 / 0.999** at 16 / 64 / 256 d, 2.14–3.19 ms/query) but on a synthetic in-memory corpus. A durable dense stage output is the prerequisite for hybrid retrieval. |
 | **G5** | **No held-out evaluation.** One set, 41 queries, binary URL-substring labels, no graded relevance, no pooling, no "unjudged" state, no train/test split. | `tests/data/search-eval-queries.json`; `src/search/eval.rs` | sweeping dozens of variants against one set selects noise. `statfold`'s `Gram` (exact merge/unmerge ⇒ leave-block-out) and `infer` (McNemar, bootstrap CI) are ready for the split; nothing uses them. |
@@ -177,7 +177,7 @@ Ordered by what unblocks the rest. Each step names its negative control.
 | # | What | Where | Unblocks | Negative control |
 |---|---|---|---|---|
 | **P0** | **Freeze the baseline.** Put the measured numbers in the repo (`docs/`), make `search-eval` runnable from the gate against a **recorded provider snapshot**, and record the environment (cargo version, commit, egress IP) with every run. | webfold | every later comparison | a changed engine answer changes the recorded number → the gate reports the delta rather than silently passing |
-| **P1** | **The document/version/provenance model.** One `document_id → versions` with the fields in G2, owned by `webfold-exad` (the scaffold that was left for exactly this) or iotadb's row face. Live crawl, WARC capture and provider result all write the same shape. | webfold-exad + iotadb | G2, G3, G4 | reprocessing the same capture under a different extractor produces a **new version**, not a new document; the same document from two sources produces one document and two observations |
+| **P1** | **The document/version/provenance model.** One `document_id → versions` with the fields in G2, owned by the search's own modules or iotadb's row face (the exad scaffold that was left for this is removed). Live crawl, WARC capture and provider result all write the same shape. | the search's modules + iotadb | G2, G3, G4 | reprocessing the same capture under a different extractor produces a **new version**, not a new document; the same document from two sources produces one document and two observations |
 | **P2** | **Provider adapters + a retention policy per provider.** Brave and one licensed Google provider behind the same adapter shape as `src/search/api.rs`; the policy (may we store the result? the URL as a seed? the page?) is data, not prose. | webfold `src/search/` | G6 | an adapter that tries to persist a provider result under a `store: forbidden` policy is refused at the boundary |
 | **P3** | **Capture and replay.** Persist provider responses, candidate lists and corpus snapshots as content-addressed artefacts (lorelake), so a fusion or rerank experiment costs no network. Three run modes: **frozen replay**, **snapshot retrieval**, **live collection**. | webfold + iotadb `experiment` | G1, G3 | a frozen replay of a captured run produces the identical ranking, and the run makes **zero** network calls (assert the call count) |
 | **P4** | **Wire the stages into iotadb.** One run per stage, one artefact per candidate list, lineage from a query to its corpus snapshot; `iotadb::workflow` drives the batch, `iotadb::experiment` records it, `iotadb::trace_sink` keeps the stage traces. | iotadb + webfold | G3, G9 | a run whose stage inputs are unchanged does not re-execute the stage (the cached artefact is reused) |
@@ -205,7 +205,7 @@ The anti-loop list, with the reason each is already covered:
 
 ## 6. Evidence
 
-* **Read:** webfold `origin/main` @ `a65edbb3` — `src/search/{mod,api,answer,consensus,eval,exec,fetch_policy,resolve,urlset}.rs`, `src/search/route/`, `src/serp.rs`, `src/cli/search.rs`, `src/{crawl_index,postings,rrf,embed}.rs`, `src/warc/`, `src/sink/`, `src/dataset/`, `tests/data/search-eval-queries.json`, `webfold-exad/{AGENTS.md,src/}`, `webfold-dag/`, `Cargo.toml`.
+* **Read:** webfold `origin/main` @ `a65edbb3` — `src/search/{mod,api,answer,consensus,eval,exec,fetch_policy,resolve,urlset}.rs`, `src/search/route/`, `src/serp.rs`, `src/cli/search.rs`, `src/{crawl_index,postings,rrf,embed}.rs`, `src/warc/`, `src/sink/`, `src/dataset/`, `tests/data/search-eval-queries.json`, (the exad scaffold, since removed), `docs/dag/`, `Cargo.toml`.
 * **Read:** `Ptyktos/iotadb` — `src/{experiment,trace_sink,event_log,events_http,lex_bm25,posting_durable,vector,lsh,graph_vec,mrl,matryoshka,jev,otlp,meili,sqlexec,sqlite}.rs`, `src/workflow/`, `src/ontology/`, `README.md` (durable vs RAM-only faces), `EMBED_PLANE_NOTES.md` (MRL bench + its negative control).
 * **Read:** `Ptyktos/research` @ `main` — `statfold/{README.md,Cargo.toml,src/{moments,sketch,gram,infer,special,par,rng}.rs}`, `difffold/README.md`, `BENCHMARKS.md`.
 * **Read:** `webfold-ai/webfold-saas-api` — `src/{index,answer,fusion,web_search,events_client}.rs`, `src/engines/`, `src/automations/`, `Cargo.toml`.

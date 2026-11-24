@@ -35,14 +35,14 @@ scripts/__pycache__/
 target/
 
 # Lean build artifacts (Lake) - should NEVER be committed
-webfold-dag/proof/.lake/
-webfold-dag/proof/build/
-webfold-dag/proof/.lake/build/
-webfold-dag/proof/.lake/lib/
-webfold-dag/proof/.lake/packages/
+docs/dag/proof/.lake/
+docs/dag/proof/build/
+docs/dag/proof/.lake/build/
+docs/dag/proof/.lake/lib/
+docs/dag/proof/.lake/packages/
 
 # Tool build/output artifacts
-webfold-dag/tools/target/
+docs/dag/tools/target/
 # webfold-bench checkout and its links (tools/webfold/link_bench.sh)
 /.webfold-bench/
 /benchmarks

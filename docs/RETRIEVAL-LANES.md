@@ -168,7 +168,7 @@ range request, not an archive.
 ### 4.1 The corpus we actually want
 
 We already have part of it: the repo's `seeds/au-l2-verified-sources` and the
-`webfold-dag` AU corpus work (the code-search corpus manifest is at
+`docs/dag` AU corpus work (the code-search corpus manifest is at
 `PENDING_RIGHTS_REVIEW_AND_FREEZE` — a *proposal*, not a corpus).
 
 The missing piece is a **prepared Australian text corpus** to bootstrap the dense index
