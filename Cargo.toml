@@ -5,17 +5,16 @@ edition = "2021"
 description = "Search for everything: the web, sites, folders, documents, papers, social and public records, with citations. Built on platform-agnostic extraction, URL→clean-markdown as the B/U content/chrome split. Native (macOS/Linux/Windows) with tokio+rustls; future Workers with cfg-gated backends."
 license = "Apache-2.0"
 
-# Workspace: webfold is the root package, and `webfold-exad/` is a sibling crate
-# (the exa-d-class derived-state engine scaffold). `webfold-exad` is dependency-free
-# by owner decision and carries its own policy + mechanical guard in
-# `webfold-exad/AGENTS.md` and `webfold-exad/tests/guard_no_banned_deps.rs`.
-# See the Operately task `exad-spike-scaffold-webfold-exad-DcgfH3cOS6viIN8rNOOxjN`
-# and Part 3b §10.2 of the WEBFOLD-SEARCH architecture doc for the policy text.
+# Workspace: webfold is the root package, and the desktop lane (below) is a set of
+# sibling crates. The `webfold-exad` scaffold -- the exa-d-class derived-state engine
+# skeleton -- was removed on 2026-11-23: it carried a crate skeleton, one marker item,
+# a policy string and a banned-deps guard test, and no engine logic. The work it was
+# scaffolded for is described in `docs/SEARCH-ROADMAP.md` (G2, P1) and lands in the
+# search's own modules or iotadb's row face.
 # webfold is its own workspace root (a parent projects/ manifest must not claim it).
 [workspace]
 members = [
     ".",
-    "webfold-exad",
     # The desktop lane (formerly the AT-SPI2-cua repository): see docs/desktop/README.md.
     "crates/computer-mobile",
     "crates/computer-android",

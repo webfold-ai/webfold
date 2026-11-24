@@ -1,6 +1,6 @@
 # webfold — Diagrams
 
-> Mixed status: §1 describes current fetch/extraction behavior plus planned archive integration; §2 is a **proposal**, not a shipped webfold-dag runtime. The DAG, WARC capture, and `policy::admit()` calls below are not current product behavior. The current network checks include `net_policy::authorize_with` and `fetch::hop_guard::check_url`; successful `Webfold::scrape` currently extracts and returns Markdown without creating a WARC/ArchiveRef.
+> Mixed status: §1 describes current fetch/extraction behavior plus planned archive integration; §2 is a **proposal**, not a shipped docs/dag runtime. The DAG, WARC capture, and `policy::admit()` calls below are not current product behavior. The current network checks include `net_policy::authorize_with` and `fetch::hop_guard::check_url`; successful `Webfold::scrape` currently extracts and returns Markdown without creating a WARC/ArchiveRef.
 > Owner: webfold product team.
 
 ---
@@ -81,7 +81,7 @@ flowchart TD
         WARC2["WARC + ArchiveRef"]
     end
 
-    subgraph Engine["webfold-dag engine (trichotomy-collapse)"]
+    subgraph Engine["docs/dag engine (trichotomy-collapse)"]
         M["Canon planner<br/>(classify -> localize -> retrieve -> fuse -> fetch_content -> root)"]
         P["Canon executor<br/>(typed DAG, O(1) cancellation per arm)"]
         X["K=4 combinator executor<br/>(compiled to closed form)"]
@@ -90,7 +90,7 @@ flowchart TD
     subgraph TierA["Serving tier A (Canon arms)"]
         CLASS["classify<br/>(routing)"]
         LOC["localize<br/>(language / region)"]
-        DENSE["retrieve dense<br/>(vector face . quantised + clusters)<br/>see webfold-dag §6"]
+        DENSE["retrieve dense<br/>(vector face . quantised + clusters)<br/>see docs/dag §6"]
         SPARSE["retrieve sparse<br/>(posting face . BM25 freq-grouped)"]
         RRF["fuse (RRF)<br/>(two-channel cell cancellation)"]
         FETCH["fetch_content<br/>(ArchiveRef . WARC byte range)"]
@@ -142,7 +142,7 @@ flowchart TD
 - Every result MUST carry a Statement + ArchiveRef. A result without a citation is a regression.
 - Safe RRF early termination is unresolved. A future cancellation rule must bound each candidate's aggregate remaining RRF contribution across every unfinished arm; comparing one arm's raw next score to the fused top-k threshold is unsound. No O(1) cancellation implementation or Exa-d comparison is claimed.
 - The dense arm (per https://exa.ai/blog/exa-d) uses typed columns and the posting arm uses **frequency-grouped** BM25 postings with delta+varint doc IDs (per https://exa.ai/blog/bm25-optimization's 50%-memory-reduction shape). The trichotomy cell carries `(a) doc-id, (b) score` so both arms feed the RRF cancel check in one branch-free load.
-- The dense arm architecture (per https://exa.ai/blog/building-web-scale-vector-db) is proposed as Matryoshka-truncated (256-dim prefix of 4096-dim) + binary-quantized (1 bit per dim = 32 bytes per vector) + clustered (100,000 centroids) + subvector lookup-table accelerated (length-4 or length-8, fits in CPU registers). Full dot-product over a cluster, or float storage, or HNSW-style graph filtering, are regressions to the Exa baseline. See webfold-dag/docs/diagrams-engine.md §6 for the vector face diagram.
+- The dense arm architecture (per https://exa.ai/blog/building-web-scale-vector-db) is proposed as Matryoshka-truncated (256-dim prefix of 4096-dim) + binary-quantized (1 bit per dim = 32 bytes per vector) + clustered (100,000 centroids) + subvector lookup-table accelerated (length-4 or length-8, fits in CPU registers). Full dot-product over a cluster, or float storage, or HNSW-style graph filtering, are regressions to the Exa baseline. See docs/dag/docs/diagrams-engine.md §6 for the vector face diagram.
 
 ---
 
@@ -209,4 +209,4 @@ flowchart LR
 - PLANNER B Part 1 (`CiQ3R9Yb0CHmzT9t1eUXI4`) — tier A vs tier B split
 - ARCHITECTURE doc (`BJERzHCTElqktM2fjIjw9A`) — serving tier design
 - SPEC-X (`El0DVeeBS7TBjmqVu7t3VZ`) — embedding plane requirements R-01..R-08
-- webfold-dag docs (`../../.agent-work/scratch/webfold-dag-docs/docs/diagrams-engine.md`) — engine details
+- docs/dag docs (`../../.agent-work/scratch/docs/dag-docs/docs/diagrams-engine.md`) — engine details

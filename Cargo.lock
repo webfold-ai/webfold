@@ -5980,10 +5980,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "webfold-exad"
-version = "0.0.0"
-
-[[package]]
 name = "webfold-qa"
 version = "0.1.0"
 dependencies = [

@@ -25,7 +25,7 @@
 //! * No `serde_json`: parsing is `wirefold::codec::syntax::parse_surface`
 //!   (`Surface::Json`); output is `render_surface(term, Surface::Json)`
 //!   where JSON is the right shape. The standing rule in AGENTS.md and
-//!   `webfold-exad/AGENTS.md` is *no serde_json in our adapter code*; this
+//!   the standing AU-L0 adapter rule is *no serde_json in our adapter code*; this
 //!   module honours it.
 //! * No request shape other than `package_search` (the one CKAN API
 //!   action every portal in the registry exposes). CSW / DCAT-AP

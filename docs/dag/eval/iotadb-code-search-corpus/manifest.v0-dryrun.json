@@ -1,0 +1,132 @@
+{
+  "$schema": "iotadb-code-search-corpus-manifest.v1",
+  "corpus_id": "iotadb-code-search-corpus-2026-10-10-v0-dryrun",
+  "version": "v0-dryrun",
+  "status": "PENDING_RIGHTS_REVIEW_AND_FREEZE",
+  "pinned_at_utc": "2026-10-10T17:05:00+00:00",
+  "created_at_utc": "2026-10-10T17:05:00+00:00",
+  "task_id": "webfold-code-search-h2h-DO7CaNntxYtEQ22rfJyid4",
+  "legal_review_task_id": "legal-review-data-sa-cc-4-CIiuQWqSZL0bGSjaCRiQXT",
+  "rights_record": {
+    "path": "docs/dag/reports/iotadb-code-search-corpus-rights.md",
+    "sha256": "de523ff5ff275b005984015557729a215d230e2c2fec1095c2a1307554ef2538",
+    "commit": "71242b5"
+  },
+  "selection_rule": "Five-repo pinned GitHub subset. Each repo is pinned at a tag (not a branch), with a known license and a known rights-holder contact. The picker output is the actual repo list; the rights record is the rights basis. The v0-dryrun pick is the proposed pick from the rights record; the v1 freeze is a separate commit gated on rights sign-off.",
+  "exclusion_rule": "Files without an `SPDX-License-Identifier` line are excluded. The `target/`, `bench-results/`, `examples/binaries/`, and vendored third-party directories are also excluded per the rights record §7.",
+  "scanner": {
+    "name": "reuse-style SPDX header scan",
+    "command": "for each file: read first 1 KiB; grep `SPDX-License-Identifier: <id>`; record id; else `none` and exclude",
+    "output": "repos/<n>/licenses.csv (one row per file: path, license_id, sha256)"
+  },
+  "binding_chain": [
+    "docs/dag/reports/iotadb-code-search-corpus-rights.md (this rights record, SHA-256 above)",
+    "docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json (this manifest)",
+    "docs/dag/eval/iotadb-code-search-corpus/repos/<n>/HEAD.tar.gz.sha256 (per-repo working-tree SHA-256; produced by the freeze commit, not by v0-dryrun)",
+    "docs/dag/eval/iotadb-code-search-corpus/repos/<n>/licenses.csv.sha256 (per-repo license-scan SHA-256; produced by the freeze commit)",
+    "docs/dag/eval/iotadb-code-search-corpus/repos/<n>/exclusions.csv.sha256 (per-repo exclusion list SHA-256; produced by the freeze commit)",
+    "the union of the above five hashes, SHA-256-bound, is the report-binding"
+  ],
+  "repos": [
+    {
+      "rank": 1,
+      "url": "https://github.com/webfold-ai/iotadb",
+      "proposed_pinned_ref": "origin/main",
+      "proposed_pinned_at_utc": "2026-10-10T00:00:00+00:00",
+      "proposed_commit_sha": "<PICKER-OUTPUT-PENDING>",
+      "proposed_license_id": "Apache-2.0",
+      "proposed_publisher": "Software Heritage developers (per iotadb/src/lib.rs)",
+      "proposed_rights_contact": "the Ptyktos MAINTAINERS.md field (to be filled in by the picker)",
+      "per_file_exceptions": "mqtt submodule depends on rustls and tokio-rustls (MIT, Apache-2.0); not vendored in the freeze",
+      "exclusion_rule": "examples/ binaries and bench-results/ third-party outputs are excluded; vendor/ not vendored",
+      "status": "PROPOSED"
+    },
+    {
+      "rank": 2,
+      "url": "https://github.com/Ptyktos/hashtrinity",
+      "proposed_pinned_ref": "origin/main",
+      "proposed_pinned_at_utc": "2026-10-10T00:00:00+00:00",
+      "proposed_commit_sha": "<PICKER-OUTPUT-PENDING>",
+      "proposed_license_id": "GPL-3.0",
+      "proposed_publisher": "Software Heritage developers",
+      "proposed_rights_contact": "swh-devel@inria.fr (the SWH contact, not the Ptyktos contact)",
+      "per_file_exceptions": "none expected; test-data/ excluded",
+      "exclusion_rule": "test-data/ excluded; proof/ included for documentation only",
+      "status": "PROPOSED"
+    },
+    {
+      "rank": 3,
+      "url": "https://github.com/tokio-rs/tokio",
+      "proposed_pinned_ref": "tokio-1.x",
+      "proposed_pinned_at_utc": "2026-10-10T00:00:00+00:00",
+      "proposed_commit_sha": "<PICKER-OUTPUT-PENDING>",
+      "proposed_license_id": "MIT",
+      "proposed_publisher": "Tokio contributors",
+      "proposed_rights_contact": "the Tokio GitHub Issues page",
+      "per_file_exceptions": "tokio-uring and tokio-console sub-crates are not vendored; vendored deps (mio, bytes, etc.) are scanned separately",
+      "exclusion_rule": "target/ and benches/ excluded; only src/, tests/, examples/, Cargo.toml, Cargo.lock included",
+      "status": "PROPOSED"
+    },
+    {
+      "rank": 4,
+      "url": "https://github.com/rust-lang/cargo",
+      "proposed_pinned_ref": "rust-1.x",
+      "proposed_pinned_at_utc": "2026-10-10T00:00:00+00:00",
+      "proposed_commit_sha": "<PICKER-OUTPUT-PENDING>",
+      "proposed_license_id": "MIT OR Apache-2.0",
+      "proposed_publisher": "The Rust Project contributors",
+      "proposed_rights_contact": "the cargo GitHub Issues page",
+      "per_file_exceptions": "cargo-edit and cargo-release sub-crates are not vendored",
+      "exclusion_rule": "target/ and tests/test-data/ excluded",
+      "status": "PROPOSED"
+    },
+    {
+      "rank": 5,
+      "url": "https://github.com/rust-lang/rust",
+      "proposed_pinned_ref": "master",
+      "proposed_pinned_at_utc": "2026-10-10T00:00:00+00:00",
+      "proposed_commit_sha": "<PICKER-OUTPUT-PENDING>",
+      "proposed_license_id": "MIT OR Apache-2.0",
+      "proposed_publisher": "The Rust Project contributors",
+      "proposed_rights_contact": "the rust-lang/rust GitHub Issues page",
+      "per_file_exceptions": "compiler-rt (MIT), LLVM (Apache-2.0 WITH LLVM-exception), libc/ test data, and vendored third-party deps have their own licenses; not vendored in the freeze",
+      "exclusion_rule": "src/llvm-project/ excluded; src/test/run-make/ test data excluded; only src/, Cargo.toml, Cargo.lock included",
+      "status": "PROPOSED"
+    }
+  ],
+  "swh_graph_example_dataset": {
+    "name": "swh-graph example dataset (the row/edge-face micro-benchmark fixture)",
+    "url": "https://github.com/SoftwareHeritage/swh-graph",
+    "path_in_repo": "swh/graph/example_dataset/{compressed, parquet, orc}",
+    "license_id": "GPL-3.0",
+    "license_url": "https://spdx.org/licenses/GPL-3.0-only.html",
+    "publisher": "Software Heritage developers",
+    "rights_contact": "swh-devel@inria.fr",
+    "node_count": 24,
+    "edge_count": 28,
+    "edge_type_stats": "dir:cnt 8, dir:dir 3, ori:snp 2, rel:rev 3, rev:dir 4, rev:rev 3, snp:rel 3, snp:rev 2",
+    "node_type_stats": "cnt 7, dir 6, ori 2, rel 3, rev 4, snp 2",
+    "integrity_check": "meta/e2e-check.json (flavor: example, authors_checked: true)",
+    "use": "row-face and edge-face micro-benchmark fixture only; not part of the h2h freeze",
+    "status": "PROPOSED"
+  },
+  "out_of_scope": {
+    "full_swh_graph_archive": "A public SWH dump beyond the bundled example. The rights are per-commit. Picking is a separate legal-review task.",
+    "dated_gharchive_window": "data.gharchive.org events window. The event log is a metadata log; it does not redistribute the source repositories' content. Picking is a separate legal-review task."
+  },
+  "limitations": [
+    "v0-dryrun: picker output is the proposed pick from the rights record; the v1 freeze is a separate commit gated on rights sign-off.",
+    "The picker is a Rust function; the picker source is in the v1 commit, not in v0-dryrun.",
+    "No actual repo bytes in v0-dryrun; the v1 commit is the freeze.",
+    "The legal-review task's verdict is required to advance v0-dryrun to v1; until then, the h2h harness is not run on the freeze."
+  ],
+  "evidence_pointers": {
+    "rights_record": "docs/dag/reports/iotadb-code-search-corpus-rights.md (commit 71242b5, SHA-256 de523ff5ff275b005984015557729a215d230e2c2fec1095c2a1307554ef2538)",
+    "corpus_dod_memo": "docs/dag/reports/iotadb-code-search-corpus-dod-memo.md (commit 3a9f93d)",
+    "harness_skeleton_memo": "docs/dag/reports/iotadb-h2h-harness-skeleton-memo.md (commit 129d4d5)",
+    "cross_task_alignment": "docs/dag/reports/au-and-code-search-shared-substrate-memo.md (commit 9724715)",
+    "swh_graph_license": "SoftwareHeritage/swh-graph LICENSE (35,147 bytes, GPL-3.0); pyproject.toml OSI classifier GPL-3.0",
+    "swh_graph_example_dataset_counts": "swh/graph/example_dataset/compressed/example.{nodes,edges}.count.txt and example.{nodes,edges}.stats.txt"
+  },
+  "this_manifest_sha256": "<COMPUTED-AFTER-WRITE>"
+}

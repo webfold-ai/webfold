@@ -158,7 +158,7 @@ jobs:
           lake build
           lake build ScannerProofs
           python3 audit.py
-          cd "$GITHUB_WORKSPACE/webfold-dag/proof"
+          cd "$GITHUB_WORKSPACE/docs/dag/proof"
           lake build
 
       - name: Pillar 4 - Negative Mutation Controls (Falsifiability)

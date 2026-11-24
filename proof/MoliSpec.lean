@@ -8657,7 +8657,7 @@ Sources, each read as the rule it states:
   `Page.domContentEventFired`, `Page.loadEventFired`, `Page.frameStartedLoading`,
   `Page.frameStoppedLoading` are Page domain events. `Runtime.enable`: "Enables reporting of
   execution contexts creation by means of `executionContextCreated` event."
-* Chromium `third_party/blink/renderer/core/inspector/inspector_page_agent.cc`: Page events
+* Chromium `vendor/blink/renderer/core/inspector/inspector_page_agent.cc`: Page events
   reach only an enabled agent (`enable` adds it to the instrumenting agents); `LifecycleEvent`
   returns unless `lifecycle_events_enabled_`; `DomContentLoadedEventFired` sends
   `domContentEventFired` and then the `DOMContentLoaded` lifecycle event, `LoadEventFired`

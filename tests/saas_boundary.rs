@@ -250,8 +250,8 @@ fn the_engine_does_not_vendor_a_third_party_event_plane() {
     for dir in [
         "hookdeck",
         "outpost",
-        "third_party/hookdeck",
-        "third_party/outpost",
+        "vendor/hookdeck",
+        "vendor/outpost",
         "vendor/hookdeck",
     ] {
         assert!(

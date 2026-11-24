@@ -1,7 +1,7 @@
 # Platform support: Linux (gnu, musl), macOS, Windows
 
 Scope: the root `webfold` package (`Cargo.toml` `[package]`). The desktop-lane crates under
-`crates/` and `webfold-exad/` are not covered here.
+`crates/` is not covered here.
 
 **Evidence basis.** Nothing in this document has been compiled for macOS, Windows or musl. The
 authoring environment cannot fetch the private `Ptyktos/*` git dependencies, so `cargo` cannot
