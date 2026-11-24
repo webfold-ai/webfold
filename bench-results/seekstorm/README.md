@@ -66,7 +66,7 @@ drive webfold, and `webfold_seekstorm bench` drives it with the same method.
 
 | arm | what it ranks | the law |
 |---|---|---|
-| `cell-meet` | the meet of the query's terms' cells, ranked by the norm form of that meet | `apeiron::cell`: the postings carry a **cell**, the terms are combined by `Cell::mul` (the meet), the key is `Cell::norm_form`, the bounds are `Cell::upper`/`Cell::lower` |
+| `cell-meet` | the meet of the query's terms' cells, ranked by the norm form of that meet | `apeiron::cell`: the postings carry a **cell**, the terms are combined by `Cell::mul` (the meet), the key is `Cell::norm_form`, the bounds are `Cell::upper`/`Cell::lower`, the aggregation over documents is `Cell::add` (componentwise) |
 | `bm25-floats` | the incumbent: BM25 over the postings, summed over the query's terms | `iotadb_bm25` — the one formula, in webfold's `postings::Postings` |
 | `rrf-exact` | the two arms fused | `webfold::rrf::rrf_fuse_exact` — fixed-point integers, two channels, a pruning that never changes the answer |
 | `cell-meet-shuffled` | the cell path over a destroyed correspondence | the shuffled control: the same cells, the weights permuted among the documents |
@@ -177,7 +177,7 @@ baseline cannot do phrase queries, while the cell path and the incumbent can.
 | what | command | result |
 |---|---|---|
 | the harness's build (release) | `box-run <worktree> -- cargo build --release --bin webfold_seekstorm --no-default-features --features native,osint,secrets` | `BUILD_RC=0`; binary `sha256 94e34fb0033a71d4fe966ad5590047e9e593f6b8938f8e0222da18be4ed3c13b` — and the rebuild from the committed source has the **same** digest |
-| the laws | `box-run <worktree> -- cargo test --locked --lib --no-default-features --features native,osint,secrets search::seekstorm` | `TEST_RC=0` — **19 passed, 0 failed** (the cell laws included) |
+| the laws | `box-run <worktree> -- cargo test --locked --lib --no-default-features --features native,osint,secrets search::seekstorm` | `TEST_RC=0` — **20 passed, 0 failed** (the cell laws included) |
 | the negative controls | `box-run <worktree> -- bash tools/webfold/seekstorm_controls.sh` | `CONTROLS_RC=0` — 10 mutants, 10 named assertions reached, BASELINE GREEN → MUTANT RED → RESTORE GREEN |
 | the run (four arms) | `webfold_seekstorm bench --corpus corpus.json --queries queries.txt --arm <arm> --out results-<arm>.json` | 2026-11-24T00:48–00:53 UTC, `n=9030` samples per arm per command |
 | the baseline (four reference engines) | `COMMANDS="TOP_10 TOP_10_COUNT COUNT" ENGINES="tantivy-0.25 lucene-10.3.0-bp seekstorm-1.0.0 iotadb-planner" make bench` | 2026-11-24T00:55–01:02 UTC, the same corpus (`sha256 0a1d5344…`), the same queries (`sha256 f6582fb8…`), the same host |
@@ -202,6 +202,13 @@ figure in this file from those files.
   would be better on an idle box.
 * The reference's engines answer the phrase shape with a position index; webfold's
   postings do not carry positions (§5.3).
+* **The protocol does not ask for a document aggregate.** The cell path's aggregation
+  over documents (`Cell::add`, componentwise, order-free) is implemented in
+  `src/search/seekstorm/cellpath.rs::aggregate` and law-tested
+  (`the_aggregate_over_documents_is_the_componentwise_sum`), but the reference's answers
+  are a count and a top ten, so this run reports no aggregate. Where it would go: a
+  per-query total over the top ten's score cells, next to the bounds the run already
+  records per query.
 * `box-run`'s own disk guard refused one build during this session (the box fell to
   5.6 GB free against a 6 GB script guard and a documented 12 GB guard). **The guard was
   not lowered.** The space that was freed was only what this slice created (the copied

@@ -677,6 +677,34 @@ fn the_meet_refuses_on_overflow() {
     assert_eq!(cellpath::meet(&huge), None, "the overflow was not refused");
 }
 
+/// **Law:** the aggregation over documents is the componentwise sum of their cells —
+/// `Cell::add`. The sum's channels are the sums of the channels, and it is order-free,
+/// because componentwise addition is.
+///
+/// *Negative control:* aggregate only the first cell instead of summing them — the test
+/// goes red.
+#[test]
+fn the_aggregate_over_documents_is_the_componentwise_sum() {
+    let mut rng = Rng::new(0x00_0A66_0000_0001);
+    for _ in 0..64 {
+        let cells: Vec<Cell<i64>> = (0..5).map(|_| random_cell(&mut rng)).collect();
+        let aggregate = cellpath::aggregate(&cells);
+        let mut a = 0i64;
+        let mut b = 0i64;
+        for cell in &cells {
+            a += cell.a;
+            b += cell.b;
+        }
+        assert_eq!(aggregate.a, a, "the aggregate's first slot is not the sum");
+        assert_eq!(aggregate.b, b, "the aggregate's second slot is not the sum");
+        // The sum does not depend on the order the documents are read in.
+        let reversed: Vec<Cell<i64>> = cells.iter().rev().copied().collect();
+        assert_eq!(cellpath::aggregate(&reversed), aggregate, "the aggregate is not order-free");
+    }
+    // The empty aggregate is the additive identity.
+    assert_eq!(cellpath::aggregate(&[]), Cell::zero(), "the empty aggregate is not zero");
+}
+
 /// **Law:** the shuffled control keeps the postings and the weights and destroys only the
 /// correspondence: the same number of postings, the same weights, different documents.
 ///
