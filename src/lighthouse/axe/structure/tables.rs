@@ -1,12 +1,12 @@
-//! Rules for data tables: `table-duplicate-name`, `table-fake-caption`, `td-has-header`,
-//! `td-headers-attr` and `th-has-data-cells`. Header relations come from the table grid
-//! (`super::grid`): a header applies to the cells in its row and column, or to the cells that name
-//! it in their `headers` attribute.
+//! Rules for data tables: `empty-table-header`, `scope-attr-valid`, `table-duplicate-name`,
+//! `table-fake-caption`, `td-has-header`, `td-headers-attr` and `th-has-data-cells`. Header
+//! relations come from the table grid (`super::grid`): a header applies to the cells in its row
+//! and column, or to the cells that name it in their `headers` attribute.
 
 use super::grid::{all_cells, build, table_rows, Grid};
 use super::util::{
-    attr, attr_nonblank, collapse, element_children, explicit_role, has_attr, node, tag_of,
-    text_of, undecided, verdict, View,
+    attr, attr_nonblank, collapse, descendants, element_children, explicit_role, has_attr, node,
+    tag_of, text_of, undecided, verdict, View,
 };
 use crate::a11y::{is_focusable, is_valid_aria_role};
 use crate::dom::Document;
@@ -24,6 +24,20 @@ const LANDMARK_ROLES: &[&str] = &[
     "region",
     "search",
 ];
+
+pub(super) const EMPTY_TABLE_HEADER: RuleDef = RuleDef {
+    id: "empty-table-header",
+    impact: "minor",
+    tags: &["cat.name-role-value", "best-practice"],
+    check: check_empty_table_header,
+};
+
+pub(super) const SCOPE_ATTR_VALID: RuleDef = RuleDef {
+    id: "scope-attr-valid",
+    impact: "moderate",
+    tags: &["cat.tables", "best-practice"],
+    check: check_scope_attr_valid,
+};
 
 pub(super) const TABLE_DUPLICATE_NAME: RuleDef = RuleDef {
     id: "table-duplicate-name",
@@ -279,6 +293,102 @@ fn push_unique(list: &mut Vec<usize>, el: usize) {
     if !list.contains(&el) {
         list.push(el);
     }
+}
+
+// ── empty-table-header ───────────────────────────────────────────────────────────────────
+
+/// The header cells of the page: a `th` with no role attribute, or a cell that says it is a row
+/// or a column header.
+fn header_cells(view: &View<'_>) -> Vec<usize> {
+    view.visible_elements(|el| match attr(view.doc, el, "role") {
+        Some(role) => {
+            let role = role.trim();
+            role == "rowheader" || role == "columnheader"
+        }
+        None => tag_of(view.doc, el) == "th",
+    })
+}
+
+/// The text a screen reader reads inside the cell: the text of its subtree, and the alternative
+/// text of the images in it (axe's `subtreeText`).
+fn header_text(view: &View<'_>, cell: usize) -> String {
+    let doc = view.doc;
+    let mut out = view.visible_text(cell);
+    if out.trim().is_empty() {
+        for d in descendants(doc, cell) {
+            if tag_of(doc, d) == "img" {
+                if let Some(alt) = attr_nonblank(doc, d, "alt") {
+                    out.push(' ');
+                    out.push_str(&alt);
+                }
+            }
+        }
+    }
+    collapse(&out)
+}
+
+/// `empty-table-header`: a table header must hold text a screen reader can read.
+///
+/// **Facts read:** the text of the cell and of the images in it. They are always in the
+/// document, so the rule has no undecided case.
+fn check_empty_table_header(cx: &AxeCx<'_>) -> Outcome {
+    let view = View::new(cx);
+    let doc = cx.doc;
+    let headers = header_cells(&view);
+    if headers.is_empty() {
+        return Outcome::NotApplicable;
+    }
+    let bad = headers
+        .into_iter()
+        .filter(|&h| header_text(&view, h).trim().is_empty())
+        .map(|h| {
+            node(
+                doc,
+                h,
+                "The table header cell has no text for a screen reader to read.",
+            )
+        })
+        .collect();
+    verdict(bad)
+}
+
+// ── scope-attr-valid ────────────────────────────────────────────────────────────────────
+
+/// The `scope` values a header cell may carry.
+const SCOPE_VALUES: &[&str] = &["row", "col", "rowgroup", "colgroup"];
+
+/// `scope-attr-valid`: the `scope` attribute belongs on a `th`, and its value must be one of
+/// `row`, `col`, `rowgroup` or `colgroup`.
+///
+/// **Facts read:** the tag of the cell and its `scope` attribute. They are always in the
+/// document, so the rule has no undecided case.
+fn check_scope_attr_valid(cx: &AxeCx<'_>) -> Outcome {
+    let view = View::new(cx);
+    let doc = cx.doc;
+    let cells: Vec<usize> = view.visible_elements(|el| {
+        has_attr(doc, el, "scope") && matches!(tag_of(doc, el).as_str(), "td" | "th")
+    });
+    if cells.is_empty() {
+        return Outcome::NotApplicable;
+    }
+    let bad = cells
+        .into_iter()
+        .filter_map(|c| {
+            let value = attr(doc, c, "scope").unwrap_or_default().to_lowercase();
+            let value_ok = SCOPE_VALUES.contains(&value.as_str());
+            let tag_ok = tag_of(doc, c) == "th";
+            if value_ok && tag_ok {
+                return None;
+            }
+            let why = if !tag_ok {
+                "In HTML 5, the scope attribute may only be used on a table header element (<th>)."
+            } else {
+                "The value of the scope attribute may only be 'row', 'col', 'rowgroup' or 'colgroup'."
+            };
+            Some(node(doc, c, why))
+        })
+        .collect();
+    verdict(bad)
 }
 
 // ── table-duplicate-name ────────────────────────────────────────────────────────────────

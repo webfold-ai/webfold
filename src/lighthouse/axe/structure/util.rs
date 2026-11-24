@@ -1,7 +1,10 @@
 //! Helpers shared by the structure and visual rules: element walks, the assistive-technology
 //! visibility test, text and opening-tag snippets, attribute reads and the node builders.
 
-use crate::a11y::{describe_selector, element_rect, NameComputer};
+use crate::a11y::{
+    describe_selector, element_rect, is_focusable, is_natively_focusable, is_valid_aria_role,
+    NameComputer,
+};
 use crate::css::{ComputedStyle, StyleResolver};
 use crate::dom::{ChildRef, Document};
 use crate::layout::ElementRect;
@@ -52,6 +55,30 @@ impl<'a> View<'a> {
     /// The element's painted box at the emulated viewport, if layout produced one.
     pub fn rect(&self, el: usize) -> Option<ElementRect> {
         element_rect(self.rects, el).copied()
+    }
+
+    /// The element is hidden by CSS (`display: none`, `visibility: hidden`) — the part of
+    /// `hidden` that decides focusability: an `aria-hidden` element is still focusable.
+    pub fn css_hidden(&self, el: usize) -> bool {
+        let st = self.style(el);
+        st.display_none() || st.visibility_hidden()
+    }
+
+    /// The element's focusability, the way axe decides it: a tab stop or a natively focusable
+    /// element that CSS does not hide.
+    pub fn focusable(&self, el: usize) -> bool {
+        is_focusable(self.doc, el) && !self.css_hidden(el)
+    }
+
+    /// The element is focusable in the wider sense axe uses when it asks whether an element can
+    /// hold the focus: a natively focusable element, or one with a `tabindex` — a negative one
+    /// included, because script can still focus it.
+    pub fn focusable_in_general(&self, el: usize) -> bool {
+        !self.css_hidden(el)
+            && (is_natively_focusable(self.doc, el)
+                || attr(self.doc, el, "tabindex")
+                    .and_then(|v| leading_int(&v))
+                    .is_some())
     }
 
     /// Elements in document order that satisfy `keep` and are not hidden from assistive technology.
@@ -133,6 +160,41 @@ pub fn html_element(doc: &Document) -> Option<usize> {
     all_elements(doc)
         .into_iter()
         .find(|&el| tag_of(doc, el) == "html")
+}
+
+/// The `body` element, if the document has one.
+pub fn body_element(doc: &Document) -> Option<usize> {
+    all_elements(doc)
+        .into_iter()
+        .find(|&el| tag_of(doc, el) == "body")
+}
+
+/// The descendants of `el`, in document order (pre-order).
+pub fn descendants(doc: &Document, el: usize) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut stack: Vec<usize> = element_children(doc, el).into_iter().rev().collect();
+    while let Some(e) = stack.pop() {
+        out.push(e);
+        for c in element_children(doc, e).into_iter().rev() {
+            stack.push(c);
+        }
+    }
+    out
+}
+
+/// True when `el` has an ancestor with one of the given tag names.
+pub fn has_ancestor_tag(doc: &Document, el: usize, tags: &[&str]) -> bool {
+    let mut cur = parent_of(doc, el);
+    while let Some(i) = cur {
+        let Some(e) = doc.elements.get(i) else {
+            break;
+        };
+        if tags.iter().any(|t| e.tag_name.eq_ignore_ascii_case(t)) {
+            return true;
+        }
+        cur = parent_of(doc, i);
+    }
+    false
 }
 
 /// Lower-case tag name, or an empty string for an unknown index.
@@ -255,6 +317,45 @@ pub fn explicit_role(doc: &Document, el: usize) -> Option<String> {
 /// The `role` attribute is set and not empty (axe's `no-role-matches` negated).
 pub fn has_role_attr(doc: &Document, el: usize) -> bool {
     attr(doc, el, "role").is_some_and(|v| !v.is_empty())
+}
+
+/// The element's explicit role, but only when the whole `role` attribute names one valid role
+/// — the way axe's `getExplicitRole` reads it (no fallback to a later token of the list).
+pub fn explicit_role_strict(doc: &Document, el: usize) -> Option<String> {
+    let raw = attr(doc, el, "role")?.trim().to_ascii_lowercase();
+    (!raw.is_empty() && is_valid_aria_role(&raw)).then_some(raw)
+}
+
+/// The roles that carry something a screen reader reads even without text (axe's visual roles).
+const VISUAL_ROLES: &[&str] = &[
+    "checkbox",
+    "img",
+    "meter",
+    "progressbar",
+    "scrollbar",
+    "radio",
+    "slider",
+    "spinbutton",
+    "textbox",
+];
+
+/// The element paints something on its own (axe's `isVisualContent`): an image, a media element,
+/// a control, or a role that carries a value.
+pub fn is_visual_content(doc: &Document, el: usize) -> bool {
+    if let Some(role) = explicit_role_strict(doc, el) {
+        return VISUAL_ROLES.contains(&role.as_str());
+    }
+    let Some(e) = doc.elements.get(el) else {
+        return false;
+    };
+    match e.tag_name.to_ascii_lowercase().as_str() {
+        "img" | "iframe" | "object" | "video" | "audio" | "canvas" | "svg" | "math" | "button"
+        | "select" | "textarea" | "keygen" | "progress" | "meter" => true,
+        "input" => !e
+            .attr("type")
+            .is_some_and(|t| t.eq_ignore_ascii_case("hidden")),
+        _ => false,
+    }
 }
 
 /// JavaScript's `parseInt(value, 10)` on the leading integer, `None` when there is none.
