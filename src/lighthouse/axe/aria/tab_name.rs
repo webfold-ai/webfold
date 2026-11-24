@@ -10,9 +10,8 @@
 //! elements have a naming rule of their own. The list of such elements is carried here as
 //! data.
 
-use super::support::{attr_nonblank, elements, id_map, node, screen_hidden, tag, Names, Tally};
-use crate::a11y::{NameComputer, NameSource};
-use crate::dom::Document;
+use super::support::{elements, node, screen_hidden, tag, Names, Tally};
+use crate::a11y::NameComputer;
 use crate::lighthouse::axe::{AxeCx, Outcome};
 
 /// The elements whose HTML-AAM spec gives them a naming method of their own, so axe leaves them
@@ -26,7 +25,6 @@ const NAMED_BY_OWN_SPEC: &[&str] = &[
 pub(crate) fn tab_name(cx: &AxeCx<'_>) -> Outcome {
     let names = Names::new(cx);
     let nc = names.computer();
-    let ids = id_map(cx.doc);
     let mut t = Tally::default();
     for el in elements(cx.doc) {
         let Some(e) = cx.doc.elements.get(el) else {
@@ -43,7 +41,7 @@ pub(crate) fn tab_name(cx: &AxeCx<'_>) -> Outcome {
             continue;
         }
         t.select();
-        if has_name(&nc, cx.doc, &ids, el) {
+        if has_name(&nc, el) {
             continue;
         }
         t.fail(node(
@@ -58,31 +56,10 @@ pub(crate) fn tab_name(cx: &AxeCx<'_>) -> Outcome {
 
 /// Does the tab have a name by one of axe's four routes: the text it shows, an `aria-label`,
 /// an `aria-labelledby` that names text, or a `title`?
-fn has_name(
-    nc: &NameComputer<'_>,
-    doc: &Document,
-    ids: &std::collections::HashMap<String, usize>,
-    el: usize,
-) -> bool {
-    let Some(e) = doc.elements.get(el) else {
-        return false;
-    };
-    // The text the tab shows: the name the tab takes from its own content.
-    let name = nc.name_source(el);
-    if name.source == NameSource::Contents && !name.text.trim().is_empty() {
-        return true;
-    }
-    if attr_nonblank(e, "aria-label").is_some() {
-        return true;
-    }
-    if let Some(refs) = attr_nonblank(e, "aria-labelledby") {
-        for id in refs.split_whitespace() {
-            if let Some(target) = ids.get(id) {
-                if !nc.name(*target).trim().is_empty() {
-                    return true;
-                }
-            }
-        }
-    }
-    attr_nonblank(e, "title").is_some()
+///
+/// The port's name computation is accname's, and for the elements this rule reaches — the ones
+/// HTML-AAM does not name in another way, which are left out of the rule — those four are the
+/// only ways a tab can be named. So the name the tab takes is the name axe asks for.
+fn has_name(nc: &NameComputer<'_>, el: usize) -> bool {
+    !nc.name(el).trim().is_empty()
 }

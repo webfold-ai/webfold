@@ -335,3 +335,13 @@ fn tab_name_leaves_the_elements_html_aam_names_out() {
         Outcome::NotApplicable
     ));
 }
+
+#[test]
+fn braille_equivalent_selects_an_element_with_an_empty_braille_attribute() {
+    let rule = find(RULES, "aria-braille-equivalent");
+    // axe's selector is the presence of the attribute, so the element is checked (and passes).
+    assert!(matches!(
+        run(rule, r#"<button id="b" aria-braillelabel=""></button>"#),
+        Outcome::Pass
+    ));
+}
