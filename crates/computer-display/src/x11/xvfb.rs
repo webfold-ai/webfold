@@ -157,7 +157,14 @@ impl XvfbServer {
                 )
                 .map_err(|e| X11Error::Setup(format!("Xauthority owner: {e}")))?;
             }
-            let mut cmd = Command::new(&opts.xvfb);
+            // The child gets a cleared environment and a fixed PATH, so a server installed outside
+            // /usr/bin (nix, a container image, a builder with a pinned xorg-server) is unreachable
+            // unless the caller can name it. WEBFOLD_XVFB does that; the child environment is still
+            // cleared below, so only the path is configurable and nothing else is inherited.
+            let xvfb_bin = std::env::var_os("WEBFOLD_XVFB")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| opts.xvfb.clone());
+            let mut cmd = Command::new(&xvfb_bin);
             cmd.arg(format!(":{number}"))
                 .args(["-screen", "0"])
                 .arg(format!("{box_w}x{box_h}x24"))
