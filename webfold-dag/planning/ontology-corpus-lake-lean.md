@@ -174,32 +174,73 @@ walk — the edge face we already have.
 
 ---
 
-## 5. Lorelake — what it is, and what "usable" means
+## 5. Lorelake — what it already is (read the code, not the roadmap)
 
-`Lorelake` is the lake face of the merged iotadb. Its surface (from the repo's own rules) is
-`commit_indexed` with `IndexInput::time` zone maps, `append_indexed`, `artifact`, and
-`seal_to_dir`/`load_from_dir`.
+**The lake is far more complete than the roadmap suggests.** `iotadb/src/lib.rs`:
 
-**What is not usable today, concretely:**
+**The versioned store — three layers, the way DVC/Oxen/git split it.**
 
-| gap | why it blocks use |
-|---|---|
-| **G0: the manifests are empty and the seal errors are swallowed** | a sealed lake that silently seals nothing is worse than no lake: the reader cannot tell an empty lake from a broken seal. **This is the first thing to fix.** |
-| **no object-store backend** | the lake is filesystem-only, so it cannot be a corpus store (R2/Wasabi) |
-| **no resumable build** | a corpus build that dies at 80% leaves nothing usable (G0's root cause) |
-| **no CLI** | there is no way to inspect, seal, verify or open a lake without writing Rust |
-| **the segment format has no written spec** | the format is the interface; an unspecified format is not an interface |
-| **no round-trip test across a store boundary** | "seal_to_dir then load_from_dir" is only tested where both sides are the same implementation |
+```rust
+pub struct Lorelake {
+    chunk_size: (usize, usize, usize),
+    chunks: ChunkStore,               // the bulk
+    manifests: Store<String, Version>, // version -> chunk list
+    refs: Store<String, String>,       // name -> current version
+}
+```
 
-**How, from the basis:** the lake's manifest is the **chain head** of a `link` (**L2**) — each
-segment carries its predecessor's hash, and the head names the corpus version. Sealing must
-**fail loudly**: a seal that cannot write every segment is an error, not a warning (**L4**'s
-honesty rule, applied to storage). The CLI is thin: `lake seal`, `lake open`, `lake verify`,
-`lake stats` — each one a call into the same library the server uses, so there is one
-implementation. The store interface is the seam: `FilesystemLake` and `ObjectLake` (R2/Wasabi) are
-two implementations of one trait, and the round-trip test runs against **both**.
+**Versions are content-addressed, and the hash is BLAKE3.** `Version::content_hash()` folds the
+chunk hashes (newline-separated), then the parents, then the TOC — *content plus parent*, so an
+unchanged re-commit resolves to the same hash and **stores nothing new**. The primitive is
+`wirefold::crypto::blake3` + `to_hex`, the same one the transport layer uses, so the naming is
+one across the stack. The metadata (**`Note`**: timestamp, author, message) is deliberately
+**beside** `Version` and keyed by the version hash: folding a timestamp into the hash would break
+dedup and turn every idempotent save into a new object.
 
----
+**Sync has a vocabulary already**: `Received::{FastForwarded, AlreadyHave, Diverged { ours, theirs },
+Rejected}`, and `Lorelake::merge` resolves a divergence — the caller must produce the reconciled
+content. `LogEntry` is (version, parent, total_bytes, note).
+
+**`Clone` is load-bearing, not incidental.** `Versioned<Lorelake>` implements the
+pointer-swap-as-transaction read pattern in terms of the struct's own methods: a writer clones the
+snapshot, mutates the clone (`commit`/`commit_onto`/`delete_ref`), publishes it; a reader pins an
+`Arc` of a snapshot and reads through `resolve_ref`/`checkout`/`log` **with no lock held at all**.
+
+**The seal already reports, and it already writes atomically.** `seal_to_dir(lake, dir) ->
+io::Result<SealReport>` with `SealReport { chunks_written, chunks_skipped, versions, refs,
+bytes_written, refs_behind, refs_diverged: Vec<RefDivergence>, rows, edges, posting, counts }`.
+It is **incremental in the chunks** (the bulk) and a **full rewrite of the three index files**
+(small — and a rewrite is what makes them atomic): `write_atomic` stages to a temp file and
+renames, so "the loser simply loses the race — last writer wins, nothing is torn". Chunks are made
+durable (the file and every bucket directory) **before anything names them**; a chunk of the right
+length is skipped, and one of the wrong length is a torn leftover and is replaced rather than
+trusted forever. `seal_to_dir_with<F: durable_fs::FsOps>(fs, lake, dir, defect)` is the same over
+an injectable filesystem, and `durable_fs::Defect` is **the property checker's mutation seam** —
+the negative-control machinery is already there.
+
+**`.seed` is the one on-disk format, and it is specified byte for byte.**
+
+```
+[0][varint file_count][per file: varint relpath_len, relpath_utf8, varint size]
+then every file's bytes concatenated in that same order
+```
+
+Pure: no filesystem, only `(relpath, contents)` pairs in and one blob out; byte-identical to
+`sang clone <dir> -o <seed>` **without** `--compress`/`--ctx`/`--encrypt`. `seal(dir, seed)` is the
+native directory walk plus `seal_bytes`; `open_seed(seed, dir)` is the inverse; `open_seed_bytes`
+is the pure reader, and it **rejects** a `.seed` produced with those flags rather than silently
+misreading it. "five faces, one `Table`, one `.seed`, no engine zoo."
+
+**So what is actually missing** — the gaps are narrower than the roadmap says:
+
+| gap | why it blocks use | the recipe |
+|---|---|---|
+| **G0: the ontology manifests come out empty and the seal errors are swallowed** | a seal that silently seals nothing is worse than no seal: the reader cannot tell an empty lake from a broken one | the failing test first; then the error must **surface** — `seal_to_dir` already returns `io::Result<SealReport>` with `chunks_written`/`chunks_skipped`/`refs_diverged`, so the fix is that the *caller* stops swallowing it and the manifest stops being empty; the `Defect` seam is how the negative control is done |
+| **the lake's shape is a directory tree, and the object store is not a directory** | `chunks/` + three index files, staged temp files, bucket directories, atomic rename — none of that exists on R2 or Wasabi | the seam is **`ChunkStore`** (a trait) for the bulk **and** a second seam for the *index* — the three index files are rewritten wholesale for atomicity, and on an object store that is a **conditional put** (If-Match on the manifest etag). R2 and Wasabi are both S3-compatible, so one code path with a different endpoint |
+| **no CLI** | there is no way to seal, open, verify or inspect a lake without writing Rust | `lake seal`, `lake open`, `lake verify`, `lake stats` — thin wrappers over the same library the server uses |
+| **the corpus builder is not resumable at fragment granularity** | an interrupted build leaves nothing usable (G0's root cause) | the builder's plan is a **diff** of ideal against actual — the exa-d shape (§6.3) — and the unit is the **version** (a chunk list) with `Version::content_hash` as the identity, so a partial build is a prefix of the chain |
+| **the corpus has no column-level unit** | exa-d's "surgical updates" patch **one column of one fragment**; our unit is the version, so changing one derived column rewrites the version | the *ontology* gives us the typed-column contract to declare them: `ObjectType` is the column, `PropertyType` on its `rdfs:domain` with `rdfs:range` as the `FieldType` is the typed dependency. This is the ontology turn (P4) arriving from the storage side |
+| **the segment format is specified, but the *lake*'s file-level layout is not** | `.seed` is specified; the lake's directory (bucket layout, index file names, the TOC's zone maps) is only in the code | write the lake's layout down the way `.seed` is written down — as a format spec with a reader that rejects what it does not understand |
 
 ## 6. The DAG documentation, and the exaDAG review
 
@@ -324,11 +365,11 @@ properties, and can we measure them".
 
 | our plan said | exa-d says | the amendment |
 |---|---|---|
-| "an immutable, content-addressed segment per object" | fragments carry partial schemas; one column of one fragment is written or deleted without rewriting the rest | the unit of content addressing is **(fragment, column)**, and a fragment's metadata records **which columns are present** — no auxiliary validity table |
-| "the manifest is the chain head; each segment commits its predecessor's hash" | the manifest is the **source of truth**, updated atomically on S3, with **rebase-on-conflict** | the manifest commit is a **compare-and-swap**, and a losing writer **rebases** its fragment patches onto the new manifest. The chain still gives us the audit trail; the CAS gives us the concurrency |
+| "an immutable, content-addressed segment per object" | fragments carry partial schemas; one column of one fragment is written or deleted without rewriting the rest | **ours is already content-addressed** (BLAKE3 `Version::content_hash` = content plus parent, with `Note` beside it so timestamps never break dedup) — what we lack is the **column** granularity: our unit is the version, theirs is the fragment-column. The amendment is narrower than it looked: declare the columns, and patch one column without rewriting the version |
+| "the manifest is the chain head; each segment commits its predecessor's hash" | the manifest is the **source of truth**, updated atomically on S3, with **rebase-on-conflict** | **ours already has the chain** (`Version::content_hash` folds the chunk hashes, the parents and the TOC) and **already has the conflict vocabulary** (`Received::Diverged`, `refs_diverged` in the `SealReport`, `Lorelake::merge`). What is missing is the *object-store* form of the commit: our index files are rewritten wholesale for atomicity, and on R2/Wasabi that is a **conditional put** (If-Match on the etag), with the losing writer rebasing onto the new manifest |
 | "the corpus is a link, so it is chained and a partial corpus is a prefix" | planning is a **diff** of ideal against actual, per fragment, checkpointed | the builder's plan is a **diff over (fragment × column)**, topologically ordered, **checkpointed per fragment** — so an interrupted run resumes at the first missing cell, not at the first missing segment |
 | "the ontology is the vocabulary; the lake is the storage" | the **type contract is the graph** (`derive_from`, typed columns) | **the OWL vocabulary we already lift *is* the typed-column contract system**: `ObjectType` is the column, `PropertyType` on its `rdfs:domain` with `rdfs:range` as the `FieldType` is the typed dependency, and `rdfs:subClassOf` is the inheritance. The corpus builder should **read the ontology** to know what derives from what. That is the ontology turn (P4) arriving from the storage side |
-| "the lake's segment format has no written spec" | the format is **Lance**, and Lance's dataset API already gives fragments, partial schemas, a manifest and atomic S3 commits | **a decision, not a port**: adopt Lance (Apache-2.0) for the corpus, or write our own fragment format and carry the same four properties. Re-inventing it is the one thing this article makes unnecessary |
+| "the segment format has no written spec" | the format is **Lance**, whose dataset API gives fragments, partial schemas, a manifest and atomic S3 commits | **half false, and the correction matters**: `.seed` **is** specified byte for byte (`[0][varint file_count][per file: varint relpath_len, relpath_utf8, varint size]` + the bytes, pure, byte-identical to `sang clone`, and `open_seed_bytes` rejects the compressed/ctx/encrypted variants rather than misreading them). What is unwritten is the **lake's directory layout** (bucket layout, index file names, the TOC's zone maps) — that should be written down as a format spec, the way `.seed` is. And the Lance decision remains open: adopt it, or carry the same four properties on our own versioned store — but do **not** re-invent `.seed` |
 
 **The transferable pieces, ranked.** (1) the diff-as-planner (ideal against actual) — it is the
 same shape as the "plan from statistics" gap in the search core, and the same shape as apeiron's
