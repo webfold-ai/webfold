@@ -75,8 +75,8 @@ our edge face.
 
 **So the honest answer to "how hard is the merge or the fork":** the merge is unnecessary, the
 fork is unnecessary, and the *port* is four substitutions — one of them a drop-in — plus our
-glue. The only thing that still needs a decision is question 2 below (served or spoken), because
-"served" means shipping the REST surface and "spoken" means only matching the contract.
+glue. And the surface is **served** (owner, 2026-11-24), so the conformance check against
+lakekeeper's pinned OpenAPI is a first-class deliverable, not a nicety.
 
 ## The Lance question, answered
 
