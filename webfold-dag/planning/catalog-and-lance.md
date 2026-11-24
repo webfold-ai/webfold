@@ -53,16 +53,30 @@ And what we **delete** from the fork, because we have it: the axum surface → o
 `authz-openfga` → the edge face; `lakekeeper-storage-postgres` → our store; `object_store` → the
 S3 loop.
 
-**So the recommendation is: not a merge, not a whole-repo fork — one crate, `iotadb-catalog`,
-containing `iceberg-ext` + the REST contract + credential vending, with four substitutions.**
+**And the recommendation is better than a fork: do not fork lakekeeper at all — pin its crates and
+write the glue.** Our dependency discipline is already "dependencies by git revision" (apeiron,
+wirefold, iotadb-bm25 are all git-rev pins), so `iceberg` (lakekeeper's fork of iceberg-rust,
+pinned at `42cab5d673f796fd4888fd1fec1fc89dccfbb2db`) and `iceberg-ext` enter as **pinned
+dependencies**, and a new crate `iotadb-catalog` implements the catalog surface against them.
 
-The cost, honestly: the kept crates are a few thousand lines; the maintenance is ours; and the
-**contract** stays pinned, so Lakekeeper's spec changes are ours to track. The alternative — a
-**sixth face** in iotadb that *is* the Iceberg REST catalog, written against `iceberg-rust`
-directly — buys the same contract without the fork, at the cost of re-implementing their
-credential vending and audit glue. **Which of the two is smaller is a measurement, not an
-opinion: count the kept lines and the substitutions in both, and compare.** That measurement is
-the first task.
+**The four substitutions, each of them small:**
+
+| lakekeeper's plumbing | ours | how hard |
+|---|---|---|
+| **axum** | **servelet** — `servelet-router` **is** the "Axum face": path routing with params and wildcards, `nest`, `merge`, `layer` | **a drop-in.** No HTTP rewrite; the axum handlers stay axum handlers |
+| **`sqlx` fork** + `lakekeeper-storage-postgres` | **iotadb** and our **psql compatibility** — iotadb *is* the store | one crate's worth of glue: our store behind the same trait |
+| **`authz-openfga`** | our edge face — which already speaks the **OpenFGA, OPA, Cedar and SpiceDB** surfaces | point their authz trait at our client; the wire shape is already ours |
+| **`object_store`** | the S3 face, the manifest-driven S3 loop, `S3ChunkBackend` | one trait method |
+
+What we keep from lakekeeper: the **Iceberg REST contract** (warehouse → namespace → table, the
+OpenAPI, the error shapes), the **credential-vending model**, the **`iceberg-ext`** helpers, and
+the audit shape. What we write: the glue that binds them to servelet, to iotadb's store, and to
+our edge face.
+
+**So the honest answer to "how hard is the merge or the fork":** the merge is unnecessary, the
+fork is unnecessary, and the *port* is four substitutions — one of them a drop-in — plus our
+glue. The only thing that still needs a decision is question 2 below (served or spoken), because
+"served" means shipping the REST surface and "spoken" means only matching the contract.
 
 ## The Lance question, answered
 
@@ -91,8 +105,10 @@ store trait.
 
 ## The three questions that decide it, and who answers them
 
-1. **How many lines does the fork actually keep, and what do the four substitutions cost?**
-   (a measurement — count them in both shapes; the smaller wins.)
+1. **Do we serve the REST surface or only speak it?** (This is the only one that changes the
+   shape. The substitutions are settled: servelet for axum — a drop-in; iotadb and psql
+   compatibility for sqlx; our edge face — which already speaks OpenFGA, OPA, Cedar and
+   SpiceDB — for `authz-openfga`; our S3 loop for `object_store`.)
 2. **Does the Iceberg REST contract need to be *served*, or only *spoken*?** If only spoken — the
    catalog is ours, the clients are Lakekeeper-compatible — the fork's HTTP surface is dead
    weight and can go entirely.
