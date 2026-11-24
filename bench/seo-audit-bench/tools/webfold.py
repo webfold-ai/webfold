@@ -1,8 +1,9 @@
-"""webfold adapter: `$WEBFOLD_BIN <url> --json --max-pages N`.
+"""webfold adapter: `$WEBFOLD_BIN seo-audit <url> --json --max-pages N`.
 
-WEBFOLD_BIN must point at the `webfold-seo-bench` dev binary (cargo bin `webfold-seo-bench`, built with
-`cargo build --release --bin webfold-seo-bench` in /home/user/webfold). That binary always permits
-loopback, so the adapter passes no loopback flag.
+WEBFOLD_BIN must point at the `webfold` binary (cargo build --release --bin webfold). The audit
+reaches loopback when WEBFOLD_ALLOW_LOOPBACK=1 is in the environment, which the bench sets for
+every child; the adapter passes no loopback flag, because the flag was removed in favour of the
+environment variable.
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ SEVERITY = {"error": "error", "critical": "error", "high": "error", "fail": "err
 
 
 def build_command(binary: str, url: str, max_pages: int) -> list[str]:
-    return [binary, url, "--json", "--max-pages", str(max_pages)]
+    return [binary, "seo-audit", url, "--json", "--max-pages", str(max_pages)]
 
 
 def trust_bundle() -> str:
