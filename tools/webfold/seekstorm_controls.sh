@@ -122,8 +122,16 @@ restore
 echo "--> Control 3: the incumbent's ranking is ascending"
 cp "${INDEX}" "${INDEX}.control_bak"
 mutate "${INDEX}" \
-    '        ranked.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.doc_id.cmp(&b.doc_id)));' \
-    '        ranked.sort_by(|a, b| a.score.total_cmp(&b.score).then_with(|| b.doc_id.cmp(&a.doc_id)));' \
+    '        ranked.sort_by(|a, b| {
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| a.doc_id.cmp(&b.doc_id))
+        });' \
+    '        ranked.sort_by(|a, b| {
+            a.score
+                .total_cmp(&b.score)
+                .then_with(|| b.doc_id.cmp(&a.doc_id))
+        });' \
     "control-3"
 assertion_red "search::seekstorm::tests::the_bm25_ranking_is_descending_and_breaks_ties_by_doc_id" \
     cargo test "${CARGO_ARGS[@]}" search::seekstorm::tests::the_bm25_ranking_is_descending_and_breaks_ties_by_doc_id -- --exact
@@ -226,6 +234,19 @@ mutate "${CELL}" \
     "control-10"
 assertion_red "search::seekstorm::tests::the_meet_refuses_on_overflow" \
     cargo test "${CARGO_ARGS[@]}" search::seekstorm::tests::the_meet_refuses_on_overflow -- --exact
+restore
+
+# ─────────────────────────────────────────────────────────────────────────────
+# MUTATION CONTROL 11: the aggregation over documents keeps only the first cell
+# ─────────────────────────────────────────────────────────────────────────────
+echo "--> Control 11: the aggregate over documents is not the sum"
+cp "${CELL}" "${CELL}.control_bak"
+mutate "${CELL}" \
+    '    cells.iter().fold(Cell::zero(), |acc, cell| acc.add(*cell))' \
+    '    cells.first().copied().unwrap_or_else(Cell::zero)' \
+    "control-11"
+assertion_red "search::seekstorm::tests::the_aggregate_over_documents_is_the_componentwise_sum" \
+    cargo test "${CARGO_ARGS[@]}" search::seekstorm::tests::the_aggregate_over_documents_is_the_componentwise_sum -- --exact
 restore
 
 echo "=== every control reached its named assertion: BASELINE GREEN -> MUTANT RED -> RESTORE GREEN ==="

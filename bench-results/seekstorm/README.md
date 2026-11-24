@@ -178,7 +178,7 @@ baseline cannot do phrase queries, while the cell path and the incumbent can.
 |---|---|---|
 | the harness's build (release) | `box-run <worktree> -- cargo build --release --bin webfold_seekstorm --no-default-features --features native,osint,secrets` | `BUILD_RC=0`; binary `sha256 94e34fb0033a71d4fe966ad5590047e9e593f6b8938f8e0222da18be4ed3c13b` — and the rebuild from the committed source has the **same** digest |
 | the laws | `box-run <worktree> -- cargo test --locked --lib --no-default-features --features native,osint,secrets search::seekstorm` | `TEST_RC=0` — **20 passed, 0 failed** (the cell laws included) |
-| the negative controls | `box-run <worktree> -- bash tools/webfold/seekstorm_controls.sh` | `CONTROLS_RC=0` — 10 mutants, 10 named assertions reached, BASELINE GREEN → MUTANT RED → RESTORE GREEN |
+| the negative controls | `box-run <worktree> -- bash tools/webfold/seekstorm_controls.sh` | `CONTROLS_RC=0` — 11 mutants, 11 named assertions reached, BASELINE GREEN → MUTANT RED → RESTORE GREEN |
 | the run (four arms) | `webfold_seekstorm bench --corpus corpus.json --queries queries.txt --arm <arm> --out results-<arm>.json` | 2026-11-24T00:48–00:53 UTC, `n=9030` samples per arm per command |
 | the baseline (four reference engines) | `COMMANDS="TOP_10 TOP_10_COUNT COUNT" ENGINES="tantivy-0.25 lucene-10.3.0-bp seekstorm-1.0.0 iotadb-planner" make bench` | 2026-11-24T00:55–01:02 UTC, the same corpus (`sha256 0a1d5344…`), the same queries (`sha256 f6582fb8…`), the same host |
 | the host | — | `nervous-system-twn`, AMD Ryzen 7 5700X, 8 cores, 71 GB; load 5.58 at the harness run and 5.97 at the baseline run — **the box was busy, so the speed numbers are a loaded-machine sample, not an idle-machine one** |
