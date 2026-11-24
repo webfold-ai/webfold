@@ -1,5 +1,7 @@
 //! Text alternatives of images, SVG graphics, objects and frames, and the document title.
 
+use super::helpers::{elements_with_generated_text, referenced_elements};
+use crate::a11y::NameSource;
 use crate::lighthouse::axe::aria::roles;
 use crate::lighthouse::axe::aria::support::{
     attr_nonblank, elements, explicit_name, is_presentational, node, role_attr, screen_hidden, tag,
@@ -39,6 +41,71 @@ pub(crate) fn image_alt(cx: &AxeCx<'_>) -> Outcome {
                 "The image has no alt attribute; add alt text that describes it, or alt=\"\" if it is decorative.",
             )),
         }
+    }
+    t.finish()
+}
+
+/// `role-img-alt`: an element with `role="img"` or `role="image"` needs alternative text.
+///
+/// The facts this rule reads are the `role` attribute, the element's tag and namespace, and the
+/// three naming routes axe accepts (`aria-label`, an `aria-labelledby` that resolves to text,
+/// and a `title`). All of them are computable, so the rule is undecided only when the name may
+/// come from text CSS generates on an `aria-labelledby` reference, which webfold cannot compute.
+pub(crate) fn role_img_alt(cx: &AxeCx<'_>) -> Outcome {
+    let names = Names::new(cx);
+    let nc = names.computer();
+    let generated = elements_with_generated_text(cx.doc, cx.sheet);
+    let mut t = Tally::default();
+    for el in elements(cx.doc) {
+        let Some(e) = cx.doc.elements.get(el) else {
+            continue;
+        };
+        let raw = e.attr("role").unwrap_or("");
+        if !raw
+            .split_whitespace()
+            .any(|tok| tok == "img" || tok == "image")
+        {
+            continue;
+        }
+        // axe's selector: `:is([role='img'], [role='image']):not(img, area, input, object)`.
+        if matches!(
+            tag(cx.doc, el).as_str(),
+            "img" | "area" | "input" | "object"
+        ) {
+            continue;
+        }
+        // axe's `html-namespace-matches`: an SVG element is out of the rule.
+        if e.namespace_uri.as_deref() == Some(crate::dom::SVG_NS) {
+            continue;
+        }
+        if screen_hidden(&nc, cx.doc, el) {
+            continue;
+        }
+        t.select();
+        let named = matches!(
+            nc.name_source(el).source,
+            NameSource::AriaLabel | NameSource::LabelledBy | NameSource::Title
+        );
+        if named {
+            continue;
+        }
+        // The name may be text CSS generates on an `aria-labelledby` reference.
+        if referenced_elements(cx.doc, el)
+            .iter()
+            .any(|r| generated.contains(r))
+        {
+            t.review(node(
+                cx.doc,
+                el,
+                "The element's name may be text that CSS generates, which webfold cannot compute; whether it has alternative text cannot be decided.",
+            ));
+            continue;
+        }
+        t.fail(node(
+            cx.doc,
+            el,
+            "The element with role \"img\" has no alternative text; add an aria-label, an aria-labelledby or a title.",
+        ));
     }
     t.finish()
 }

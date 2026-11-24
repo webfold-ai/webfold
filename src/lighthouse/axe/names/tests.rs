@@ -2,8 +2,23 @@
 //! markup with a name, and is not applicable where the page has nothing for it to select.
 
 use super::RULES;
-use crate::lighthouse::axe::aria::support::test_util::{assert_violation, find, run};
-use crate::lighthouse::axe::Outcome;
+use crate::lighthouse::axe::aria::support::test_util::{assert_violation, doc, find, run};
+use crate::lighthouse::axe::{AxeCx, Outcome, RuleDef};
+
+/// Run `rule` against `html`, with the page's `<style>` elements as the author stylesheet — the
+/// rules that read the cascade need it.
+fn run_with_css(rule: &RuleDef, html: &str) -> Outcome {
+    let d = doc(html);
+    let sheet = crate::css::collect_stylesheet(&d);
+    let cx = AxeCx {
+        doc: &d,
+        sheet: &sheet,
+        rects: &[],
+        viewport_width: 1350,
+        viewport_height: 940,
+    };
+    (rule.check)(&cx)
+}
 
 /// One test per rule: the failing HTML (with its node count), the passing HTML, and the HTML with
 /// nothing to select.
@@ -98,6 +113,22 @@ rule_cases! {
         fail = r#"<div role="treeitem"></div>"#, nodes = 1,
         pass = r#"<div role="treeitem">Docs</div>"#,
         na = "<p>x</p>";
+    label_title_only: "label-title-only",
+        fail = r#"<input type="text" title="Label">"#, nodes = 1,
+        pass = r#"<label for="a">Name</label><input id="a" title="Label">"#,
+        na = "<p>x</p>";
+    nested_interactive: "nested-interactive",
+        fail = r#"<button><a href="/x">link</a></button>"#, nodes = 1,
+        pass = r#"<button>Press</button>"#,
+        na = "<p>x</p>";
+    role_img_alt: "role-img-alt",
+        fail = r#"<div role="img"></div>"#, nodes = 1,
+        pass = r#"<div role="img" aria-label="Chart"></div>"#,
+        na = "<p>x</p>";
+    summary_name: "summary-name",
+        fail = r#"<details><summary></summary></details>"#, nodes = 1,
+        pass = r#"<details><summary>More</summary></details>"#,
+        na = "<p>x</p>";
 }
 
 #[test]
@@ -188,5 +219,72 @@ fn label_with_a_hidden_label_has_no_name() {
     assert_violation(
         &run(rule, r#"<label for="e" hidden>Email</label><input id="e">"#),
         1,
+    );
+}
+
+// ── the undecided cases: the facts these rules need that webfold cannot compute ──────────
+
+#[test]
+fn label_title_only_is_undecided_when_the_label_may_be_generated_text() {
+    let rule = find(RULES, "label-title-only");
+    let out = run_with_css(
+        rule,
+        r#"<style>label::before{content:"Name"}</style><label for="a"></label><input id="a" title="Label">"#,
+    );
+    assert!(
+        matches!(out, Outcome::Incomplete(ref n) if n.len() == 1),
+        "got {out:?}"
+    );
+}
+
+#[test]
+fn label_title_only_is_undecided_when_the_label_may_be_off_screen() {
+    let rule = find(RULES, "label-title-only");
+    let out = run_with_css(
+        rule,
+        r#"<style>#x{position:absolute;left:-9999px}</style><span id="x">Name</span><input aria-labelledby="x" title="Label">"#,
+    );
+    assert!(
+        matches!(out, Outcome::Incomplete(ref n) if n.len() == 1),
+        "got {out:?}"
+    );
+}
+
+#[test]
+fn nested_interactive_is_undecided_for_a_descendant_with_a_negative_tabindex() {
+    let rule = find(RULES, "nested-interactive");
+    let out = run(
+        rule,
+        r#"<button><a href="/x" tabindex="-1">link</a></button>"#,
+    );
+    assert!(
+        matches!(out, Outcome::Incomplete(ref n) if n.len() == 1),
+        "got {out:?}"
+    );
+}
+
+#[test]
+fn role_img_alt_is_undecided_when_the_name_may_be_generated_text() {
+    let rule = find(RULES, "role-img-alt");
+    let out = run_with_css(
+        rule,
+        r#"<style>#x::before{content:"Chart"}</style><span id="x"></span><div role="img" aria-labelledby="x"></div>"#,
+    );
+    assert!(
+        matches!(out, Outcome::Incomplete(ref n) if n.len() == 1),
+        "got {out:?}"
+    );
+}
+
+#[test]
+fn summary_name_is_undecided_when_the_text_may_be_generated_text() {
+    let rule = find(RULES, "summary-name");
+    let out = run_with_css(
+        rule,
+        r#"<style>summary::before{content:"More"}</style><details><summary></summary></details>"#,
+    );
+    assert!(
+        matches!(out, Outcome::Incomplete(ref n) if n.len() == 1),
+        "got {out:?}"
     );
 }
