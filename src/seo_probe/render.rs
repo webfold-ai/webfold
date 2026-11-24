@@ -13,12 +13,20 @@ use crate::dom::{ChildRef, Document, Element};
 use crate::fetch::FetchOptions;
 use crate::seo::SeoAnalysis;
 use crate::seo_audit::CrawledPage;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::Instant;
 
 /// Script budget for one page's document and its scripts, in milliseconds.
 const SCRIPT_BUDGET_MS: u64 = 3000;
+/// The external scripts fetched once per audit, keyed by URL.
+///
+/// The same script is named by many pages of one site: one key seen many times. It is fetched
+/// once and the response shared, which is the count language model's fold over the script URLs.
+/// Without it, a 120-page site fetches its one script 29 times -- once per rendered page -- and
+/// pays for it again on every audit.
+type ScriptCache = HashMap<String, (u16, Vec<u8>)>;
+
 /// External scripts fetched per page.
 const MAX_EXTERNAL_SCRIPTS: usize = 30;
 /// Largest external script body that is inlined, in bytes.
@@ -117,6 +125,7 @@ pub struct RenderFacts {
 /// entry whose `error` reads `not rendered: <reason>`. With `options.render` false, no page is rendered.
 pub fn collect(cx: &ProbeCx<'_>, pages: &[CrawledPage]) -> Vec<RenderFacts> {
     let mut out = Vec::with_capacity(pages.len());
+    let mut scripts: ScriptCache = ScriptCache::default();
     let mut rendered = 0usize;
     for page in pages {
         if !cx.options.render {
@@ -132,7 +141,7 @@ pub fn collect(cx: &ProbeCx<'_>, pages: &[CrawledPage]) -> Vec<RenderFacts> {
             continue;
         }
         rendered += 1;
-        let facts = match catch_unwind(AssertUnwindSafe(|| render_page(cx, page))) {
+        let facts = match catch_unwind(AssertUnwindSafe(|| render_page(cx, page, &mut scripts))) {
             Ok(facts) => facts,
             Err(_) => RenderFacts {
                 error: Some("engine panicked while rendering this page".to_string()),
@@ -152,7 +161,7 @@ fn not_rendered(reason: &str) -> RenderFacts {
 }
 
 /// Fetch, inline and run one page. Returns facts; never panics on its own (the caller catches engine panics).
-fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
+fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage, scripts: &mut ScriptCache) -> RenderFacts {
     let mut facts = RenderFacts::default();
     let base = page.url.as_str();
 
@@ -197,34 +206,38 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage) -> RenderFacts {
                     continue;
                 };
                 fetched += 1;
-                match cx
-                    .rt
-                    .block_on(cx.backend.fetch(&abs, &FetchOptions::default()))
-                {
-                    Err(_) => {
-                        facts.external_scripts.push(ScriptFact {
-                            url: abs.clone(),
-                            bytes: 0,
-                            status: 0,
-                            inlined: false,
-                        });
-                        facts.failed_scripts.push((abs, 0));
+                // One fetch per URL for the whole audit: the cache is keyed by the script's
+                // absolute URL, and the response is shared by every page that names it.
+                let (status, body) = match scripts.get(&abs) {
+                    Some(hit) => hit.clone(),
+                    None => {
+                        let hit = match cx
+                            .rt
+                            .block_on(cx.backend.fetch(&abs, &FetchOptions::default()))
+                        {
+                            Ok(resp) => (resp.status, resp.body),
+                            Err(_) => (0, Vec::new()),
+                        };
+                        scripts.insert(abs.clone(), hit.clone());
+                        hit
                     }
-                    Ok(resp) => {
-                        let bytes = resp.body.len();
+                };
+                {
+                    {
+                        let bytes = body.len();
                         let mut fact = ScriptFact {
                             url: abs.clone(),
                             bytes,
-                            status: resp.status,
+                            status,
                             inlined: false,
                         };
-                        if !(200..300).contains(&resp.status) {
-                            facts.failed_scripts.push((abs, resp.status));
+                        if !(200..300).contains(&status) {
+                            facts.failed_scripts.push((abs, status));
                             facts.external_scripts.push(fact);
                             continue;
                         }
                         if bytes <= MAX_SCRIPT_BYTES {
-                            let text = String::from_utf8_lossy(&resp.body).into_owned();
+                            let text = String::from_utf8_lossy(&body).into_owned();
                             if !text.to_ascii_lowercase().contains("</script") {
                                 // Rewrite the element without its src, with the fetched text as its body.
                                 replacements.push((
