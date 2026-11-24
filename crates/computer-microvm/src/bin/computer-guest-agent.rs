@@ -27,7 +27,11 @@ fn dev_mode(args: &[String]) -> ExitCode {
     let mut socket_dir = None;
     let mut home = None;
     let mut tmp = None;
-    let mut xvfb = PathBuf::from("Xvfb");
+    // The same override computer-display honours: a server outside /usr/bin (nix, a container, a
+    // pinned toolchain) is named once, and every launcher agrees on it.
+    let mut xvfb = std::env::var_os("WEBFOLD_XVFB")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("Xvfb"));
     let mut drop_to = None;
     let mut net_dir = PathBuf::from("/sys/class/net");
     let mut die_with_parent: Option<u32> = None;

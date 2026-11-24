@@ -165,14 +165,14 @@ fn built_bin(name: &str, package: &str, features: &[&str]) -> PathBuf {
     let exe = std::env::current_exe().unwrap();
     let dir = exe.parent().unwrap().parent().unwrap();
     let p = dir.join(name);
-    if !p.exists() {
-        let mut cmd = std::process::Command::new(env!("CARGO"));
-        cmd.args(["build", "-p", package, "--bin", name]);
-        for f in features {
-            cmd.args(["--features", f]);
-        }
-        assert!(cmd.status().unwrap().success(), "cannot build {name}");
+    // Always ask cargo, never trust that an existing binary matches the source: a stale one makes the
+    // test pass or fail on code that is no longer in the tree, silently. Cargo is a no-op when fresh.
+    let mut cmd = std::process::Command::new(env!("CARGO"));
+    cmd.args(["build", "-p", package, "--bin", name]);
+    for f in features {
+        cmd.args(["--features", f]);
     }
+    assert!(cmd.status().unwrap().success(), "cannot build {name}");
     p
 }
 
@@ -180,12 +180,21 @@ fn write_wrapper(dir: &Path, agent: &Path, fake: &Path) -> PathBuf {
     let fault = dir.join("fault");
     std::fs::create_dir_all(&fault).unwrap();
     let p = dir.join("fake-firecracker.sh");
+    // The VMM is spawned with a cleared environment, so this script is how a value reaches it — the
+    // same way FAKE_VMM_AGENT and FAKE_VMM_FAULT_DIR do. The guest's display needs an Xvfb that may
+    // live outside /usr/bin (nix, a container, a pinned toolchain); WEBFOLD_XVFB names it, and the
+    // fake guest forwards it to the agent. Exported only when set, so the default stays the default.
+    let xvfb = match std::env::var("WEBFOLD_XVFB") {
+        Ok(p) if !p.is_empty() => format!("export WEBFOLD_XVFB='{p}'\n"),
+        _ => String::new(),
+    };
     std::fs::write(
         &p,
         format!(
-            "#!/bin/sh\nexport FAKE_VMM_AGENT='{}'\nexport FAKE_VMM_FAULT_DIR='{}'\nexec '{}' firecracker \"$@\"\n",
+            "#!/bin/sh\nexport FAKE_VMM_AGENT='{}'\nexport FAKE_VMM_FAULT_DIR='{}'\n{}exec '{}' firecracker \"$@\"\n",
             agent.display(),
             fault.display(),
+            xvfb,
             fake.display()
         ),
     )
@@ -198,7 +207,8 @@ fn write_wrapper(dir: &Path, agent: &Path, fake: &Path) -> PathBuf {
 async fn the_microvm_tier_runs_the_gateway_scenario_against_the_fake_vmm_and_says_so() {
     let agent = built_bin("computer-guest-agent", "computer-microvm", &[]);
     let fake = built_bin("fake-vmm", "computer-microvm", &["test-support"]);
-    let guest_probe = built_bin("guest-probe", "computer-microvm", &[]);
+    // guest-probe declares required-features = ["test-support"] in computer-microvm’s manifest.
+    let guest_probe = built_bin("guest-probe", "computer-microvm", &["test-support"]);
     let dir = tempfile::Builder::new()
         .prefix("tcmv")
         .tempdir_in("/tmp")
