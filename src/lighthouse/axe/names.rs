@@ -279,7 +279,6 @@ pub const RULES: &[RuleDef] = &[
             "EN-9.2.5.3",
             "RGAAv4",
             "RGAA-6.1.5",
-            "experimental",
         ],
         check: aria_roles::label_content_name_mismatch,
     },
