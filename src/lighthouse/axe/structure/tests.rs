@@ -8,7 +8,8 @@ use super::util::leading_int;
 use super::RULES;
 use crate::css::parse_stylesheet;
 use crate::headless::build_dom_tree;
-use crate::lighthouse::axe::{AxeCx, Outcome};
+use crate::layout::ElementRect;
+use crate::lighthouse::axe::{AxeCx, Outcome, RuleDef};
 
 /// Wrap a fragment in a full document, as a real page is: the parser keeps only one top-level
 /// element of a bare fragment.
@@ -20,21 +21,43 @@ fn page(html: &str) -> String {
     }
 }
 
-fn run(id: &str, html: &str) -> Outcome {
+/// The rule with id `id` from `rules`.
+fn find<'a>(rules: &'a [RuleDef], id: &str) -> &'a RuleDef {
+    rules
+        .iter()
+        .find(|r| r.id == id)
+        .unwrap_or_else(|| panic!("no rule {id}"))
+}
+
+/// Run one rule over a page, with a stylesheet and with the boxes the rules that measure
+/// something are given.
+fn run_rule(
+    rule: &RuleDef,
+    html: &str,
+    css: &str,
+    boxes: &[(&str, i64, i64, i64, i64)],
+) -> Outcome {
     let doc = build_dom_tree(&page(html), "https://example.test/page");
-    let sheet = parse_stylesheet("");
+    let sheet = parse_stylesheet(css);
+    let rects: Vec<ElementRect> = boxes
+        .iter()
+        .filter_map(|&(id_attr, x, y, w, h)| {
+            doc.get_element_by_id(id_attr)
+                .map(|el_idx| ElementRect { el_idx, x, y, w, h })
+        })
+        .collect();
     let cx = AxeCx {
         doc: &doc,
         sheet: &sheet,
-        rects: &[],
+        rects: &rects,
         viewport_width: 1280,
         viewport_height: 800,
     };
-    let rule = RULES
-        .iter()
-        .find(|r| r.id == id)
-        .unwrap_or_else(|| panic!("rule {id} is not registered"));
     (rule.check)(&cx)
+}
+
+fn run(id: &str, html: &str) -> Outcome {
+    run_rule(find(RULES, id), html, "", &[])
 }
 
 fn violation_count(o: &Outcome) -> usize {
@@ -76,6 +99,67 @@ fn assert_incomplete(id: &str, html: &str) {
     );
 }
 
+/// One test per rule: the failing HTML (with its node count), the undecided HTML, the passing
+/// HTML, and the HTML with nothing to select.
+///
+/// A dash (`"-"`) in a slot means the rule has no such case: a rule that can only fail has no
+/// passing page, a rule that always selects something has no page it does not apply to, and a
+/// rule whose facts are always computable has no undecided page.
+macro_rules! rule_cases {
+    ($(
+        $test:ident : $id:literal,
+        kind = $kind:ident,
+        fail = $fail:literal,
+        nodes = $n:literal,
+        css = $css:literal,
+        boxes = [$($box:expr),*],
+        undecided = $und:literal,
+        undecided_css = $ucss:literal,
+        undecided_boxes = [$($ubox:expr),*],
+        pass = $pass:literal,
+        pass_css = $pcss:literal,
+        pass_boxes = [$($pbox:expr),*],
+        na = $na:literal;
+    )*) => {
+        $(
+            #[test]
+            fn $test() {
+                let rule = find(RULES, $id);
+                let out = run_rule(rule, $fail, $css, &[$($box,)*]);
+                match stringify!($kind) {
+                    "violation" => match &out {
+                        Outcome::Violation(nodes) => assert_eq!(nodes.len(), $n, "{nodes:?}"),
+                        other => panic!("{} should be a violation, got {other:?}", $id),
+                    },
+                    "review" => match &out {
+                        Outcome::Incomplete(nodes) => assert_eq!(nodes.len(), $n, "{nodes:?}"),
+                        other => panic!("{} should be a review, got {other:?}", $id),
+                    },
+                    other => panic!("unknown kind {other}"),
+                }
+                if $und != "-" {
+                    let out = run_rule(rule, $und, $ucss, &[$($ubox,)*]);
+                    assert!(
+                        matches!(out, Outcome::Incomplete(ref nodes) if !nodes.is_empty()),
+                        "{} should be undecided, got {out:?}", $id
+                    );
+                }
+                if $pass != "-" {
+                    let out = run_rule(rule, $pass, $pcss, &[$($pbox,)*]);
+                    assert!(matches!(out, Outcome::Pass), "{} should pass, got {out:?}", $id);
+                }
+                if $na != "-" {
+                    let out = run_rule(rule, $na, "", &[]);
+                    assert!(
+                        matches!(out, Outcome::NotApplicable),
+                        "{} should be not applicable, got {out:?}", $id
+                    );
+                }
+            }
+        )*
+    };
+}
+
 #[test]
 fn every_structure_rule_is_registered_once() {
     let ids: Vec<&str> = RULES.iter().map(|r| r.id).collect();
@@ -103,10 +187,33 @@ fn every_structure_rule_is_registered_once() {
         "autocomplete-valid",
         "meta-refresh",
         "meta-viewport",
+        "duplicate-id",
+        "duplicate-id-active",
+        "empty-table-header",
+        "focus-order-semantics",
+        "frame-focusable-content",
+        "frame-tested",
+        "frame-title-unique",
+        "hidden-content",
+        "landmark-banner-is-top-level",
+        "landmark-complementary-is-top-level",
+        "landmark-contentinfo-is-top-level",
+        "landmark-main-is-top-level",
+        "landmark-no-duplicate-banner",
+        "landmark-no-duplicate-contentinfo",
+        "landmark-no-duplicate-main",
+        "landmark-unique",
+        "meta-refresh-no-exceptions",
+        "meta-viewport-large",
+        "page-has-heading-one",
+        "p-as-heading",
+        "region",
+        "scope-attr-valid",
+        "scrollable-region-focusable",
     ] {
         assert_eq!(ids.iter().filter(|&&i| i == id).count(), 1, "rule {id}");
     }
-    assert_eq!(ids.len(), 23);
+    assert_eq!(ids.len(), 46);
 }
 
 // ── lists ───────────────────────────────────────────────────────────────────────────────
@@ -621,4 +728,262 @@ fn leading_int_reads_the_prefix_like_parse_int() {
     assert_eq!(leading_int("  -3"), Some(-3));
     assert_eq!(leading_int("+7"), Some(7));
     assert_eq!(leading_int("x1"), None);
+}
+
+// ── the twenty-three structure rules of axe-core 4.14.0 this group owns ───────────────────
+
+rule_cases! {
+    // ── the document's ids ──
+    duplicate_id: "duplicate-id",
+        kind = violation,
+        fail = r#"<div id="a">x</div><span id="a">y</span>"#, nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = r#"<div id="a">x</div>"#,
+        pass_css = "", pass_boxes = [],
+        na = r#"<div id="a">x</div><div aria-labelledby="a">y</div>"#;
+    duplicate_id_active: "duplicate-id-active",
+        kind = violation,
+        fail = r#"<button id="a">x</button><span id="a">y</span>"#, nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = r#"<button id="a">x</button>"#,
+        pass_css = "", pass_boxes = [],
+        na = r#"<div id="a">x</div>"#;
+
+    // ── tables ──
+    empty_table_header: "empty-table-header",
+        kind = violation,
+        fail = "<table><tr><th></th><td>x</td></tr></table>", nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = "<table><tr><th>Name</th><td>x</td></tr></table>",
+        pass_css = "", pass_boxes = [],
+        na = "<p>x</p>";
+    scope_attr_valid: "scope-attr-valid",
+        kind = violation,
+        fail = r#"<table><tr><th scope="bogus">x</th></tr></table>"#, nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = r#"<table><tr><th scope="col">x</th></tr></table>"#,
+        pass_css = "", pass_boxes = [],
+        na = "<p>x</p>";
+
+    // ── the keyboard ──
+    focus_order_semantics: "focus-order-semantics",
+        kind = violation,
+        fail = r#"<div tabindex="0">x</div>"#, nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = r#"<div tabindex="0" role="button">x</div>"#,
+        pass_css = "", pass_boxes = [],
+        na = "<div>x</div>";
+    scrollable_region_focusable: "scrollable-region-focusable",
+        kind = violation,
+        fail = r#"<div id="scroller" style="overflow:auto;height:50px"><p id="inner">Long text that does not fit</p></div>"#,
+        nodes = 1,
+        css = "", boxes = [("scroller", 0, 0, 100, 50), ("inner", 0, 0, 100, 80)],
+        undecided = r#"<div id="scroller" style="overflow:auto;height:50px"><p id="inner">Long text that does not fit</p></div>"#,
+        undecided_css = "", undecided_boxes = [],
+        pass = r#"<div id="scroller" style="overflow:auto;height:50px"><button id="inner">x</button></div>"#,
+        pass_css = "", pass_boxes = [("scroller", 0, 0, 100, 50), ("inner", 0, 0, 100, 80)],
+        na = "<p>x</p>";
+
+    // ── the frames ──
+    frame_focusable_content: "frame-focusable-content",
+        kind = review,
+        fail = r#"<iframe src="frame.html" title="a"></iframe>"#, nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = "-", pass_css = "", pass_boxes = [],
+        na = "<p>x</p>";
+    frame_tested: "frame-tested",
+        kind = review,
+        fail = r#"<iframe src="frame.html" title="a"></iframe>"#, nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = "-", pass_css = "", pass_boxes = [],
+        na = "<p>x</p>";
+    frame_title_unique: "frame-title-unique",
+        kind = review,
+        fail = r#"<iframe src="a.html" title="same"></iframe><iframe src="b.html" title="same"></iframe>"#,
+        nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = r#"<iframe src="a.html" title="one"></iframe><iframe src="b.html" title="two"></iframe>"#,
+        pass_css = "", pass_boxes = [],
+        na = "<p>x</p>";
+
+    // ── the content the audit could not see ──
+    hidden_content: "hidden-content",
+        kind = review,
+        fail = r#"<div style="display:none">hidden text</div>"#, nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = "<p>visible text</p>",
+        pass_css = "", pass_boxes = [],
+        na = "-";
+
+    // ── the landmarks ──
+    landmark_banner_is_top_level: "landmark-banner-is-top-level",
+        kind = violation,
+        fail = r#"<div role="banner"><header>x</header></div>"#, nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = "<header>x</header>",
+        pass_css = "", pass_boxes = [],
+        na = "<p>x</p>";
+    landmark_complementary_is_top_level: "landmark-complementary-is-top-level",
+        kind = violation,
+        fail = r#"<div role="complementary"><aside>x</aside></div>"#, nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = "<main><aside>x</aside></main>",
+        pass_css = "", pass_boxes = [],
+        na = "<p>x</p>";
+    landmark_contentinfo_is_top_level: "landmark-contentinfo-is-top-level",
+        kind = violation,
+        fail = r#"<div role="contentinfo"><footer>x</footer></div>"#, nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = "<footer>x</footer>",
+        pass_css = "", pass_boxes = [],
+        na = "<p>x</p>";
+    landmark_main_is_top_level: "landmark-main-is-top-level",
+        kind = violation,
+        fail = r#"<div role="main"><main>x</main></div>"#, nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = "<main>x</main>",
+        pass_css = "", pass_boxes = [],
+        na = "<p>x</p>";
+    landmark_no_duplicate_banner: "landmark-no-duplicate-banner",
+        kind = violation,
+        fail = "<header>a</header><header>b</header>", nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = "<header>a</header>",
+        pass_css = "", pass_boxes = [],
+        na = "<p>x</p>";
+    landmark_no_duplicate_contentinfo: "landmark-no-duplicate-contentinfo",
+        kind = violation,
+        fail = "<footer>a</footer><footer>b</footer>", nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = "<footer>a</footer>",
+        pass_css = "", pass_boxes = [],
+        na = "<p>x</p>";
+    landmark_no_duplicate_main: "landmark-no-duplicate-main",
+        kind = violation,
+        fail = "<main>a</main><main>b</main>", nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = "<main>a</main>",
+        pass_css = "", pass_boxes = [],
+        na = "<p>x</p>";
+    landmark_unique: "landmark-unique",
+        kind = violation,
+        fail = "<main>a</main><main>b</main>", nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = "<main>a</main>",
+        pass_css = "", pass_boxes = [],
+        na = "<p>x</p>";
+
+    // ── the document's meta tags ──
+    meta_refresh_no_exceptions: "meta-refresh-no-exceptions",
+        kind = violation,
+        fail = r#"<meta http-equiv="refresh" content="86400">"#, nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = r#"<meta http-equiv="refresh" content="5">"#,
+        pass_css = "", pass_boxes = [],
+        na = "<p>x</p>";
+    meta_viewport_large: "meta-viewport-large",
+        kind = violation,
+        fail = r#"<meta name="viewport" content="maximum-scale=4">"#, nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = r#"<meta name="viewport" content="maximum-scale=10">"#,
+        pass_css = "", pass_boxes = [],
+        na = "<p>x</p>";
+
+    // ── the headings ──
+    page_has_heading_one: "page-has-heading-one",
+        kind = violation,
+        fail = "<p>no heading</p>", nodes = 1,
+        css = "", boxes = [],
+        undecided = r#"<iframe src="frame.html" title="a"></iframe>"#,
+        undecided_css = "", undecided_boxes = [],
+        pass = "<h1>Title</h1>",
+        pass_css = "", pass_boxes = [],
+        na = "-";
+    p_as_heading: "p-as-heading",
+        kind = violation,
+        fail = r#"<p style="font-size:24px;font-weight:bold">Short</p><p>Some longer text here</p>"#,
+        nodes = 1,
+        css = "", boxes = [],
+        undecided = r#"<blockquote><p style="font-size:24px;font-weight:bold">Short</p><p>Some longer text here</p></blockquote>"#,
+        undecided_css = "", undecided_boxes = [],
+        pass = "<p>Some longer text here</p><p>Short</p>",
+        pass_css = "", pass_boxes = [],
+        na = "<p>Only one paragraph</p>";
+
+    // ── the regions ──
+    region: "region",
+        kind = violation,
+        fail = "<p>loose text</p>", nodes = 1,
+        css = "", boxes = [],
+        undecided = "-", undecided_css = "", undecided_boxes = [],
+        pass = "<main><p>text</p></main>",
+        pass_css = "", pass_boxes = [],
+        na = "";
+}
+
+// ── the corners of the twenty-three rules ────────────────────────────────────────────────
+
+#[test]
+fn scope_attr_valid_reports_a_scope_on_a_data_cell() {
+    assert_violation(
+        "scope-attr-valid",
+        r#"<table><tr><td scope="row">x</td></tr></table>"#,
+    );
+}
+
+#[test]
+fn landmark_unique_accepts_two_landmarks_with_names_of_their_own() {
+    assert_pass(
+        "landmark-unique",
+        r#"<main aria-label="one">a</main><main aria-label="two">b</main>"#,
+    );
+}
+
+#[test]
+fn landmark_unique_reports_two_landmarks_with_the_same_name() {
+    assert_violation(
+        "landmark-unique",
+        r#"<nav aria-label="menu">a</nav><nav aria-label="menu">b</nav>"#,
+    );
+}
+
+#[test]
+fn duplicate_id_leaves_the_focusable_ids_to_duplicate_id_active() {
+    // A focusable holder makes the id the active rule's business.
+    assert_not_applicable(
+        "duplicate-id",
+        r#"<button id="a">x</button><span id="a">y</span>"#,
+    );
+}
+
+#[test]
+fn page_has_heading_one_accepts_an_aria_level_of_one() {
+    assert_pass("page-has-heading-one", r#"<h2 aria-level="1">Title</h2>"#);
+}
+
+#[test]
+fn empty_table_header_accepts_the_alternative_text_of_an_image() {
+    assert_pass(
+        "empty-table-header",
+        r#"<table><tr><th><img src="a.png" alt="Quarter"></th></tr></table>"#,
+    );
 }

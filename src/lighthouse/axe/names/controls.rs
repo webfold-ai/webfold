@@ -1,12 +1,19 @@
 //! Names of form controls and buttons: `button`, `input` (buttons, image buttons, fields), `label`
 //! targets, `select`, and the ARIA field roles.
 
+use super::helpers::{
+    elements_with_generated_text, referenced_elements, visibility_undecidable, visible_on_screen,
+};
+use crate::a11y::{NameComputer, NameSource};
+use crate::css::StyleResolver;
+use crate::dom::Document;
 use crate::lighthouse::axe::aria::roles;
 use crate::lighthouse::axe::aria::support::{
     attr_nonblank, elements, explicit_name, is_presentational, node, role_attr, screen_hidden, tag,
     Names, Tally,
 };
 use crate::lighthouse::axe::{AxeCx, Outcome};
+use std::collections::HashSet;
 
 /// The `input` types that are buttons (their name comes from `value` or a label).
 const BUTTON_TYPES: &[&str] = &["button", "submit", "reset"];
@@ -231,6 +238,122 @@ pub(crate) fn aria_input_field_name(cx: &AxeCx<'_>) -> Outcome {
         ],
         "field",
     )
+}
+
+/// The label a form control shows, as axe reads it.
+enum ControlLabel {
+    /// The control has a label a user can see.
+    Visible,
+    /// The control has no label.
+    None,
+    /// Whether the control has a visible label cannot be decided.
+    Undecided,
+}
+
+/// The label of a form control: the text of the `aria-labelledby` reference axe can see on
+/// screen, else its `aria-label`, else the text of an associated `<label>`.
+fn control_label(
+    nc: &NameComputer<'_>,
+    styles: &StyleResolver<'_>,
+    doc: &Document,
+    el: usize,
+    generated: &HashSet<usize>,
+) -> ControlLabel {
+    match nc.name_source(el).source {
+        NameSource::AriaLabel => ControlLabel::Visible,
+        // An associated `<label>` whose text webfold can read.
+        NameSource::RelatedElement => ControlLabel::Visible,
+        NameSource::LabelledBy => {
+            // axe reads the referenced text as a label only when the reference is visible on
+            // screen; a `display:none` reference does not label the control.
+            let refs = referenced_elements(doc, el);
+            if refs.iter().any(|r| visibility_undecidable(doc, styles, *r)) {
+                return ControlLabel::Undecided;
+            }
+            if refs.iter().any(|r| visible_on_screen(doc, styles, *r)) {
+                return ControlLabel::Visible;
+            }
+            if refs.iter().any(|r| generated.contains(r)) {
+                return ControlLabel::Undecided;
+            }
+            ControlLabel::None
+        }
+        _ => {
+            // The label may be an associated `<label>` whose text CSS generates.
+            let labels = nc.labels_of(el);
+            if labels
+                .iter()
+                .any(|l| !nc.is_hidden(*l) && generated.contains(l))
+            {
+                return ControlLabel::Undecided;
+            }
+            ControlLabel::None
+        }
+    }
+}
+
+/// `label-title-only`: a form control must not be named only by its `title` attribute (or only
+/// by an `aria-describedby`): the name must be visible.
+///
+/// The facts this rule reads are the control's visible label (its `aria-labelledby` reference,
+/// its `aria-label`, or the text of an associated `<label>`), the `title` attribute and the
+/// `aria-describedby` attribute. All of them are computable from the DOM and the cascade, so the
+/// rule is undecided only when the label's text may come from CSS webfold cannot compute (a
+/// `::before`/`::after` rule on the label) or when the label may sit off screen (a clip, or a
+/// negative offset): in either case the control may have a visible label after all.
+pub(crate) fn label_title_only(cx: &AxeCx<'_>) -> Outcome {
+    let names = Names::new(cx);
+    let nc = names.computer();
+    let generated = elements_with_generated_text(cx.doc, cx.sheet);
+    let mut t = Tally::default();
+    for el in elements(cx.doc) {
+        let Some(e) = cx.doc.elements.get(el) else {
+            continue;
+        };
+        let tag_name = tag(cx.doc, el);
+        if !matches!(tag_name.as_str(), "input" | "select" | "textarea") {
+            continue;
+        }
+        // axe's `label-matches`: a hidden input and the button-like inputs are not labelled
+        // fields.
+        if tag_name == "input"
+            && matches!(
+                input_type(e).as_str(),
+                "hidden" | "image" | "button" | "submit" | "reset"
+            )
+        {
+            continue;
+        }
+        if screen_hidden(&nc, cx.doc, el) {
+            continue;
+        }
+        t.select();
+        // Only a title or a description names the control.
+        let title = attr_nonblank(e, "title").is_some() && !is_presentational(cx.doc, el);
+        let described = attr_nonblank(e, "aria-describedby").is_some();
+        match control_label(&nc, &names.styles, cx.doc, el, &generated) {
+            ControlLabel::Visible => continue,
+            ControlLabel::Undecided => {
+                if title || described {
+                    t.review(node(
+                        cx.doc,
+                        el,
+                        "The control's label may be text that CSS generates, or text webfold cannot place on screen; whether the name is visible cannot be decided.",
+                    ));
+                }
+                continue;
+            }
+            ControlLabel::None => {}
+        }
+        if title || described {
+            t.fail(node(
+                cx.doc,
+                el,
+                "The form control's name comes only from its title attribute (or from an aria-describedby); give it a visible label.",
+            ));
+        }
+    }
+    t.finish()
 }
 
 /// `aria-toggle-field-name`: a checkbox, menu item checkbox or radio, radio, switch or option

@@ -28,6 +28,13 @@ pub(super) const COLOR_CONTRAST: RuleDef = RuleDef {
     check: check_color_contrast,
 };
 
+pub(super) const COLOR_CONTRAST_ENHANCED: RuleDef = RuleDef {
+    id: "color-contrast-enhanced",
+    impact: "serious",
+    tags: &["cat.color", "wcag2aaa", "wcag146", "ACT"],
+    check: check_color_contrast_enhanced,
+};
+
 /// What the cascade says about one text element.
 enum Resolved {
     Colours { fg: Rgba, bg: Rgba, large: bool },
@@ -99,20 +106,31 @@ fn hex(c: Rgba) -> String {
 
 /// The ratio axe reports: truncated to two decimals.
 pub(super) fn ratio_of(fg: Rgba, bg: Rgba) -> f64 {
-    let r = f64::from(contrast_ratio(to_color(fg), to_color(bg)));
+    let r = raw_ratio(fg, bg);
     (r * 100.0 + 1e-6).floor() / 100.0
 }
 
-fn check_color_contrast(cx: &AxeCx<'_>) -> Outcome {
-    let view = View::new(cx);
-    let doc = cx.doc;
-    let candidates = view.visible_elements(|el| {
+/// The contrast ratio itself, as axe computes it.
+fn raw_ratio(fg: Rgba, bg: Rgba) -> f64 {
+    f64::from(contrast_ratio(to_color(fg), to_color(bg)))
+}
+
+/// The elements the contrast rules judge: the visible elements with text of their own.
+fn text_candidates(view: &View<'_>) -> Vec<usize> {
+    let doc = view.doc;
+    view.visible_elements(|el| {
         !matches!(
             tag_of(doc, el).as_str(),
             "script" | "style" | "option" | "template" | "noscript" | "title"
         ) && has_own_text(doc, el)
             && !natively_disabled(doc, el)
-    });
+    })
+}
+
+fn check_color_contrast(cx: &AxeCx<'_>) -> Outcome {
+    let view = View::new(cx);
+    let doc = cx.doc;
+    let candidates = text_candidates(&view);
     if candidates.is_empty() {
         return Outcome::NotApplicable;
     }
@@ -145,6 +163,67 @@ fn check_color_contrast(cx: &AxeCx<'_>) -> Outcome {
                     el,
                     &format!(
                         "Text colour {} on background {} has a contrast ratio of {ratio:.2}:1; this text needs at least {need:.1}:1.",
+                        hex(fg),
+                        hex(bg)
+                    ),
+                ));
+            }
+        }
+    }
+    if !violations.is_empty() {
+        verdict(violations)
+    } else {
+        undecided(unknown)
+    }
+}
+
+/// Rule `color-contrast-enhanced`.
+///
+/// The rule asks the same contrast ratio the plain rule asks, against the AAA thresholds: 7:1
+/// for normal text, 4.5:1 for large text. The facts it reads — the text colour, the colours
+/// behind it, and the size and weight of the text — are the ones the plain rule reads, so the
+/// same pages are undecided: a backdrop that is an image or a gradient, or a colour the cascade
+/// cannot parse. axe reads two facts the port does not have: the colour of a text stroke and the
+/// colour of a text shadow, either of which can make an otherwise faint text readable.
+fn check_color_contrast_enhanced(cx: &AxeCx<'_>) -> Outcome {
+    let view = View::new(cx);
+    let doc = cx.doc;
+    let candidates = text_candidates(&view);
+    if candidates.is_empty() {
+        return Outcome::NotApplicable;
+    }
+    let mut violations = Vec::new();
+    let mut unknown = Vec::new();
+    for el in candidates {
+        match resolve(&view, el) {
+            Resolved::Unknown(why) => unknown.push(node(
+                doc,
+                el,
+                &format!("The contrast cannot be decided because {why}."),
+            )),
+            Resolved::Colours { fg, bg, large } => {
+                let (expected, lowest) = if large { (4.5, 3.0) } else { (7.0, 4.5) };
+                let ratio = raw_ratio(fg, bg);
+                // axe leaves an element alone whose ratio is below the rule's own lowest
+                // threshold: the check passes for a ratio that is out of the band it judges.
+                if ratio < lowest || ratio > expected {
+                    continue;
+                }
+                // Axe leaves a one-character text undecided: a single glyph says little about its
+                // colour.
+                if text_of(doc, el, None).chars().count() == 1 {
+                    unknown.push(node(
+                        doc,
+                        el,
+                        "The contrast of a single character is too short to judge.",
+                    ));
+                    continue;
+                }
+                violations.push(node(
+                    doc,
+                    el,
+                    &format!(
+                        "Text colour {} on background {} has a contrast ratio of {ratio:.2}:1; this text needs at least {expected:.1}:1.",
                         hex(fg),
                         hex(bg)
                     ),
