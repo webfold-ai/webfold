@@ -494,7 +494,7 @@ fn pdf_legacy_override_from(
 /// `pdftoppm` nor `tesseract` is started: the native text layer is returned as it is, and a note on
 /// stderr names the pages the page rule would have sent to OCR.
 pub(super) fn pdf_to_markdown_opts(path: &str, ocr: bool) -> std::io::Result<String> {
-    if let Some(manifest) = pdf_legacy_override_from(std::env::var_os) {
+    if let Some(manifest) = pdf_legacy_override_from(|name| std::env::var_os(name)) {
         // An explicitly configured pdffold is tried first, and its failure is not the answer: the
         // native extractor below is the floor, so a missing or broken pdffold costs a note, not the
         // document.
