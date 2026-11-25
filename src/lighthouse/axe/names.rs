@@ -9,6 +9,8 @@ use super::RuleDef;
 
 mod aria_roles;
 mod controls;
+mod helpers;
+mod interactive;
 mod media;
 
 #[cfg(test)]
@@ -279,9 +281,14 @@ pub const RULES: &[RuleDef] = &[
             "EN-9.2.5.3",
             "RGAAv4",
             "RGAA-6.1.5",
-            "experimental",
         ],
         check: aria_roles::label_content_name_mismatch,
+    },
+    RuleDef {
+        id: "label-title-only",
+        impact: "serious",
+        tags: &["cat.forms", "best-practice"],
+        check: controls::label_title_only,
     },
     RuleDef {
         id: "link-name",
@@ -305,6 +312,22 @@ pub const RULES: &[RuleDef] = &[
         check: aria_roles::link_name,
     },
     RuleDef {
+        id: "nested-interactive",
+        impact: "serious",
+        tags: &[
+            "cat.keyboard",
+            "wcag2a",
+            "wcag412",
+            "TTv5",
+            "TT6.a",
+            "EN-301-549",
+            "EN-9.4.1.2",
+            "RGAAv4",
+            "RGAA-7.1.1",
+        ],
+        check: interactive::nested_interactive,
+    },
+    RuleDef {
         id: "object-alt",
         impact: "serious",
         tags: &[
@@ -319,6 +342,25 @@ pub const RULES: &[RuleDef] = &[
             "RGAA-1.1.6",
         ],
         check: media::object_alt,
+    },
+    RuleDef {
+        id: "role-img-alt",
+        impact: "serious",
+        tags: &[
+            "cat.text-alternatives",
+            "wcag2a",
+            "wcag111",
+            "section508",
+            "section508.22.a",
+            "TTv5",
+            "TT7.a",
+            "EN-301-549",
+            "EN-9.1.1.1",
+            "ACT",
+            "RGAAv4",
+            "RGAA-1.1.1",
+        ],
+        check: media::role_img_alt,
     },
     RuleDef {
         id: "select-name",
@@ -338,6 +380,22 @@ pub const RULES: &[RuleDef] = &[
             "RGAA-11.1.1",
         ],
         check: controls::select_name,
+    },
+    RuleDef {
+        id: "summary-name",
+        impact: "serious",
+        tags: &[
+            "cat.name-role-value",
+            "wcag2a",
+            "wcag412",
+            "section508",
+            "section508.22.a",
+            "TTv5",
+            "TT6.a",
+            "EN-301-549",
+            "EN-9.4.1.2",
+        ],
+        check: interactive::summary_name,
     },
     RuleDef {
         id: "svg-img-alt",

@@ -14,7 +14,13 @@ use crate::lighthouse::axe::{AxeCx, Outcome, RuleDef};
 pub(super) const TARGET_SIZE: RuleDef = RuleDef {
     id: "target-size",
     impact: "serious",
-    tags: &["cat.sensory-and-visual-cues", "wcag22aa", "wcag258"],
+    tags: &[
+        "cat.sensory-and-visual-cues",
+        "wcag22aa",
+        "wcag258",
+        "EN-301-549v4",
+        "EN-9.2.5.8",
+    ],
     check: check_target_size,
 };
 

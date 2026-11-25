@@ -1,12 +1,13 @@
-//! Rules for keyboard and landmark navigation: `accesskeys`, `bypass`, `landmark-one-main`,
-//! `skip-link` and `tabindex`.
+//! Rules for keyboard and landmark navigation: `accesskeys`, `bypass`, `focus-order-semantics`,
+//! `landmark-one-main`, `scrollable-region-focusable`, `skip-link` and `tabindex`.
 
 use super::util::{
-    all_elements, attr, has_attr, html_element, leading_int, node, node_related, tag_of, text_of,
-    undecided, verdict, View,
+    all_elements, attr, descendants, element_children, has_attr, html_element, leading_int, node,
+    node_related, tag_of, text_of, undecided, verdict, View,
 };
 use crate::css::parse_length_px;
 use crate::dom::Document;
+use crate::layout::ElementRect;
 use crate::lighthouse::axe::{AxeCx, Outcome, RuleDef};
 use std::collections::HashMap;
 
@@ -36,11 +37,43 @@ pub(super) const BYPASS: RuleDef = RuleDef {
     check: check_bypass,
 };
 
+pub(super) const FOCUS_ORDER_SEMANTICS: RuleDef = RuleDef {
+    id: "focus-order-semantics",
+    impact: "minor",
+    tags: &[
+        "cat.keyboard",
+        "best-practice",
+        "RGAAv4",
+        "RGAA-12.8.1",
+        "experimental",
+    ],
+    check: check_focus_order_semantics,
+};
+
 pub(super) const LANDMARK_ONE_MAIN: RuleDef = RuleDef {
     id: "landmark-one-main",
     impact: "moderate",
     tags: &["cat.semantics", "best-practice"],
     check: check_landmark_one_main,
+};
+
+pub(super) const SCROLLABLE_REGION_FOCUSABLE: RuleDef = RuleDef {
+    id: "scrollable-region-focusable",
+    impact: "serious",
+    tags: &[
+        "cat.keyboard",
+        "wcag2a",
+        "wcag211",
+        "wcag213",
+        "TTv5",
+        "TT4.a",
+        "EN-301-549",
+        "EN-9.2.1.1",
+        "EN-9.2.1.3",
+        "RGAAv4",
+        "RGAA-7.3.2",
+    ],
+    check: check_scrollable_region_focusable,
 };
 
 pub(super) const SKIP_LINK: RuleDef = RuleDef {
@@ -265,4 +298,259 @@ fn check_tabindex(cx: &AxeCx<'_>) -> Outcome {
         })
         .collect();
     verdict(bad)
+}
+
+// ── focus-order-semantics ───────────────────────────────────────────────────────────────
+
+/// The widget roles: the roles a keyboard user operates.
+const WIDGET_ROLES: &[&str] = &[
+    "button",
+    "checkbox",
+    "gridcell",
+    "link",
+    "menuitem",
+    "menuitemcheckbox",
+    "menuitemradio",
+    "option",
+    "progressbar",
+    "radio",
+    "scrollbar",
+    "searchbox",
+    "separator",
+    "slider",
+    "spinbutton",
+    "switch",
+    "tab",
+    "textbox",
+    "treeitem",
+];
+
+/// The composite widget roles: the roles that hold other widgets.
+const COMPOSITE_ROLES: &[&str] = &[
+    "combobox",
+    "grid",
+    "listbox",
+    "menu",
+    "menubar",
+    "radiogroup",
+    "tablist",
+    "tree",
+    "treegrid",
+];
+
+/// The roles a scrollable region may carry.
+const SCROLLABLE_ROLES: &[&str] = &[
+    "alert",
+    "alertdialog",
+    "application",
+    "article",
+    "complementary",
+    "contentinfo",
+    "dialog",
+    "form",
+    "log",
+    "main",
+    "navigation",
+    "region",
+    "status",
+    "tabpanel",
+    "tooltip",
+];
+
+/// The tags a scrollable region may be.
+const SCROLLABLE_TAGS: &[&str] = &["article", "aside", "nav", "section"];
+
+/// axe's `isNativelyFocusable`: the elements that are focusable without a `tabindex`.
+fn natively_focusable(doc: &Document, el: usize) -> bool {
+    let Some(e) = doc.elements.get(el) else {
+        return false;
+    };
+    if e.attr("disabled").is_some() || e.attr("hidden").is_some() {
+        return false;
+    }
+    match e.tag_name.to_ascii_lowercase().as_str() {
+        "a" | "area" => e.attr("href").is_some(),
+        "input" => !e
+            .attr("type")
+            .is_some_and(|t| t.eq_ignore_ascii_case("hidden")),
+        "textarea" | "select" | "summary" | "button" => true,
+        "details" => !element_children(doc, el)
+            .iter()
+            .any(|&c| tag_of(doc, c) == "summary"),
+        _ => false,
+    }
+}
+
+/// The element is in the focus order, but would not be if its `tabindex` were gone.
+fn inserted_into_focus_order(view: &View<'_>, el: usize) -> bool {
+    let Some(tabindex) = attr(view.doc, el, "tabindex").and_then(|v| leading_int(&v)) else {
+        return false;
+    };
+    tabindex > -1 && view.focusable(el) && !natively_focusable(view.doc, el)
+}
+
+/// The element's explicit role is a widget or a composite widget.
+fn has_widget_role(doc: &Document, el: usize) -> bool {
+    let Some(role) = super::util::explicit_role_strict(doc, el) else {
+        return false;
+    };
+    WIDGET_ROLES.contains(&role.as_str()) || COMPOSITE_ROLES.contains(&role.as_str())
+}
+
+/// The element's role or tag says that a scrollable region belongs there.
+fn valid_scrollable_semantics(doc: &Document, el: usize) -> bool {
+    if let Some(role) = super::util::explicit_role_strict(doc, el) {
+        if SCROLLABLE_ROLES.contains(&role.as_str()) {
+            return true;
+        }
+    }
+    SCROLLABLE_TAGS.contains(&tag_of(doc, el).as_str())
+}
+
+/// `focus-order-semantics`: an element that is in the focus order needs a role that says what
+/// it is.
+///
+/// **Facts read:** the `tabindex` attribute, whether the element is focusable, whether it is
+/// focusable without a `tabindex`, and its explicit role. All of them are in the document, so
+/// the rule has no undecided case.
+fn check_focus_order_semantics(cx: &AxeCx<'_>) -> Outcome {
+    let view = View::new(cx);
+    let doc = cx.doc;
+    let candidates: Vec<usize> = view.visible_elements(|el| {
+        matches!(
+            tag_of(doc, el).as_str(),
+            "div" | "p" | "span" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
+        ) || super::util::explicit_role(doc, el).as_deref() == Some("heading")
+    });
+    let inserted: Vec<usize> = candidates
+        .into_iter()
+        .filter(|&el| inserted_into_focus_order(&view, el))
+        .collect();
+    if inserted.is_empty() {
+        return Outcome::NotApplicable;
+    }
+    let bad = inserted
+        .into_iter()
+        .filter(|&el| !has_widget_role(doc, el) && !valid_scrollable_semantics(doc, el))
+        .map(|el| {
+            node(
+                doc,
+                el,
+                "This element is in the focus order but has no role that says what it is; give it a widget role, or a role that fits a scrollable region.",
+            )
+        })
+        .collect();
+    verdict(bad)
+}
+
+// ── scrollable-region-focusable ─────────────────────────────────────────────────────────
+
+/// What the layout says about the element's scroll.
+enum Scroll {
+    /// The content fits: the element does not scroll.
+    NoScroll,
+    /// The content does not fit: the element scrolls.
+    Scrolls,
+    /// The layout did not say.
+    Unknown,
+}
+
+/// The element may scroll: its overflow lets a scrollbar appear.
+fn could_scroll(view: &View<'_>, el: usize) -> bool {
+    let style = view.style(el);
+    // The `overflow` shorthand sets both axes; webfold's cascade does not expand it, so it is
+    // read as well as the two longhands.
+    ["overflow", "overflow-x", "overflow-y"].iter().any(|p| {
+        style
+            .get(p)
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "auto" | "scroll"))
+    })
+}
+
+/// The element scrolls when the text inside it reaches past its box.
+fn scroll_state(view: &View<'_>, el: usize, rects: &HashMap<usize, ElementRect>) -> Scroll {
+    let doc = view.doc;
+    if view.rects.is_empty() {
+        return Scroll::Unknown;
+    }
+    let Some(rect) = rects.get(&el) else {
+        return Scroll::Unknown;
+    };
+    for d in descendants(doc, el) {
+        let Some(r) = rects.get(&d) else { continue };
+        if text_of(doc, d, None).trim().is_empty() {
+            continue;
+        }
+        if r.x < rect.x
+            || r.y < rect.y
+            || r.x + r.w > rect.x + rect.w
+            || r.y + r.h > rect.y + rect.h
+        {
+            return Scroll::Scrolls;
+        }
+    }
+    Scroll::NoScroll
+}
+
+/// `scrollable-region-focusable`: a region that scrolls must be reachable with the keyboard.
+///
+/// **Facts read:** the `overflow` of the element, the boxes the layout produced for it and for
+/// the content inside it, and the focusability of the element and of its descendants. The
+/// scroll geometry itself — how much content there is against how much of it is shown — is
+/// not part of what the audit is given: when the layout did not run, the rule says so instead
+/// of passing the region.
+fn check_scrollable_region_focusable(cx: &AxeCx<'_>) -> Outcome {
+    let view = View::new(cx);
+    let doc = cx.doc;
+    let candidates: Vec<usize> = view.visible_elements(|el| {
+        !matches!(tag_of(doc, el).as_str(), "select" | "textarea") && could_scroll(&view, el)
+    });
+    if candidates.is_empty() {
+        return Outcome::NotApplicable;
+    }
+    let rects: HashMap<usize, ElementRect> = view.rects.iter().map(|r| (r.el_idx, *r)).collect();
+    let mut violations = Vec::new();
+    let mut reviews = Vec::new();
+    for el in candidates {
+        match scroll_state(&view, el, &rects) {
+            Scroll::NoScroll => {}
+            Scroll::Scrolls => {
+                let tabbable: Vec<usize> = descendants(doc, el)
+                    .into_iter()
+                    .filter(|&d| view.focusable(d))
+                    .collect();
+                if view.focusable(el) || !tabbable.is_empty() {
+                    continue;
+                }
+                let script_focusable: Vec<usize> = descendants(doc, el)
+                    .into_iter()
+                    .filter(|&d| has_attr(doc, d, "tabindex") && !view.focusable(d))
+                    .collect();
+                if !script_focusable.is_empty() {
+                    reviews.push(node_related(
+                        doc,
+                        el,
+                        "This region scrolls and holds elements that can only be given focus by script; check that the region can be scrolled with the keyboard.",
+                        &script_focusable,
+                    ));
+                } else {
+                    violations.push(node(
+                        doc,
+                        el,
+                        "This region scrolls but cannot be reached with the keyboard: it is not focusable and holds nothing focusable.",
+                    ));
+                }
+            }
+            Scroll::Unknown => reviews.push(node(
+                doc,
+                el,
+                "The layout did not produce the scroll geometry, so it cannot be told whether this region scrolls.",
+            )),
+        }
+    }
+    if !violations.is_empty() {
+        verdict(violations)
+    } else {
+        undecided(reviews)
+    }
 }

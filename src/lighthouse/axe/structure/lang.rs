@@ -72,7 +72,7 @@ pub(super) const VALID_LANG: RuleDef = RuleDef {
         "EN-9.3.1.2",
         "ACT",
         "RGAAv4",
-        "RGAA-8.7.1",
+        "RGAA-8.8.1",
     ],
     check: check_valid_lang,
 };
