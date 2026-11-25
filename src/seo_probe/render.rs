@@ -357,6 +357,16 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage, scripts: &mut ScriptCache) 
     facts
 }
 
+/// The clickable set, as one CSS selector: exactly what [`clickable_kind`] accepts.
+///
+/// This constant was lost in the SEO wave-2 merge (#216): it is referenced by the synthetic-click
+/// script, by `Candidate`'s docs and by `clickable_kind`'s contract, but it was never defined, so the
+/// crate did not compile at all. It has to stay in step with `clickable_kind`: the script clicks
+/// `matches[index]`, and `index` is the position within `clickable_candidates`, which is built from
+/// this same set in document order.
+const CLICKABLE_SELECTOR: &str =
+    "button, a[href^=\"#\"], [role=\"button\"], input[type=\"button\"], input[type=\"submit\"]";
+
 /// One element that matches the clickable selector.
 struct Candidate {
     /// Index among all matches of `CLICKABLE_SELECTOR`, in document order.

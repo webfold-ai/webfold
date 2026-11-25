@@ -463,22 +463,49 @@ pub(super) fn pdf_to_markdown(path: &str) -> std::io::Result<String> {
     pdf_to_markdown_opts(path, true)
 }
 
+/// The legacy `pdffold` override, if one was asked for explicitly.
+///
+/// `pdffold` is retired and is not on any PATH we control. Two things used to make that fatal for
+/// every PDF:
+///
+/// 1. the override was *implicit* — a `pdffold/Cargo.toml` beside the **compile-time** manifest dir
+///    counted, so whether PDFs worked depended on where and when the binary was built, and a stale
+///    sibling clone was enough to switch the whole PDF path over;
+/// 2. once switched, `superdocuments::pdf::to_markdown_with_manifest` falls through to
+///    `Command::new("pdffold")` when no override resolves, so the conversion failed with
+///    "set PDFFOLD_BIN or clone pdffold beside webfold" and the caller returned the **raw bytes**.
+///
+/// So the override is now opt-in and must be non-empty, and [`pdf_to_markdown_opts`] treats its
+/// failure as a reason to use the native extractor rather than as the end of the attempt.
+///
+/// The lookup is a parameter so the rule is testable without racing the process environment.
+fn pdf_legacy_override_from(
+    lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Option<Option<std::path::PathBuf>> {
+    let non_empty = |name: &str| lookup(name).filter(|v| !v.is_empty());
+    if non_empty("PDFFOLD_BIN").is_some() {
+        // `None` manifest: `to_markdown_with_manifest` runs PDFFOLD_BIN itself.
+        return Some(None);
+    }
+    non_empty("PDFFOLD_MANIFEST").map(|m| Some(std::path::PathBuf::from(m)))
+}
+
 /// [`pdf_to_markdown`] with OCR switchable. With `ocr` false (`webfold pdf --no-ocr`) neither
 /// `pdftoppm` nor `tesseract` is started: the native text layer is returned as it is, and a note on
 /// stderr names the pages the page rule would have sent to OCR.
 pub(super) fn pdf_to_markdown_opts(path: &str, ocr: bool) -> std::io::Result<String> {
-    let legacy_manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join("pdffold/Cargo.toml");
-    let legacy_manifest = legacy_manifest.exists().then_some(legacy_manifest);
-    if std::env::var_os("PDFFOLD_BIN").is_some()
-        || std::env::var_os("PDFFOLD_MANIFEST").is_some()
-        || legacy_manifest.is_some()
+    if let Some(manifest) = pdf_legacy_override_from(std::env::var_os) {
+        // An explicitly configured pdffold is tried first, and its failure is not the answer: the
+        // native extractor below is the floor, so a missing or broken pdffold costs a note, not the
+        // document.
+        match superdocuments::pdf::to_markdown_with_manifest(path, manifest.as_deref()) {
+            Ok(markdown) => return Ok(markdown),
+            Err(e) => eprintln!(
+                "webfold: the configured pdffold override failed ({e}); using the native PDF extractor"
+            ),
+        }
+    }
     {
-        // Preserve the old sibling-manifest discovery and explicit overrides.
-        superdocuments::pdf::to_markdown_with_manifest(path, legacy_manifest.as_deref())
-    } else {
         let file = std::fs::File::open(path)?;
         if file.metadata()?.len() > superdocuments::pdf::MAX_PDF_BYTES as u64 {
             return Err(std::io::Error::new(
@@ -583,5 +610,56 @@ pub(super) fn emit_markdown_or_chunks(
         let _ = writeln!(std::io::stdout(), "\n===== {label} =====\n{md}");
     } else {
         let _ = writeln!(std::io::stdout(), "{md}");
+    }
+}
+
+#[cfg(test)]
+mod pdf_legacy_tests {
+    use super::pdf_legacy_override_from;
+    use std::ffi::OsString;
+
+    fn look(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<OsString> {
+        move |name: &str| {
+            pairs
+                .iter()
+                .find(|(k, _)| *k == name)
+                .map(|(_, v)| OsString::from(v))
+        }
+    }
+
+    #[test]
+    fn no_override_means_the_native_extractor() {
+        assert!(pdf_legacy_override_from(look(&[])).is_none());
+    }
+
+    #[test]
+    fn empty_values_do_not_count_as_an_override() {
+        assert!(pdf_legacy_override_from(look(&[("PDFFOLD_BIN", "")])).is_none());
+        assert!(pdf_legacy_override_from(look(&[("PDFFOLD_MANIFEST", "")])).is_none());
+    }
+
+    #[test]
+    fn explicit_bin_is_an_override_with_no_manifest() {
+        let got = pdf_legacy_override_from(look(&[("PDFFOLD_BIN", "/opt/pdffold")]));
+        assert!(
+            matches!(got, Some(None)),
+            "expected an override without a manifest, got {got:?}"
+        );
+    }
+
+    #[test]
+    fn explicit_manifest_is_carried_through() {
+        let got = pdf_legacy_override_from(look(&[("PDFFOLD_MANIFEST", "/x/pdffold/Cargo.toml")]));
+        match got {
+            Some(Some(p)) => assert_eq!(p.to_string_lossy(), "/x/pdffold/Cargo.toml"),
+            other => panic!("expected a manifest override, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_sibling_pdffold_clone_is_not_an_override() {
+        // The old behaviour consulted `pdffold/Cargo.toml` beside the compile-time manifest dir.
+        // Nothing in the environment can express that any more: only the two variables do.
+        assert!(pdf_legacy_override_from(look(&[])).is_none());
     }
 }
