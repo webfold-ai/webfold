@@ -47,6 +47,8 @@ impl FixtureBackend {
                 body,
             },
             effective_url,
+            protocol: None,
+            ttfb_ms: None,
         })
     }
 }

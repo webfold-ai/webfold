@@ -54,7 +54,11 @@ fn codes_of(inputs: &SiteInputs) -> Vec<(&'static str, bool)> {
     page_checks(inputs, page, true)
         .iter()
         .map(|f| {
-            assert_eq!(f.severity, SignalSeverity::Warn, "{} is not a Warn", f.code);
+            assert!(
+                matches!(f.severity, SignalSeverity::Warn | SignalSeverity::Fail),
+                "{} is neither Warn nor Fail",
+                f.code
+            );
             (f.code, f.penalized)
         })
         .collect()
@@ -78,6 +82,7 @@ fn html_rules_fire_and_stay_quiet() {
             ("PERF_DOM_DEEP", format!("<body>{}x", "<div>".repeat(40)), "<body><div><div><p>x</p></div></div></body>".to_string()),
             ("PERF_DOM_WIDE", format!("<body><ul>{}</ul></body>", "<li>a</li>".repeat(61)), format!("<body><ul>{}</ul></body>", "<li>a</li>".repeat(60))),
             ("PERF_PAGE_WEIGHT_LARGE", big_body(310 * KB, "x"), big_body(3, "x")),
+            ("PERF_HTML_OVER_100KB", big_body(101 * KB, "x"), big_body(99 * KB, "x")),
             ("PERF_RENDER_BLOCKING_HEAD", stylesheets(4), stylesheets(2)),
             ("PERF_BLOCKING_SCRIPT_HEAD", "<head><script src=\"/a.js\"></script></head>".to_string(), "<head><script src=\"/a.js\" async></script></head>".to_string()),
             ("PERF_CSS_IMPORT_CHAIN", "<style>@import url(a.css);</style>".to_string(), "<style>/* @import url(a.css); */ a{}</style>".to_string()),
@@ -87,8 +92,8 @@ fn html_rules_fire_and_stay_quiet() {
             ("PERF_PRECONNECT_MISSING", "<body><script src=\"https://cdn.jsdelivr.net/npm/x.js\"></script></body>".to_string(), "<head><link rel=\"preconnect\" href=\"https://cdn.jsdelivr.net\"></head><body><script src=\"https://cdn.jsdelivr.net/npm/x.js\"></script></body>".to_string()),
             ("PERF_LAZY_ABOVE_FOLD", "<body><img src=\"/a.jpg\" loading=\"lazy\" width=\"800\" height=\"600\"></body>".to_string(), "<body><img src=\"/a.jpg\"></body>".to_string()),
             ("PERF_CAROUSEL_HIDDEN_EAGER", "<body><div class=\"swiper\"><div aria-hidden=\"true\"><img src=\"/s2.jpg\"></div></div></body>".to_string(), "<body><div class=\"swiper\"><div aria-hidden=\"true\"><img src=\"/s2.jpg\" loading=\"lazy\"></div></div></body>".to_string()),
-            ("PERF_LCP_NOT_PRELOADED", "<body><img src=\"/hero.jpg\" width=\"1200\" height=\"600\"></body>".to_string(), "<head><link rel=\"preload\" as=\"image\" href=\"/hero.jpg?v=2\"></head><body><img src=\"/hero.jpg\" width=\"1200\" height=\"600\"></body>".to_string()),
-            ("PERF_LCP_NOT_PRIORITIZED", "<body><img src=\"/hero.jpg\" width=\"1200\" height=\"600\"></body>".to_string(), "<body><img src=\"/hero.jpg\" width=\"1200\" height=\"600\" fetchpriority=\"high\"></body>".to_string()),
+            ("PERF_LCP_NOT_PRELOADED", "<body><img src=\"/hero.jpg\" fetchpriority=\"low\" width=\"1200\" height=\"600\"></body>".to_string(), "<head><link rel=\"preload\" as=\"image\" href=\"/hero.jpg?v=2\"></head><body><img src=\"/hero.jpg\" fetchpriority=\"low\" width=\"1200\" height=\"600\"></body>".to_string()),
+            ("PERF_LCP_NOT_PRIORITIZED", "<body><img src=\"/hero.jpg\" fetchpriority=\"low\" width=\"1200\" height=\"600\"></body>".to_string(), "<body><img src=\"/hero.jpg\" width=\"1200\" height=\"600\" fetchpriority=\"high\"></body>".to_string()),
             ("PERF_LEGACY_POLYFILL", "<body><script src=\"https://cdn.example.com/core-js@3/index.js\"></script></body>".to_string(), "<body><script src=\"/app.js\"></script></body>".to_string()),
             ("PERF_LEGACY_ES5_CODE", format!("<script>{}</script>", "function _classCallCheck(a){}\n".repeat(20)), format!("<script>{}</script>", "const a = 1;\n".repeat(60))),
             ("PERF_DUPLICATE_JS", "<script src=\"https://unpkg.com/jquery@3.6.0/dist/jquery.js\"></script><script src=\"https://unpkg.com/jquery@3.7.1/dist/jquery.js\"></script>".to_string(), "<script src=\"https://unpkg.com/jquery@3.6.0/dist/jquery.js\"></script>".to_string()),
@@ -461,17 +466,41 @@ fn font_blocks_read_family_and_display() {
 
 #[test]
 fn coverage_codes_are_listed_and_named() {
-    let mut seen = BTreeSet::new();
+    // A code may serve several incumbents, so rows are checked as pairs. Core codes are emitted
+    // outside this family and are not in CODES.
+    let mut pairs = BTreeSet::new();
+    let mut used = BTreeSet::new();
     for (incumbent, code) in COVERAGE {
-        assert!(incumbent.starts_with("seomator:") || incumbent.starts_with("squirrelscan:"));
-        assert!(seen.insert(*code), "{code} appears twice in COVERAGE");
-        assert!(CODES.contains(code), "{code} is not in CODES");
+        assert!(
+            [
+                "seomator:",
+                "squirrelscan:",
+                "rustyseo:",
+                "seosmith:",
+                "ansvisor:"
+            ]
+            .iter()
+            .any(|p| incumbent.starts_with(p)),
+            "{incumbent} has no known source prefix"
+        );
+        assert!(
+            pairs.insert((*incumbent, *code)),
+            "{incumbent} {code} appears twice"
+        );
+        used.insert(*code);
+        assert!(
+            CODES.contains(code) || crate::seo_rules::CORE_CODES.contains(code),
+            "{code} is neither in CODES nor a core code"
+        );
     }
     for code in CODES {
         assert!(
-            code.starts_with("PERF_") || code.starts_with("JS_STATIC_"),
+            code.starts_with("PERF_") || code.starts_with("JS_"),
             "{code} has the wrong prefix"
         );
+        assert!(
+            used.contains(code),
+            "{code} is in CODES but no incumbent maps to it"
+        );
     }
-    assert_eq!(seen.len(), CODES.len());
 }

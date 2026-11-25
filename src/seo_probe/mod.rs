@@ -26,7 +26,8 @@ pub struct AuditOptions {
     pub live_network: bool,
     /// Run page scripts in webfold's engine and compute layout facts.
     pub render: bool,
-    /// Pages rendered and laid out (the start page first).
+    /// Pages rendered and laid out (the start page first). The default is no cap of its own: every crawled page is
+    /// rendered, and the crawl's `max_pages` is the bound. Lower it to render only the first N pages.
     pub max_render_pages: usize,
     /// External link targets checked.
     pub max_external_links: usize,
@@ -36,6 +37,18 @@ pub struct AuditOptions {
     pub max_sitemap_urls: usize,
     /// Read-only API exposure probes (GraphQL introspection, actuator, and similar).
     pub api_probes: bool,
+    /// Path to a threat list (hosts or URLs, one per line). Read by the audit; no request is made.
+    pub threat_list: Option<String>,
+    /// Ask a model to judge the main text of up to 10 pages. Needs a configured provider.
+    pub llm_quality: bool,
+    /// Let a rendered page's own scripts send POST requests (fetch, XMLHttpRequest). Off: such a request is not sent and
+    /// the script gets a network error. On: the request is sent, guarded before the socket and without credentials.
+    /// PUT, PATCH and DELETE are never sent.
+    pub script_post: bool,
+    /// Run the work only the Lighthouse audits read: the Lighthouse viewports' layouts, the desktop
+    /// accessibility run, the final screenshots, and the per-page Lantern simulation. Off for the
+    /// plain SEO audit, which does not read them.
+    pub lighthouse: bool,
 }
 
 impl Default for AuditOptions {
@@ -43,11 +56,15 @@ impl Default for AuditOptions {
         Self {
             live_network: true,
             render: true,
-            max_render_pages: 25,
+            max_render_pages: usize::MAX,
             max_external_links: 100,
             max_assets: 300,
             max_sitemap_urls: 200,
             api_probes: true,
+            threat_list: None,
+            llm_quality: false,
+            script_post: false,
+            lighthouse: false,
         }
     }
 }

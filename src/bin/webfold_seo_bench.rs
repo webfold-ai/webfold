@@ -7,6 +7,9 @@
 //!
 //!     webfold-seo-bench <url> [--max-pages N] [--json] [--no-render] [--no-api-probes]
 //!                       [--offline-extras] [--out FILE] [--fail-under N]
+//!     webfold-seo-bench lighthouse <url> [--output json] [--form-factor mobile|desktop] ...
+//!
+//! The `lighthouse` form takes the `webfold lighthouse` arguments (see that command's help).
 
 // The audit code is shared with the CLI by path. This binary calls only `run_audit`, so the
 // rest of the module is unused here.
@@ -14,12 +17,23 @@
 #[path = "../cli/seo_audit.rs"]
 mod seo_audit;
 
+// `lighthouse` routes to the Lighthouse command, which is shared with the shipped CLI by path too.
+#[allow(dead_code)]
+#[path = "../cli/lighthouse.rs"]
+mod lighthouse_cli;
+
 use webfold::fetch::hop_guard::{set_destination_policy, DestinationPolicy};
 
 fn main() {
     // Benchmark-only: this process may reach loopback. Only this binary sets the policy.
     set_destination_policy(DestinationPolicy { loopback: true });
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("lighthouse") {
+        std::process::exit(lighthouse_cli::run(
+            &args[1..],
+            "webfold-seo-bench lighthouse",
+        ));
+    }
     std::process::exit(seo_audit::run_audit(&args, "webfold-seo-bench"));
 }
 

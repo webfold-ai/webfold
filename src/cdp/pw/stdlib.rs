@@ -878,7 +878,10 @@ impl Interp<'_> {
                 }
                 V::str(&s)
             }
-            ("Date", "now") => V::Num(self.wall_ms().floor()),
+            ("Date", "now") => {
+                self.w().clock_reads += 1;
+                V::Num(self.wall_ms().floor())
+            }
             ("Date", "parse" | "UTC") => match self.date_static(name, args)? {
                 Some(v) => v,
                 None => return Ok(None),

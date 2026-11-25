@@ -116,12 +116,7 @@ fn canonical_map(ok: &[&CrawledPage]) -> HashMap<String, String> {
 
 fn canonicals(index: &Index, ok: &[&CrawledPage], out: &mut Vec<Finding>) {
     let canon = canonical_map(ok);
-    let redirected: HashSet<String> = index
-        .link_targets
-        .iter()
-        .filter(|t| t.hops > 0)
-        .filter_map(|t| normalize(&t.url))
-        .collect();
+    let redirected = &index.redirects;
     let step = |key: &str| canon.get(key).cloned();
     let limit = index.pages.len() + 1;
     for page in ok {
@@ -165,6 +160,34 @@ fn canonicals(index: &Index, ok: &[&CrawledPage], out: &mut Vec<Finding>) {
                 Some(&page.url),
                 format!("Canonical {canon_url} is reached through a redirect"),
             );
+        }
+        // The canonical target's own answer: a crawled page, else the link scan's trace of it.
+        let status = index
+            .by_key
+            .get(&target)
+            .map(|p| p.status)
+            .or_else(|| index.traced_status.get(&target).copied());
+        if let Some(status) = status {
+            if status == 404 || status == 410 {
+                push(
+                    out,
+                    "CRAWL_CANONICAL_NOT_FOUND",
+                    SignalSeverity::Warn,
+                    true,
+                    Some(&page.url),
+                    format!("Canonical {canon_url} answers HTTP {status}"),
+                );
+            }
+            if status == 0 || status >= 400 {
+                push(
+                    out,
+                    "CRAWL_CANONICAL_ERROR",
+                    SignalSeverity::Warn,
+                    true,
+                    Some(&page.url),
+                    format!("Canonical {canon_url} answers with an error (HTTP {status})"),
+                );
+            }
         }
         if walks_back(&own, &step, limit) {
             push(

@@ -282,6 +282,9 @@ impl Interp<'_> {
 
     pub(super) fn layout(&mut self) -> &(Vec<ElementRect>, (i64, i64)) {
         if self.layout.is_none() {
+            // A layout computed here is one that code asked for while layout was out of date. It is counted and timed
+            // so a collector can report forced synchronous layouts (see `perf_timeline::forced_layouts`).
+            let began = std::time::Instant::now();
             let (vw, vh) = self.env.viewport;
             let media = self.env.media;
             let computed = self
@@ -291,6 +294,10 @@ impl Interp<'_> {
                     crate::cdp::dom::rich_layout(&d, vw, vh)
                 })
                 .unwrap_or_default();
+            let took_ms = began.elapsed().as_secs_f64() * 1000.0;
+            let w = self.w();
+            w.forced_layouts += 1;
+            w.forced_layout_ms += took_ms;
             self.layout = Some(computed);
         }
         self.layout.get_or_insert_with(Default::default)
@@ -837,7 +844,12 @@ impl Interp<'_> {
                 .map_or(V::Undef, |v| V::str(&v))),
             Host::History => self.history_get(this, key),
             Host::Performance => Ok(match key {
-                "now" => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from("now")))),
+                // A replacement the page assigned (see `host_set`) is what it reads back.
+                // The original is bound under its own name, so a replacement that calls it does not call itself.
+                "now" => match self.get_expando(&super::world::Tgt::Window, "%perf_now") {
+                    Some(f) => f,
+                    None => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from("%now")))),
+                },
                 "timeOrigin" => V::Num(self.wall_ms() - self.w().now()),
                 "timing" | "navigation" => V::object(vec![]),
                 _ => V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))),
@@ -1375,6 +1387,12 @@ impl Interp<'_> {
                 Ok(())
             }
             Host::Style(i) => self.style_set(*i, key, v),
+            // `performance.now` is an ordinary writable property in a browser, so a page (or a collector's prelude)
+            // may replace it. The replacement is kept as an internal expando; reads return it.
+            Host::Performance if key == "now" => {
+                self.set_expando(super::world::Tgt::Window, "%perf_now", v);
+                Ok(())
+            }
             Host::TextNode(t) if matches!(key, "data" | "nodeValue" | "textContent") => {
                 let s = if v.is_nullish() {
                     String::new()

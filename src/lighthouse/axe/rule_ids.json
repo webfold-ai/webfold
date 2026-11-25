@@ -1,0 +1,646 @@
+{
+  "provenance": {
+    "source": "axe-core",
+    "version": "4.14.0",
+    "tag": "v4.14.0",
+    "repository": "https://github.com/dequelabs/axe-core",
+    "rule_descriptors": "lib/rules/<file>.json",
+    "lighthouse": "Lighthouse 13.6.0 depends on axe-core 4.14.0",
+    "generated_by": "scripts/axe_rule_list.py",
+    "order": "the order axe's build enumerates lib/rules: the descriptor files by file name",
+    "note": "Generated file. Do not edit by hand: run scripts/axe_rule_list.py <axe-core checkout>."
+  },
+  "count": 105,
+  "rules": [
+    {
+      "id": "accesskeys",
+      "impact": "serious",
+      "tags": ["cat.keyboard", "best-practice"],
+      "source": "lib/rules/accesskeys.json"
+    },
+    {
+      "id": "area-alt",
+      "impact": "critical",
+      "tags": ["cat.text-alternatives", "wcag2a", "wcag244", "wcag412", "section508", "section508.22.a", "TTv5", "TT6.a", "EN-301-549", "EN-9.2.4.4", "EN-9.4.1.2", "ACT", "RGAAv4", "RGAA-1.1.2"],
+      "source": "lib/rules/area-alt.json"
+    },
+    {
+      "id": "aria-allowed-attr",
+      "impact": "critical",
+      "tags": ["cat.aria", "wcag2a", "wcag412", "EN-301-549", "EN-9.4.1.2", "RGAAv4", "RGAA-7.1.1"],
+      "source": "lib/rules/aria-allowed-attr.json"
+    },
+    {
+      "id": "aria-allowed-role",
+      "impact": "minor",
+      "tags": ["cat.aria", "best-practice"],
+      "source": "lib/rules/aria-allowed-role.json"
+    },
+    {
+      "id": "aria-braille-equivalent",
+      "impact": "serious",
+      "tags": ["cat.aria", "wcag2a", "wcag412", "EN-301-549", "EN-9.4.1.2"],
+      "source": "lib/rules/aria-braille-equivalent.json"
+    },
+    {
+      "id": "aria-command-name",
+      "impact": "serious",
+      "tags": ["cat.aria", "wcag2a", "wcag412", "TTv5", "TT6.a", "EN-301-549", "EN-9.4.1.2", "ACT", "RGAAv4", "RGAA-11.9.1"],
+      "source": "lib/rules/aria-command-name.json"
+    },
+    {
+      "id": "aria-conditional-attr",
+      "impact": "serious",
+      "tags": ["cat.aria", "wcag2a", "wcag412", "EN-301-549", "EN-9.4.1.2", "RGAAv4", "RGAA-7.1.1"],
+      "source": "lib/rules/aria-conditional-attr.json"
+    },
+    {
+      "id": "aria-deprecated-role",
+      "impact": "minor",
+      "tags": ["cat.aria", "wcag2a", "wcag412", "EN-301-549", "EN-9.4.1.2", "RGAAv4", "RGAA-7.1.1"],
+      "source": "lib/rules/aria-deprecated-role.json"
+    },
+    {
+      "id": "aria-dialog-name",
+      "impact": "serious",
+      "tags": ["cat.aria", "best-practice"],
+      "source": "lib/rules/aria-dialog-name.json"
+    },
+    {
+      "id": "aria-hidden-body",
+      "impact": "critical",
+      "tags": ["cat.aria", "wcag2a", "wcag131", "wcag412", "EN-301-549", "EN-9.1.3.1", "EN-9.4.1.2", "RGAAv4", "RGAA-10.8.1"],
+      "source": "lib/rules/aria-hidden-body.json"
+    },
+    {
+      "id": "aria-hidden-focus",
+      "impact": "serious",
+      "tags": ["cat.name-role-value", "wcag2a", "wcag412", "TTv5", "TT6.a", "EN-301-549", "EN-9.4.1.2", "RGAAv4", "RGAA-10.8.1"],
+      "source": "lib/rules/aria-hidden-focus.json"
+    },
+    {
+      "id": "aria-input-field-name",
+      "impact": "serious",
+      "tags": ["cat.aria", "wcag2a", "wcag412", "TTv5", "TT5.c", "EN-301-549", "EN-9.4.1.2", "ACT", "RGAAv4", "RGAA-11.1.1"],
+      "source": "lib/rules/aria-input-field-name.json"
+    },
+    {
+      "id": "aria-meter-name",
+      "impact": "serious",
+      "tags": ["cat.aria", "wcag2a", "wcag111", "EN-301-549", "EN-9.1.1.1", "RGAAv4", "RGAA-11.1.1"],
+      "source": "lib/rules/aria-meter-name.json"
+    },
+    {
+      "id": "aria-progressbar-name",
+      "impact": "serious",
+      "tags": ["cat.aria", "wcag2a", "wcag111", "EN-301-549", "EN-9.1.1.1", "RGAAv4", "RGAA-11.1.1"],
+      "source": "lib/rules/aria-progressbar-name.json"
+    },
+    {
+      "id": "aria-prohibited-attr",
+      "impact": "serious",
+      "tags": ["cat.aria", "wcag2a", "wcag412", "EN-301-549", "EN-9.4.1.2", "RGAAv4", "RGAA-7.1.1"],
+      "source": "lib/rules/aria-prohibited-attr.json"
+    },
+    {
+      "id": "aria-required-attr",
+      "impact": "critical",
+      "tags": ["cat.aria", "wcag2a", "wcag412", "EN-301-549", "EN-9.4.1.2", "RGAAv4", "RGAA-7.1.1"],
+      "source": "lib/rules/aria-required-attr.json"
+    },
+    {
+      "id": "aria-required-children",
+      "impact": "critical",
+      "tags": ["cat.aria", "wcag2a", "wcag131", "EN-301-549", "EN-9.1.3.1", "RGAAv4", "RGAA-9.3.1"],
+      "source": "lib/rules/aria-required-children.json"
+    },
+    {
+      "id": "aria-required-parent",
+      "impact": "critical",
+      "tags": ["cat.aria", "wcag2a", "wcag131", "EN-301-549", "EN-9.1.3.1", "RGAAv4", "RGAA-9.3.1"],
+      "source": "lib/rules/aria-required-parent.json"
+    },
+    {
+      "id": "aria-roledescription",
+      "impact": "serious",
+      "tags": ["cat.aria", "wcag2a", "wcag412", "EN-301-549", "EN-9.4.1.2", "deprecated"],
+      "source": "lib/rules/aria-roledescription.json"
+    },
+    {
+      "id": "aria-roles",
+      "impact": "critical",
+      "tags": ["cat.aria", "wcag2a", "wcag412", "EN-301-549", "EN-9.4.1.2", "RGAAv4", "RGAA-7.1.1"],
+      "source": "lib/rules/aria-roles.json"
+    },
+    {
+      "id": "aria-tab-name",
+      "impact": "serious",
+      "tags": ["cat.aria", "wcag2a", "wcag412", "TTv5", "TT5.c", "EN-301-549", "EN-9.4.1.2", "ACT", "RGAAv4", "RGAA-7.1.1"],
+      "source": "lib/rules/aria-tab-name.json"
+    },
+    {
+      "id": "aria-text",
+      "impact": "serious",
+      "tags": ["cat.aria", "best-practice"],
+      "source": "lib/rules/aria-text.json"
+    },
+    {
+      "id": "aria-toggle-field-name",
+      "impact": "serious",
+      "tags": ["cat.aria", "wcag2a", "wcag412", "TTv5", "TT5.c", "EN-301-549", "EN-9.4.1.2", "ACT", "RGAAv4", "RGAA-7.1.1"],
+      "source": "lib/rules/aria-toggle-field-name.json"
+    },
+    {
+      "id": "aria-tooltip-name",
+      "impact": "serious",
+      "tags": ["cat.aria", "wcag2a", "wcag412", "EN-301-549", "EN-9.4.1.2"],
+      "source": "lib/rules/aria-tooltip-name.json"
+    },
+    {
+      "id": "aria-treeitem-name",
+      "impact": "serious",
+      "tags": ["cat.aria", "best-practice"],
+      "source": "lib/rules/aria-treeitem-name.json"
+    },
+    {
+      "id": "aria-valid-attr-value",
+      "impact": "critical",
+      "tags": ["cat.aria", "wcag2a", "wcag412", "EN-301-549", "EN-9.4.1.2", "RGAAv4", "RGAA-7.1.1"],
+      "source": "lib/rules/aria-valid-attr-value.json"
+    },
+    {
+      "id": "aria-valid-attr",
+      "impact": "critical",
+      "tags": ["cat.aria", "wcag2a", "wcag412", "EN-301-549", "EN-9.4.1.2", "RGAAv4", "RGAA-7.1.1"],
+      "source": "lib/rules/aria-valid-attr.json"
+    },
+    {
+      "id": "audio-caption",
+      "impact": "critical",
+      "tags": ["cat.time-and-media", "wcag2a", "wcag121", "EN-301-549", "EN-9.1.2.1", "section508", "section508.22.a", "deprecated"],
+      "source": "lib/rules/audio-caption.json"
+    },
+    {
+      "id": "autocomplete-valid",
+      "impact": "serious",
+      "tags": ["cat.forms", "wcag21aa", "wcag135", "EN-301-549", "EN-9.1.3.5", "ACT", "RGAAv4", "RGAA-11.13.1"],
+      "source": "lib/rules/autocomplete-valid.json"
+    },
+    {
+      "id": "avoid-inline-spacing",
+      "impact": "serious",
+      "tags": ["cat.structure", "wcag21aa", "wcag1412", "EN-301-549", "EN-9.1.4.12", "ACT"],
+      "source": "lib/rules/avoid-inline-spacing.json"
+    },
+    {
+      "id": "blink",
+      "impact": "serious",
+      "tags": ["cat.time-and-media", "wcag2a", "wcag222", "section508", "section508.22.j", "TTv5", "TT2.b", "EN-301-549", "EN-9.2.2.2", "RGAAv4", "RGAA-13.8.1"],
+      "source": "lib/rules/blink.json"
+    },
+    {
+      "id": "button-name",
+      "impact": "critical",
+      "tags": ["cat.name-role-value", "wcag2a", "wcag412", "section508", "section508.22.a", "TTv5", "TT6.a", "EN-301-549", "EN-9.4.1.2", "ACT", "RGAAv4", "RGAA-11.9.1"],
+      "source": "lib/rules/button-name.json"
+    },
+    {
+      "id": "bypass",
+      "impact": "serious",
+      "tags": ["cat.keyboard", "wcag2a", "wcag241", "section508", "section508.22.o", "TTv5", "TT9.a", "EN-301-549", "EN-9.2.4.1", "RGAAv4", "RGAA-12.7.1"],
+      "source": "lib/rules/bypass.json"
+    },
+    {
+      "id": "color-contrast-enhanced",
+      "impact": "serious",
+      "tags": ["cat.color", "wcag2aaa", "wcag146", "ACT"],
+      "source": "lib/rules/color-contrast-enhanced.json"
+    },
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "tags": ["cat.color", "wcag2aa", "wcag143", "TTv5", "TT13.c", "EN-301-549", "EN-9.1.4.3", "ACT", "RGAAv4", "RGAA-3.2.1"],
+      "source": "lib/rules/color-contrast.json"
+    },
+    {
+      "id": "css-orientation-lock",
+      "impact": "serious",
+      "tags": ["cat.structure", "wcag134", "wcag21aa", "EN-301-549", "EN-9.1.3.4", "RGAAv4", "RGAA-13.9.1", "experimental"],
+      "source": "lib/rules/css-orientation-lock.json"
+    },
+    {
+      "id": "definition-list",
+      "impact": "serious",
+      "tags": ["cat.structure", "wcag2a", "wcag131", "EN-301-549", "EN-9.1.3.1", "RGAAv4", "RGAA-9.3.3"],
+      "source": "lib/rules/definition-list.json"
+    },
+    {
+      "id": "dlitem",
+      "impact": "serious",
+      "tags": ["cat.structure", "wcag2a", "wcag131", "EN-301-549", "EN-9.1.3.1", "RGAAv4", "RGAA-9.3.3"],
+      "source": "lib/rules/dlitem.json"
+    },
+    {
+      "id": "document-title",
+      "impact": "serious",
+      "tags": ["cat.text-alternatives", "wcag2a", "wcag242", "TTv5", "TT12.a", "EN-301-549", "EN-9.2.4.2", "ACT", "RGAAv4", "RGAA-8.5.1"],
+      "source": "lib/rules/document-title.json"
+    },
+    {
+      "id": "duplicate-id-active",
+      "impact": "serious",
+      "tags": ["cat.parsing", "wcag2a-obsolete", "wcag411", "deprecated"],
+      "source": "lib/rules/duplicate-id-active.json"
+    },
+    {
+      "id": "duplicate-id-aria",
+      "impact": "critical",
+      "tags": ["cat.parsing", "wcag2a", "wcag412", "EN-301-549", "EN-9.4.1.2", "RGAAv4", "RGAA-8.2.1"],
+      "source": "lib/rules/duplicate-id-aria.json"
+    },
+    {
+      "id": "duplicate-id",
+      "impact": "minor",
+      "tags": ["cat.parsing", "wcag2a-obsolete", "wcag411", "deprecated"],
+      "source": "lib/rules/duplicate-id.json"
+    },
+    {
+      "id": "empty-heading",
+      "impact": "minor",
+      "tags": ["cat.name-role-value", "best-practice"],
+      "source": "lib/rules/empty-heading.json"
+    },
+    {
+      "id": "empty-table-header",
+      "impact": "minor",
+      "tags": ["cat.name-role-value", "best-practice"],
+      "source": "lib/rules/empty-table-header.json"
+    },
+    {
+      "id": "focus-order-semantics",
+      "impact": "minor",
+      "tags": ["cat.keyboard", "best-practice", "RGAAv4", "RGAA-12.8.1", "experimental"],
+      "source": "lib/rules/focus-order-semantics.json"
+    },
+    {
+      "id": "form-field-multiple-labels",
+      "impact": "moderate",
+      "tags": ["cat.forms", "wcag2a", "wcag332", "TTv5", "TT5.c", "EN-301-549", "EN-9.3.3.2", "RGAAv4", "RGAA-11.2.1"],
+      "source": "lib/rules/form-field-multiple-labels.json"
+    },
+    {
+      "id": "frame-focusable-content",
+      "impact": "serious",
+      "tags": ["cat.keyboard", "wcag2a", "wcag211", "TTv5", "TT4.a", "EN-301-549", "EN-9.2.1.1", "RGAAv4", "RGAA-7.3.2"],
+      "source": "lib/rules/frame-focusable-content.json"
+    },
+    {
+      "id": "frame-tested",
+      "impact": "critical",
+      "tags": ["cat.structure", "best-practice", "review-item"],
+      "source": "lib/rules/frame-tested.json"
+    },
+    {
+      "id": "frame-title-unique",
+      "impact": "serious",
+      "tags": ["cat.text-alternatives", "wcag2a", "wcag412", "TTv5", "TT12.d", "EN-301-549", "EN-9.4.1.2", "RGAAv4", "RGAA-2.2.1"],
+      "source": "lib/rules/frame-title-unique.json"
+    },
+    {
+      "id": "frame-title",
+      "impact": "serious",
+      "tags": ["cat.text-alternatives", "wcag2a", "wcag412", "section508", "section508.22.i", "TTv5", "TT12.d", "EN-301-549", "EN-9.4.1.2", "RGAAv4", "RGAA-2.1.1"],
+      "source": "lib/rules/frame-title.json"
+    },
+    {
+      "id": "heading-order",
+      "impact": "moderate",
+      "tags": ["cat.semantics", "best-practice"],
+      "source": "lib/rules/heading-order.json"
+    },
+    {
+      "id": "hidden-content",
+      "impact": "minor",
+      "tags": ["cat.structure", "best-practice", "experimental", "review-item"],
+      "source": "lib/rules/hidden-content.json"
+    },
+    {
+      "id": "html-has-lang",
+      "impact": "serious",
+      "tags": ["cat.language", "wcag2a", "wcag311", "TTv5", "TT11.a", "EN-301-549", "EN-9.3.1.1", "ACT", "RGAAv4", "RGAA-8.3.1"],
+      "source": "lib/rules/html-has-lang.json"
+    },
+    {
+      "id": "html-lang-valid",
+      "impact": "serious",
+      "tags": ["cat.language", "wcag2a", "wcag311", "TTv5", "TT11.a", "EN-301-549", "EN-9.3.1.1", "ACT", "RGAAv4", "RGAA-8.4.1"],
+      "source": "lib/rules/html-lang-valid.json"
+    },
+    {
+      "id": "html-xml-lang-mismatch",
+      "impact": "moderate",
+      "tags": ["cat.language", "wcag2a", "wcag311", "EN-301-549", "EN-9.3.1.1", "ACT", "RGAAv4", "RGAA-8.3.1"],
+      "source": "lib/rules/html-xml-lang-mismatch.json"
+    },
+    {
+      "id": "identical-links-same-purpose",
+      "impact": "minor",
+      "tags": ["cat.semantics", "wcag2aaa", "wcag249"],
+      "source": "lib/rules/identical-links-same-purpose.json"
+    },
+    {
+      "id": "image-alt",
+      "impact": "critical",
+      "tags": ["cat.text-alternatives", "wcag2a", "wcag111", "section508", "section508.22.a", "TTv5", "TT7.a", "TT7.b", "EN-301-549", "EN-9.1.1.1", "ACT", "RGAAv4", "RGAA-1.1.1"],
+      "source": "lib/rules/image-alt.json"
+    },
+    {
+      "id": "image-redundant-alt",
+      "impact": "minor",
+      "tags": ["cat.text-alternatives", "best-practice"],
+      "source": "lib/rules/img-redundant-alt.json"
+    },
+    {
+      "id": "input-button-name",
+      "impact": "critical",
+      "tags": ["cat.name-role-value", "wcag2a", "wcag412", "section508", "section508.22.a", "TTv5", "TT5.c", "EN-301-549", "EN-9.4.1.2", "ACT", "RGAAv4", "RGAA-11.9.1"],
+      "source": "lib/rules/input-button-name.json"
+    },
+    {
+      "id": "input-image-alt",
+      "impact": "critical",
+      "tags": ["cat.text-alternatives", "wcag2a", "wcag111", "wcag412", "section508", "section508.22.a", "TTv5", "TT7.a", "EN-301-549", "EN-9.1.1.1", "EN-9.4.1.2", "ACT", "RGAAv4", "RGAA-1.1.3"],
+      "source": "lib/rules/input-image-alt.json"
+    },
+    {
+      "id": "label-content-name-mismatch",
+      "impact": "serious",
+      "tags": ["cat.semantics", "wcag21a", "wcag253", "EN-301-549", "EN-9.2.5.3", "RGAAv4", "RGAA-6.1.5"],
+      "source": "lib/rules/label-content-name-mismatch.json"
+    },
+    {
+      "id": "label-title-only",
+      "impact": "serious",
+      "tags": ["cat.forms", "best-practice"],
+      "source": "lib/rules/label-title-only.json"
+    },
+    {
+      "id": "label",
+      "impact": "critical",
+      "tags": ["cat.forms", "wcag2a", "wcag412", "section508", "section508.22.n", "TTv5", "TT5.c", "EN-301-549", "EN-9.4.1.2", "ACT", "RGAAv4", "RGAA-11.1.1"],
+      "source": "lib/rules/label.json"
+    },
+    {
+      "id": "landmark-banner-is-top-level",
+      "impact": "moderate",
+      "tags": ["cat.semantics", "best-practice"],
+      "source": "lib/rules/landmark-banner-is-top-level.json"
+    },
+    {
+      "id": "landmark-complementary-is-top-level",
+      "impact": "moderate",
+      "tags": ["cat.semantics", "best-practice", "deprecated"],
+      "source": "lib/rules/landmark-complementary-is-top-level.json"
+    },
+    {
+      "id": "landmark-contentinfo-is-top-level",
+      "impact": "moderate",
+      "tags": ["cat.semantics", "best-practice"],
+      "source": "lib/rules/landmark-contentinfo-is-top-level.json"
+    },
+    {
+      "id": "landmark-main-is-top-level",
+      "impact": "moderate",
+      "tags": ["cat.semantics", "best-practice"],
+      "source": "lib/rules/landmark-main-is-top-level.json"
+    },
+    {
+      "id": "landmark-no-duplicate-banner",
+      "impact": "moderate",
+      "tags": ["cat.semantics", "best-practice"],
+      "source": "lib/rules/landmark-no-duplicate-banner.json"
+    },
+    {
+      "id": "landmark-no-duplicate-contentinfo",
+      "impact": "moderate",
+      "tags": ["cat.semantics", "best-practice"],
+      "source": "lib/rules/landmark-no-duplicate-contentinfo.json"
+    },
+    {
+      "id": "landmark-no-duplicate-main",
+      "impact": "moderate",
+      "tags": ["cat.semantics", "best-practice"],
+      "source": "lib/rules/landmark-no-duplicate-main.json"
+    },
+    {
+      "id": "landmark-one-main",
+      "impact": "moderate",
+      "tags": ["cat.semantics", "best-practice"],
+      "source": "lib/rules/landmark-one-main.json"
+    },
+    {
+      "id": "landmark-unique",
+      "impact": "moderate",
+      "tags": ["cat.semantics", "best-practice"],
+      "source": "lib/rules/landmark-unique.json"
+    },
+    {
+      "id": "link-in-text-block",
+      "impact": "serious",
+      "tags": ["cat.color", "wcag2a", "wcag141", "TTv5", "TT13.a", "EN-301-549", "EN-9.1.4.1", "RGAAv4", "RGAA-10.6.1"],
+      "source": "lib/rules/link-in-text-block.json"
+    },
+    {
+      "id": "link-name",
+      "impact": "serious",
+      "tags": ["cat.name-role-value", "wcag2a", "wcag244", "wcag412", "section508", "section508.22.a", "TTv5", "TT6.a", "EN-301-549", "EN-9.2.4.4", "EN-9.4.1.2", "ACT", "RGAAv4", "RGAA-6.2.1"],
+      "source": "lib/rules/link-name.json"
+    },
+    {
+      "id": "list",
+      "impact": "serious",
+      "tags": ["cat.structure", "wcag2a", "wcag131", "EN-301-549", "EN-9.1.3.1", "RGAAv4", "RGAA-9.3.1"],
+      "source": "lib/rules/list.json"
+    },
+    {
+      "id": "listitem",
+      "impact": "serious",
+      "tags": ["cat.structure", "wcag2a", "wcag131", "EN-301-549", "EN-9.1.3.1", "RGAAv4", "RGAA-9.3.1"],
+      "source": "lib/rules/listitem.json"
+    },
+    {
+      "id": "marquee",
+      "impact": "serious",
+      "tags": ["cat.parsing", "wcag2a", "wcag222", "TTv5", "TT2.b", "EN-301-549", "EN-9.2.2.2", "RGAAv4", "RGAA-13.8.1"],
+      "source": "lib/rules/marquee.json"
+    },
+    {
+      "id": "meta-refresh-no-exceptions",
+      "impact": "minor",
+      "tags": ["cat.time-and-media", "wcag2aaa", "wcag224", "wcag325"],
+      "source": "lib/rules/meta-refresh-no-exceptions.json"
+    },
+    {
+      "id": "meta-refresh",
+      "impact": "critical",
+      "tags": ["cat.time-and-media", "wcag2a", "wcag221", "TTv5", "TT8.a", "EN-301-549", "EN-9.2.2.1", "RGAAv4", "RGAA-13.1.2"],
+      "source": "lib/rules/meta-refresh.json"
+    },
+    {
+      "id": "meta-viewport-large",
+      "impact": "minor",
+      "tags": ["cat.sensory-and-visual-cues", "best-practice"],
+      "source": "lib/rules/meta-viewport-large.json"
+    },
+    {
+      "id": "meta-viewport",
+      "impact": "moderate",
+      "tags": ["cat.sensory-and-visual-cues", "wcag2aa", "wcag144", "EN-301-549", "EN-9.1.4.4", "ACT", "RGAAv4", "RGAA-10.4.2"],
+      "source": "lib/rules/meta-viewport.json"
+    },
+    {
+      "id": "nested-interactive",
+      "impact": "serious",
+      "tags": ["cat.keyboard", "wcag2a", "wcag412", "TTv5", "TT6.a", "EN-301-549", "EN-9.4.1.2", "RGAAv4", "RGAA-7.1.1"],
+      "source": "lib/rules/nested-interactive.json"
+    },
+    {
+      "id": "no-autoplay-audio",
+      "impact": "moderate",
+      "tags": ["cat.time-and-media", "wcag2a", "wcag142", "TTv5", "TT2.a", "EN-301-549", "EN-9.1.4.2", "ACT", "RGAAv4", "RGAA-4.10.1"],
+      "source": "lib/rules/no-autoplay-audio.json"
+    },
+    {
+      "id": "object-alt",
+      "impact": "serious",
+      "tags": ["cat.text-alternatives", "wcag2a", "wcag111", "section508", "section508.22.a", "EN-301-549", "EN-9.1.1.1", "RGAAv4", "RGAA-1.1.6"],
+      "source": "lib/rules/object-alt.json"
+    },
+    {
+      "id": "p-as-heading",
+      "impact": "serious",
+      "tags": ["cat.semantics", "wcag2a", "wcag131", "EN-301-549", "EN-9.1.3.1", "RGAAv4", "RGAA-9.1.3", "experimental"],
+      "source": "lib/rules/p-as-heading.json"
+    },
+    {
+      "id": "page-has-heading-one",
+      "impact": "moderate",
+      "tags": ["cat.semantics", "best-practice"],
+      "source": "lib/rules/page-has-heading-one.json"
+    },
+    {
+      "id": "presentation-role-conflict",
+      "impact": "minor",
+      "tags": ["cat.aria", "best-practice", "ACT"],
+      "source": "lib/rules/presentation-role-conflict.json"
+    },
+    {
+      "id": "region",
+      "impact": "moderate",
+      "tags": ["cat.keyboard", "best-practice", "RGAAv4", "RGAA-9.2.1"],
+      "source": "lib/rules/region.json"
+    },
+    {
+      "id": "role-img-alt",
+      "impact": "serious",
+      "tags": ["cat.text-alternatives", "wcag2a", "wcag111", "section508", "section508.22.a", "TTv5", "TT7.a", "EN-301-549", "EN-9.1.1.1", "ACT", "RGAAv4", "RGAA-1.1.1"],
+      "source": "lib/rules/role-img-alt.json"
+    },
+    {
+      "id": "scope-attr-valid",
+      "impact": "moderate",
+      "tags": ["cat.tables", "best-practice"],
+      "source": "lib/rules/scope-attr-valid.json"
+    },
+    {
+      "id": "scrollable-region-focusable",
+      "impact": "serious",
+      "tags": ["cat.keyboard", "wcag2a", "wcag211", "wcag213", "TTv5", "TT4.a", "EN-301-549", "EN-9.2.1.1", "EN-9.2.1.3", "RGAAv4", "RGAA-7.3.2"],
+      "source": "lib/rules/scrollable-region-focusable.json"
+    },
+    {
+      "id": "select-name",
+      "impact": "critical",
+      "tags": ["cat.forms", "wcag2a", "wcag412", "section508", "section508.22.n", "TTv5", "TT5.c", "EN-301-549", "EN-9.4.1.2", "ACT", "RGAAv4", "RGAA-11.1.1"],
+      "source": "lib/rules/select-name.json"
+    },
+    {
+      "id": "server-side-image-map",
+      "impact": "minor",
+      "tags": ["cat.text-alternatives", "wcag2a", "wcag211", "section508", "section508.22.f", "TTv5", "TT4.a", "EN-301-549", "EN-9.2.1.1", "RGAAv4", "RGAA-1.1.4"],
+      "source": "lib/rules/server-side-image-map.json"
+    },
+    {
+      "id": "skip-link",
+      "impact": "moderate",
+      "tags": ["cat.keyboard", "best-practice", "RGAAv4", "RGAA-12.7.1"],
+      "source": "lib/rules/skip-link.json"
+    },
+    {
+      "id": "summary-name",
+      "impact": "serious",
+      "tags": ["cat.name-role-value", "wcag2a", "wcag412", "section508", "section508.22.a", "TTv5", "TT6.a", "EN-301-549", "EN-9.4.1.2"],
+      "source": "lib/rules/summary-name.json"
+    },
+    {
+      "id": "svg-img-alt",
+      "impact": "serious",
+      "tags": ["cat.text-alternatives", "wcag2a", "wcag111", "section508", "section508.22.a", "TTv5", "TT7.a", "EN-301-549", "EN-9.1.1.1", "ACT", "RGAAv4", "RGAA-1.1.5"],
+      "source": "lib/rules/svg-img-alt.json"
+    },
+    {
+      "id": "tabindex",
+      "impact": "serious",
+      "tags": ["cat.keyboard", "best-practice"],
+      "source": "lib/rules/tabindex.json"
+    },
+    {
+      "id": "table-duplicate-name",
+      "impact": "minor",
+      "tags": ["cat.tables", "best-practice", "RGAAv4", "RGAA-5.2.1"],
+      "source": "lib/rules/table-duplicate-name.json"
+    },
+    {
+      "id": "table-fake-caption",
+      "impact": "serious",
+      "tags": ["cat.tables", "experimental", "wcag2a", "wcag131", "section508", "section508.22.g", "EN-301-549", "EN-9.1.3.1", "RGAAv4", "RGAA-5.4.1"],
+      "source": "lib/rules/table-fake-caption.json"
+    },
+    {
+      "id": "target-size",
+      "impact": "serious",
+      "tags": ["cat.sensory-and-visual-cues", "wcag22aa", "wcag258", "EN-301-549v4", "EN-9.2.5.8"],
+      "source": "lib/rules/target-size.json"
+    },
+    {
+      "id": "td-has-header",
+      "impact": "critical",
+      "tags": ["cat.tables", "experimental", "wcag2a", "wcag131", "section508", "section508.22.g", "TTv5", "TT14.b", "EN-301-549", "EN-9.1.3.1", "RGAAv4", "RGAA-5.7.4"],
+      "source": "lib/rules/td-has-header.json"
+    },
+    {
+      "id": "td-headers-attr",
+      "impact": "serious",
+      "tags": ["cat.tables", "wcag2a", "wcag131", "section508", "section508.22.g", "TTv5", "TT14.b", "EN-301-549", "EN-9.1.3.1", "RGAAv4", "RGAA-5.7.4"],
+      "source": "lib/rules/td-headers-attr.json"
+    },
+    {
+      "id": "th-has-data-cells",
+      "impact": "serious",
+      "tags": ["cat.tables", "wcag2a", "wcag131", "section508", "section508.22.g", "TTv5", "TT14.b", "EN-301-549", "EN-9.1.3.1", "RGAAv4", "RGAA-5.7.1"],
+      "source": "lib/rules/th-has-data-cells.json"
+    },
+    {
+      "id": "valid-lang",
+      "impact": "serious",
+      "tags": ["cat.language", "wcag2aa", "wcag312", "TTv5", "TT11.b", "EN-301-549", "EN-9.3.1.2", "ACT", "RGAAv4", "RGAA-8.8.1"],
+      "source": "lib/rules/valid-lang.json"
+    },
+    {
+      "id": "video-caption",
+      "impact": "critical",
+      "tags": ["cat.text-alternatives", "wcag2a", "wcag122", "section508", "section508.22.a", "TTv5", "TT17.a", "EN-301-549", "EN-9.1.2.2", "RGAAv4", "RGAA-4.3.1"],
+      "source": "lib/rules/video-caption.json"
+    }
+  ]
+}

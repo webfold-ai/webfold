@@ -298,6 +298,19 @@ pub(crate) struct World {
     origin: std::time::Instant,
     /// Virtual time skipped by waiting on a timer that was not yet due.
     pub(super) skew_ms: f64,
+    /// How many times page code read a clock (`Date.now()`, `new Date()`, `Date()`, `performance.now()`), for
+    /// collectors that need to tell a loop that waits for a deadline from one that computes.
+    pub(super) clock_reads: u64,
+    /// Layouts computed because page code read layout while it was out of date (a forced synchronous layout): how
+    /// many, and the milliseconds they took on webfold's layout engine.
+    pub(super) forced_layouts: u64,
+    pub(super) forced_layout_ms: f64,
+    /// The User Timing timeline: marks and measures in call order (see `perf_timeline.rs`).
+    pub(super) user_timeline: Vec<super::perf_timeline::PerfEntry>,
+    /// The page script the next `eval` parses as (set by `eval_script`, taken by that eval); 0 for none.
+    pub(super) pending_script: u32,
+    /// Function coverage, while a render has it on (see `coverage.rs`).
+    pub(super) coverage: Option<super::coverage::Coverage>,
 }
 
 impl World {
@@ -339,6 +352,12 @@ impl World {
             paused_reqs: Vec::new(),
             origin: std::time::Instant::now(),
             skew_ms: 0.0,
+            clock_reads: 0,
+            forced_layouts: 0,
+            forced_layout_ms: 0.0,
+            user_timeline: Vec::new(),
+            pending_script: 0,
+            coverage: None,
         }
     }
 

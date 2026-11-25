@@ -8,7 +8,7 @@ use super::scan::El;
 use super::{flag, path_of, report, same_site, Parsed};
 use crate::crawl_plan::{host_of, resolve};
 use crate::seo_audit::{Finding, SiteInputs};
-use crate::seo_rules::AssetKind;
+use crate::seo_rules::{page_index, AssetKind};
 
 /// Hosts that serve optimised images. Images from them are not flagged as legacy or hotlinked.
 const CDN_HOSTS: [&str; 8] = [
@@ -52,6 +52,8 @@ pub(super) fn page_checks(inputs: &SiteInputs, p: &Parsed, is_start: bool, out: 
     let mut aspect = Vec::new();
     let mut lazy_missing = Vec::new();
     let mut legacy = Vec::new();
+    // A width attribute is only the intrinsic size when CSS does not cap images to their container.
+    let fluid = images_are_fluid(inputs, p);
     let mut not_responsive = Vec::new();
     let mut filenames = Vec::new();
     let mut broken = Vec::new();
@@ -107,6 +109,11 @@ pub(super) fn page_checks(inputs: &SiteInputs, p: &Parsed, is_start: bool, out: 
             broken.push(label.clone());
         } else if !src.starts_with("data:") {
             if let Some(abs) = resolve(url, src) {
+                // Any page's image that the link scan answered with an error, by its URL. A failed
+                // or budget-skipped probe (status 0) is unknown, not broken.
+                if let Some(status) = probed_error(inputs, &abs) {
+                    broken.push(format!("{abs} ({status})"));
+                }
                 let host = host_of(&abs);
                 let cdn = CDN_HOSTS
                     .iter()
@@ -123,7 +130,7 @@ pub(super) fn page_checks(inputs: &SiteInputs, p: &Parsed, is_start: bool, out: 
         }
 
         let width = img.attr("width").and_then(|w| w.trim().parse::<u32>().ok());
-        if !img.has("srcset") && !in_picture && width.is_some_and(|w| w >= FIXED_WIDTH) {
+        if !img.has("srcset") && !in_picture && !fluid && width.is_some_and(|w| w >= FIXED_WIDTH) {
             not_responsive.push(label.clone());
         }
         if let Some(stem) = file_stem(src) {
@@ -134,14 +141,15 @@ pub(super) fn page_checks(inputs: &SiteInputs, p: &Parsed, is_start: bool, out: 
     }
 
     if is_start {
-        for asset in inputs
+        let fresh: Vec<String> = inputs
             .probes
             .assets
             .iter()
             .filter(|a| a.kind == AssetKind::Image && a.probe.status >= 400)
-        {
-            broken.push(format!("{} ({})", asset.probe.url, asset.probe.status));
-        }
+            .filter(|a| !broken.iter().any(|b| b.starts_with(&a.probe.url)))
+            .map(|a| format!("{} ({})", a.probe.url, a.probe.status))
+            .collect();
+        broken.extend(fresh);
     }
     report(
         out,
@@ -310,6 +318,57 @@ fn file_size_rules(inputs: &SiteInputs, url: &str, out: &mut Vec<Finding>) {
         "image file(s) are over 200 KB",
         &large,
     );
+}
+
+/// Whether the page's CSS (its own style blocks, its layout sheets, or the start page's probed
+/// stylesheets) caps images with `max-width: 100%`, so the width attribute is not the rendered size.
+fn images_are_fluid(inputs: &SiteInputs, p: &Parsed) -> bool {
+    let mut sheets: Vec<&str> = vec![p.html()];
+    if let Some(i) = page_index(inputs, p.page) {
+        if let Some(layout) = inputs.probes.layout.get(i) {
+            sheets.extend(
+                layout
+                    .stylesheets
+                    .iter()
+                    .filter_map(|s| s.content.as_deref()),
+            );
+        }
+    }
+    sheets.extend(
+        inputs
+            .probes
+            .assets
+            .iter()
+            .filter(|a| a.kind == AssetKind::Stylesheet)
+            .map(|a| a.probe.body.as_str()),
+    );
+    sheets.iter().any(|css| caps_images(css))
+}
+
+/// A rule whose selector names `img` and whose body sets `max-width: 100%` (spaces ignored).
+fn caps_images(css: &str) -> bool {
+    let compact: String = css
+        .to_ascii_lowercase()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    compact.split('}').any(|block| {
+        block.split_once('{').is_some_and(|(selector, body)| {
+            selector.contains("img") && body.contains("max-width:100%")
+        })
+    })
+}
+
+/// The HTTP status of the link scan's probe of an image URL, when it answered with 400 or more.
+/// Probes are keyed by URL, so one probe serves every page that references the image.
+fn probed_error(inputs: &SiteInputs, abs: &str) -> Option<u16> {
+    inputs
+        .probes
+        .linkscan
+        .assets
+        .iter()
+        .find(|a| a.kind == "image" && a.url == abs && a.status >= 400)
+        .map(|a| a.status)
 }
 
 fn positive_int(value: Option<&str>) -> bool {

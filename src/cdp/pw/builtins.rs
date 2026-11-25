@@ -648,18 +648,28 @@ impl Interp<'_> {
         let V::Str(_) = a else { return Ok(a.clone()) };
         let src = self.to_str(a)?;
         let scope = self.global.clone();
-        match super::parse::parse_expression(&src) {
-            Ok(expr) => self.eval(&expr, &scope),
-            Err(_) => match super::parse::parse_program(&src) {
-                Ok(program) => self.run_script(&program, &scope),
-                Err(e) => {
-                    self.w().script_log.push((src.clone(), false));
-                    let msg = e
-                        .strip_prefix(super::lex::SYNTAX_ERROR)
-                        .map_or(e.clone(), str::to_string);
-                    super::eval::throw(self, "SyntaxError", &msg)
-                }
-            },
+        // the page script this text is, when `eval_script` runs one (0 for every other eval)
+        let script = self.take_pending_script();
+        let (parsed, spans) =
+            super::coverage::with_script(script, || super::parse::parse_expression(&src));
+        if let Ok(expr) = parsed {
+            self.cover_script(script, spans);
+            return self.eval(&expr, &scope);
+        }
+        let (parsed, spans) =
+            super::coverage::with_script(script, || super::parse::parse_program(&src));
+        match parsed {
+            Ok(program) => {
+                self.cover_script(script, spans);
+                self.run_script(&program, &scope)
+            }
+            Err(e) => {
+                self.w().script_log.push((src.clone(), false));
+                let msg = e
+                    .strip_prefix(super::lex::SYNTAX_ERROR)
+                    .map_or(e.clone(), str::to_string);
+                super::eval::throw(self, "SyntaxError", &msg)
+            }
         }
     }
 

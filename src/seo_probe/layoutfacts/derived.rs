@@ -2,7 +2,10 @@
 //! overlays, hidden text, images, the LCP candidate, title and description widths, viewport meta.
 
 use super::elements::{subtree_text_chars, Views};
-use super::{ElementFact, HiddenTextFact, ImageBoxFact, LargestFact, OverlayFact, Rect};
+use super::tree::{collapsed_text, descendants, is_link};
+use super::{Dims, ElementFact, HiddenTextFact, ImageBoxFact, LargestFact, OverlayFact, Rect};
+use crate::css::computed::ComputedStyle;
+use crate::css::parse_length_px;
 use crate::dom::Document;
 use crate::render::FontBook;
 
@@ -16,6 +19,8 @@ const MAX_PAIR_TARGETS: usize = 500;
 const SMALL_TEXT_PX: f64 = 12.0;
 /// Text indented this far to the left (or more) is off-screen.
 const OFFSCREEN_INDENT_PX: f64 = -1000.0;
+/// Hidden text kept per entry, in characters.
+const HIDDEN_TEXT_CHARS: usize = 500;
 
 /// `(small targets, close pairs)` at the mobile viewport. Links and controls with a box.
 pub(super) fn tap_targets(facts: &[ElementFact]) -> (Vec<String>, Vec<String>) {
@@ -75,7 +80,7 @@ pub(super) fn small_text(facts: &[ElementFact]) -> Vec<String> {
 }
 
 /// Area of `r` inside the viewport `[0, vw] x [0, vh]`.
-fn clipped_area(r: Rect, vw: i64, vh: i64) -> i64 {
+pub(super) fn clipped_area(r: Rect, vw: i64, vh: i64) -> i64 {
     let x0 = r.x.max(0);
     let y0 = r.y.max(0);
     let x1 = (r.x + r.w).min(vw);
@@ -133,10 +138,16 @@ pub(super) fn hidden_text(v: &Views<'_>) -> Vec<HiddenTextFact> {
         if let Some(reason) = hidden_reason(v, idx) {
             let chars = subtree_text_chars(v.doc, idx);
             if chars > 0 {
+                let link_count = std::iter::once(idx)
+                    .chain(descendants(v.doc, idx))
+                    .filter(|&i| is_link(&v.doc.elements[i]))
+                    .count();
                 out.push(HiddenTextFact {
                     selector: crate::a11y::css_path(v.doc, idx),
                     reason: reason.to_string(),
                     chars,
+                    text: collapsed_text(v.doc, idx, HIDDEN_TEXT_CHARS),
+                    link_count,
                 });
                 reported = true;
             }
@@ -165,7 +176,7 @@ fn hidden_reason(v: &Views<'_>, idx: usize) -> Option<&'static str> {
         return Some("font-size:0");
     }
     if let Some(indent) = cs.get("text-indent") {
-        if crate::css::parse_length_px(indent, px).is_some_and(|n| n <= OFFSCREEN_INDENT_PX) {
+        if parse_length_px(indent, px).is_some_and(|n| n <= OFFSCREEN_INDENT_PX) {
             return Some("text-indent off-screen");
         }
     }
@@ -181,38 +192,91 @@ fn hidden_reason(v: &Views<'_>, idx: usize) -> Option<&'static str> {
     (fg == bg).then_some("foreground equals background")
 }
 
-/// Every `<img>` (with both viewport boxes), and those that touch either first viewport.
+/// Whether CSS fixes the box's size: a length for both `width` and `height`, or an `aspect-ratio` other
+/// than `auto` with either one.
+fn css_sized(cs: &ComputedStyle) -> bool {
+    let fixed = |prop: &str| {
+        cs.get(prop)
+            .is_some_and(|v| parse_length_px(v, cs.font_size_px()).is_some())
+    };
+    let (w, h) = (fixed("width"), fixed("height"));
+    let ratio = cs
+        .get("aspect-ratio")
+        .is_some_and(|v| !v.trim().eq_ignore_ascii_case("auto"));
+    (w && h) || (ratio && (w || h))
+}
+
+/// One entry per `<img>` and one per element with a CSS `background-image` URL, in document order, plus
+/// the entries that touch either first viewport. `parents` is `tree::parent_map`.
 pub(super) fn images(
     facts: &[ElementFact],
     v: &Views<'_>,
-    dw: i64,
-    dh: i64,
-    mw: i64,
-    mh: i64,
+    parents: &[Option<usize>],
+    dims: Dims,
+    lh_rects: &(
+        std::collections::HashMap<usize, Rect>,
+        std::collections::HashMap<usize, Rect>,
+    ),
 ) -> (Vec<ImageBoxFact>, Vec<ImageBoxFact>) {
     let mut all = Vec::new();
     let mut above = Vec::new();
-    for f in facts.iter().filter(|f| f.tag == "img") {
+    for f in facts {
         let el = &v.doc.elements[f.el_idx];
-        let fact = ImageBoxFact {
-            src: f.src.clone(),
+        let style = v.desk.style(f.el_idx);
+        let base = ImageBoxFact {
             selector: f.selector.clone(),
             desktop: f.desktop,
             mobile: f.mobile,
-            has_width_height_attrs: ["width", "height"]
-                .iter()
-                .all(|a| el.attr(a).is_some_and(|s| !s.trim().is_empty())),
-            loading_attr: el.attr("loading").map(str::to_string),
-            fetchpriority_attr: el.attr("fetchpriority").map(str::to_string),
+            css_sized: css_sized(&style),
+            lighthouse_mobile: lh_rects.0.get(&f.el_idx).copied(),
+            lighthouse_desktop: lh_rects.1.get(&f.el_idx).copied(),
+            object_fit: style.get("object-fit").map(str::to_string),
+            image_rendering: style.get("image-rendering").map(str::to_string),
+            position: style.get("position").map(str::to_string),
+            aspect_ratio: style.get("aspect-ratio").map(str::to_string),
+            in_viewport_desktop: f.desktop.is_some_and(|r| touches(r, dims.dw, dims.dh)),
+            in_viewport_mobile: f.mobile.is_some_and(|r| touches(r, dims.mw, dims.mh)),
+            snippet: f.snippet.clone(),
+            ..ImageBoxFact::default()
         };
-        let fold = f.desktop.is_some_and(|r| touches(r, dw, dh))
-            || f.mobile.is_some_and(|r| touches(r, mw, mh));
-        if fold {
-            above.push(fact.clone());
+        if f.tag == "img" {
+            let in_picture = parents
+                .get(f.el_idx)
+                .copied()
+                .flatten()
+                .and_then(|p| v.doc.elements.get(p))
+                .is_some_and(|p| p.tag_name.eq_ignore_ascii_case("picture"));
+            let fact = ImageBoxFact {
+                src: f.src.clone(),
+                has_width_height_attrs: ["width", "height"]
+                    .iter()
+                    .all(|a| el.attr(a).is_some_and(|s| !s.trim().is_empty())),
+                loading_attr: el.attr("loading").map(str::to_string),
+                fetchpriority_attr: el.attr("fetchpriority").map(str::to_string),
+                alt: el.attr("alt").map(str::to_string),
+                has_srcset: el.attr("srcset").is_some(),
+                in_picture,
+                ..base.clone()
+            };
+            push_entry(&mut all, &mut above, fact);
         }
-        all.push(fact);
+        if let Some(bg) = &f.background_image {
+            let fact = ImageBoxFact {
+                src: Some(bg.clone()),
+                is_css_background: true,
+                ..base
+            };
+            push_entry(&mut all, &mut above, fact);
+        }
     }
     (all, above)
+}
+
+fn push_entry(all: &mut Vec<ImageBoxFact>, above: &mut Vec<ImageBoxFact>, fact: ImageBoxFact) {
+    if fact.in_viewport_desktop || fact.in_viewport_mobile {
+        above.push(fact.clone());
+    }
+    all.push(fact);
 }
 
 /// The largest image or text block touching the viewport, by clipped area.
@@ -242,6 +306,7 @@ pub(super) fn largest(
             selector: f.selector.clone(),
             src: if kind == "image" { f.src.clone() } else { None },
             area,
+            snippet: f.snippet.clone(),
         });
     }
     best

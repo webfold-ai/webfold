@@ -11,6 +11,7 @@
 pub mod a11y;
 pub mod content;
 pub mod crawl;
+pub mod fold;
 pub mod geo;
 pub mod links;
 pub mod perf;
@@ -88,6 +89,10 @@ pub struct Probes {
     pub net: crate::seo_probe::net::NetFacts,
     /// Detailed sitemap documents and the status of sitemap URLs.
     pub sitemaps: crate::seo_probe::sitemap::SitemapFacts,
+    /// The threat list the audit was given (`AuditOptions::threat_list`), loaded once. None when none was given.
+    pub threat_list: Option<security::threat_list::ThreatList>,
+    /// Model-judged content quality (`AuditOptions::llm_quality`). Empty unless enabled.
+    pub quality: content::quality::QualityFacts,
     /// Redirect chains, external links, per-page subresources and image sizes.
     pub linkscan: crate::seo_probe::linkscan::LinkScanFacts,
 }
@@ -190,6 +195,20 @@ pub fn coverage() -> Vec<(&'static str, &'static str)> {
     .concat()
 }
 
+/// Alias groups of every family: (primary code, codes that report the same check). Read by
+/// [`fold::fold_aliases`]. A code is in at most one group (a test checks it).
+pub fn alias_groups() -> Vec<(&'static str, &'static [&'static str])> {
+    [
+        a11y::aliases::ALIAS_GROUPS,
+        content::aliases::ALIAS_GROUPS,
+        crawl::aliases::ALIAS_GROUPS,
+        links::aliases::ALIAS_GROUPS,
+        perf::aliases::ALIAS_GROUPS,
+        security::aliases::ALIAS_GROUPS,
+    ]
+    .concat()
+}
+
 /// A finding about a page (`Some(url)`) or the site (`None`).
 pub fn finding(
     category: &'static str,
@@ -199,6 +218,8 @@ pub fn finding(
     url: Option<&str>,
     penalized: bool,
 ) -> Finding {
+    #[cfg(test)]
+    catalogue_probe::record(category, code, severity, penalized);
     Finding {
         category,
         code,
@@ -206,7 +227,80 @@ pub fn finding(
         message: message.into(),
         url: url.map(str::to_string),
         penalized,
+        also: Vec::new(),
     }
+}
+
+/// Test-only record of what the rules emit, for checking the finding catalogue against the code.
+///
+/// With `WEBFOLD_SEO_CATALOGUE_DUMP` set to a file path, every finding a test builds is recorded and the file is
+/// rewritten as `code<TAB>categories<TAB>highest severity<TAB>scored`, one line per code. `scripts/seo_catalogue.py`
+/// reads it and corrects `seo_report/catalogue.rs`. Without the variable nothing is recorded.
+#[cfg(test)]
+pub(crate) mod catalogue_probe {
+    use crate::seo::SignalSeverity;
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::sync::{Mutex, OnceLock};
+
+    type Seen = BTreeMap<&'static str, (BTreeSet<&'static str>, u8, bool)>;
+
+    fn path() -> Option<&'static str> {
+        static PATH: OnceLock<Option<String>> = OnceLock::new();
+        PATH.get_or_init(|| std::env::var("WEBFOLD_SEO_CATALOGUE_DUMP").ok())
+            .as_deref()
+    }
+
+    pub(crate) fn record(
+        category: &'static str,
+        code: &'static str,
+        severity: SignalSeverity,
+        penalized: bool,
+    ) {
+        let Some(path) = path() else {
+            return;
+        };
+        static SEEN: Mutex<Seen> = Mutex::new(BTreeMap::new());
+        let rank = match severity {
+            SignalSeverity::Pass => 0,
+            SignalSeverity::Warn => 1,
+            SignalSeverity::Fail => 2,
+        };
+        let Ok(mut seen) = SEEN.lock() else {
+            return;
+        };
+        let entry = seen.entry(code).or_default();
+        let before = (entry.0.len(), entry.1, entry.2);
+        entry
+            .0
+            .insert(crate::seo_score::canonical_category(category));
+        entry.1 = entry.1.max(rank);
+        entry.2 |= penalized;
+        if before == (entry.0.len(), entry.1, entry.2) {
+            return;
+        }
+        let mut out = String::new();
+        for (code, (categories, rank, scored)) in seen.iter() {
+            let categories: Vec<&str> = categories.iter().copied().collect();
+            let severity = ["info", "warn", "fail"][*rank as usize];
+            out.push_str(&format!(
+                "{code}\t{}\t{severity}\t{scored}\n",
+                categories.join("|")
+            ));
+        }
+        let _ = std::fs::write(path, out);
+    }
+}
+
+/// An observation that is reported and never scored: what an incumbent lists as an informational
+/// entry (a tag manager is present, an alternate was seen). It has its own code; an informational
+/// entry is never claimed against a warning or failure code.
+pub fn info(
+    category: &'static str,
+    code: &'static str,
+    message: impl Into<String>,
+    url: Option<&str>,
+) -> Finding {
+    finding(category, code, SignalSeverity::Pass, message, url, false)
 }
 
 /// Case-insensitive lookup of one header value.
@@ -259,12 +353,48 @@ mod tests {
     }
 
     #[test]
+    fn alias_groups_name_known_codes_once() {
+        let known: std::collections::HashSet<&str> = coverage()
+            .iter()
+            .map(|(_, code)| *code)
+            .chain(CORE_CODES.iter().copied())
+            .collect();
+        let mut seen: std::collections::HashMap<&str, &str> = std::collections::HashMap::new();
+        for (primary, aliases) in alias_groups() {
+            for code in std::iter::once(primary).chain(aliases.iter().copied()) {
+                assert!(
+                    known.contains(code),
+                    "{code} is in an alias group but in no coverage row"
+                );
+                if let Some(prev) = seen.insert(code, primary) {
+                    panic!("{code} is in two alias groups: {prev} and {primary}");
+                }
+            }
+        }
+        for code in fold::UMBRELLA_CODES {
+            assert!(
+                known.contains(code),
+                "umbrella {code} is in no coverage row"
+            );
+        }
+    }
+
+    #[test]
     fn coverage_pairs_name_an_incumbent_and_a_code() {
         for (incumbent, code) in coverage() {
             assert!(
-                ["seomator:", "squirrelscan:", "rustyseo:", "seosmith:"]
-                    .iter()
-                    .any(|prefix| incumbent.starts_with(prefix)),
+                [
+                    "seomator:",
+                    "squirrelscan:",
+                    "rustyseo:",
+                    "seosmith:",
+                    "lighthouse:",
+                    "ansvisor:",
+                    "oneglanse:",
+                    "canonry:",
+                ]
+                .iter()
+                .any(|prefix| incumbent.starts_with(prefix)),
                 "{incumbent} has no source prefix"
             );
             assert!(

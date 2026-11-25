@@ -11,169 +11,44 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::{finding, header_of, AssetKind, Probe};
+use super::{finding, header_of, info, AssetKind, Probe};
 use crate::crawl_plan::{host_of, normalize, resolve};
 use crate::seo::SignalSeverity;
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
 
+pub mod aliases;
+mod api;
+mod api_probes;
+mod console;
+mod coverage;
+#[cfg(test)]
+mod defect_tests;
 mod headers;
+mod integrity;
+mod legal;
 mod markup;
+mod meta;
+mod redirects;
 #[cfg(test)]
 mod tests;
+pub mod threat_list;
+mod tls;
+
+use api::api_findings;
+use api_probes::{admin_path_findings, graphql_mutation_findings};
+use console::{console_error_finding, deprecation_finding};
+use integrity::{
+    brand_findings, chrome_outlier_findings, cloaking_findings, doorway_findings,
+    fake_auth_overlay_finding, kit_signature_finding, template_findings,
+};
+use legal::subprocessor_findings;
+use redirects::{http_url_findings, open_redirect_findings};
+use tls::tls_findings;
 
 use headers::*;
 use markup::*;
 
-/// Pairs of (incumbent rule id, our finding code) this family covers.
-pub const COVERAGE: &[(&str, &str)] = &[
-    ("seomator:security-https", "SECURITY_HTTPS"),
-    ("squirrelscan:security/https", "SECURITY_HTTPS"),
-    (
-        "seomator:security-https-redirect",
-        "SECURITY_HTTP_NO_REDIRECT",
-    ),
-    (
-        "squirrelscan:security/http-to-https",
-        "SECURITY_HTTP_NO_REDIRECT",
-    ),
-    ("seomator:security-hsts", "SECURITY_HSTS"),
-    ("squirrelscan:security/hsts", "SECURITY_HSTS"),
-    ("seomator:security-csp", "SECURITY_CSP_MISSING"),
-    ("squirrelscan:security/csp", "SECURITY_CSP_MISSING"),
-    ("seomator:security-csp-xss", "SECURITY_CSP_WEAK"),
-    ("squirrelscan:security/csp", "SECURITY_CSP_WEAK"),
-    (
-        "squirrelscan:security/csp-blocks-own-resources",
-        "SECURITY_CSP_BLOCKS_RESOURCES",
-    ),
-    ("seomator:security-trusted-types", "SECURITY_TRUSTED_TYPES"),
-    (
-        "seomator:security-x-frame-options",
-        "SECURITY_X_FRAME_OPTIONS",
-    ),
-    (
-        "squirrelscan:security/x-frame-options",
-        "SECURITY_X_FRAME_OPTIONS",
-    ),
-    (
-        "seomator:security-x-content-type-options",
-        "SECURITY_X_CONTENT_TYPE",
-    ),
-    (
-        "squirrelscan:security/x-content-type",
-        "SECURITY_X_CONTENT_TYPE",
-    ),
-    (
-        "seomator:security-referrer-policy",
-        "SECURITY_REFERRER_POLICY",
-    ),
-    (
-        "squirrelscan:security/referrer-policy",
-        "SECURITY_REFERRER_POLICY",
-    ),
-    (
-        "seomator:security-permissions-policy",
-        "SECURITY_PERMISSIONS_POLICY",
-    ),
-    (
-        "squirrelscan:security/permissions-policy",
-        "SECURITY_PERMISSIONS_POLICY",
-    ),
-    ("seomator:security-coop", "SECURITY_COOP"),
-    (
-        "seomator:security-info-disclosure",
-        "SECURITY_VERSION_DISCLOSURE",
-    ),
-    (
-        "squirrelscan:security/version-disclosure",
-        "SECURITY_VERSION_DISCLOSURE",
-    ),
-    ("squirrelscan:security/new-tab", "SECURITY_NEW_TAB_OPENER"),
-    (
-        "seomator:security-external-links",
-        "SECURITY_EXTERNAL_BLANK_NOREL",
-    ),
-    ("seomator:security-form-https", "SECURITY_FORM_HTTP"),
-    ("squirrelscan:security/form-https", "SECURITY_FORM_HTTP"),
-    ("seomator:security-mixed-content", "SECURITY_MIXED_CONTENT"),
-    (
-        "squirrelscan:security/mixed-content",
-        "SECURITY_MIXED_CONTENT",
-    ),
-    (
-        "seomator:security-protocol-relative",
-        "SECURITY_PROTOCOL_RELATIVE",
-    ),
-    ("seomator:security-password-http", "SECURITY_PASSWORD_HTTP"),
-    (
-        "squirrelscan:security/password-form-get",
-        "SECURITY_PASSWORD_FORM_GET",
-    ),
-    (
-        "squirrelscan:security/form-captcha",
-        "SECURITY_FORM_CAPTCHA",
-    ),
-    (
-        "seomator:security-paste-blocking",
-        "SECURITY_PASTE_BLOCKING",
-    ),
-    ("seomator:security-sri", "SECURITY_SRI"),
-    ("squirrelscan:security/sri", "SECURITY_SRI"),
-    ("seomator:security-cookie-flags", "SECURITY_COOKIE_FLAGS"),
-    (
-        "squirrelscan:security/cookie-flags",
-        "SECURITY_COOKIE_FLAGS",
-    ),
-    (
-        "seomator:security-cookie-lifetime",
-        "SECURITY_COOKIE_LIFETIME",
-    ),
-    (
-        "seomator:security-leaked-secrets",
-        "SECURITY_LEAKED_SECRETS",
-    ),
-    (
-        "squirrelscan:security/leaked-secrets",
-        "SECURITY_LEAKED_SECRETS",
-    ),
-    (
-        "squirrelscan:security/token-storage",
-        "SECURITY_TOKEN_STORAGE",
-    ),
-    (
-        "squirrelscan:security/exposed-files",
-        "SECURITY_EXPOSED_FILES",
-    ),
-    ("squirrelscan:security/security-txt", "SECURITY_TXT"),
-    (
-        "squirrelscan:security/third-party-cookies",
-        "SECURITY_THIRD_PARTY_TRACKERS",
-    ),
-    (
-        "seomator:security-obfuscated-script",
-        "INTEGRITY_OBFUSCATED_SCRIPT",
-    ),
-    (
-        "squirrelscan:site-integrity/orphan-page",
-        "INTEGRITY_ORPHAN_PAGE",
-    ),
-    (
-        "squirrelscan:analytics/duplicate-tags",
-        "ANALYTICS_DUPLICATE_TAGS",
-    ),
-    (
-        "squirrelscan:analytics/consent-mode",
-        "ANALYTICS_CONSENT_MODE",
-    ),
-    ("seomator:legal-cookie-consent", "LEGAL_COOKIE_CONSENT"),
-    ("squirrelscan:legal/cookie-consent", "LEGAL_COOKIE_CONSENT"),
-    ("squirrelscan:legal/privacy-policy", "LEGAL_PRIVACY_POLICY"),
-    (
-        "squirrelscan:legal/terms-of-service",
-        "LEGAL_TERMS_OF_SERVICE",
-    ),
-];
-
+pub use coverage::COVERAGE;
 /// HSTS max-age below this (six months, in seconds) is reported as too short.
 const HSTS_MIN_MAX_AGE: u64 = 15_768_000;
 /// Cookie lifetimes beyond the 400-day browser cap.
@@ -406,9 +281,32 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
             true,
         ));
     }
+    if scheme == "http" && public && http_actions.is_empty() && password_field_count(&doc) == 0 {
+        let with_forms = forms.len();
+        if with_forms > 0 {
+            out.push(finding(
+                "security",
+                "SECURITY_FORM_HTTP",
+                SignalSeverity::Warn,
+                format!("{with_forms} form(s) on a page served over plain HTTP (form data is sent unencrypted)"),
+                url,
+                true,
+            ));
+        }
+    }
     out.extend(password_form_findings(&forms, url));
     out.extend(captcha_finding(&doc, &forms, url));
     out.extend(paste_finding(&doc, url));
+    out.extend(brand_findings(page, &doc, url));
+    out.extend(kit_signature_finding(&doc, url));
+    let layout =
+        crate::seo_rules::page_index(inputs, page).and_then(|i| inputs.probes.layout.get(i));
+    out.extend(fake_auth_overlay_finding(page, layout, &doc, url));
+    out.extend(console_error_finding(inputs, page, url));
+    out.extend(deprecation_finding(inputs, page, url));
+    if let Some(list) = &inputs.probes.threat_list {
+        out.extend(threat_list::page_findings(list, page));
+    }
 
     // Subresources.
     let sri: Vec<String> = resources
@@ -459,7 +357,9 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
         );
     }
     out.extend(token_storage_finding(&scripts, url));
-    out.extend(obfuscated_script_finding(&doc, url));
+    out.extend(obfuscated_script_finding(&scripts, url));
+    out.extend(meta::generator_version_finding(&doc, url));
+    out.extend(meta::tag_manager_observed(page));
     out.extend(leaked_secret_findings(page, is_start, inputs, url));
 
     // Consent and analytics heuristics.
@@ -467,9 +367,18 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
     out.extend(consent_mode_finding(&doc.lower, url));
     out.extend(duplicate_tag_finding(&doc, url));
 
-    // Start-page headers. Skipped when the start page was not fetched at all.
-    if is_start && page.status != 0 {
-        out.extend(start_header_findings(page, scheme == "https", url));
+    // Headers. Skipped when the page was not fetched at all. The start page gets the full set; every
+    // other page gets the per-page policy checks (HSTS, CSP, nosniff), which are judged per response.
+    if page.status != 0 {
+        let all = start_header_findings(page, scheme == "https", url);
+        if is_start {
+            out.extend(all);
+        } else {
+            out.extend(
+                all.into_iter()
+                    .filter(|f| PER_PAGE_HEADER_CODES.contains(&f.code)),
+            );
+        }
     }
 
     // CSP that governs this page: does it block resources the page loads?
@@ -501,6 +410,7 @@ pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
         out.extend(http_root_finding(probe));
     }
     out.extend(version_disclosure_findings(inputs));
+    out.extend(supabase_rls_finding(inputs));
     if let Some(probe) = &inputs.probes.security_txt {
         out.extend(security_txt_finding(probe));
     }
@@ -509,6 +419,25 @@ pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
     }
     out.extend(legal_findings(inputs));
     out.extend(orphan_findings(inputs));
+    out.extend(tls_findings(inputs));
+    out.extend(api_findings(inputs));
+    if inputs.probes.threat_list.is_none() {
+        out.push(info(
+            "security",
+            "INTEGRITY_THREAT_LIST_NOT_PROVIDED",
+            "The known-malicious URL check did not run: no threat list was given (--threat-list FILE)",
+            None,
+        ));
+    }
+    out.extend(graphql_mutation_findings(inputs));
+    out.extend(admin_path_findings(inputs));
+    out.extend(open_redirect_findings(inputs));
+    out.extend(http_url_findings(inputs));
+    out.extend(cloaking_findings(inputs));
+    out.extend(chrome_outlier_findings(inputs));
+    out.extend(template_findings(inputs));
+    out.extend(doorway_findings(inputs));
+    out.extend(subprocessor_findings(inputs));
     out
 }
 
@@ -844,13 +773,11 @@ fn token_storage_finding(scripts: &[(&str, &str)], url: Option<&str>) -> Option<
     ))
 }
 
-/// Inline scripts that call eval, Function or atob on a large, dense payload (heuristic).
-fn obfuscated_script_finding(doc: &Doc, url: Option<&str>) -> Option<Finding> {
-    let hits = doc
-        .elems
+/// Scripts (inline, and the start page's external ones) that run decoded or packed code (heuristic).
+fn obfuscated_script_finding(scripts: &[(&str, &str)], url: Option<&str>) -> Option<Finding> {
+    let hits = scripts
         .iter()
-        .filter(|e| e.name == "script" && attr(&attrs(&e.raw), "src").is_none())
-        .filter(|e| looks_obfuscated(&e.body))
+        .filter(|(_, body)| looks_obfuscated(body))
         .count();
     (hits > 0).then(|| {
         finding(
@@ -858,7 +785,7 @@ fn obfuscated_script_finding(doc: &Doc, url: Option<&str>) -> Option<Finding> {
             "INTEGRITY_OBFUSCATED_SCRIPT",
             SignalSeverity::Warn,
             format!(
-                "{hits} inline script(s) call eval, Function or atob on a dense encoded payload (heuristic: escape density or long unbroken lines)"
+                "{hits} script(s) run decoded or packed code: eval, Function or atob on an encoded payload (heuristic)"
             ),
             url,
             false,
@@ -867,6 +794,9 @@ fn obfuscated_script_finding(doc: &Doc, url: Option<&str>) -> Option<Finding> {
 }
 
 fn looks_obfuscated(body: &str) -> bool {
+    if decodes_and_runs(body) {
+        return true;
+    }
     if body.len() < 1_000 {
         return false;
     }
@@ -880,6 +810,38 @@ fn looks_obfuscated(body: &str) -> bool {
     let longest = body.lines().map(str::len).max().unwrap_or(0);
     let whitespace = body.bytes().filter(u8::is_ascii_whitespace).count();
     escapes >= 20 || (longest >= 500 && whitespace * 50 < body.len())
+}
+
+/// Header findings that are judged on every crawled page, not only the start page.
+const PER_PAGE_HEADER_CODES: [&str; 3] = [
+    "SECURITY_HSTS",
+    "SECURITY_CSP_MISSING",
+    "SECURITY_X_CONTENT_TYPE",
+];
+
+/// Size-independent signatures: a packer header, or an eval/Function sink fed by a decoder and an
+/// encoded literal (base64 or hex with digits, at least 8 characters).
+fn decodes_and_runs(body: &str) -> bool {
+    if body.contains("eval(function(p,a,c,k,e") || body.contains("eval(function(p, a, c, k, e") {
+        return true;
+    }
+    let runs = body.contains("eval(") || body.contains("Function(");
+    let decodes = ["atob(", "unescape(", "fromCharCode(", "decodeURIComponent("]
+        .iter()
+        .any(|p| body.contains(p));
+    runs && decodes && has_encoded_literal(body, 8)
+}
+
+/// A quoted run of at least `min` base64 or hex characters that contains a digit, `+`, `/` or `=`
+/// (so that a plain word in quotes does not count).
+fn has_encoded_literal(body: &str, min: usize) -> bool {
+    body.split(['"', '\'', '`']).any(|s| {
+        s.len() >= min
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+            && s.bytes()
+                .any(|b| b.is_ascii_digit() || matches!(b, b'+' | b'/' | b'='))
+    })
 }
 
 /// Literal secret prefixes in the page HTML, and in the start page's external scripts.
@@ -1141,6 +1103,31 @@ fn http_root_finding(probe: &Probe) -> Option<Finding> {
         }
         _ => None,
     }
+}
+
+/// A Supabase table that answered an anonymous request with rows: row-level security is off for it.
+fn supabase_rls_finding(inputs: &SiteInputs) -> Option<Finding> {
+    let sb = inputs.probes.net.supabase.as_ref()?;
+    let open: Vec<&str> = sb
+        .tables_probed
+        .iter()
+        .filter(|(_, status, has_row)| (200..300).contains(status) && *has_row)
+        .map(|(table, _, _)| table.as_str())
+        .collect();
+    (!open.is_empty()).then(|| {
+        finding(
+            "security",
+            "SECURITY_SUPABASE_RLS_OPEN",
+            SignalSeverity::Warn,
+            format!(
+                "Supabase project {} returns rows to an anonymous request for {}: row-level security may be off",
+                sb.project_url,
+                open.join(", ")
+            ),
+            None,
+            true,
+        )
+    })
 }
 
 fn version_disclosure_findings(inputs: &SiteInputs) -> Vec<Finding> {

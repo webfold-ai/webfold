@@ -264,6 +264,12 @@ pub fn analyze(url: &str, resolved_url: &str, markdown: &str, html: &str) -> Seo
 
 /// Resolve a possibly-relative href against a base URL.
 fn resolve_href(base_url: &str, href: &str) -> String {
+    // A fragment-only href is a same-page reference: it stays a fragment, never the origin.
+    if href.starts_with('#') {
+        return href.to_string();
+    }
+    // The fragment is not part of the target that is fetched or compared.
+    let href = href.split('#').next().unwrap_or(href);
     if href.starts_with("http://") || href.starts_with("https://") {
         return href.to_string();
     }
@@ -451,26 +457,16 @@ fn tag_attr_value(
 }
 
 fn extract_json_ld(html: &str) -> Vec<JsonLdBlock> {
-    let mut out = Vec::new();
-    let mut pos = 0;
-    while let Some(start) = html[pos..].find(r#"<script type="application/ld+json""#) {
-        let s = pos + start;
-        let after_open = s + r#"<script type="application/ld+json""#.len();
-        let rest = &html[after_open..];
-        let content_start = rest.find('>').map(|x| x + 1).unwrap_or(0);
-        let close = rest[content_start..]
-            .find("</script>")
-            .map(|x| x + content_start);
-        if let Some(close) = close {
-            let raw = rest[content_start..close].to_string();
+    // The tokenizer accepts every spelling of the tag (quoting, case, attribute order, spacing);
+    // matching one exact prefix here missed valid blocks and reported NO_JSON_LD falsely.
+    crate::dataset::markup::jsonld_blocks(html)
+        .into_iter()
+        .filter_map(Result::ok)
+        .map(|raw| {
             let type_name = json_type(&raw).unwrap_or_else(|| "Unknown".to_string());
-            out.push(JsonLdBlock { type_name, raw });
-            pos = after_open + close + 9; // skip past </script>
-        } else {
-            break;
-        }
-    }
-    out
+            JsonLdBlock { type_name, raw }
+        })
+        .collect()
 }
 
 fn json_type(raw: &str) -> Option<String> {
@@ -1350,6 +1346,28 @@ mod page_signal_tests {
         );
         assert_eq!(analysis.internal_links, 3);
         assert_eq!(analysis.links.len(), 3);
+    }
+
+    #[test]
+    fn fragment_only_href_is_a_same_page_reference_not_an_origin_link() {
+        // A skip link must never become `https://host#main`, which a crawler would then fetch.
+        assert_eq!(resolve_href("https://ex.test/a/", "#main"), "#main");
+        assert_eq!(
+            resolve_href("https://ex.test/a/", "https://ex.test/x.html#top"),
+            "https://ex.test/x.html"
+        );
+        let html = "<html><body><h1>Home</h1><a href=\"#main\">Skip</a></body></html>";
+        let analysis = analyze(
+            "https://ex.test/",
+            "https://ex.test/",
+            "# Home\n\n[Skip](#main)",
+            html,
+        );
+        assert!(analysis.links.iter().all(|l| l.href == "#main"));
+        assert!(analysis
+            .links
+            .iter()
+            .all(|l| !l.href.contains("ex.test#main")));
     }
 
     #[test]

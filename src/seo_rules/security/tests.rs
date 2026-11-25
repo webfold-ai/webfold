@@ -537,5 +537,8 @@ fn probes_are_read_without_panicking_on_empty_input() {
     assert!(page_checks(&i, &CrawledPage::default(), true)
         .iter()
         .all(|f| f.severity != SignalSeverity::Pass));
-    assert!(site_checks(&i).is_empty());
+    // The only site-level note allowed is the threat-list notice (no list was given).
+    assert!(site_checks(&i)
+        .iter()
+        .all(|f| f.code == "INTEGRITY_THREAT_LIST_NOT_PROVIDED"));
 }

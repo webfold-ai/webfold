@@ -4,9 +4,12 @@
 //! such where they are judged. See `seo_rules/mod.rs` for the contract.
 
 mod agent;
+mod ansvisor;
+mod discovery;
 mod eeat;
 mod local;
 mod scan;
+mod structure;
 
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
 use crate::seo_rules::is_ok;
@@ -191,6 +194,72 @@ pub const COVERAGE: &[(&str, &str)] = &[
         "squirrelscan:agent-experience/commerce-readiness",
         "AGENT_COMMERCE_OFFER_INCOMPLETE",
     ),
+    ("seomator:geo-well-known", "AGENT_WELL_KNOWN_INVALID"),
+    (
+        "squirrelscan:agent-experience/well-known-agent",
+        "AGENT_WELL_KNOWN_INVALID",
+    ),
+    (
+        "squirrelscan:agent-experience/api-discovery",
+        "AGENT_API_DESCRIPTOR_INVALID",
+    ),
+    (
+        "squirrelscan:agent-experience/api-discovery",
+        "AGENT_API_UNDESCRIBED",
+    ),
+    ("seomator:geo-rsl-license", "AGENT_RSL_LICENCE_INVALID"),
+    (
+        "squirrelscan:agent-experience/rsl-license",
+        "AGENT_RSL_LICENCE_INVALID",
+    ),
+    ("seomator:geo-pay-per-crawl", "AGENT_PAY_PER_CRAWL"),
+    (
+        "squirrelscan:agent-experience/pay-per-crawl",
+        "AGENT_PAY_PER_CRAWL",
+    ),
+    (
+        "squirrelscan:agent-experience/agent-blocking",
+        "AGENT_UA_BLOCKED",
+    ),
+    (
+        "squirrelscan:agent-experience/content-without-js",
+        "JS_CONTENT_ONLY_RENDERED",
+    ),
+    (
+        "squirrelscan:agent-experience/archive-indexing",
+        "AGENT_ARCHIVE_NOT_INDEXED",
+    ),
+    (
+        "squirrelscan:ai/llm-parsability",
+        "GEO_SEMANTIC_HTML_MISSING",
+    ),
+    ("squirrelscan:ai/llm-parsability", "GEO_CONTENT_STRUCTURE"),
+    ("squirrelscan:ai/llm-parsability", "AGENT_TEXT_RATIO_LOW"),
+    ("squirrelscan:ai/llm-parsability", "AGENT_ANSWER_BLOCK_WEAK"),
+    (
+        "squirrelscan:ai/llm-parsability",
+        "GEO_PARSABILITY_STRUCTURE",
+    ),
+    ("squirrelscan:ai/page-type-match", "GEO_PAGE_TYPE_MISMATCH"),
+    (
+        "squirrelscan:eeat/authority-signals",
+        "EEAT_AUTHORITY_SIGNALS_MISSING",
+    ),
+    (
+        "squirrelscan:eeat/authority-signals",
+        "EEAT_CITATIONS_MISSING",
+    ),
+    // Ansvisor bands and the seosmith nosnippet check (see the module docs of each rule).
+    ("ansvisor:author-byline", "EEAT_BYLINE_MISSING"),
+    ("ansvisor:citation-density", "GEO_CITATION_DENSITY"),
+    ("ansvisor:contact-info", "GEO_CONTACT_INFO_MISSING"),
+    ("ansvisor:first-person", "GEO_FIRST_PERSON_LOW"),
+    ("ansvisor:freshness", "GEO_FRESHNESS_AGE"),
+    ("ansvisor:llms-txt-presence", "GEO_LLMS_TXT_PRESENCE"),
+    ("ansvisor:outbound-authority-links", "GEO_AUTHORITY_LINKS"),
+    ("ansvisor:privacy-terms", "GEO_PRIVACY_TERMS_LINKS"),
+    ("ansvisor:quotations", "GEO_QUOTATIONS_MISSING"),
+    ("ansvisor:statistic-density", "GEO_STATISTIC_DENSITY"),
 ];
 
 /// Page-level geo checks: local-business geo meta, semantic structure, schema drift, opt-out tags,
@@ -203,6 +272,8 @@ pub fn page_checks(_inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) ->
     let mut out = Vec::new();
     local::page(&facts, &mut out);
     agent::page(&facts, &mut out);
+    structure::page(&facts, &mut out);
+    ansvisor::page(&facts, &mut out);
     out
 }
 
@@ -220,10 +291,16 @@ pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
     }
     let mut out = Vec::new();
     eeat::site(inputs, &facts, &mut out);
+    ansvisor::site(inputs, &mut out);
     local::site(inputs, &facts, &mut out);
     agent::site(inputs, &facts, &mut out);
+    discovery::site(inputs, &mut out);
+    structure::site(&facts, &mut out);
     out
 }
+
+#[cfg(test)]
+mod defect_tests;
 
 #[cfg(test)]
 pub(crate) mod testutil {
@@ -240,6 +317,7 @@ pub(crate) mod testutil {
             html: html.to_string(),
             headers: Vec::new(),
             fetch_ms: 0,
+            ..Default::default()
         }
     }
 
@@ -269,6 +347,7 @@ mod tests {
         testutil::{codes, page, site},
         COVERAGE,
     };
+    use crate::seo_rules::CORE_CODES;
 
     #[test]
     fn coverage_codes_use_the_family_prefixes() {
@@ -276,10 +355,13 @@ mod tests {
             assert!(
                 ["EEAT_", "GEO_", "LOCAL_", "AGENT_", "AI_CRAWLER_"]
                     .iter()
-                    .any(|p| code.starts_with(p)),
+                    .any(|p| code.starts_with(p))
+                    || CORE_CODES.contains(code),
                 "{id} maps to {code}"
             );
-            assert!(id.starts_with("seomator:") || id.starts_with("squirrelscan:"));
+            assert!(["seomator:", "squirrelscan:", "ansvisor:", "seosmith:"]
+                .iter()
+                .any(|p| id.starts_with(p)));
         }
     }
 

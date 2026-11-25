@@ -28,10 +28,13 @@ fn page(url: &str, html: &str, blocks: &[&str]) -> CrawledPage {
     p
 }
 
-/// Codes from the page checks of one page. Also checks that no Pass is ever emitted.
+/// Codes from the page checks of one page. Also checks that a Pass (an observation made with
+/// `info`) is never penalised, so it cannot change a score.
 fn run_page(p: &CrawledPage) -> Vec<&'static str> {
     let found = page_checks(&SiteInputs::default(), p, false);
-    assert!(found.iter().all(|f| f.severity != SignalSeverity::Pass));
+    assert!(found
+        .iter()
+        .all(|f| f.severity != SignalSeverity::Pass || !f.penalized));
     found.iter().map(|f| f.code).collect()
 }
 
@@ -62,10 +65,29 @@ const CTX: &str = r#""@context":"https://schema.org""#;
 fn coverage_pairs_are_well_formed() {
     let mut seen = BTreeSet::new();
     for (incumbent, code) in COVERAGE {
-        assert!(code.starts_with("SCHEMA_"), "{code}");
-        assert!(incumbent.starts_with("seomator:") || incumbent.starts_with("squirrelscan:"));
-        // Each code belongs to one pair only: the cross-family uniqueness test relies on this.
-        assert!(seen.insert(*code), "duplicate code {code}");
+        // Core codes (emitted by seo.rs) may be claimed too; family codes start with SCHEMA_.
+        assert!(
+            code.starts_with("SCHEMA_") || crate::seo_rules::CORE_CODES.contains(code),
+            "{code}"
+        );
+        assert!(
+            [
+                "seomator:",
+                "squirrelscan:",
+                "seosmith:",
+                "rustyseo:",
+                "ansvisor:",
+                "lighthouse:"
+            ]
+            .iter()
+            .any(|p| incumbent.starts_with(p)),
+            "{incumbent}"
+        );
+        // Each (incumbent, code) pair appears once.
+        assert!(
+            seen.insert((*incumbent, *code)),
+            "duplicate pair {incumbent} {code}"
+        );
     }
 }
 
@@ -366,6 +388,29 @@ fn article_author_must_be_an_entity() {
         r#"{{{CTX},"@type":"Article","headline":"x","author":{{"@type":"Person","@id":"https://example.test/#jo","name":"Jo"}}}}"#
     );
     assert!(!has(&run(POST, "", &[&entity]), "SCHEMA_AUTHOR_NOT_ENTITY"));
+}
+
+#[test]
+fn typed_person_author_is_an_entity_even_without_an_id() {
+    // A typed Person is itself an entity; only an untyped name is not.
+    let typed = format!(
+        r#"{{{CTX},"@type":"Article","headline":"x","author":{{"@type":"Person","name":"Jo"}}}}"#
+    );
+    assert!(!has(&run(POST, "", &[&typed]), "SCHEMA_AUTHOR_NOT_ENTITY"));
+    let untyped = format!(r#"{{{CTX},"@type":"Article","headline":"x","author":{{"name":"Jo"}}}}"#);
+    assert!(has(&run(POST, "", &[&untyped]), "SCHEMA_AUTHOR_NOT_ENTITY"));
+}
+
+#[test]
+fn embedded_publisher_without_an_id_is_not_a_graph_node() {
+    // The publisher is a helper object inside the Article, not an entity the graph must reference.
+    let embedded = format!(
+        r#"{{{CTX},"@type":"Article","headline":"x","publisher":{{"@type":"Organization","name":"Acme"}}}}"#
+    );
+    assert!(!has(
+        &run(POST, "", &[&embedded]),
+        "SCHEMA_ENTITY_ID_MISSING"
+    ));
 }
 
 #[test]

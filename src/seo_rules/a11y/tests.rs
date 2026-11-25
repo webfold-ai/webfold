@@ -248,10 +248,14 @@ fn each_defect_is_scored_by_at_most_one_row() {
 
 #[test]
 fn codes_are_unique_and_prefixed() {
+    // Engine rows may share a code between two incumbents, since they report one finding stream.
+    // Markup rows each own their code.
     let mut seen = HashSet::new();
     for (_, code) in COVERAGE {
         assert!(code.starts_with("A11Y_"), "{code}");
-        assert!(seen.insert(*code), "duplicate code {code}");
+    }
+    for rule in RULES.iter().filter(|r| !r.concepts.is_empty()) {
+        assert!(seen.insert(rule.code), "duplicate code {}", rule.code);
     }
 }
 
@@ -262,45 +266,8 @@ fn coverage_is_one_pair_per_row() {
     assert_eq!(from_rows, from_table);
 }
 
-/// Incumbents with no implementation, and why. Everything else must appear in COVERAGE.
-const NOT_IMPLEMENTED: &[(&str, &str)] = &[
-    (
-        "seomator:a11y-color-contrast",
-        "needs computed colours from CSS and layout",
-    ),
-    (
-        "seomator:a11y-focus-visible",
-        "needs computed focus styles, not the source",
-    ),
-    (
-        "seomator:a11y-touch-targets",
-        "needs rendered element sizes",
-    ),
-    (
-        "squirrelscan:accessibility/color-contrast",
-        "needs computed colours and background resolution",
-    ),
-    (
-        "squirrelscan:accessibility/focus-visible",
-        "needs computed focus styles",
-    ),
-    (
-        "squirrelscan:accessibility/reduced-motion",
-        "needs linked stylesheet rules, which the crawl does not fetch",
-    ),
-    (
-        "squirrelscan:accessibility/touch-targets",
-        "needs laid-out element sizes",
-    ),
-    (
-        "squirrelscan:accessibility/autocomplete-tokens",
-        "needs field purpose inference over the full autofill token table",
-    ),
-    (
-        "squirrelscan:accessibility/link-in-text-block",
-        "needs stylesheet rules for text-decoration",
-    ),
-];
+/// Incumbents with no implementation, and why. Empty: every incumbent entry has a code.
+const NOT_IMPLEMENTED: &[(&str, &str)] = &[];
 
 const INCUMBENTS: &[&str] = &[
     "seomator:a11y-aria-labels",
@@ -412,6 +379,8 @@ const INCUMBENTS: &[&str] = &[
     "squirrelscan:accessibility/identical-links-same-purpose",
     "squirrelscan:accessibility/table-duplicate-name",
     "squirrelscan:accessibility/label-content-name-mismatch",
+    "seosmith:duplicate_ids",
+    "ansvisor:alt-text",
 ];
 
 #[test]
@@ -426,7 +395,7 @@ fn every_incumbent_is_covered_or_explained() {
     for id in &covered {
         assert!(INCUMBENTS.contains(id), "{id} is not a known incumbent");
     }
-    assert_eq!(INCUMBENTS.len(), 109);
+    assert_eq!(INCUMBENTS.len(), 111);
 }
 
 #[test]

@@ -28,6 +28,7 @@ mod bigint_builtins;
 mod builtins;
 mod bytes;
 mod coro;
+mod coverage;
 mod dom_extra;
 mod dom_ns;
 mod dom_ops;
@@ -53,6 +54,9 @@ mod lex;
 mod objects;
 mod observers;
 mod parse;
+mod perf_timeline;
+pub(crate) use coverage::{eval_script, parse_ms, script_coverage, set_coverage, unused_bytes};
+pub(crate) use perf_timeline::{clock_reads, forced_layouts, user_timeline};
 mod platform;
 mod profile;
 mod protos;
@@ -1377,6 +1381,94 @@ pub(in crate::cdp) fn run_scripts(
         };
         (out, fx)
     })
+}
+
+/// Run the page's queued microtasks and timers, in due order, one step per call of the world's own scheduler: a
+/// step is a microtask drain or one timer callback. The world clock jumps to a timer only when it is due within
+/// `max_virtual_ms`. Returns the number of steps that ran (0 when nothing was due in that window).
+pub(crate) fn fire_queued_timers(
+    engine: &mut Engine,
+    page: u64,
+    max_steps: usize,
+    max_virtual_ms: f64,
+) -> usize {
+    let env = page_env(engine, page);
+    stack::on_big_stack(|| {
+        let mut it = Interp::new(engine, env);
+        let mut steps = 0usize;
+        while steps < max_steps {
+            if !it.w().jobs.is_empty() {
+                it.reset_budget();
+                match it.drain_jobs() {
+                    Ok(()) => steps += 1,
+                    Err(c) => {
+                        let m = failure_text(&mut it, c);
+                        it.engine.report_script_error(page, m);
+                        break;
+                    }
+                }
+                continue;
+            }
+            let now = it.w().now();
+            let next = it
+                .w()
+                .timers
+                .iter()
+                .map(|t| t.due)
+                .fold(None, |least: Option<f64>, d| {
+                    Some(least.map_or(d, |l| l.min(d)))
+                });
+            match next {
+                Some(due) if due - now <= max_virtual_ms => {}
+                _ => break,
+            }
+            it.reset_budget();
+            match it.spin_once() {
+                Ok(true) => steps += 1,
+                Ok(false) => break,
+                Err(c) => {
+                    let m = failure_text(&mut it, c);
+                    it.engine.report_script_error(page, m);
+                    break;
+                }
+            }
+        }
+        steps
+    })
+}
+
+/// Where an event listener lookup looks.
+pub(crate) enum ListenTarget {
+    Window,
+    Document,
+    /// An element, by its index in the document arena.
+    Element(usize),
+}
+
+/// The `(type, capture, once)` of each listener the page registered on `target`, with `addEventListener` or an
+/// `on<event>` property. The runtime does not record the `passive` option, so it is not returned.
+pub(crate) fn listeners_on(
+    engine: &mut Engine,
+    page: u64,
+    target: ListenTarget,
+    group: &str,
+) -> Vec<(String, bool, bool)> {
+    let env = page_env(engine, page);
+    let arg = match target {
+        ListenTarget::Window => Arg::Js(Js::Window),
+        ListenTarget::Document => Arg::Js(Js::Document),
+        ListenTarget::Element(i) => Arg::Js(Js::Element(i)),
+    };
+    let found = stack::on_big_stack(|| listeners_of(engine, env, &arg, Some(group)));
+    engine.release_handle_group(group);
+    found
+        .map(|found| {
+            found
+                .into_iter()
+                .map(|l| (l.ty, l.capture, l.once))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Run the timers and microtasks that are due. Returns the effects and whether timers remain.

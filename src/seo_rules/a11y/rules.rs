@@ -468,28 +468,11 @@ fn skip_link(doc: &Doc) -> Vec<String> {
         }
     }
     if has_skip {
-        return Vec::new();
-    }
-    let main = doc.all().any(|i| is_main(doc, i));
-    let nav = doc
-        .all()
-        .any(|i| doc.tag(i) == "nav" || doc.role(i).as_deref() == Some("navigation"));
-    let body = doc
-        .all()
-        .find(|&i| doc.tag(i) == "body")
-        .and_then(|i| doc.elems.get(i))
-        .map_or(0, |e| e.offset);
-    let early_heading = doc.all().any(|i| {
-        matches!(doc.tag(i), "h1" | "h2")
-            && doc.elems.get(i).is_some_and(|e| e.offset < body + 2000)
-    });
-    if main && (nav || early_heading) {
         Vec::new()
     } else {
-        vec![
-            "no skip link, and no main landmark with a navigation landmark or early heading"
-                .to_string(),
-        ]
+        // The incumbents ask for a skip link on every page; a page without one has no bypass
+        // mechanism for its repeated navigation, whatever its landmarks look like.
+        vec!["no skip link (a link to #main, #content or #skip, or a skip-link class)".to_string()]
     }
 }
 

@@ -1,10 +1,13 @@
 //! Mobile rules: viewport metadata, zoom, tap and text sizes, horizontal overflow, image maps and
-//! popups. Judged from markup and inline styles only. Nothing is laid out or rendered, so the
-//! rules that need a rendered page are not here.
+//! popups. Where webfold's layout ran for the page (`probes.layout[i]`, the 390x844 viewport), the
+//! rules read those facts; a page without them falls back to inline-style and markup heuristics.
+//! The layout is webfold's own modelled layout, not a screenshot. Sizes are in CSS pixels.
 
+use super::facts;
+use super::scan::El;
 use super::{finding, flag, Parsed};
 use crate::seo::SignalSeverity;
-use crate::seo_audit::Finding;
+use crate::seo_audit::{Finding, SiteInputs};
 
 /// Inline font sizes under this many pixels are too small to read on a phone.
 const SMALL_FONT: f64 = 12.0;
@@ -13,13 +16,17 @@ const INPUT_FONT: f64 = 16.0;
 /// Touch targets under this many pixels in either direction are too small.
 const TAP_TARGET: u32 = 44;
 /// Inline widths over this many pixels overflow a phone screen.
-const WIDE: u32 = 500;
+/// Body text under this many CSS pixels on a phone fails the 16px minimum.
+const SMALL_BODY: f64 = 16.0;
+/// A fixed element covering this share of the mobile viewport is an intrusive interstitial.
+const OVERLAY_COVERAGE: f64 = 0.5;
 const POPUP_MARKERS: [&str; 4] = ["popup", "modal", "overlay", "interstitial"];
 const POPUP_SCRIPTS: [&str; 5] = ["popup.js", "modal.js", "mailchimp", "sumo", "optinmonster"];
 
-pub(super) fn page_checks(p: &Parsed, out: &mut Vec<Finding>) {
+pub(super) fn page_checks(inputs: &SiteInputs, p: &Parsed, out: &mut Vec<Finding>) {
     let url = p.page.url.as_str();
-    viewport(p, url, out);
+    let layout = facts::layout(inputs, p.page);
+    viewport(p, url, layout, out);
     let maps = p.named("map").len();
     if maps > 0 {
         let message =
@@ -32,12 +39,17 @@ pub(super) fn page_checks(p: &Parsed, out: &mut Vec<Finding>) {
             false,
         ));
     }
-    inline_sizes(p, url, out);
-    horizontal_scroll(p, url, out);
-    popups(p, url, out);
+    inline_sizes(p, url, layout, out);
+    horizontal_scroll(p, url, layout, out);
+    popups(p, url, layout, out);
 }
 
-fn viewport(p: &Parsed, url: &str, out: &mut Vec<Finding>) {
+fn viewport(
+    p: &Parsed,
+    url: &str,
+    layout: Option<&crate::seo_probe::layoutfacts::LayoutFacts>,
+    out: &mut Vec<Finding>,
+) {
     let contents: Vec<String> = p
         .named("meta")
         .iter()
@@ -108,8 +120,13 @@ fn viewport(p: &Parsed, url: &str, out: &mut Vec<Finding>) {
             false,
         ));
     }
-    let no_zoom = matches!(directive(&directives, "user-scalable"), Some("no" | "0"))
-        || matches!(directive(&directives, "maximum-scale"), Some("1" | "1.0"));
+    let no_zoom = match layout {
+        Some(l) => l.user_scalable_no || l.maximum_scale.is_some_and(|m| m <= 1.0),
+        None => {
+            matches!(directive(&directives, "user-scalable"), Some("no" | "0"))
+                || matches!(directive(&directives, "maximum-scale"), Some("1" | "1.0"))
+        }
+    };
     if no_zoom {
         let message = "Viewport disables user zoom, an accessibility problem".to_string();
         out.push(flag(
@@ -137,8 +154,18 @@ fn directive<'a>(list: &'a [(String, String)], key: &str) -> Option<&'a str> {
     list.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
 }
 
-/// Inline style rules: small text, small form controls and small touch targets.
-fn inline_sizes(p: &Parsed, url: &str, out: &mut Vec<Finding>) {
+/// Text, form-control and touch-target sizes at the mobile viewport. The layout facts decide when
+/// they were collected; otherwise inline styles are read.
+fn inline_sizes(
+    p: &Parsed,
+    url: &str,
+    layout: Option<&crate::seo_probe::layoutfacts::LayoutFacts>,
+    out: &mut Vec<Finding>,
+) {
+    if let Some(l) = layout {
+        layout_sizes(l, url, out);
+        return;
+    }
     let (mut small_text, mut small_input, mut small_targets) = (0usize, 0usize, 0usize);
     for e in &p.els {
         let Some(style) = e.attr("style") else {
@@ -196,21 +223,125 @@ fn inline_sizes(p: &Parsed, url: &str, out: &mut Vec<Finding>) {
     }
 }
 
-fn horizontal_scroll(p: &Parsed, url: &str, out: &mut Vec<Finding>) {
-    let wide = p
-        .els
+/// Mobile text, control and tap-target sizes from the laid-out page.
+fn layout_sizes(l: &crate::seo_probe::layoutfacts::LayoutFacts, url: &str, out: &mut Vec<Finding>) {
+    let base = l.base_font_px_mobile.filter(|px| *px < SMALL_BODY);
+    if base.is_some() || !l.small_text_mobile.is_empty() {
+        let body = base.map_or_else(
+            || "body text".to_string(),
+            |px| format!("body text is {px:.0}px"),
+        );
+        let message = format!(
+            "Modelled mobile layout: {body}, {} element(s) under 12px (minimum 16px for body text)",
+            l.small_text_mobile.len()
+        );
+        out.push(flag(
+            "mobile",
+            "MOBILE_FONT_SIZE_SMALL",
+            message,
+            Some(url),
+            true,
+        ));
+    }
+    let inputs_small = l
+        .elements
         .iter()
         .filter(|e| {
-            e.attr("style")
-                .and_then(|s| style_px(s, "width"))
-                .is_some_and(|w| w > WIDE)
+            e.is_control
+                && matches!(e.tag.as_str(), "input" | "select" | "textarea")
+                && e.font_px_mobile.is_some_and(|px| px < INPUT_FONT)
         })
         .count();
-    let tables = p.named("table").len();
-    let iframes = p.named("iframe").iter().filter(|f| f.has("width")).count();
-    if wide + tables + iframes > 0 {
+    if inputs_small > 0 {
         let message = format!(
-            "May scroll sideways on mobile: {wide} fixed-width element(s), {tables} table(s), {iframes} iframe(s) with a fixed width"
+            "Modelled mobile layout: {inputs_small} form control(s) under 16px, so iOS zooms when they are focused"
+        );
+        out.push(flag(
+            "mobile",
+            "MOBILE_INPUT_ZOOM",
+            message,
+            Some(url),
+            false,
+        ));
+    }
+    if !l.tap_targets_small_mobile.is_empty() {
+        let message = format!(
+            "Modelled mobile layout: {} link(s) or control(s) under 48x48px: {}",
+            l.tap_targets_small_mobile.len(),
+            examples_of(&l.tap_targets_small_mobile)
+        );
+        out.push(flag(
+            "mobile",
+            "MOBILE_TAP_TARGET_SMALL",
+            message,
+            Some(url),
+            false,
+        ));
+    }
+}
+
+/// The first few entries of a list, for a message.
+fn examples_of(items: &[String]) -> String {
+    let shown: Vec<&str> = items.iter().take(3).map(String::as_str).collect();
+    let more = items.len().saturating_sub(shown.len());
+    if more == 0 {
+        shown.join(", ")
+    } else {
+        format!("{} and {more} more", shown.join(", "))
+    }
+}
+
+fn horizontal_scroll(
+    p: &Parsed,
+    url: &str,
+    layout: Option<&crate::seo_probe::layoutfacts::LayoutFacts>,
+    out: &mut Vec<Finding>,
+) {
+    if let Some(l) = layout {
+        let (width, content) = (l.mobile.width, l.mobile.content_width);
+        if content > width {
+            let message = format!(
+                "Modelled mobile layout: content is {content}px wide on a {width}px viewport, so the page scrolls sideways"
+            );
+            out.push(flag(
+                "mobile",
+                "MOBILE_HORIZONTAL_SCROLL",
+                message,
+                Some(url),
+                false,
+            ));
+        }
+        return;
+    }
+    // Static markup: report only evidence that something is wider than the viewport. A table in a
+    // scroll container, or one with at most SIMPLE_COLUMNS columns, does not make the page scroll.
+    let mut wide = 0usize;
+    let mut tables = 0usize;
+    let mut nowrap = 0usize;
+    let mut images = 0usize;
+    for e in &p.els {
+        let style = e.attr("style").unwrap_or("");
+        let contained = in_scroll_container(p, e);
+        match e.name.as_str() {
+            "table" if !contained && table_columns(p, e) > SIMPLE_COLUMNS => tables += 1,
+            "img" if !contained && image_is_too_wide(e, style) => images += 1,
+            _ if contained => {}
+            _ => {
+                if style_px(style, "width").is_some_and(|w| w > FALLBACK_WIDTH)
+                    && declared(style, "max-width").is_none()
+                {
+                    wide += 1;
+                } else if declared(style, "white-space").as_deref() == Some("nowrap")
+                    && visible_text_chars(p, e) > LONG_TEXT
+                {
+                    nowrap += 1;
+                }
+            }
+        }
+    }
+    if wide + tables + nowrap + images > 0 {
+        let message = format!(
+            "May scroll sideways on mobile: {wide} fixed-width element(s) over {FALLBACK_WIDTH}px, {tables} table(s) over {SIMPLE_COLUMNS} columns outside a scroll container, {nowrap} nowrap block(s) of long text, {images} image(s) wider than {FALLBACK_WIDTH}px"
         );
         out.push(flag(
             "mobile",
@@ -222,7 +353,106 @@ fn horizontal_scroll(p: &Parsed, url: &str, out: &mut Vec<Finding>) {
     }
 }
 
-fn popups(p: &Parsed, url: &str, out: &mut Vec<Finding>) {
+/// Widths over this many CSS px overflow a 390px phone.
+const FALLBACK_WIDTH: u32 = 480;
+/// Tables with at most this many columns are assumed to fit the viewport.
+const SIMPLE_COLUMNS: usize = 6;
+/// Text longer than this, set nowrap, cannot wrap on a phone.
+const LONG_TEXT: usize = 60;
+
+/// Whether an ancestor of `e` scrolls or clips its own overflow sideways, or `e` does itself.
+fn in_scroll_container(p: &Parsed, e: &El) -> bool {
+    let scrolls = |style: &str| {
+        ["auto", "scroll", "hidden"].iter().any(|v| {
+            declared(style, "overflow-x").as_deref() == Some(*v)
+                || declared(style, "overflow").as_deref() == Some(*v)
+        })
+    };
+    if scrolls(e.attr("style").unwrap_or("")) {
+        return true;
+    }
+    p.els
+        .iter()
+        .any(|a| a.open < e.open && a.close >= e.end && scrolls(a.attr("style").unwrap_or("")))
+}
+
+/// Widest row of a table, counted from its cells in the first row that has any.
+fn table_columns(p: &Parsed, table: &El) -> usize {
+    let Some(body) = p.page.html.get(table.body..table.close) else {
+        return 0;
+    };
+    let lower = body.to_ascii_lowercase();
+    let mut widest = 0usize;
+    let mut rest = lower.as_str();
+    // Walk the rows in order, so a later row cannot hide an earlier, wider one.
+    while let Some(start) = rest.find("<tr") {
+        let after = &rest[start..];
+        let end = after.find("</tr").unwrap_or(after.len());
+        let row = &after[..end];
+        let cells = row.matches("<td").count() + row.matches("<th").count();
+        widest = widest.max(cells);
+        rest = &after[end.max(1)..];
+    }
+    widest
+}
+
+/// A replaced image wider than the fallback width, with no `max-width` to shrink it.
+fn image_is_too_wide(e: &El, style: &str) -> bool {
+    let attr_width = e.attr("width").and_then(|w| w.trim().parse::<u32>().ok());
+    attr_width.is_some_and(|w| w > FALLBACK_WIDTH) && declared(style, "max-width").is_none()
+}
+
+/// Visible text characters inside an element, tags stripped.
+fn visible_text_chars(p: &Parsed, e: &El) -> usize {
+    let Some(inner) = p.page.html.get(e.body..e.close) else {
+        return 0;
+    };
+    let mut in_tag = false;
+    inner
+        .chars()
+        .filter(|c| match c {
+            '<' => {
+                in_tag = true;
+                false
+            }
+            '>' => {
+                in_tag = false;
+                false
+            }
+            _ => !in_tag && !c.is_whitespace(),
+        })
+        .count()
+}
+
+fn popups(
+    p: &Parsed,
+    url: &str,
+    layout: Option<&crate::seo_probe::layoutfacts::LayoutFacts>,
+    out: &mut Vec<Finding>,
+) {
+    if let Some(l) = layout {
+        let covering: Vec<&str> = l
+            .fixed_overlays
+            .iter()
+            .filter(|o| o.viewport_coverage >= OVERLAY_COVERAGE)
+            .map(|o| o.selector.as_str())
+            .collect();
+        if !covering.is_empty() {
+            let message = format!(
+                "Modelled mobile layout: {} fixed or sticky element(s) cover at least half the viewport on load: {}",
+                covering.len(),
+                examples_of(&covering.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+            );
+            out.push(flag(
+                "mobile",
+                "MOBILE_INTERSTITIAL",
+                message,
+                Some(url),
+                false,
+            ));
+        }
+        return;
+    }
     let lower = p.html().to_ascii_lowercase();
     let markers = p
         .named("div")
@@ -403,12 +633,59 @@ mod tests {
             r#"<div style="width: 900px">x</div>"#,
             "MOBILE_HORIZONTAL_SCROLL"
         ));
-        assert!(check(
-            "<table><tr><td>1</td></tr></table>",
+        assert!(!check(
+            r#"<div style="width: 300px">x</div>"#,
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+        // A fixed width that can shrink, or that sits in a scroll container, does not overflow.
+        assert!(!check(
+            r#"<div style="width: 900px; max-width: 100%">x</div>"#,
             "MOBILE_HORIZONTAL_SCROLL"
         ));
         assert!(!check(
-            r#"<div style="width: 300px">x</div>"#,
+            r#"<div style="overflow-x: auto"><div style="width: 900px">x</div></div>"#,
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+    }
+
+    #[test]
+    fn tables_scroll_only_when_wide_and_unwrapped() {
+        // A plain table with few columns, and a wide one inside a scroll container, are fine.
+        assert!(!check(
+            "<table><tr><td>1</td><td>2</td></tr></table>",
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+        assert!(!check(
+            r#"<div style="overflow-x: auto"><table><tr><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td></tr></table></div>"#,
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+        assert!(check(
+            "<table><tr><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td></tr></table>",
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+    }
+
+    #[test]
+    fn nowrap_long_text_and_wide_images_are_evidence() {
+        let long = "word ".repeat(20);
+        assert!(check(
+            &format!(r#"<p style="white-space: nowrap">{long}</p>"#),
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+        assert!(!check(
+            r#"<p style="white-space: nowrap">Short</p>"#,
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+        assert!(check(
+            r#"<img src="/a.webp" width="800" height="450" alt="x">"#,
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+        assert!(!check(
+            r#"<img src="/a.webp" width="800" style="max-width: 100%" alt="x">"#,
+            "MOBILE_HORIZONTAL_SCROLL"
+        ));
+        assert!(!check(
+            r#"<iframe width="300"></iframe>"#,
             "MOBILE_HORIZONTAL_SCROLL"
         ));
     }

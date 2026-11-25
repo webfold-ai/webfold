@@ -456,6 +456,9 @@ impl<'a> Interp<'a> {
             self.depth -= 1;
             return throw(self, "RangeError", "Maximum call stack size exceeded");
         }
+        if self.coverage_on {
+            self.cover_entry(def);
+        }
         let saved_strict = std::mem::replace(&mut self.strict, def.strict);
         self.fn_stack.push(callee_this.0.clone());
         let scope_mark = self.scope_stack.len();

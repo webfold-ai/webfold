@@ -38,7 +38,34 @@ pub(super) fn site_checks(inputs: &SiteInputs, index: &Index) -> Vec<Finding> {
     search_results(index, &mut out);
     single_page(inputs, index, &mut out);
     probes(inputs, &mut out);
+    start_unreachable(inputs, &mut out);
     out
+}
+
+/// The start page could not be fetched at all (status 0: no answer, a refused address, too many
+/// redirects) or answered with a server error. Any 4xx counts as up, as the incumbent reads it.
+fn start_unreachable(inputs: &SiteInputs, out: &mut Vec<Finding>) {
+    if super::refused::start_refused(inputs, out) {
+        return;
+    }
+    let Some(start) = inputs.pages.first() else {
+        return;
+    };
+    if start.status == 0 || start.status >= 500 {
+        let what = if start.status == 0 {
+            "could not be fetched".to_string()
+        } else {
+            format!("answers HTTP {}", start.status)
+        };
+        push(
+            out,
+            "CRAWL_SITE_UNREACHABLE",
+            SignalSeverity::Fail,
+            true,
+            Some(&start.url),
+            format!("The start page {what}, so the site cannot be audited from its root"),
+        );
+    }
 }
 
 /// robots.txt lines that are not a directive, directives outside a group, and unknown names.
@@ -221,13 +248,19 @@ fn sitemap_checks(index: &Index, inputs: &SiteInputs, out: &mut Vec<Finding>) {
         );
     }
 
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    for url in urls {
-        if let Some(key) = normalize(url) {
-            *counts.entry(key).or_insert(0) += 1;
+    // With the sitemap documents read, repeats inside one file come from the collector, and URLs
+    // shared by two files are reported by `sitemap_docs` instead. The flat count is the fallback.
+    let repeats: usize = if inputs.probes.sitemaps.documents.is_empty() {
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for url in urls {
+            if let Some(key) = normalize(url) {
+                *counts.entry(key).or_insert(0) += 1;
+            }
         }
-    }
-    let repeats: usize = counts.values().filter(|&&c| c > 1).map(|c| c - 1).sum();
+        counts.values().filter(|&&c| c > 1).map(|c| c - 1).sum()
+    } else {
+        inputs.probes.sitemaps.duplicate_locs.len()
+    };
     if repeats > 0 {
         push(
             out,
@@ -262,6 +295,19 @@ fn sitemap_checks(index: &Index, inputs: &SiteInputs, out: &mut Vec<Finding>) {
 
     for key in &sorted {
         let Some(page) = index.by_key.get(*key).copied().filter(|p| is_ok(p)) else {
+            // A listed URL the crawl never reached: the sitemap probe's one GET read its noindex.
+            if !index.by_key.contains_key(*key) {
+                if let Some(url) = probed_noindex(inputs, key) {
+                    push(
+                        out,
+                        "CRAWL_NOINDEX_IN_SITEMAP",
+                        SignalSeverity::Warn,
+                        true,
+                        Some(&url),
+                        "Sitemap lists a page that is noindex".to_string(),
+                    );
+                }
+            }
             continue;
         };
         if is_noindex(page) {
@@ -337,6 +383,37 @@ fn sitemap_checks(index: &Index, inputs: &SiteInputs, out: &mut Vec<Finding>) {
 }
 
 /// robots.txt blocks against index directives, and the site-wide noindex roll-up.
+/// The URL of a listed sitemap entry that the crawl did not reach, when the sitemap probe answered
+/// 2xx and its robots meta or X-Robots-Tag keeps the page out of the index.
+fn probed_noindex(inputs: &SiteInputs, key: &str) -> Option<String> {
+    inputs
+        .probes
+        .sitemaps
+        .url_status
+        .iter()
+        .find(|s| normalize(&s.url).as_deref() == Some(key))
+        .filter(|s| is_ok_status(s.status))
+        .filter(|s| {
+            let meta = s.robots_meta.as_deref().is_some_and(|r| {
+                r.split(',')
+                    .any(|d| matches!(d.trim().to_ascii_lowercase().as_str(), "noindex" | "none"))
+            });
+            let header = s.x_robots_tag.as_deref().is_some_and(|v| {
+                v.split(',').any(|d| {
+                    let d = d.trim().to_ascii_lowercase();
+                    let directive = d.rsplit(':').next().unwrap_or("").trim();
+                    matches!(directive, "noindex" | "none")
+                })
+            });
+            meta || header
+        })
+        .map(|s| s.url.clone())
+}
+
+fn is_ok_status(status: u16) -> bool {
+    (200..300).contains(&status)
+}
+
 fn index_signals(index: &Index, out: &mut Vec<Finding>) {
     let ok: Vec<&CrawledPage> = index.pages.iter().filter(|p| is_ok(p)).collect();
     let mut blocked_indexable: Vec<String> = Vec::new();

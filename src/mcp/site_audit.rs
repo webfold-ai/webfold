@@ -16,15 +16,40 @@ const TRACE_MAX_HOPS: usize = 5;
 /// Sitemap documents fetched per audit, including sitemap indexes and their children.
 const MAX_SITEMAPS: usize = 20;
 
-/// The audit with explicit options. Tests pass `AuditOptions::offline()`.
+/// The audit with explicit options. Tests pass `AuditOptions::offline()` and default report options.
 pub(crate) fn run_with(
     backend: &dyn FetchBackend,
     rt: &tokio::runtime::Handle,
     start: &str,
     max_pages: usize,
     options: &crate::seo_probe::AuditOptions,
+    reporting: &crate::seo_report::ReportOptions,
 ) -> Result<JsonValue, String> {
     let audit_started = std::time::Instant::now();
+    let (inputs, facts, js_status) = crawl_inputs(backend, rt, start, max_pages, options, false)?;
+    let report =
+        crate::seo_report::policy::apply(&inputs, seo_audit::audit(&inputs), &reporting.policy);
+    let audit_ms = audit_started.elapsed().as_millis() as u64;
+    let mut json = report_json(start, &report, &facts, js_status, audit_ms, options);
+    if let JsonValue::Object(fields) = &mut json {
+        fields.extend(crate::seo_report::report_fields(
+            &inputs, &report, reporting,
+        ));
+    }
+    Ok(json)
+}
+
+/// The crawl and collectors behind `run_with`, as the inputs the rule families judge. When
+/// `seed_sitemap` is set, the same-host URLs the sitemaps list are queued after the start page,
+/// so they are fetched too (the site audit does not do this).
+fn crawl_inputs(
+    backend: &dyn FetchBackend,
+    rt: &tokio::runtime::Handle,
+    start: &str,
+    max_pages: usize,
+    options: &crate::seo_probe::AuditOptions,
+    seed_sitemap: bool,
+) -> Result<(SiteInputs, Facts, JsonValue), String> {
     let origin = site_origin(start).ok_or("start URL has no scheme and host")?;
     let plain = FetchOptions {
         follow_redirects: true,
@@ -43,6 +68,15 @@ pub(crate) fn run_with(
     let mut pages: Vec<CrawledPage> = Vec::new();
     let mut visited: HashSet<String> = HashSet::new();
     let mut queue: VecDeque<String> = VecDeque::from([start.to_string()]);
+    if seed_sitemap {
+        queue.extend(
+            sitemap
+                .iter()
+                .flatten()
+                .filter(|u| host_of(u) == host)
+                .cloned(),
+        );
+    }
     let mut sources: BTreeMap<String, Vec<String>> = BTreeMap::new();
     while let Some(url) = queue.pop_front() {
         if pages.len() >= max_pages {
@@ -55,15 +89,21 @@ pub(crate) fn run_with(
             continue;
         }
         let started = std::time::Instant::now();
-        let (status, body, headers, final_url) =
+        let mut fetch_error: Option<String> = None;
+        let (status, body, headers, final_url, protocol, ttfb_ms) =
             match rt.block_on(backend.fetch_with_metadata(&url, &plain)) {
                 Ok(fetched) => (
                     fetched.response.status,
                     String::from_utf8_lossy(&fetched.response.body).into_owned(),
                     fetched.response.headers,
                     fetched.effective_url.filter(|u| *u != url),
+                    fetched.protocol,
+                    fetched.ttfb_ms,
                 ),
-                Err(_) => (0, String::new(), Vec::new(), None),
+                Err(e) => {
+                    fetch_error = Some(e);
+                    (0, String::new(), Vec::new(), None, None, None)
+                }
             };
         let fetch_ms = started.elapsed().as_millis() as u64;
         let analysis = if (200..300).contains(&status) {
@@ -88,7 +128,10 @@ pub(crate) fn run_with(
             html: body,
             headers,
             fetch_ms,
+            fetch_error,
             final_url,
+            protocol,
+            ttfb_ms,
         });
     }
 
@@ -120,6 +163,18 @@ pub(crate) fn run_with(
         }
     }
 
+    // The threat list is read once here; the rules only match against it. The judge runs only
+    // when the audit asked for it, and its facts are index-aligned with the pages.
+    probes.threat_list = match options.threat_list.as_deref() {
+        Some(path) => Some(crate::seo_rules::security::threat_list::load(path)?),
+        None => None,
+    };
+    probes.quality = crate::seo_rules::content::quality::collect(
+        &crate::seo_rules::content::quality::ChatJudge,
+        &pages,
+        options.llm_quality,
+    );
+
     let mut link_targets = Vec::new();
     for (target, srcs) in sources.iter().take(LINK_TARGET_CAP) {
         let mut srcs = srcs.clone();
@@ -136,11 +191,7 @@ pub(crate) fn run_with(
     }
     let links_checked = link_targets.len();
 
-    let start_analysis = pages
-        .first()
-        .filter(|p| (200..300).contains(&p.status))
-        .map(|p| p.analysis.clone());
-    let (js_status, js_findings) = js_render(rt, start, start_analysis.as_ref());
+    let (js_status, js_findings) = js_render(&pages, &probes.render, options);
 
     let facts = Facts {
         robots_present: robots_txt.is_some(),
@@ -158,11 +209,26 @@ pub(crate) fn run_with(
         extra_findings: js_findings,
         probes,
     };
-    let report = seo_audit::audit(&inputs);
-    let audit_ms = audit_started.elapsed().as_millis() as u64;
-    Ok(report_json(
-        start, &report, &facts, js_status, audit_ms, options,
-    ))
+    Ok((inputs, facts, js_status))
+}
+
+impl crate::lighthouse::site::Crawl {
+    /// The site audit's crawl and collectors, as the inputs the Lighthouse rebuild reads, with
+    /// the findings the rule families make of them. Same crawl as `site_audit`, with
+    /// `seed_sitemap` as described on `crawl_inputs`.
+    pub fn collect(
+        backend: &dyn FetchBackend,
+        rt: &tokio::runtime::Handle,
+        start: &str,
+        max_pages: usize,
+        options: &crate::seo_probe::AuditOptions,
+        seed_sitemap: bool,
+    ) -> Result<Self, String> {
+        let (inputs, _facts, _js) =
+            crawl_inputs(backend, rt, start, max_pages, options, seed_sitemap)?;
+        let findings = seo_audit::audit(&inputs).findings;
+        Ok(Self { inputs, findings })
+    }
 }
 
 /// Facts about the site that are reported beside the score.
@@ -256,40 +322,78 @@ fn trace_redirects(
     }
 }
 
-/// Rendered-DOM comparison through the configured browser endpoint. Without one, the check is
-/// reported as unavailable instead of silently skipped.
+/// What webfold's own renderer saw, compared with the served HTML. For every page whose scripts
+/// ran, the rendered document's title, description, robots directives, canonical and content are
+/// compared with the static ones (`seo_audit::js_render_findings`). The status object says how many
+/// pages were rendered and what limited the others, so "no finding" can be told from "not rendered".
 fn js_render(
-    rt: &tokio::runtime::Handle,
-    url: &str,
-    static_page: Option<&SeoAnalysis>,
+    pages: &[seo_audit::CrawledPage],
+    render: &[crate::seo_probe::render::RenderFacts],
+    options: &crate::seo_probe::AuditOptions,
 ) -> (JsonValue, Vec<Finding>) {
-    let endpoint = std::env::var(crate::acquisition::browser::ENDPOINT_ENV).unwrap_or_default();
-    if endpoint.trim().is_empty() {
+    if !options.render {
         return (
-            status_obj(
-                "unavailable",
-                "no browser endpoint configured (set WEBFOLD_BROWSER_CDP_URL)",
-            ),
+            status_obj("disabled", "rendering is off in the audit options"),
             Vec::new(),
         );
     }
-    let Some(static_page) = static_page else {
-        return (
-            status_obj("skipped", "the start page did not return 2xx"),
-            Vec::new(),
-        );
-    };
-    let opts = crate::acquisition::browser::BrowserOptions::default();
-    match rt.block_on(crate::acquisition::browser::acquire(url, &opts)) {
-        Ok(snapshot) => {
-            let rendered = analyze_html(url, &snapshot.html);
-            (
-                status_obj("ok", ""),
-                seo_audit::js_render_findings(static_page, &rendered),
-            )
+    let mut findings = Vec::new();
+    let (mut rendered_pages, mut not_rendered, mut with_errors) = (0usize, 0usize, 0usize);
+    let (mut script_budget, mut request_budget) = (0usize, 0usize);
+    let (mut blocked, mut navigations) = (0usize, 0usize);
+    let mut unsupported: Vec<String> = Vec::new();
+    for (page, facts) in pages.iter().zip(render) {
+        let rendered = match (&facts.rendered, facts.ran, &facts.error) {
+            (Some(rendered), true, None) => rendered,
+            _ => {
+                not_rendered += 1;
+                continue;
+            }
+        };
+        rendered_pages += 1;
+        findings.extend(seo_audit::js_render_findings(&page.analysis, rendered));
+        with_errors += usize::from(!facts.js_errors.is_empty());
+        script_budget += usize::from(facts.script_budget_exhausted);
+        request_budget += usize::from(facts.script_request_budget_exhausted);
+        blocked += facts
+            .script_requests
+            .iter()
+            .filter(|r| r.blocked.is_some())
+            .count();
+        navigations += facts.script_navigations.len();
+        for feature in &facts.unsupported_features {
+            if unsupported.len() < 20 && !unsupported.contains(feature) {
+                unsupported.push(feature.clone());
+            }
         }
-        Err(reason) => (status_obj("error", &reason), Vec::new()),
     }
+    let number = |n: usize| JsonValue::Number(n as f64);
+    let status = JsonValue::Object(vec![
+        ("status".into(), JsonValue::String("ok".into())),
+        ("reason".into(), JsonValue::String(String::new())),
+        ("rendered_pages".into(), number(rendered_pages)),
+        ("pages_not_rendered".into(), number(not_rendered)),
+        (
+            "render_cap".into(),
+            number(options.max_render_pages.min(pages.len())),
+        ),
+        ("pages_with_script_errors".into(), number(with_errors)),
+        (
+            "pages_script_budget_exhausted".into(),
+            number(script_budget),
+        ),
+        (
+            "pages_request_budget_exhausted".into(),
+            number(request_budget),
+        ),
+        ("script_requests_blocked".into(), number(blocked)),
+        ("script_navigations_recorded".into(), number(navigations)),
+        (
+            "unsupported_features".into(),
+            JsonValue::Array(unsupported.into_iter().map(JsonValue::String).collect()),
+        ),
+    ]);
+    (status, findings)
 }
 
 fn status_obj(status: &str, reason: &str) -> JsonValue {
@@ -360,6 +464,7 @@ fn report_json(
                 ("score".into(), num(p.score as usize)),
                 ("fails".into(), num(p.fails)),
                 ("warns".into(), num(p.warns)),
+                ("category_scores".into(), score_map(&p.category_scores)),
             ])
         })
         .collect();
@@ -392,6 +497,7 @@ fn report_json(
         ("pages".into(), JsonValue::Array(pages)),
         ("findings".into(), JsonValue::Array(findings)),
         ("categories".into(), categories),
+        ("category_scores".into(), score_map(&report.category_scores)),
         ("robots_txt".into(), JsonValue::Bool(facts.robots_present)),
         (
             "sitemap_urls".into(),
@@ -407,25 +513,51 @@ fn report_json(
     ])
 }
 
+/// A category-score map as a JSON object: canonical id to 0..=100.
+fn score_map(scores: &crate::seo_score::Scores) -> JsonValue {
+    JsonValue::Object(
+        scores
+            .iter()
+            .map(|(id, s)| (id.to_string(), JsonValue::Number(f64::from(*s))))
+            .collect(),
+    )
+}
+
 fn finding_json(f: &Finding) -> JsonValue {
     let severity = match f.severity {
-        crate::seo::SignalSeverity::Pass => "Pass",
+        // A rule finding with this severity is an observation: reported, never scored.
+        crate::seo::SignalSeverity::Pass => "Info",
         crate::seo::SignalSeverity::Warn => "Warn",
         crate::seo::SignalSeverity::Fail => "Fail",
     };
-    JsonValue::Object(vec![
-        ("category".into(), JsonValue::String(f.category.into())),
-        ("code".into(), JsonValue::String(f.code.into())),
-        ("severity".into(), JsonValue::String(severity.into())),
-        ("message".into(), JsonValue::String(f.message.clone())),
-        (
-            "url".into(),
-            f.url
-                .as_ref()
-                .map_or(JsonValue::Null, |u| JsonValue::String(u.clone())),
-        ),
-        ("penalized".into(), JsonValue::Bool(f.penalized)),
-    ])
+    JsonValue::Object(
+        vec![
+            ("category".into(), JsonValue::String(f.category.into())),
+            ("code".into(), JsonValue::String(f.code.into())),
+            ("severity".into(), JsonValue::String(severity.into())),
+            ("message".into(), JsonValue::String(f.message.clone())),
+            (
+                "url".into(),
+                f.url
+                    .as_ref()
+                    .map_or(JsonValue::Null, |u| JsonValue::String(u.clone())),
+            ),
+            ("penalized".into(), JsonValue::Bool(f.penalized)),
+        ]
+        .into_iter()
+        .chain((!f.also.is_empty()).then(|| {
+            (
+                "also".into(),
+                JsonValue::Array(
+                    f.also
+                        .iter()
+                        .map(|c| JsonValue::String((*c).into()))
+                        .collect(),
+                ),
+            )
+        }))
+        .collect(),
+    )
 }
 
 /// Largest body kept from one probe response.
@@ -715,6 +847,168 @@ mod tests {
         }
     }
 
+    /// No two findings on one URL report the same check: after folding, a group keeps one finding
+    /// per URL, and every folded code is listed in `also` of the kept finding.
+    #[test]
+    fn no_two_findings_on_one_url_share_an_alias_group() {
+        let mock = site();
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        let handle = runtime.handle().clone();
+        let result = run_with(
+            &mock,
+            &handle,
+            "https://ex.test/",
+            50,
+            &crate::seo_probe::AuditOptions::offline(),
+            &crate::seo_report::ReportOptions::default(),
+        )
+        .expect("audit runs");
+        let Some(JsonValue::Array(items)) = result.get("findings") else {
+            panic!("no findings array");
+        };
+        let groups = crate::seo_rules::alias_groups();
+        let group_of = |code: &str| {
+            groups
+                .iter()
+                .position(|(p, a)| *p == code || a.contains(&code))
+        };
+        let text = |f: &JsonValue, key: &str| match f.get(key) {
+            Some(JsonValue::String(v)) => v.clone(),
+            _ => String::new(),
+        };
+        let mut seen: std::collections::HashSet<(String, usize)> = std::collections::HashSet::new();
+        for f in items {
+            let url = text(f, "url");
+            let code = text(f, "code");
+            let mut members = vec![code.clone()];
+            if let Some(JsonValue::Array(also)) = f.get("also") {
+                for c in also {
+                    if let JsonValue::String(c) = c {
+                        members.push(c.clone());
+                    }
+                }
+            }
+            // A finding and its own aliases are one group: count each group once per finding.
+            let mut own: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
+            own.extend(members.iter().filter_map(|m| group_of(m)));
+            for g in own {
+                assert!(
+                    seen.insert((url.clone(), g)),
+                    "two findings on {url} report alias group {g}"
+                );
+            }
+        }
+    }
+
+    /// A page whose script adds `noindex`, changes the canonical and the title, and inserts the
+    /// article text: the audit must report each change, because only webfold's own renderer can see
+    /// them. This is the end-to-end guard for the `JS_*` codes.
+    #[test]
+    fn changes_made_by_page_script_are_reported() {
+        let mut routes: HashMap<
+            &'static str,
+            (u16, Vec<(&'static str, &'static str)>, &'static str),
+        > = HashMap::new();
+        routes.insert(
+            "https://ex.test/",
+            (
+                200,
+                vec![("content-type", "text/html; charset=utf-8")],
+                "<!doctype html><html lang=\"en\"><head><title>Static title for the page</title>\
+                 <meta name=\"description\" content=\"A static description of the page.\">\
+                 <link rel=\"canonical\" href=\"https://ex.test/\"></head>\
+                 <body><h1>Guide</h1><article id=\"a\"></article>\
+                 <script>\
+                 document.title = 'Title set by script';\
+                 var m = document.createElement('meta'); m.setAttribute('name', 'robots');\
+                 m.setAttribute('content', 'noindex'); document.head.appendChild(m);\
+                 document.querySelector('link[rel=canonical]').setAttribute('href', 'https://ex.test/other');\
+                 var p = document.createElement('p');\
+                 p.textContent = 'This paragraph exists only after the script has run, and it is long enough to count as the main content of the page for the comparison between the served and the rendered document.';\
+                 document.getElementById('a').appendChild(p);\
+                 </script></body></html>",
+            ),
+        );
+        let mock = MockSite { routes };
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        let handle = runtime.handle().clone();
+        let result = run_with(
+            &mock,
+            &handle,
+            "https://ex.test/",
+            5,
+            &crate::seo_probe::AuditOptions::offline(),
+            &crate::seo_report::ReportOptions::default(),
+        )
+        .expect("audit runs");
+        let codes: Vec<String> = match result.get("findings") {
+            Some(JsonValue::Array(items)) => items
+                .iter()
+                .filter_map(|f| match f.get("code") {
+                    Some(JsonValue::String(code)) => Some(code.clone()),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        for wanted in [
+            "JS_NOINDEX_ADDED",
+            "JS_CANONICAL_CHANGED",
+            "JS_TITLE_CHANGED",
+        ] {
+            assert!(
+                codes.iter().any(|c| c == wanted),
+                "{wanted} missing from {codes:?}"
+            );
+        }
+        match result.get("js_render") {
+            Some(js) => {
+                assert!(matches!(js.get("status"), Some(JsonValue::String(s)) if s == "ok"));
+                assert!(
+                    matches!(js.get("rendered_pages"), Some(JsonValue::Number(n)) if *n == 1.0)
+                );
+            }
+            None => panic!("the report has no js_render field"),
+        }
+    }
+
+    /// Prints the three-page mock site's scores. Run with `--nocapture` to read them.
+    #[test]
+    fn three_page_fixture_scores_are_printed() {
+        let mock = site();
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        let handle = runtime.handle().clone();
+        let result = run_with(
+            &mock,
+            &handle,
+            "https://ex.test/",
+            50,
+            &crate::seo_probe::AuditOptions::offline(),
+            &crate::seo_report::ReportOptions::default(),
+        )
+        .expect("audit runs");
+        let mut cats: Vec<(String, f64)> = match result.get("category_scores") {
+            Some(JsonValue::Object(items)) => items
+                .iter()
+                .filter_map(|(k, v)| match v {
+                    JsonValue::Number(n) => Some((k.clone(), *n)),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        cats.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+        let overall = match result.get("overall_score") {
+            Some(JsonValue::Number(n)) => *n,
+            _ => f64::NAN,
+        };
+        println!("FIXTURE overall_score={overall}");
+        for (name, score) in cats.iter().take(3) {
+            println!("FIXTURE lowest {name}={score}");
+        }
+        assert!(overall.is_finite() && overall > 0.0);
+    }
+
     #[test]
     fn audits_a_whole_site_through_the_backend() {
         let mock = site();
@@ -726,6 +1020,7 @@ mod tests {
             "https://ex.test/",
             50,
             &crate::seo_probe::AuditOptions::offline(),
+            &crate::seo_report::ReportOptions::default(),
         )
         .expect("audit runs");
 
@@ -783,6 +1078,7 @@ mod tests {
             "https://ex.test/",
             50,
             &crate::seo_probe::AuditOptions::offline(),
+            &crate::seo_report::ReportOptions::default(),
         )
         .expect("audit runs");
         let codes = finding_codes(&result);

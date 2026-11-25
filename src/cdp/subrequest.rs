@@ -326,6 +326,51 @@ impl NetCtx {
     }
 }
 
+/// One sub-request a page script made on an engine that has no network context, handed to the embedder that performs it.
+pub(crate) struct PageNetCall {
+    pub(crate) req: SubReq,
+    /// Where the embedder's answer goes. Dropping it unanswered reads as a disconnected network.
+    pub(crate) reply: std::sync::mpsc::Sender<Result<Fetched, String>>,
+}
+
+/// The channel to the embedder that performs an engine's page sub-requests (`Engine::set_page_net`). It holds no borrow,
+/// so an engine that owns it stays `'static`; the embedder keeps the receiving end and answers each call.
+#[derive(Clone)]
+pub(crate) struct PageNet {
+    calls: std::sync::mpsc::Sender<PageNetCall>,
+    /// Nanoseconds the engine has spent waiting for answers, shared with its owner (who takes it out of the script budget).
+    waited_ns: std::sync::Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl PageNet {
+    pub(crate) fn new(
+        calls: std::sync::mpsc::Sender<PageNetCall>,
+        waited_ns: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    ) -> Self {
+        Self { calls, waited_ns }
+    }
+
+    /// Ask the embedder for `req` and wait for its answer. An embedder that is gone answers as a disconnected network.
+    pub(crate) fn call(&self, req: &SubReq) -> Result<Fetched, String> {
+        let (reply, answer) = std::sync::mpsc::channel();
+        let call = PageNetCall {
+            req: req.clone(),
+            reply,
+        };
+        if self.calls.send(call).is_err() {
+            return Err("net::ERR_INTERNET_DISCONNECTED".to_string());
+        }
+        let started = Instant::now();
+        let answered = answer
+            .recv()
+            .unwrap_or_else(|_| Err("net::ERR_INTERNET_DISCONNECTED".to_string()));
+        let waited = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+        self.waited_ns
+            .fetch_add(waited, std::sync::atomic::Ordering::Relaxed);
+        answered
+    }
+}
+
 type Done = (Fetched, CookieJar, Vec<(String, String)>);
 
 async fn run(

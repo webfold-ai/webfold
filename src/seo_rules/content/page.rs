@@ -6,7 +6,7 @@ use super::html::{self, Tag, Token};
 use super::{text, warn, Ctx, CORE, HTMLVAL, SOCIAL};
 use crate::crawl_plan;
 use crate::seo_audit::{CrawledPage, Finding};
-use crate::seo_rules::header_of;
+use crate::seo_rules::{header_of, info};
 
 /// Elements allowed directly inside `<head>`.
 const HEAD_OK: &[&str] = &[
@@ -140,16 +140,18 @@ fn charset(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
         }
         None
     });
-    if header.is_none() && meta.is_none() {
-        warn(
-            out,
-            HTMLVAL,
-            "HTMLVAL_CHARSET",
-            "No charset declared in a meta tag or the Content-Type header",
-            url,
-            true,
-        );
-        return;
+    if meta.is_none() {
+        // The incumbents read the charset from the document: a header-only declaration is
+        // reported so the document itself declares its encoding.
+        let message = if header.is_none() {
+            "No charset declared in a meta tag or the Content-Type header"
+        } else {
+            "Charset is only declared in the HTTP Content-Type header; add <meta charset=\"utf-8\"> to the head"
+        };
+        warn(out, HTMLVAL, "HTMLVAL_CHARSET", message, url, true);
+        if header.is_none() {
+            return;
+        }
     }
     if let Some((pos, _)) = &meta {
         if *pos >= 1024 {
@@ -778,7 +780,8 @@ fn social(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
         }
     }
 
-    // Declared image geometry and type (the real file is not probed).
+    // Image geometry: the real file's natural size when the link scan fetched it, else the
+    // declared og:image:width and og:image:height.
     let declared = |key: &str| {
         metas(ctx)
             .into_iter()
@@ -789,22 +792,33 @@ fn social(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
             .and_then(|t| t.attr("content"))
             .map(|v| v.trim().to_string())
     };
-    let width = declared("og:image:width").and_then(|v| v.parse::<u32>().ok());
-    let height = declared("og:image:height").and_then(|v| v.parse::<u32>().ok());
+    let declared_w = declared("og:image:width").and_then(|v| v.parse::<u32>().ok());
+    let declared_h = declared("og:image:height").and_then(|v| v.parse::<u32>().ok());
+    let real =
+        super::visual::og_image_fact(ctx).and_then(|f| f.natural_width.zip(f.natural_height));
+    let (width, height) = match real {
+        Some((w, h)) => (Some(w), Some(h)),
+        None => (declared_w, declared_h),
+    };
+    let mismatch = real.is_some_and(|(w, h)| {
+        declared_w.is_some_and(|d| d != w) || declared_h.is_some_and(|d| d != h)
+    });
     let small = width.is_some_and(|w| w < 1200) || height.is_some_and(|h| h < 630);
-    if small {
-        warn(
-            out,
-            SOCIAL,
-            "SOCIAL_OG_IMAGE_SIZE",
-            format!(
-                "Declared og:image is {}x{} (1200x630 recommended)",
-                width.unwrap_or(0),
-                height.unwrap_or(0)
-            ),
-            url,
-            true,
-        );
+    if small || mismatch {
+        let shown = format!("{}x{}", width.unwrap_or(0), height.unwrap_or(0));
+        let mut message = if small {
+            format!("og:image is {shown} (1200x630 recommended)")
+        } else {
+            format!("og:image is {shown}")
+        };
+        if mismatch {
+            message.push_str(&format!(
+                "; declared {}x{} does not match the real image",
+                declared_w.unwrap_or(0),
+                declared_h.unwrap_or(0)
+            ));
+        }
+        warn(out, SOCIAL, "SOCIAL_OG_IMAGE_SIZE", message, url, true);
     }
     if let Some(kind) = declared("og:image:type") {
         let sub = kind
@@ -947,24 +961,37 @@ fn social(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
             .iter()
             .any(|p| path.contains(p));
     if content_page && !has_share_markup(&page.html) {
-        warn(
-            out,
+        // Share buttons are optional on a static content page: an observation, not scored.
+        out.push(info(
             SOCIAL,
             "SOCIAL_SHARE_BUTTONS",
             "No social share buttons on a content page",
             url,
-            false,
-        );
+        ));
     }
 }
 
 /// Share widgets or platform share links, by the same loose test the squirrelscan rule uses.
+/// Whether a `class` or `id` attribute value on the page contains "share" (lower-case input).
+fn share_attribute(lower: &str) -> bool {
+    ["class=\"", "id=\""].iter().any(|attr| {
+        lower.match_indices(attr).any(|(at, _)| {
+            let rest = &lower[at + attr.len()..];
+            rest.split('"')
+                .next()
+                .is_some_and(|value| value.contains("share"))
+        })
+    })
+}
+
 pub(super) fn has_share_markup(html: &str) -> bool {
     let lower = html.to_ascii_lowercase();
     let widget = ["addthis", "addtoany", "shareaholic", "sumo-share"]
         .iter()
         .any(|w| lower.contains(w));
-    let pattern = lower.contains("share")
+    // A share control names "share" in its class or id, and a network. The word "share" in prose
+    // and a social meta tag (twitter:card) are not a share control.
+    let pattern = share_attribute(&lower)
         && ["facebook", "twitter", "linkedin"]
             .iter()
             .any(|w| lower.contains(w));
@@ -1124,6 +1151,13 @@ mod tests {
         ));
         assert!(has_share_markup("<div class=\"addtoany\"></div>"));
         assert!(!has_share_markup("<p>nothing here</p>"));
+        // The word "share" in prose and a social meta tag are not a share control.
+        assert!(!has_share_markup(
+            "<meta name=\"twitter:card\" content=\"summary\"><p>Neighbors can share tips.</p>"
+        ));
+        assert!(has_share_markup(
+            "<div class=\"post-share\"><a href=\"/x\">Twitter</a></div>"
+        ));
     }
 
     #[test]

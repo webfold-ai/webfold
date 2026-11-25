@@ -10,17 +10,33 @@
 //! `penalized: false`. Finding codes must be unique across families, so each row has its own.
 //! Every axe-derived row is advisory (the README marks them so) and is not penalized.
 //!
-//! Not implemented, with reasons. Color contrast, focus visibility, touch target size and
-//! reduced-motion need computed style or layout. Link underline and autocomplete purpose need
-//! stylesheets or field-purpose inference that the crawl does not provide. The SEOmator
-//! touch-target rule needs rendered sizes.
+//! Engine-backed rows have no markup concepts (`[]`): their findings come from `wcag` (the
+//! WCAG rule engine, one code per engine rule), `layout_facts` (focus outline, reduced motion,
+//! mobile tap targets, link colour in text) and `autocomplete` (markup fallback). The markup
+//! concepts are judged on every page, so each incumbent's code fires with or without layout facts.
+//! When the engine reports the same problem on the page, its findings fold into the markup finding
+//! (`wcag::absorb`: the engine's code goes into `also`), so each defect is reported once.
+//!
+//! Pages without layout facts (the audit ran without the layout pass, or it failed on the page)
+//! get the markup rules, the autocomplete fallback and the static reads in `static_facts` for the
+//! two checks that otherwise need layout: text contrast and a removed focus outline.
 
+pub mod aliases;
+mod alt_ratio;
 mod aria;
+mod autocomplete;
+#[cfg(test)]
+mod defect_tests;
 mod html;
+mod layout_facts;
 mod names;
 mod rules;
+mod static_facts;
 #[cfg(test)]
 mod tests;
+mod wcag;
+#[cfg(test)]
+mod wcag_tests;
 
 use std::collections::HashMap;
 
@@ -38,14 +54,14 @@ struct Rule {
 
 /// Builds `COVERAGE` and the rule table from one list, so they cannot drift apart.
 macro_rules! rules {
-    ($( $id:literal => $code:literal, $pen:literal, [$($c:ident),+]; )*) => {
+    ($( $id:literal => $code:literal, $pen:literal, [$($c:ident),*]; )*) => {
         /// Pairs of (incumbent rule id, our finding code) this family covers.
         pub const COVERAGE: &[(&str, &str)] = &[ $( ($id, $code), )* ];
 
         const RULES: &[Rule] = &[ $( Rule {
             code: $code,
             penalized: $pen,
-            concepts: &[ $( Concept::$c ),+ ],
+            concepts: &[ $( Concept::$c ),* ],
         }, )* ];
     };
 }
@@ -156,6 +172,27 @@ rules! {
     "squirrelscan:accessibility/identical-links-same-purpose" => "A11Y_SQ_IDENTICAL_LINKS_SAME_PURPOSE", false, [IdenticalLinks];
     "squirrelscan:accessibility/table-duplicate-name" => "A11Y_SQ_TABLE_DUPLICATE_NAME", true, [TableDuplicateName];
     "squirrelscan:accessibility/label-content-name-mismatch" => "A11Y_SQ_LABEL_CONTENT_NAME_MISMATCH", false, [LabelNameMismatch];
+
+    // Layout and engine rows (no markup concepts; see the module doc). Each incumbent claims the
+    // code of the check it describes; a code shared by two incumbents is one finding stream.
+    "seomator:a11y-color-contrast" => "A11Y_WCAG_CONTRAST_MINIMUM", true, [];
+    "squirrelscan:accessibility/color-contrast" => "A11Y_WCAG_CONTRAST_MINIMUM", true, [];
+    "seomator:a11y-focus-visible" => "A11Y_WCAG_FOCUS_VISIBLE", true, [];
+    "seomator:a11y-focus-visible" => "A11Y_FOCUS_OUTLINE_REMOVED", false, [];
+    "squirrelscan:accessibility/focus-visible" => "A11Y_WCAG_FOCUS_VISIBLE", true, [];
+    "squirrelscan:accessibility/focus-visible" => "A11Y_FOCUS_OUTLINE_REMOVED", false, [];
+    "seomator:a11y-touch-targets" => "A11Y_WCAG_TARGET_SIZE_MINIMUM", true, [];
+    "seomator:a11y-touch-targets" => "A11Y_TAP_TARGETS_SMALL", false, [];
+    "squirrelscan:accessibility/touch-targets" => "A11Y_WCAG_TARGET_SIZE_MINIMUM", true, [];
+    "squirrelscan:accessibility/touch-targets" => "A11Y_TAP_TARGETS_SMALL", false, [];
+    "squirrelscan:accessibility/reduced-motion" => "A11Y_REDUCED_MOTION", false, [];
+    "squirrelscan:accessibility/link-in-text-block" => "A11Y_LINK_IN_TEXT_BLOCK", false, [];
+    "squirrelscan:accessibility/autocomplete-tokens" => "A11Y_WCAG_IDENTIFY_INPUT_PURPOSE", true, [];
+    // Same check as seomator:a11y-duplicate-id (two elements share an id). The code is emitted by
+    // that row only; this row is an echo for coverage.
+    "seosmith:duplicate_ids" => "A11Y_DUPLICATE_ID", false, [];
+    // Ansvisor's alt-text band, computed by `alt_ratio` on every page; the row has no markup concept.
+    "ansvisor:alt-text" => "A11Y_ALT_TEXT_RATIO", false, [];
 }
 
 /// Findings per page: a few examples and a count, so one page cannot flood the report.
@@ -179,13 +216,16 @@ fn message(parts: &[(Concept, Vec<String>)]) -> String {
         .join(" | ")
 }
 
-pub fn page_checks(_inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> Vec<Finding> {
+pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> Vec<Finding> {
     if !is_ok(page) || page.html.trim().is_empty() {
         return Vec::new();
     }
+    let layout = wcag::layout_for(inputs, page);
     let doc = html::parse(&page.html);
     let mut cache: HashMap<Concept, Vec<String>> = HashMap::new();
-    let mut out = Vec::new();
+    let mut out = alt_ratio::findings(&doc, page);
+    // Markup findings, each with the concepts that produced it.
+    let mut rows: Vec<(Finding, Vec<Concept>)> = Vec::new();
     for rule in RULES {
         let mut parts: Vec<(Concept, Vec<String>)> = Vec::new();
         for &c in rule.concepts {
@@ -197,14 +237,64 @@ pub fn page_checks(_inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) ->
         if parts.is_empty() {
             continue;
         }
-        out.push(finding(
-            "accessibility",
-            rule.code,
-            SignalSeverity::Warn,
-            message(&parts),
-            Some(&page.url),
-            rule.penalized,
+        let concepts = parts.iter().map(|(c, _)| *c).collect();
+        rows.push((
+            finding(
+                "accessibility",
+                rule.code,
+                SignalSeverity::Warn,
+                message(&parts),
+                Some(&page.url),
+                rule.penalized,
+            ),
+            concepts,
         ));
+    }
+    match layout {
+        Some(l) => {
+            // An engine finding folds into the markup finding of the same check: the scored row first, then a row
+            // that is not a broad wrapper, then table order. Findings of one engine check go to one row together.
+            let mut engine_only = Vec::new();
+            for (engine_rule, found) in wcag::findings_by_rule(l, page) {
+                let mut taken: Vec<(usize, Vec<Finding>)> = Vec::new();
+                for f in found {
+                    let owner = rows
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, (_, cs))| {
+                            cs.iter()
+                                .any(|c| wcag::same_check(*c, engine_rule, &f.message))
+                        })
+                        .min_by_key(|(i, (row, _))| {
+                            (
+                                !row.penalized,
+                                crate::seo_rules::fold::UMBRELLA_CODES.contains(&row.code),
+                                *i,
+                            )
+                        })
+                        .map(|(i, _)| i);
+                    match owner {
+                        Some(i) => match taken.iter_mut().find(|(row, _)| *row == i) {
+                            Some((_, list)) => list.push(f),
+                            None => taken.push((i, vec![f])),
+                        },
+                        None => engine_only.push(f),
+                    }
+                }
+                for (i, list) in taken {
+                    wcag::absorb(&mut rows[i].0, list);
+                }
+            }
+            out.extend(rows.into_iter().map(|(f, _)| f));
+            out.extend(engine_only);
+            out.extend(layout_facts::findings(l, page));
+        }
+        None => {
+            out.extend(rows.into_iter().map(|(f, _)| f));
+            out.extend(autocomplete::fallback(page));
+            out.extend(static_facts::contrast_findings(&doc, page));
+            out.extend(static_facts::focus_outline_findings(page));
+        }
     }
     out
 }

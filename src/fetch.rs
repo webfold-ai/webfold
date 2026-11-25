@@ -22,7 +22,16 @@ pub struct FetchResponse {
 pub struct FetchedResponse {
     pub response: FetchResponse,
     pub effective_url: Option<String>,
+    /// The protocol the response arrived over: `http/1.0`, `http/1.1`, `h2` or `h3`. Filled by the
+    /// native backend from the response's HTTP version (the transport speaks HTTP/1.x on the wire,
+    /// so `h2` and `h3` do not occur there). None on every other backend and on the proxy route.
+    pub protocol: Option<String>,
+    /// Milliseconds from the request start to the response head of the final hop (connection setup
+    /// included when a new connection was opened). Filled by the native backend from the transport's
+    /// response timing; None on every other backend and on the proxy route.
+    pub ttfb_ms: Option<u64>,
 }
+
 
 /// Byte and time bounds for one acquisition envelope.
 ///
@@ -143,6 +152,8 @@ pub trait FetchBackend: Send + Sync {
             Ok(FetchedResponse {
                 response,
                 effective_url: None,
+                protocol: None,
+                ttfb_ms: None,
             })
         })
     }
@@ -675,6 +686,13 @@ pub mod native {
                         .map_err(|e| format!("request {current}: {e}"))?;
 
                 let effective_url = Some(resp.url().to_string());
+                let protocol = protocol_name(resp.version());
+                // Time to the response head of this hop: connection setup when a new connection was
+                // opened, plus the wait from the request being written to the head being read.
+                let timing = resp.timing();
+                let ttfb_ms = timing
+                    .head
+                    .map(|head| (timing.connect.unwrap_or_default() + head).as_millis() as u64);
                 let status = resp.status().as_u16();
                 let resp_headers = collect_headers(resp.headers());
                 let location = redirect_target(&resp_headers, status);
@@ -697,6 +715,8 @@ pub mod native {
                         body,
                     },
                     effective_url,
+                    protocol: Some(protocol),
+                    ttfb_ms,
                 });
             }
             Err(format!(
@@ -713,6 +733,19 @@ pub mod native {
         } else {
             timeout_ms.max(1_000)
         }
+    }
+
+    /// The protocol name for a transport HTTP version. The transport's status-line parser maps any
+    /// unrecognised version to HTTP/1.1, so `http/1.1` also covers an unusual version string.
+    fn protocol_name(version: transport::http_types::Version) -> String {
+        use transport::http_types::Version;
+        match version {
+            Version::HTTP_10 => "http/1.0",
+            Version::HTTP_11 => "http/1.1",
+            Version::HTTP_2 => "h2",
+            Version::HTTP_3 => "h3",
+        }
+        .to_string()
     }
 
     /// The response head as a plain vector of pairs, from either transport response
@@ -1393,6 +1426,8 @@ pub mod native {
             ));
         }
         Ok(FetchedResponse {
+            protocol: None,
+            ttfb_ms: None,
             response: FetchResponse {
                 // The kernel admits only 100 to 599 here, so the narrowing is exact.
                 status: http_code as u16,

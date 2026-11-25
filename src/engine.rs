@@ -65,6 +65,9 @@ pub struct Engine {
     origin_storage: HashMap<String, HashMap<String, String>>, // LOOP-EXEMPT: get/insert by origin
     /// What the CDP connection lends page script for its sub-requests during one call.
     net: Option<crate::cdp::NetCtx>,
+    /// Performs a page sub-request when no connection lent a network context (the render collector's engine). None keeps
+    /// the default: no request is sent.
+    page_net: Option<crate::cdp::PageNet>,
     /// The connection running page script: a paused page listens on it for the debugger client.
     pause_hub: Option<std::sync::Arc<crate::cdp::Hub>>,
     /// Service worker registrations, per browser context.
@@ -127,6 +130,7 @@ impl Engine {
             markdown_on_load: true,
             origin_storage: HashMap::new(), // LOOP-EXEMPT: get/insert by origin
             net: None,
+            page_net: None,
             pause_hub: None,
             sw_regs: Vec::new(),
             sw_bypass: std::collections::HashSet::new(),
@@ -952,8 +956,21 @@ impl Engine {
     ) -> Result<crate::cdp::Fetched, String> {
         match self.net.as_mut() {
             Some(ctx) => ctx.fetch(req),
-            None => Err("net::ERR_INTERNET_DISCONNECTED".to_string()),
+            None => match self.page_net.as_ref() {
+                Some(hook) => hook.call(req),
+                None => Err("net::ERR_INTERNET_DISCONNECTED".to_string()),
+            },
         }
+    }
+
+    /// Install (or remove) the performer of page sub-requests for an engine with no network context.
+    pub(crate) fn set_page_net(&mut self, hook: Option<crate::cdp::PageNet>) {
+        self.page_net = hook;
+    }
+
+    /// The navigation or form submission a page script requested since the last take, if any.
+    pub(crate) fn take_nav_request(&mut self, page_id: u64) -> Option<NavRequest> {
+        self.pages.get_mut(&page_id).and_then(|p| p.nav_request.take())
     }
 
     /// `history.pushState` and fragment changes: a new entry in the same document.

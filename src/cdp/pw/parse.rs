@@ -29,6 +29,9 @@ pub(super) struct Parser {
     strict: bool,
     /// Parsing the body of a generator: `yield` is an operator there, even without an operand (`const x = yield;`).
     in_gen: bool,
+    /// The page script the text is attributed to (`0`: none), and its byte offsets when it is one.
+    script: u32,
+    byte_at: Vec<usize>,
 }
 
 type P<T> = Result<T, String>;
@@ -88,6 +91,8 @@ const ASSIGN_OPS: &[&str] = &[
 impl Parser {
     fn new(src: &str) -> P<Self> {
         let chars: Vec<char> = src.chars().collect();
+        let script = super::coverage::current_script();
+        let byte_at = super::coverage::byte_offsets(script, &chars);
         let line_starts = if TAG.with(|t| t.get()) != 0 {
             std::iter::once(0)
                 .chain(
@@ -109,7 +114,22 @@ impl Parser {
             depth: 0,
             strict: false,
             in_gen: false,
+            script,
+            byte_at,
         })
+    }
+
+    /// The page script and byte span of a function from token `first` to the cursor; `(0, (0, 0))` outside a page script.
+    fn func_origin(&self, first: usize) -> (u32, (usize, usize)) {
+        if self.script == 0 {
+            return (0, (0, 0));
+        }
+        let byte = |t: usize| self.byte_at.get(t).copied().unwrap_or(0);
+        let start = byte(self.toks.get(first).map_or(0, |t| t.start));
+        let last = self.pos.saturating_sub(1).max(first);
+        let end = byte(self.toks.get(last).map_or(0, |t| t.end)).max(start);
+        super::coverage::record_span((start, end));
+        (self.script, (start, end))
     }
 
     /// The source text from token `first` through the last consumed token.
@@ -708,6 +728,7 @@ impl Parser {
         let (stmts, strict) = block?;
         let body = Body::Block(stmts);
         let source = self.source_from(first);
+        let (script, span) = self.func_origin(first);
         Ok(Rc::new(FuncDef {
             name,
             params,
@@ -719,6 +740,8 @@ impl Parser {
             no_ctor: false,
             source,
             strict,
+            script,
+            span,
         }))
     }
 
@@ -763,6 +786,7 @@ impl Parser {
         };
         let is_async = matches!(&self.toks[first].tok, Tok::Ident(k) if k == "async");
         let source = self.source_from(first);
+        let (script, span) = self.func_origin(first);
         Ok(Expr::Func(Rc::new(FuncDef {
             name: None,
             params,
@@ -774,6 +798,8 @@ impl Parser {
             no_ctor: true,
             source,
             strict,
+            script,
+            span,
         })))
     }
 
@@ -1224,6 +1250,7 @@ impl Parser {
         let (stmts, strict) = block?;
         let body = Body::Block(stmts);
         let text = self.source_from(first);
+        let (script, span) = self.func_origin(first);
         let prefix = match (is_async, generator) {
             (true, true) => "async function* ",
             (true, false) => "async function ",
@@ -1246,6 +1273,8 @@ impl Parser {
             no_ctor,
             source: format!("{prefix}{body_src}").into(),
             strict,
+            script,
+            span,
         }))
     }
 

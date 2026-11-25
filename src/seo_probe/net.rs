@@ -8,6 +8,7 @@
 //! response head (a `transport` request, see `net/live.rs`). Every collection makes at most
 //! `request::REQUEST_BUDGET` requests, each with a 15 s deadline (10 s for the archive lookup).
 
+mod backend;
 mod html;
 #[cfg(feature = "native")]
 mod live;
@@ -99,6 +100,9 @@ pub struct UaVariantFact {
     pub headers: Vec<(String, String)>,
     /// Internal plus external links in the rendered page.
     pub link_count: usize,
+    /// The `@type` values of the body's JSON-LD blocks, deduplicated in first-seen order. Empty
+    /// when the body has no JSON-LD or the request failed.
+    pub jsonld_types: Vec<String>,
     /// Why the request failed, when it did.
     pub error: Option<String>,
 }
@@ -141,6 +145,34 @@ pub struct ManifestFact {
     pub start_url: Option<String>,
     /// The manifest `display`, when it is a string.
     pub display: Option<String>,
+    /// `Content-Type` of the manifest response.
+    pub content_type: Option<String>,
+    /// The `sizes` string of each icon that has one, in icon order.
+    pub icon_sizes: Vec<String>,
+    /// The `purpose` string of each icon that has one, in icon order.
+    pub icon_purposes: Vec<String>,
+    /// The manifest `theme_color`, when it is a string.
+    pub theme_color: Option<String>,
+    /// The manifest `background_color`, when it is a string.
+    pub background_color: Option<String>,
+    /// Why the body is not usable, when the response answered 2xx but the body is not JSON (or is
+    /// over 1 MiB). None when it parses, and None for a non-2xx answer.
+    pub parse_error: Option<String>,
+}
+
+/// A Supabase project found in a crawled page: its URL, and the read-only table probes made with
+/// the page's anon key. The key and any row content are never stored.
+#[derive(Debug, Clone, Default)]
+pub struct SupabaseFact {
+    /// `https://<ref>.supabase.co`, as found in the page.
+    pub project_url: String,
+    /// True when an anon key (a JWT whose payload has `"role":"anon"`) was found. Always true
+    /// when the fact exists.
+    pub anon_key_found: bool,
+    /// Up to five table names from `.from('name')` calls in the page: `(table, status, has_row)`.
+    /// Status is 0 when the request failed or the URL was refused by the destination guard.
+    /// `has_row` is true when the response is a JSON array with at least one item.
+    pub tables_probed: Vec<(String, u16, bool)>,
 }
 
 /// One URL-shape probe of the start page. Redirects are not followed except for the AMP twin.
@@ -166,6 +198,9 @@ pub struct UrlShapeFact {
 /// One read-only API exposure probe: a GET, redirects not followed, no credentials.
 #[derive(Debug, Clone, Default)]
 pub struct ApiProbeFact {
+    /// Which probe made the request: `graphql-typename`, `graphql-introspection`,
+    /// `graphql-get-mutation`, `path` (the fixed API paths) or `admin-path`.
+    pub probe: &'static str,
     /// The URL requested.
     pub url: String,
     /// Status of the response; 0 when the request failed.
@@ -199,6 +234,19 @@ pub struct NetFacts {
     /// includes TCP connect and the TLS handshake of a new socket, because the transport does
     /// not expose them separately. None when `live_network` is unset or the request failed.
     pub ttfb_ms: Option<u64>,
+    /// Milliseconds for a TCP connect and TLS handshake to the origin, measured around the TLS
+    /// inspection of the origin (the inspection's chain read is included). Only for an https
+    /// origin on the default port whose handshake completed. None otherwise.
+    pub connect_ms: Option<u64>,
+    /// `ttfb_ms` minus `connect_ms`: the server's own response time. The two are measured on
+    /// different sockets, so this is an estimate. None unless both are known.
+    pub server_response_ms: Option<u64>,
+    /// Protocol of the start document: `h2` or `http/1.1`, from the ALPN the TLS handshake
+    /// selected (no ALPN means `http/1.1`). None for http origins and failed handshakes.
+    pub protocol: Option<String>,
+    /// Supabase project found in a crawled page, with its read-only table probes. None when no
+    /// page has a project URL and an anon key, or when live probes are off.
+    pub supabase: Option<SupabaseFact>,
     /// Encoding facts for the start page and up to ten stylesheets and scripts it names.
     pub compression: Vec<CompressionFact>,
     /// The start page as each of the nine user agents received it. Empty when offline.
@@ -277,6 +325,14 @@ pub fn collect(cx: &ProbeCx<'_>, pages: &[CrawledPage]) -> NetFacts {
 
     if cx.options.api_probes {
         facts.api_probes = probes::api_probes(cx, &mut budget);
+        let known: std::collections::HashSet<String> =
+            facts.api_probes.iter().map(|p| p.url.clone()).collect();
+        facts
+            .api_probes
+            .extend(backend::admin_probes(cx, &mut budget, pages, &known));
+        if cx.options.live_network {
+            facts.supabase = backend::supabase_probe(cx, &mut budget, pages);
+        }
     }
 
     if cx.options.live_network {
@@ -322,10 +378,14 @@ fn live_collect(
         Ok(origin) if origin.scheme() == "https" => match origin.host_str() {
             Some(host) if origin.port().is_none() => {
                 if budget.take() {
+                    let started = Instant::now();
                     match live::tls_report(cx.rt, host) {
                         Ok(report) => {
+                            let connect = started.elapsed().as_millis() as u64;
                             let tls = tls::facts_from_report(host, report, tls::now_unix());
                             facts.http2 = Some(tls.alpn.as_deref() == Some("h2"));
+                            facts.protocol = Some(protocol_from_alpn(tls.alpn.as_deref()));
+                            facts.connect_ms = Some(connect);
                             facts.tls = Some(tls);
                         }
                         Err(e) => notes.push(e),
@@ -344,10 +404,32 @@ fn live_collect(
 
     if budget.take() {
         match live::time_to_head(cx.rt, cx.start, TIMEOUT_MS) {
-            Ok(ms) => facts.ttfb_ms = Some(ms),
+            Ok(ms) => {
+                facts.ttfb_ms = Some(ms);
+                facts.server_response_ms = facts
+                    .connect_ms
+                    .and_then(|connect| server_response_ms(ms, connect));
+            }
             Err(e) => notes.push(e),
         }
     }
+}
+
+/// The protocol the ALPN answer names: `h2` for `h2`, otherwise `http/1.1` (a TLS handshake with
+/// no ALPN answer means HTTP/1.1).
+#[cfg_attr(not(feature = "native"), allow(dead_code))]
+fn protocol_from_alpn(alpn: Option<&str>) -> String {
+    match alpn {
+        Some("h2") => "h2".to_string(),
+        _ => "http/1.1".to_string(),
+    }
+}
+
+/// `ttfb_ms` minus `connect_ms`. None when the connect time exceeds the time to head, which means
+/// the two samples disagree and no estimate is safe.
+#[cfg_attr(not(feature = "native"), allow(dead_code))]
+fn server_response_ms(ttfb_ms: u64, connect_ms: u64) -> Option<u64> {
+    ttfb_ms.checked_sub(connect_ms)
 }
 
 /// Without the native feature there is no TLS stack or transport client to measure with.
@@ -479,6 +561,7 @@ mod tests {
             html,
             headers: Vec::new(),
             fetch_ms: 0,
+            ..Default::default()
         };
         collect(&cx, &[page])
     }
@@ -607,7 +690,8 @@ mod tests {
 
         options.api_probes = true;
         let facts = run(&site, &options, START);
-        assert_eq!(facts.api_probes.len(), 15);
+        // Three GET queries for each of the two GraphQL paths, and the eleven fixed paths.
+        assert_eq!(facts.api_probes.len(), 17);
         assert!(facts.api_probes.iter().all(|p| p.url.starts_with(ORIGIN)));
         assert!(facts.api_probes.iter().any(|p| p.url.contains("__schema")));
     }
@@ -675,5 +759,332 @@ mod tests {
         assert!(alt_svc_offers_h3(r#"h2=":443", h3-29=":443""#));
         assert!(!alt_svc_offers_h3(r#"h2=":443""#));
         assert!(!alt_svc_offers_h3("clear"));
+    }
+
+    const JSONLD_HTML: &str = r#"<html><head><title>T</title>
+        <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization"},{"@type":["WebPage","Article"]}]}</script>
+        </head><body><p>x</p></body></html>"#;
+
+    #[test]
+    fn ua_variant_reads_the_jsonld_types_of_its_body() {
+        let site = MockSite::new(vec![route(START, 200, JSONLD_HTML)]);
+        let facts = run(&site, &AuditOptions::offline(), START);
+        let chrome = facts
+            .ua_variants
+            .iter()
+            .find(|v| v.agent == "Desktop Chrome")
+            .expect("variant");
+        assert_eq!(
+            chrome.jsonld_types,
+            vec!["Organization", "WebPage", "Article"]
+        );
+    }
+
+    #[test]
+    fn ua_variant_has_no_jsonld_types_without_json_ld() {
+        let site = MockSite::new(vec![route(START, 200, "<html><body>plain</body></html>")]);
+        let facts = run(&site, &AuditOptions::offline(), START);
+        assert!(facts.ua_variants.iter().all(|v| v.jsonld_types.is_empty()));
+    }
+
+    #[test]
+    fn manifest_icons_colours_and_content_type_are_filled() {
+        let html = r#"<html><head><link rel="manifest" href="/site.webmanifest"></head></html>"#;
+        let manifest = r##"{"name":"S","icons":[{"src":"a.png","sizes":"192x192","purpose":"any"},{"src":"b.png","sizes":"512x512","purpose":"maskable"},{"src":"c.png"}],"theme_color":"#112233","background_color":"#ffffff"}"##;
+        let mut m = route("https://site.test/site.webmanifest", 200, manifest);
+        m.headers = vec![(
+            "Content-Type".to_string(),
+            "application/manifest+json".to_string(),
+        )];
+        let site = MockSite::new(vec![route(START, 200, html), m]);
+        let facts = run(&site, &AuditOptions::offline(), START);
+        let manifest = facts.manifest.expect("manifest");
+        assert_eq!(
+            manifest.content_type.as_deref(),
+            Some("application/manifest+json")
+        );
+        assert_eq!(manifest.icon_sizes, vec!["192x192", "512x512"]);
+        assert_eq!(manifest.icon_purposes, vec!["any", "maskable"]);
+        assert_eq!(manifest.theme_color.as_deref(), Some("#112233"));
+        assert_eq!(manifest.background_color.as_deref(), Some("#ffffff"));
+        assert!(manifest.parse_error.is_none());
+    }
+
+    #[test]
+    fn manifest_without_icons_or_colours_leaves_them_empty() {
+        let html = r#"<html><head><link rel="manifest" href="/site.webmanifest"></head></html>"#;
+        let site = MockSite::new(vec![
+            route(START, 200, html),
+            route("https://site.test/site.webmanifest", 200, r#"{"name":"S"}"#),
+        ]);
+        let facts = run(&site, &AuditOptions::offline(), START);
+        let manifest = facts.manifest.expect("manifest");
+        assert!(manifest.icon_sizes.is_empty());
+        assert!(manifest.icon_purposes.is_empty());
+        assert!(manifest.theme_color.is_none() && manifest.background_color.is_none());
+    }
+
+    #[test]
+    fn manifest_body_that_is_not_json_records_a_parse_error() {
+        let html = r#"<html><head><link rel="manifest" href="/site.webmanifest"></head></html>"#;
+        let site = MockSite::new(vec![
+            route(START, 200, html),
+            route(
+                "https://site.test/site.webmanifest",
+                200,
+                "<html>not json</html>",
+            ),
+        ]);
+        let facts = run(&site, &AuditOptions::offline(), START);
+        let parse_error = facts.manifest.expect("manifest").parse_error;
+        assert!(parse_error.is_some_and(|e| e.contains("not valid JSON")));
+    }
+
+    #[test]
+    fn graphql_queries_are_typename_introspection_and_get_mutation() {
+        let site = MockSite::new(Vec::new());
+        let facts = run(&site, &AuditOptions::offline(), START);
+        let find = |probe: &str| {
+            facts
+                .api_probes
+                .iter()
+                .find(|p| p.probe == probe)
+                .map(|p| p.url.clone())
+        };
+        assert_eq!(
+            find("graphql-typename").as_deref(),
+            Some("https://site.test/graphql?query=%7B__typename%7D")
+        );
+        assert_eq!(
+            find("graphql-introspection").as_deref(),
+            Some("https://site.test/graphql?query=%7B__schema%7Btypes%7Bname%7D%7D%7D")
+        );
+        assert!(facts.api_probes.iter().any(|p| p.url
+            == "https://site.test/api/graphql?query=mutation%7B__typename%7D"
+            && p.probe == "graphql-get-mutation"));
+        assert!(facts
+            .api_probes
+            .iter()
+            .all(|p| !p.url.contains("INTROSPECTION")));
+        assert_eq!(facts.api_probes.len(), 17);
+    }
+
+    #[test]
+    fn graphql_get_mutation_probe_is_absent_when_api_probes_are_off() {
+        let site = MockSite::new(Vec::new());
+        let mut options = AuditOptions::offline();
+        options.api_probes = false;
+        let facts = run(&site, &options, START);
+        assert!(facts
+            .api_probes
+            .iter()
+            .all(|p| p.probe != "graphql-get-mutation"));
+        assert!(facts.api_probes.is_empty());
+    }
+
+    #[test]
+    fn admin_paths_named_in_the_page_are_probed_without_credentials() {
+        let html = r#"<html><body><a href="/admin/panel">admin</a><a href="/about">about</a>
+            <script>fetch("/internal/stats")</script></body></html>"#;
+        let site = MockSite::new(vec![
+            route(START, 200, html),
+            route("https://site.test/admin/panel", 200, r#"{"users":[]}"#),
+        ]);
+        let facts = run(&site, &AuditOptions::offline(), START);
+        let admin: Vec<&ApiProbeFact> = facts
+            .api_probes
+            .iter()
+            .filter(|p| p.probe == "admin-path")
+            .collect();
+        assert_eq!(admin.len(), 2);
+        let panel = admin
+            .iter()
+            .find(|p| p.url == "https://site.test/admin/panel")
+            .expect("panel probed");
+        assert_eq!(panel.status, 200);
+        assert!(panel.looks_like_json);
+        assert_eq!(panel.body_prefix, r#"{"users":[]}"#);
+        assert!(admin
+            .iter()
+            .any(|p| p.url == "https://site.test/internal/stats"));
+        assert!(admin.iter().all(|p| !p.url.ends_with("/about")));
+    }
+
+    #[test]
+    fn no_admin_probe_without_an_admin_path_in_the_page() {
+        let site = MockSite::new(vec![route(
+            START,
+            200,
+            "<html><a href=\"/blog\">b</a></html>",
+        )]);
+        let facts = run(&site, &AuditOptions::offline(), START);
+        assert!(facts.api_probes.iter().all(|p| p.probe != "admin-path"));
+    }
+
+    /// Standard unpadded base64url, for building a test JWT payload.
+    fn b64url(bytes: &[u8]) -> String {
+        const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let mut out = String::new();
+        for chunk in bytes.chunks(3) {
+            let b = [
+                chunk[0],
+                *chunk.get(1).unwrap_or(&0),
+                *chunk.get(2).unwrap_or(&0),
+            ];
+            let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+            for i in 0..=chunk.len() {
+                out.push(ALPHABET[((n >> (18 - 6 * i)) & 63) as usize] as char);
+            }
+        }
+        out
+    }
+
+    fn jwt(role: &str) -> String {
+        let payload = b64url(format!(r#"{{"role":"{role}","iss":"supabase"}}"#).as_bytes());
+        format!("eyJhbGciOiJIUzI1NiJ9.{payload}.c2ln")
+    }
+
+    /// Runs `supabase_probe_with` against `site` with live probes on.
+    fn supabase_run(
+        site: &MockSite,
+        pages: &[crate::seo_audit::CrawledPage],
+        guard: &dyn Fn(&str) -> Result<(), String>,
+    ) -> Option<SupabaseFact> {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let options = AuditOptions {
+            live_network: true,
+            ..AuditOptions::offline()
+        };
+        let cx = ProbeCx {
+            max_pages: 50,
+            rt: rt.handle(),
+            backend: site,
+            start: START,
+            origin: ORIGIN,
+            options: &options,
+        };
+        let mut budget = request::Budget::default();
+        backend::supabase_probe_with(&cx, &mut budget, pages, guard)
+    }
+
+    fn page_with(html: &str) -> crate::seo_audit::CrawledPage {
+        crate::seo_audit::CrawledPage {
+            final_url: None,
+            url: START.to_string(),
+            status: 200,
+            analysis: Default::default(),
+            html: html.to_string(),
+            headers: Vec::new(),
+            fetch_ms: 0,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn supabase_tables_are_read_with_the_anon_key_and_the_key_is_not_stored() {
+        let key = jwt("anon");
+        let html = format!(
+            r#"<script>const url = "https://abc-123.supabase.co"; const key = "{key}";
+               db.from('posts').select(); db.from("users").select();</script>"#
+        );
+        let site = MockSite::new(vec![
+            route(
+                "https://abc-123.supabase.co/rest/v1/posts?select=*&limit=1",
+                200,
+                r#"[{"id":1}]"#,
+            ),
+            route(
+                "https://abc-123.supabase.co/rest/v1/users?select=*&limit=1",
+                200,
+                "[]",
+            ),
+        ]);
+        let fact = supabase_run(&site, &[page_with(&html)], &|_| Ok(())).expect("supabase");
+        assert_eq!(fact.project_url, "https://abc-123.supabase.co");
+        assert!(fact.anon_key_found);
+        assert_eq!(
+            fact.tables_probed,
+            vec![
+                ("posts".to_string(), 200, true),
+                ("users".to_string(), 200, false),
+            ]
+        );
+        assert!(!format!("{fact:?}").contains(&key), "the key is not stored");
+    }
+
+    #[test]
+    fn supabase_guard_refusal_sends_no_request() {
+        let html = format!(
+            r#"<script>const u = "https://abc-123.supabase.co"; const k = "{}"; db.from('posts')</script>"#,
+            jwt("anon")
+        );
+        let site = MockSite::new(Vec::new());
+        let fact = supabase_run(&site, &[page_with(&html)], &|_| Err("refused".to_string()))
+            .expect("supabase");
+        assert_eq!(fact.tables_probed, vec![("posts".to_string(), 0, false)]);
+        assert_eq!(site.requests.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn supabase_is_none_without_a_service_or_anon_key() {
+        let service = format!(
+            r#"<script>const u = "https://abc-123.supabase.co"; const k = "{}";</script>"#,
+            jwt("service_role")
+        );
+        let site = MockSite::new(Vec::new());
+        assert!(supabase_run(&site, &[page_with(&service)], &|_| Ok(())).is_none());
+        let no_key = r#"<script>const u = "https://abc-123.supabase.co";</script>"#;
+        assert!(supabase_run(&site, &[page_with(no_key)], &|_| Ok(())).is_none());
+    }
+
+    #[test]
+    fn connect_and_server_time_split_and_protocol_are_derived() {
+        assert_eq!(server_response_ms(120, 40), Some(80));
+        assert_eq!(server_response_ms(10, 40), None);
+        assert_eq!(protocol_from_alpn(Some("h2")), "h2");
+        assert_eq!(protocol_from_alpn(Some("http/1.1")), "http/1.1");
+        assert_eq!(protocol_from_alpn(None), "http/1.1");
+    }
+
+    #[test]
+    fn connect_timing_and_protocol_are_empty_offline() {
+        let site = MockSite::new(Vec::new());
+        let facts = run(&site, &AuditOptions::offline(), START);
+        assert!(facts.connect_ms.is_none());
+        assert!(facts.server_response_ms.is_none());
+        assert!(facts.protocol.is_none());
+        assert!(facts.supabase.is_none());
+    }
+
+    #[test]
+    fn agents_json_is_probed_as_a_well_known_document() {
+        let site = MockSite::new(vec![route(
+            "https://site.test/.well-known/agents.json",
+            200,
+            r#"{"agents":[]}"#,
+        )]);
+        let facts = run(&site, &AuditOptions::offline(), START);
+        let agents = facts
+            .well_known
+            .iter()
+            .find(|w| w.url == "https://site.test/.well-known/agents.json")
+            .expect("probed");
+        assert_eq!(agents.status, 200);
+        assert!(agents.parses_as_json);
+    }
+
+    #[test]
+    fn agents_json_is_probed_even_when_absent() {
+        let site = MockSite::new(Vec::new());
+        let facts = run(&site, &AuditOptions::offline(), START);
+        let agents = facts
+            .well_known
+            .iter()
+            .find(|w| w.url == "https://site.test/.well-known/agents.json")
+            .expect("probed");
+        assert_eq!(agents.status, 404);
     }
 }

@@ -7,15 +7,27 @@
 mod entity;
 mod graph;
 mod html;
+mod hygiene;
+mod jsonld;
+mod micro;
+mod rdfa;
+mod scan;
+mod source;
 mod types;
+mod visible;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_sources;
 
 use crate::seo::SignalSeverity;
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
+use crate::seo_probe::layoutfacts::LayoutFacts;
+use crate::seo_rules::page_index;
 use crate::seo_rules::{finding, is_ok};
 use graph::Doc;
+use visible::Visible;
 
 const CATEGORY: &str = "structured_data";
 
@@ -176,26 +188,72 @@ pub const COVERAGE: &[(&str, &str)] = &[
         "squirrelscan:structured-data/entity-orphan",
         "SCHEMA_ENTITY_ORPHAN",
     ),
+    ("seosmith:invalid_json_ld", "SCHEMA_JSON_INVALID"),
+    ("seosmith:invalid_json_ld", "SCHEMA_JSON_LD_STRUCTURE"),
+    ("rustyseo:crawl-missing-schema", "NO_JSON_LD"),
+    ("rustyseo:page-structured-data", "NO_JSON_LD"),
+    ("ansvisor:json-ld-presence", "NO_JSON_LD"),
+    ("ansvisor:json-ld-validity", "SCHEMA_JSON_INVALID"),
+    ("ansvisor:json-ld-validity", "SCHEMA_JSON_LD_STRUCTURE"),
+    ("ansvisor:json-ld-relevance", "SCHEMA_NO_HIGH_VALUE_TYPE"),
+    ("ansvisor:faq-schema", "SCHEMA_FAQ_MARKUP_ABSENT"),
+    ("ansvisor:open-graph", "OG_TITLE_MISSING"),
+    ("ansvisor:open-graph", "OG_DESCRIPTION_MISSING"),
+    ("ansvisor:open-graph", "OG_IMAGE_MISSING"),
+    ("ansvisor:open-graph", "SCHEMA_OG_TYPE_MISSING"),
+    ("ansvisor:date-markup", "SCHEMA_DATE_MARKUP_MISSING"),
+    ("ansvisor:twitter-card", "TWITTER_CARD_MISSING"),
+    ("ansvisor:twitter-card", "SCHEMA_TWITTER_IMAGE_MISSING"),
 ];
 
-pub fn page_checks(_inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> Vec<Finding> {
+/// The layout facts and rendered DOM of one page, when they were collected and usable.
+fn page_sources<'a>(
+    inputs: &'a SiteInputs,
+    page: &CrawledPage,
+) -> (Option<&'a LayoutFacts>, Option<&'a str>) {
+    let Some(i) = page_index(inputs, page) else {
+        return (None, None);
+    };
+    let layout = inputs
+        .probes
+        .layout
+        .get(i)
+        .filter(|l| l.error.is_none() && !l.layout_mode.is_empty());
+    let rendered = inputs
+        .probes
+        .render
+        .get(i)
+        .filter(|r| r.ran && r.error.is_none() && !r.rendered_html.is_empty())
+        .map(|r| r.rendered_html.as_str());
+    (layout, rendered)
+}
+
+pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> Vec<Finding> {
     let mut out = Vec::new();
     if !is_ok(page) {
         return out;
     }
-    let doc = Doc::parse(page);
+    let (layout, rendered) = page_sources(inputs, page);
+    let doc = Doc::parse(page, rendered);
+    let vis = Visible::new(page, layout, rendered);
+    source::sources(&doc, page, &mut out);
+    hygiene::high_value_type(&doc, page, &mut out);
+    hygiene::og_type(page, &mut out);
+    hygiene::twitter_image(page, &mut out);
+    hygiene::date_markup(&doc, page, &mut out);
+    source::visible_content(&doc, page, &vis, &mut out);
     types::structure(&doc, page, &mut out);
     types::article(&doc, page, &mut out);
     types::product(&doc, page, &mut out);
     types::local_business(&doc, page, &mut out);
     types::faq(&doc, page, &mut out);
-    types::breadcrumb(&doc, page, &mut out);
+    types::breadcrumb(&doc, page, &vis, &mut out);
     types::website_search(&doc, page, &mut out);
     types::organization(&doc, page, &mut out);
     types::video_object(&doc, page, &mut out);
     types::review(&doc, page, &mut out);
     types::required_fields(&doc, page, &mut out);
-    types::rating_scope(&doc, page, &mut out);
+    types::rating_scope(&doc, page, &vis, &mut out);
     types::expected_type(&doc, page, &mut out);
     types::author(&doc, page, &mut out);
     types::entity_ids(&doc, page, &mut out);
@@ -209,11 +267,12 @@ pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
         .pages
         .iter()
         .filter(|p| is_ok(p))
-        .map(Doc::parse)
+        .map(|p| Doc::parse(p, page_sources(inputs, p).1))
         .collect();
     let mut out = Vec::new();
     if !docs.is_empty() {
         entity::site(&inputs.start_url, &docs, &mut out);
+        hygiene::faq_markup(&docs, &mut out);
     }
     out
 }

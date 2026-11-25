@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 
+use super::discovery;
 use super::scan::{
     attr, capped, clip, disallows_root, meta_contents, norm_words, sniff_html, start_tags,
     strip_tags, tag_name, warn, PageFacts,
@@ -478,6 +479,19 @@ fn class_blocks(robots: &str, out: &mut Vec<Finding>) {
 
 /// llms.txt served as an HTML app shell, or a file with no H1 title or no Markdown links.
 fn llms_txt(inputs: &SiteInputs, out: &mut Vec<Finding>) {
+    if let Some(full) = discovery::well_known(inputs, "/llms-full.txt") {
+        if full.error.is_none()
+            && (200..300).contains(&full.status)
+            && sniff_html(&full.body_prefix)
+        {
+            out.push(warn(
+                "GEO_LLMS_TXT_HTML_FALLBACK",
+                format!("{} returns 200 with an HTML page, not Markdown (an app-shell fallback); agents get no full-text index", full.url),
+                None,
+                true,
+            ));
+        }
+    }
     let Some(p) = inputs
         .probes
         .llms_txt
@@ -521,24 +535,32 @@ fn llms_txt(inputs: &SiteInputs, out: &mut Vec<Finding>) {
     }
 }
 
-/// AGENTS.md at /agents.md (the only path probed): an HTML fallback, or missing on a site that
-/// publishes llms.txt. Only a 404 or 410 counts as missing.
+/// AGENTS.md at /agents.md and /AGENTS.md (both probed): an HTML fallback, or missing on a site
+/// that publishes llms.txt. Only a 404 or 410 on every probed spelling counts as missing.
 fn agents_md(inputs: &SiteInputs, out: &mut Vec<Finding>) {
-    let Some(p) = inputs.probes.agents_md.as_ref() else {
+    let mut candidates: Vec<(String, u16, String)> = Vec::new();
+    if let Some(p) = inputs.probes.agents_md.as_ref() {
+        candidates.push((p.url.clone(), p.status, p.body.clone()));
+    }
+    if let Some(f) = discovery::well_known(inputs, "/AGENTS.md").filter(|f| f.error.is_none()) {
+        candidates.push((f.url.clone(), f.status, f.body_prefix.clone()));
+    }
+    if candidates.is_empty() {
         return;
-    };
-    if (200..300).contains(&p.status) {
-        if sniff_html(&p.body) {
-            out.push(warn(
-                "GEO_AGENTS_MD",
-                format!(
-                    "{} returns 200 with an HTML page, not AGENTS.md (an app-shell fallback)",
-                    p.url
-                ),
-                None,
-                false,
-            ));
-        }
+    }
+    if let Some((url, _, _)) = candidates
+        .iter()
+        .find(|(_, s, b)| (200..300).contains(s) && sniff_html(b))
+    {
+        out.push(warn(
+            "GEO_AGENTS_MD",
+            format!("{url} returns 200 with an HTML page, not AGENTS.md (an app-shell fallback)"),
+            None,
+            false,
+        ));
+        return;
+    }
+    if candidates.iter().any(|(_, s, _)| (200..300).contains(s)) {
         return;
     }
     let llms_present = inputs
@@ -546,10 +568,11 @@ fn agents_md(inputs: &SiteInputs, out: &mut Vec<Finding>) {
         .llms_txt
         .as_ref()
         .is_some_and(|l| (200..300).contains(&l.status) && !sniff_html(&l.body));
-    if matches!(p.status, 404 | 410) && llms_present {
+    let all_missing = candidates.iter().all(|(_, s, _)| matches!(s, 404 | 410));
+    if all_missing && llms_present {
         out.push(warn(
             "GEO_AGENTS_MD",
-            "No AGENTS.md at /agents.md (only that path is probed) on a site that publishes llms.txt; a developer-facing site usually ships one",
+            "No AGENTS.md at /agents.md or /AGENTS.md on a site that publishes llms.txt; a developer-facing site usually ships one",
             None,
             false,
         ));
@@ -560,6 +583,7 @@ fn agents_md(inputs: &SiteInputs, out: &mut Vec<Finding>) {
 /// served and none advertised. Also the inner pages, which must advertise a Markdown alternate.
 fn markdown(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Finding>) {
     let start_ok = inputs.pages.first().is_some_and(is_ok);
+    let twin = discovery::start_twin_served(inputs);
     if let Some(p) = inputs.probes.markdown.as_ref() {
         let served = (200..300).contains(&p.status)
             && header_of(&p.headers, "content-type")
@@ -573,7 +597,7 @@ fn markdown(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Finding>) {
                     true,
                 ));
             }
-        } else if !served {
+        } else if !served && !twin {
             let advertised = inputs
                 .pages
                 .first()
@@ -594,9 +618,14 @@ fn markdown(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Finding>) {
             .iter()
             .any(|f| advertises_markdown(&f.page.html, &f.page.headers))
     {
+        let note = if twin {
+            "the start page's .md twin is served, so only the link is missing"
+        } else {
+            "no .md twin of the start page is served either"
+        };
         out.push(warn(
             "GEO_MARKDOWN_PAGE_NOT_ADVERTISED",
-            format!("None of the {} crawled inner page(s) advertises a Markdown version (rel=alternate, type=text/markdown); no .md twin was probed", inner.len()),
+            format!("None of the {} crawled inner page(s) advertises a Markdown version (rel=alternate, type=text/markdown); {note}", inner.len()),
             None,
             false,
         ));

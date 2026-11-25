@@ -1,14 +1,26 @@
 //! Links, images, mobile, URL and i18n rules. Owned by one author at a time; see `seo_rules/mod.rs`.
 //!
-//! Every rule reads what the crawl already holds: each page's raw HTML and headers, the probes the
-//! audit made for the start page, and the links between crawled pages. Nothing is fetched here.
-//! Only Warn and Fail findings are emitted. Rules that need a rendered page, computed styles,
-//! requests to other URLs or a second crawl are not implemented; `COVERAGE` lists what is.
+//! Every rule reads what the crawl and the collectors already hold: each page's raw HTML and
+//! headers, the links between crawled pages, and the facts in `inputs.probes` (link scan, layout at
+//! two viewports, render, network). Nothing is fetched here. Only Warn and Fail findings are
+//! emitted. A rule whose fact was not collected emits nothing; `COVERAGE` lists what each rule
+//! covers.
 
+pub mod aliases;
+mod coverage;
+mod css_background;
+mod external;
+pub(crate) mod facts;
+mod hreflang_targets;
 mod i18n;
 mod images;
+pub(crate) mod inbound;
 mod mobile;
+mod mobile_web;
+mod oversize;
+mod reliability;
 mod scan;
+mod sitemap_orphans;
 mod urls;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
@@ -19,241 +31,7 @@ use crate::seo::SignalSeverity;
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
 use scan::El;
 
-/// Pairs of (incumbent rule id, our finding code) this family covers.
-pub const COVERAGE: &[(&str, &str)] = &[
-    // SEOmator links-*
-    ("seomator:links-internal-present", "LINK_DEAD_END"),
-    (
-        "seomator:links-nofollow-appropriate",
-        "LINK_NOFOLLOW_INTERNAL",
-    ),
-    ("seomator:links-anchor-text", "LINK_ANCHOR_EMPTY"),
-    ("seomator:links-anchor-text", "LINK_ANCHOR_GENERIC"),
-    ("seomator:links-depth", "LINK_CLICK_DEPTH"),
-    ("seomator:links-dead-end-pages", "LINK_DEAD_END"),
-    ("seomator:links-https-downgrade", "LINK_HTTPS_DOWNGRADE"),
-    ("seomator:links-external-count", "LINK_EXTERNAL_COUNT"),
-    ("seomator:links-invalid", "LINK_INVALID_HREF"),
-    ("seomator:links-tel-mailto", "LINK_TEL_MAILTO_FORMAT"),
-    ("seomator:links-orphan-pages", "LINK_ORPHAN_PAGE"),
-    ("seomator:links-localhost", "LINK_LOCALHOST_HREF"),
-    ("seomator:links-local-file", "LINK_FILE_PROTOCOL_HREF"),
-    ("seomator:links-broken-fragment", "LINK_BROKEN_FRAGMENT"),
-    ("seomator:links-excessive", "LINK_EXCESSIVE_LINKS"),
-    ("seomator:links-onclick", "LINK_ONCLICK_NAV"),
-    ("seomator:links-whitespace-href", "LINK_WHITESPACE_HREF"),
-    ("seomator:links-non-http-protocol", "LINK_NON_HTTP_PROTOCOL"),
-    (
-        "seomator:links-inbound-all-nofollow",
-        "LINK_INBOUND_ALL_NOFOLLOW",
-    ),
-    (
-        "seomator:links-inbound-mixed-follow",
-        "LINK_INBOUND_MIXED_FOLLOW",
-    ),
-    (
-        "seomator:links-inbound-low-quality",
-        "LINK_INBOUND_ALL_NOFOLLOW",
-    ),
-    (
-        "seomator:links-inbound-anchor-text",
-        "LINK_INBOUND_GENERIC_ANCHORS",
-    ),
-    ("seomator:links-nofollow-internal", "LINK_NOFOLLOW_INTERNAL"),
-    ("seomator:links-weak-inbound", "LINK_WEAK_INBOUND"),
-    ("seomator:links-chrome-inbound", "LINK_CHROME_ONLY_INBOUND"),
-    // SEOmator images-*
-    ("seomator:images-alt-present", "IMG_ALT_MISSING"),
-    ("seomator:images-alt-quality", "IMG_ALT_QUALITY"),
-    ("seomator:images-dimensions", "IMG_DIMENSIONS_MISSING"),
-    ("seomator:images-lazy-loading", "IMG_LAZY_MISSING"),
-    ("seomator:images-modern-format", "IMG_LEGACY_FORMAT"),
-    ("seomator:images-size", "IMG_FILE_SIZE_LARGE"),
-    ("seomator:images-responsive", "IMG_NOT_RESPONSIVE"),
-    ("seomator:images-broken", "IMG_BROKEN"),
-    ("seomator:images-figure-captions", "IMG_FIGURE_NO_CAPTION"),
-    ("seomator:images-filename-quality", "IMG_FILENAME_QUALITY"),
-    ("seomator:images-inline-svg-size", "IMG_INLINE_SVG_LARGE"),
-    ("seomator:images-picture-element", "IMG_PICTURE_NO_FALLBACK"),
-    ("seomator:images-alt-length", "IMG_ALT_TOO_LONG"),
-    // SEOmator mobile-*
-    (
-        "seomator:mobile-viewport-width",
-        "MOBILE_VIEWPORT_FIXED_WIDTH",
-    ),
-    (
-        "seomator:mobile-multiple-viewports",
-        "MOBILE_VIEWPORT_MULTIPLE",
-    ),
-    ("seomator:mobile-image-maps", "MOBILE_IMAGE_MAP"),
-    (
-        "seomator:mobile-viewport-content",
-        "MOBILE_VIEWPORT_CONTENT",
-    ),
-    // SEOmator url-*
-    ("seomator:url-slug-keywords", "URL_SLUG_NUMERIC_ID"),
-    ("seomator:url-stop-words", "URL_STOP_WORDS"),
-    ("seomator:url-uppercase", "URL_UPPERCASE"),
-    ("seomator:url-underscores", "URL_UNDERSCORES"),
-    ("seomator:url-double-slash", "URL_DOUBLE_SLASH"),
-    ("seomator:url-spaces", "URL_SPACES"),
-    ("seomator:url-non-ascii", "URL_NON_ASCII"),
-    ("seomator:url-length", "URL_LENGTH"),
-    ("seomator:url-repetitive-path", "URL_REPETITIVE_PATH"),
-    ("seomator:url-parameters", "URL_PARAMETERS_EXCESSIVE"),
-    ("seomator:url-session-ids", "URL_SESSION_ID"),
-    ("seomator:url-tracking-params", "URL_TRACKING_PARAM"),
-    ("seomator:url-internal-search", "URL_INTERNAL_SEARCH"),
-    ("seomator:url-http-https-duplicate", "URL_HTTP_DUPLICATE"),
-    // SEOmator i18n-*
-    ("seomator:i18n-lang-attribute", "I18N_LANG_FORMAT"),
-    ("seomator:i18n-hreflang", "I18N_HREFLANG_MISSING"),
-    (
-        "seomator:i18n-hreflang-return-links",
-        "I18N_HREFLANG_NO_RETURN",
-    ),
-    (
-        "seomator:i18n-hreflang-to-noindex",
-        "I18N_HREFLANG_TO_NOINDEX",
-    ),
-    (
-        "seomator:i18n-hreflang-to-non-canonical",
-        "I18N_HREFLANG_TO_NON_CANONICAL",
-    ),
-    (
-        "seomator:i18n-hreflang-to-broken",
-        "I18N_HREFLANG_TO_BROKEN",
-    ),
-    (
-        "seomator:i18n-hreflang-lang-mismatch",
-        "I18N_HREFLANG_LANG_MISMATCH",
-    ),
-    (
-        "seomator:i18n-hreflang-multiple-methods",
-        "I18N_HREFLANG_MULTIPLE_METHODS",
-    ),
-    (
-        "seomator:i18n-hreflang-incoming-invalid",
-        "I18N_HREFLANG_INCOMING_INVALID",
-    ),
-    // squirrelscan links/*
-    ("squirrelscan:links/internal-links", "LINK_DEAD_END"),
-    ("squirrelscan:links/internal-links", "LINK_EXCESSIVE_LINKS"),
-    ("squirrelscan:links/invalid-links", "LINK_INVALID_HREF"),
-    (
-        "squirrelscan:links/nofollow-internal",
-        "LINK_NOFOLLOW_INTERNAL",
-    ),
-    ("squirrelscan:links/orphan-pages", "LINK_ORPHAN_PAGE"),
-    ("squirrelscan:links/orphan-pages", "LINK_WEAK_INBOUND"),
-    (
-        "squirrelscan:links/weak-internal-links",
-        "LINK_WEAK_INBOUND",
-    ),
-    ("squirrelscan:links/click-depth", "LINK_CLICK_DEPTH"),
-    (
-        "squirrelscan:links/no-contextual-inbound",
-        "LINK_CHROME_ONLY_INBOUND",
-    ),
-    ("squirrelscan:links/dead-end-pages", "LINK_DEAD_END"),
-    ("squirrelscan:links/anchor-text", "LINK_ANCHOR_EMPTY"),
-    ("squirrelscan:links/anchor-text", "LINK_ANCHOR_GENERIC"),
-    ("squirrelscan:links/anchor-mismatch", "LINK_ANCHOR_MISMATCH"),
-    (
-        "squirrelscan:links/anchor-target-conflict",
-        "LINK_ANCHOR_TARGET_CONFLICT",
-    ),
-    (
-        "squirrelscan:links/generic-anchor-density",
-        "LINK_GENERIC_ANCHOR_DENSITY",
-    ),
-    ("squirrelscan:links/https-downgrade", "LINK_HTTPS_DOWNGRADE"),
-    (
-        "squirrelscan:links/nav-set-divergence",
-        "LINK_NAV_DIVERGENT",
-    ),
-    ("squirrelscan:links/tel-mailto", "LINK_TEL_MAILTO_FORMAT"),
-    // squirrelscan images/*
-    ("squirrelscan:images/alt-text", "IMG_ALT_MISSING"),
-    ("squirrelscan:images/dimensions", "IMG_DIMENSIONS_MISSING"),
-    ("squirrelscan:images/aspect-mismatch", "IMG_ASPECT_MISMATCH"),
-    ("squirrelscan:images/modern-format", "IMG_LEGACY_FORMAT"),
-    ("squirrelscan:images/srcset", "IMG_NOT_RESPONSIVE"),
-    ("squirrelscan:images/lazy-loading", "IMG_LAZY_MISSING"),
-    (
-        "squirrelscan:images/filename-quality",
-        "IMG_FILENAME_QUALITY",
-    ),
-    ("squirrelscan:images/svg-inline", "IMG_INLINE_SVG_LARGE"),
-    ("squirrelscan:images/broken-images", "IMG_BROKEN"),
-    (
-        "squirrelscan:images/figure-figcaption",
-        "IMG_FIGURE_NO_CAPTION",
-    ),
-    (
-        "squirrelscan:images/picture-element",
-        "IMG_PICTURE_NO_FALLBACK",
-    ),
-    ("squirrelscan:images/image-file-size", "IMG_FILE_SIZE_LARGE"),
-    ("squirrelscan:images/offscreen-lazy", "IMG_LAZY_MISSING"),
-    ("squirrelscan:images/optimized", "IMG_LEGACY_FORMAT"),
-    ("squirrelscan:images/hotlinked", "IMG_HOTLINKED"),
-    // squirrelscan mobile/*
-    ("squirrelscan:mobile/viewport", "MOBILE_VIEWPORT_MISSING"),
-    (
-        "squirrelscan:mobile/viewport",
-        "MOBILE_VIEWPORT_FIXED_WIDTH",
-    ),
-    ("squirrelscan:mobile/viewport", "MOBILE_VIEWPORT_CONTENT"),
-    (
-        "squirrelscan:mobile/viewport-zoom",
-        "MOBILE_VIEWPORT_ZOOM_DISABLED",
-    ),
-    ("squirrelscan:mobile/tap-targets", "MOBILE_TAP_TARGET_SMALL"),
-    ("squirrelscan:mobile/font-size", "MOBILE_FONT_SIZE_SMALL"),
-    ("squirrelscan:mobile/input-zoom", "MOBILE_INPUT_ZOOM"),
-    (
-        "squirrelscan:mobile/horizontal-scroll",
-        "MOBILE_HORIZONTAL_SCROLL",
-    ),
-    ("squirrelscan:mobile/interstitials", "MOBILE_INTERSTITIAL"),
-    // squirrelscan url/*
-    ("squirrelscan:url/length", "URL_LENGTH_LONG"),
-    ("squirrelscan:url/slug-keywords", "URL_SLUG_NUMERIC_ID"),
-    ("squirrelscan:url/hyphens", "URL_UNDERSCORES"),
-    ("squirrelscan:url/lowercase", "URL_UPPERCASE"),
-    ("squirrelscan:url/trailing-slash", "URL_TRAILING_SLASH"),
-    (
-        "squirrelscan:url/trailing-slash",
-        "URL_TRAILING_SLASH_DUPLICATE",
-    ),
-    ("squirrelscan:url/parameters", "URL_PARAMETERS_EXCESSIVE"),
-    ("squirrelscan:url/session-ids", "URL_SESSION_ID"),
-    ("squirrelscan:url/special-chars", "URL_SPECIAL_CHARS"),
-    ("squirrelscan:url/stop-words", "URL_STOP_WORDS"),
-    ("squirrelscan:url/slug-convention", "URL_SLUG_CONVENTION"),
-    // squirrelscan i18n/*
-    ("squirrelscan:i18n/lang-attribute", "I18N_LANG_FORMAT"),
-    (
-        "squirrelscan:i18n/hreflang-targets",
-        "I18N_HREFLANG_NO_RETURN",
-    ),
-    (
-        "squirrelscan:i18n/hreflang-targets",
-        "I18N_HREFLANG_TO_NOINDEX",
-    ),
-    (
-        "squirrelscan:i18n/hreflang-targets",
-        "I18N_HREFLANG_TO_BROKEN",
-    ),
-    ("squirrelscan:i18n/locale-mixing", "I18N_LOCALE_MIXING"),
-    // squirrelscan reliability/*
-    (
-        "squirrelscan:reliability/broken-resources",
-        "LINK_BROKEN_RESOURCE",
-    ),
-    ("squirrelscan:reliability/broken-resources", "IMG_BROKEN"),
-];
+pub use coverage::COVERAGE;
 
 /// Anchor texts that carry no destination on their own. Shared by the anchor rules.
 const GENERIC_ANCHORS: [&str; 6] = [
@@ -300,13 +78,17 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
     let p = Parsed::new(page);
     let mut out = Vec::new();
     page_link_rules(&p, &mut out);
-    if is_start {
-        broken_resources(inputs, &page.url, &mut out);
-    }
+    broken_resources(inputs, &p, is_start, &mut out);
     images::page_checks(inputs, &p, is_start, &mut out);
-    mobile::page_checks(&p, &mut out);
+    css_background::page_checks(inputs, page, &mut out);
+    mobile::page_checks(inputs, &p, &mut out);
+    mobile_web::page_checks(inputs, &p, &mut out);
+    oversize::page_checks(inputs, &p, &mut out);
+    reliability::page_checks(inputs, &p, &mut out);
     urls::page_checks(&p, &mut out);
     i18n::page_checks(&p, &mut out);
+    inbound::page_checks(&p, &mut out);
+    observations(page, &mut out);
     out
 }
 
@@ -318,7 +100,53 @@ pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
     anchor_rules(&site, &mut out);
     urls::site_checks(&site, &mut out);
     i18n::site_checks(&site, &mut out);
+    external::site_checks(inputs, &mut out);
+    hreflang_targets::site_checks(&site, &mut out);
+    mobile_web::site_checks(inputs, &mut out);
+    inbound::site_checks(&site, &mut out);
+    external_observed(inputs, &mut out);
     out
+}
+
+/// Informational observations an incumbent records without judging them. They are reported with
+/// their own codes and never scored: an external link is a fact about the page, not a defect.
+fn observations(page: &CrawledPage, out: &mut Vec<Finding>) {
+    let external = page.analysis.external_links;
+    if external > 0 {
+        out.push(super::info(
+            "links",
+            "EXTERNAL_LINK_OBSERVED",
+            format!("{external} external link(s) on this page"),
+            Some(&page.url),
+        ));
+    }
+    let alternates = page.analysis.hreflang.len();
+    if alternates > 0 {
+        let x_default = page
+            .analysis
+            .hreflang
+            .iter()
+            .any(|(lang, _)| lang.eq_ignore_ascii_case("x-default"));
+        out.push(super::info(
+            "links",
+            "HREFLANG_ALTERNATES_OBSERVED",
+            format!("{alternates} hreflang alternate(s) declared; x-default present: {x_default}"),
+            Some(&page.url),
+        ));
+    }
+}
+
+/// The distinct external link targets the link scan traced, as one observation for the site.
+fn external_observed(inputs: &SiteInputs, out: &mut Vec<Finding>) {
+    let targets = inputs.probes.linkscan.external.len();
+    if targets > 0 {
+        out.push(super::info(
+            "links",
+            "EXTERNAL_TARGET_OBSERVED",
+            format!("{targets} distinct external link target(s) observed"),
+            None,
+        ));
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -836,30 +664,57 @@ fn tel_mailto_invalid(lower: &str) -> bool {
     false
 }
 
-/// Start page only: local stylesheets, scripts and icons that answered 4xx or 5xx.
-fn broken_resources(inputs: &SiteInputs, url: &str, out: &mut Vec<Finding>) {
+/// Same-site stylesheets, icons, fonts, media, frames and preloads that answer 4xx or 5xx, on each
+/// page that references them. Images belong to IMG_BROKEN. A script is judged here only when the
+/// engine did not run the page, since the engine's failed-script list covers it otherwise. Without
+/// link-scan assets, the start page's own asset probes are read instead.
+fn broken_resources(inputs: &SiteInputs, p: &Parsed, is_start: bool, out: &mut Vec<Finding>) {
     use super::AssetKind;
-    let hits: Vec<String> = inputs
-        .probes
-        .assets
-        .iter()
-        .filter(|a| {
-            matches!(
-                a.kind,
-                AssetKind::Script | AssetKind::Stylesheet | AssetKind::Icon
-            )
-        })
-        .filter(|a| a.probe.status >= 400 && same_site(&a.probe.url, url))
-        .map(|a| format!("{} ({})", a.probe.url, a.probe.status))
-        .collect();
-    report(
-        out,
-        "LINK_BROKEN_RESOURCE",
-        true,
-        url,
-        "same-site script, stylesheet or icon(s) return an error",
-        &hits,
-    );
+    let url = p.page.url.as_str();
+    let scanned = &inputs.probes.linkscan.assets;
+    if !scanned.is_empty() {
+        let rendered = facts::rendered(inputs, p.page).is_some();
+        let hits: Vec<String> = scanned
+            .iter()
+            .filter(|a| a.page == url && a.status >= 400 && same_site(&a.url, url))
+            .filter(|a| match a.kind {
+                "image" | "manifest" => false,
+                "script" => !rendered,
+                _ => true,
+            })
+            .map(|a| format!("{} ({})", a.url, a.status))
+            .collect();
+        report(
+            out,
+            "LINK_BROKEN_RESOURCE",
+            true,
+            url,
+            "same-site resource(s) return an error",
+            &hits,
+        );
+    } else if is_start {
+        let hits: Vec<String> = inputs
+            .probes
+            .assets
+            .iter()
+            .filter(|a| {
+                matches!(
+                    a.kind,
+                    AssetKind::Script | AssetKind::Stylesheet | AssetKind::Icon
+                )
+            })
+            .filter(|a| a.probe.status >= 400 && same_site(&a.probe.url, url))
+            .map(|a| format!("{} ({})", a.probe.url, a.probe.status))
+            .collect();
+        report(
+            out,
+            "LINK_BROKEN_RESOURCE",
+            true,
+            url,
+            "same-site script, stylesheet or icon(s) return an error",
+            &hits,
+        );
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -924,6 +779,10 @@ fn click_depths(site: &Site, start: &str) -> HashMap<String, usize> {
 fn site_link_rules(site: &Site, out: &mut Vec<Finding>) {
     let start = site.start_key();
     let inbound = inbound_map(site);
+    // Isolation findings (no inbound link, only weak or nofollow inbound links, chrome-only links)
+    // need every internal target fetched. When the crawl stopped early, they are not judged.
+    let capped = facts::crawl_capped(site.inputs);
+    sitemap_orphans::unlinked_sitemap_urls(site, &inbound, capped, out);
     if site.pages.len() >= 2 {
         for p in &site.pages {
             let Some(key) = p.key() else { continue };
@@ -933,23 +792,28 @@ fn site_link_rules(site: &Site, out: &mut Vec<Finding>) {
             let url = p.page.url.as_str();
             let inb: &[Inbound] = inbound.get(&key).map_or(&[][..], Vec::as_slice);
             if inb.is_empty() {
-                let message = "No other crawled page links to this page".to_string();
-                out.push(flag("links", "LINK_ORPHAN_PAGE", message, Some(url), true));
+                if !capped {
+                    let message = "No other crawled page links to this page".to_string();
+                    out.push(flag("links", "LINK_ORPHAN_PAGE", message, Some(url), true));
+                }
                 continue;
             }
             let follow: Vec<&Inbound> = inb.iter().filter(|i| !i.nofollow).collect();
             if follow.is_empty() {
-                let message = format!("All {} inbound internal link(s) are nofollow", inb.len());
-                out.push(flag(
-                    "links",
-                    "LINK_INBOUND_ALL_NOFOLLOW",
-                    message,
-                    Some(url),
-                    true,
-                ));
+                if !capped {
+                    let message =
+                        format!("All {} inbound internal link(s) are nofollow", inb.len());
+                    out.push(flag(
+                        "links",
+                        "LINK_INBOUND_ALL_NOFOLLOW",
+                        message,
+                        Some(url),
+                        true,
+                    ));
+                }
                 continue;
             }
-            if follow.len() == 1 {
+            if follow.len() == 1 && !capped {
                 let message = "Only one followed internal link points to this page".to_string();
                 out.push(flag("links", "LINK_WEAK_INBOUND", message, Some(url), true));
             }
@@ -976,7 +840,7 @@ fn site_link_rules(site: &Site, out: &mut Vec<Finding>) {
                     true,
                 ));
             }
-            if follow.iter().all(|i| i.chrome) {
+            if follow.iter().all(|i| i.chrome) && !capped {
                 let message = "Page is linked only from nav, header, footer or aside".to_string();
                 out.push(flag(
                     "links",
@@ -998,6 +862,17 @@ fn site_link_rules(site: &Site, out: &mut Vec<Finding>) {
                     out.push(flag(
                         "links",
                         "LINK_CLICK_DEPTH",
+                        message,
+                        Some(p.page.url.as_str()),
+                        true,
+                    ));
+                }
+                // The incumbent's deeper threshold: more than four clicks is a warning of its own.
+                if d > 4 && !noindex(p.page) {
+                    let message = format!("Page is {d} clicks from the start page (more than 4)");
+                    out.push(flag(
+                        "links",
+                        "LINK_DEEP_PAGE",
                         message,
                         Some(p.page.url.as_str()),
                         true,
@@ -1290,4 +1165,8 @@ fn words_match(a: &str, b: &str) -> bool {
 }
 
 #[cfg(test)]
+mod defect_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod wave2_tests;

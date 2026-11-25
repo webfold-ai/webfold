@@ -3,17 +3,19 @@
 //! Everything here is pure. The caller fetches pages, robots.txt, the sitemap, llms.txt and
 //! link targets, and passes the results in; `crate::mcp::site_audit` owns the network.
 //!
-//! Scoring. Each page starts at 100 and loses 10 per penalised fail and 3 per penalised warn,
-//! floored at 0, so one page's problems never lower another page's score. A page that did not
-//! return 2xx scores 0. The site score is the mean page score, minus 10 per penalised site-level
-//! fail and 3 per site-level warn, floored at 0, and capped at 20 when the start page is noindex.
-//! Findings marked `penalized: false` are reported but never change a score (AI crawler policy,
-//! one-hop redirects): blocking a crawler is a choice, not a defect.
+//! Scoring lives in `crate::seo_score`: each finding is filed under a canonical category, each
+//! category scores 100 minus 30 per distinct penalised fail code and 10 per distinct penalised
+//! warn code, and the overall score is a weighted mean of the categories. A page that did not
+//! return 2xx scores 0, so one page's problems never lower another page's score. The site score
+//! is capped at 20 for a noindex start page or a robots.txt that blocks the site. Findings marked
+//! `penalized: false` are reported but never change a score (AI crawler policy, one-hop
+//! redirects): blocking a crawler is a choice, not a defect.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::crawl_plan::{host_of, normalize, resolve, Robots};
 use crate::seo::{SeoAnalysis, SignalSeverity};
+use crate::seo_score::{canonical_category, page_card, site_card, PageCard, Scores};
 
 /// AI crawlers whose access to the site root is reported. Never penalised.
 pub const AI_CRAWLERS: [&str; 6] = [
@@ -36,6 +38,9 @@ pub struct Finding {
     pub url: Option<String>,
     /// False when the finding is reported but does not change any score.
     pub penalized: bool,
+    /// Codes of other findings folded into this one: each reports the same problem on the same
+    /// page (see `crate::seo_rules::fold`). Empty when nothing was folded.
+    pub also: Vec<&'static str>,
 }
 
 /// One page of the crawl, as fetched.
@@ -54,6 +59,14 @@ pub struct CrawledPage {
     /// The URL the response came from after redirects, when the backend reports it and it
     /// differs from `url`. `None` means no redirect was observed.
     pub final_url: Option<String>,
+    /// The HTTP version the page was served over (`http/1.1`, `h2`, `h3`), when the backend
+    /// reports it.
+    pub protocol: Option<String>,
+    /// Milliseconds from the request to the response headers, when the backend reports it.
+    pub ttfb_ms: Option<u64>,
+    /// The fetch layer's error text when the request failed outright (status 0), for example the
+    /// hop guard's refusal of a non-public address. `None` when the request got a response.
+    pub fetch_error: Option<String>,
 }
 
 /// One internal link target, traced through its redirect chain.
@@ -90,17 +103,23 @@ pub struct SiteInputs {
 pub struct PageScore {
     pub url: String,
     pub status: u16,
+    /// Weighted overall score of the page.
     pub score: u32,
+    /// Penalised finding instances on the page.
     pub fails: usize,
     pub warns: usize,
+    /// Score of each canonical category on the page.
+    pub category_scores: Scores,
 }
 
 #[derive(Debug, Clone)]
 pub struct SiteReport {
     pub score: u32,
+    /// Site score of each canonical category.
+    pub category_scores: Scores,
     pub pages: Vec<PageScore>,
     pub findings: Vec<Finding>,
-    /// Penalised (fails, warns) per category.
+    /// Penalised (fails, warns) instance counts per canonical category.
     pub categories: BTreeMap<&'static str, (usize, usize)>,
 }
 
@@ -115,13 +134,23 @@ pub fn audit(inputs: &SiteInputs) -> SiteReport {
     link_findings(inputs, &mut findings);
     findings.extend(crate::seo_rules::run(inputs));
     findings.extend(inputs.extra_findings.iter().cloned());
+    for f in &mut findings {
+        f.category = canonical_category(f.category);
+    }
+    let findings = crate::seo_rules::fold::fold_aliases(findings);
 
+    let cards: Vec<PageCard> = inputs
+        .pages
+        .iter()
+        .map(|p| page_card(&p.url, p.status, &findings))
+        .collect();
+    let (score, category_scores) = site_card(&inputs.start_url, &cards, &findings);
     let pages: Vec<PageScore> = inputs
         .pages
         .iter()
-        .map(|p| page_score(p, &findings))
+        .zip(cards)
+        .map(|(p, card)| page_score(p, card, &findings))
         .collect();
-    let score = site_score(inputs, &pages, &findings);
 
     let mut categories: BTreeMap<&'static str, (usize, usize)> = BTreeMap::new();
     for f in findings.iter().filter(|f| f.penalized) {
@@ -134,6 +163,7 @@ pub fn audit(inputs: &SiteInputs) -> SiteReport {
     }
     SiteReport {
         score,
+        category_scores,
         pages,
         findings,
         categories,
@@ -258,6 +288,8 @@ fn finding(
     url: Option<&str>,
     penalized: bool,
 ) -> Finding {
+    #[cfg(test)]
+    crate::seo_rules::catalogue_probe::record(category, code, severity, penalized);
     Finding {
         category,
         code,
@@ -265,6 +297,7 @@ fn finding(
         message: message.into(),
         url: url.map(str::to_string),
         penalized,
+        also: Vec::new(),
     }
 }
 
@@ -573,44 +606,20 @@ fn tally<'a>(findings: impl Iterator<Item = &'a Finding>) -> (usize, usize) {
         })
 }
 
-fn page_score(page: &CrawledPage, findings: &[Finding]) -> PageScore {
+fn page_score(page: &CrawledPage, card: PageCard, findings: &[Finding]) -> PageScore {
     let (fails, warns) = tally(
         findings
             .iter()
             .filter(|f| f.url.as_deref() == Some(page.url.as_str())),
     );
-    let score = if (200..300).contains(&page.status) {
-        let deduction = (fails * 10 + warns * 3) as u32;
-        100u32.saturating_sub(deduction)
-    } else {
-        0
-    };
     PageScore {
         url: page.url.clone(),
         status: page.status,
-        score,
+        score: card.score,
         fails,
         warns,
+        category_scores: card.categories,
     }
-}
-
-fn site_score(inputs: &SiteInputs, pages: &[PageScore], findings: &[Finding]) -> u32 {
-    let (site_fails, site_warns) = tally(findings.iter().filter(|f| f.url.is_none()));
-    let mean = if pages.is_empty() {
-        0
-    } else {
-        let sum: u64 = pages.iter().map(|p| u64::from(p.score)).sum();
-        (sum as f64 / pages.len() as f64).round() as u32
-    };
-    let deduction = (site_fails * 10 + site_warns * 3) as u32;
-    let mut score = mean.saturating_sub(deduction);
-    let start_noindex = findings
-        .iter()
-        .any(|f| f.code == "NOINDEX" && f.url.as_deref() == Some(inputs.start_url.as_str()));
-    if start_noindex {
-        score = score.min(20);
-    }
-    score
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -719,25 +728,50 @@ mod tests {
     #[test]
     fn page_penalties_do_not_leak_between_pages() {
         // The rule families add findings to these bare fixtures, so the exact numbers are not
-        // fixed here. The invariant is that each page's score follows only its own findings.
-        let a = with_signal(
+        // fixed here. The invariant: page B's score and category scores are the same whether or
+        // not page A carries its own findings, and page A's own category is lower.
+        let a_loaded = with_signal(
             page("https://ex.test/", 200),
             SignalSeverity::Fail,
             "X_FAIL",
         );
-        let a = with_signal(a, SignalSeverity::Warn, "X_WARN");
-        let a = with_signal(a, SignalSeverity::Warn, "X_WARN2");
+        let a_loaded = with_signal(a_loaded, SignalSeverity::Warn, "X_WARN");
+        let a_loaded = with_signal(a_loaded, SignalSeverity::Warn, "X_WARN2");
+        let a_clean = page("https://ex.test/", 200);
         let b = page("https://ex.test/b", 200);
-        let report = audit(&healthy(vec![a, b]));
-        for page in &report.pages {
-            let expected = 100u32.saturating_sub((page.fails * 10 + page.warns * 3) as u32);
-            assert_eq!(
-                page.score, expected,
-                "score of {} follows its own findings",
-                page.url
+        let loaded = audit(&healthy(vec![a_loaded, b.clone()]));
+        let clean = audit(&healthy(vec![a_clean, b]));
+        assert!(loaded.pages[0].fails >= 1, "page A carries its own fail");
+        assert_eq!(loaded.pages[1].score, clean.pages[1].score);
+        assert_eq!(
+            loaded.pages[1].category_scores,
+            clean.pages[1].category_scores
+        );
+        assert!(loaded.pages[0].category_scores["core"] < 100);
+        assert_eq!(clean.pages[0].category_scores["core"], 100);
+    }
+
+    #[test]
+    fn audit_files_every_finding_under_a_canonical_category() {
+        let report = audit(&healthy(vec![
+            page("https://ex.test/", 200),
+            page("https://ex.test/x", 404),
+        ]));
+        assert!(!report.findings.is_empty());
+        for f in &report.findings {
+            assert!(
+                crate::seo_score::CATEGORY_IDS.contains(&f.category),
+                "{} is canonical",
+                f.category
             );
         }
-        assert!(report.pages[0].fails >= 1, "page A carries its own fail");
+        for key in report.categories.keys() {
+            assert!(crate::seo_score::CATEGORY_IDS.contains(key), "{key}");
+        }
+        assert_eq!(
+            report.category_scores.len(),
+            crate::seo_score::CATEGORY_IDS.len()
+        );
     }
 
     #[test]

@@ -144,6 +144,7 @@ const BOOKING_HOSTS: &[&str] = &[
 pub(super) fn run(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
     let url = Some(ctx.page.url.as_str());
     let visible = ctx.doc.visible();
+    let blocks = ctx.doc.visible_blocks();
     word_count(ctx, url, out);
     keyword_stuffing(&visible, url, out);
     placeholder_text(ctx, &visible, url, out);
@@ -152,7 +153,7 @@ pub(super) fn run(ctx: &Ctx<'_>, out: &mut Vec<Finding>) {
     unrendered_markup(&visible, url, out);
     mojibake(&visible, url, out);
     typography(ctx, url, out);
-    misspellings(ctx, &visible, url, out);
+    misspellings(ctx, &visible, &blocks, url, out);
     stale_dated_copy(ctx, &visible, url, out);
     stale_footer(ctx, url, out);
     date_agreement(ctx, url, out);
@@ -501,7 +502,13 @@ fn typography(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     }
 }
 
-fn misspellings(ctx: &Ctx<'_>, visible: &str, url: Option<&str>, out: &mut Vec<Finding>) {
+fn misspellings(
+    ctx: &Ctx<'_>,
+    visible: &str,
+    blocks: &[String],
+    url: Option<&str>,
+    out: &mut Vec<Finding>,
+) {
     if ctx
         .page
         .analysis
@@ -518,10 +525,15 @@ fn misspellings(ctx: &Ctx<'_>, visible: &str, url: Option<&str>, out: &mut Vec<F
             hits.push(format!("{bad} -> {fix}"));
         }
     }
-    for pair in words.windows(2) {
-        let (a, b) = (&pair[0], &pair[1]);
-        if a == b && a.chars().count() >= 3 && a != "that" && a != "had" {
-            hits.push(format!("doubled \"{a} {a}\""));
+    // A repeat inside one block is a doubled word. A repeat across two blocks (two list items or
+    // table cells that happen to end and start with the same word) is not.
+    for block in blocks {
+        let block_words = text::words_lower(block);
+        for pair in block_words.windows(2) {
+            let (a, b) = (&pair[0], &pair[1]);
+            if a == b && a.chars().count() >= 3 && a != "that" && a != "had" {
+                hits.push(format!("doubled \"{a} {a}\""));
+            }
         }
     }
     if hits.is_empty() {
@@ -644,7 +656,8 @@ fn stale_footer(ctx: &Ctx<'_>, url: Option<&str>, out: &mut Vec<Finding>) {
     let Some((idx, _)) = ctx.doc.opens_all().into_iter().find(|(_, t)| is_footer(t)) else {
         return;
     };
-    let footer = ctx.doc.text_inside(idx);
+    // `&copy;` is the usual spelling of the symbol in markup, so the text is decoded first.
+    let footer = html::decode_entities(&ctx.doc.text_inside(idx));
     let lower = footer.to_ascii_lowercase();
     let Some(pos) = lower.find('©').or_else(|| lower.find("copyright")) else {
         return;
@@ -1054,6 +1067,18 @@ mod tests {
         let found = page_checks(&site, &page, false);
         let typo = found.iter().find(|f| f.code == "CONTENT_TYPOGRAPHY");
         assert!(typo.is_some_and(|f| !f.penalized));
+    }
+
+    #[test]
+    fn doubled_word_across_a_block_boundary_is_not_a_doubled_word() {
+        // Two related-guide titles that end and start with "winter" are two list items.
+        let items = body_with("<ul><li>Winter sowing</li><li>Winter care</li></ul>");
+        assert!(!run_on("https://example.com/page", &items).contains("CONTENT_COMMON_MISSPELLING"));
+        let cells = body_with("<table><tr><td>the winter</td><td>winter</td></tr></table>");
+        assert!(!run_on("https://example.com/page", &cells).contains("CONTENT_COMMON_MISSPELLING"));
+        // Inside one block it is still a doubled word.
+        let inline = body_with("<p>We kept the winter winter sowing.</p>");
+        assert!(run_on("https://example.com/page", &inline).contains("CONTENT_COMMON_MISSPELLING"));
     }
 
     #[test]

@@ -40,6 +40,29 @@ pub(super) fn page(f: &PageFacts, out: &mut Vec<Finding>) {
             false,
         ));
     }
+    // A coordinate pair outside the latitude and longitude ranges is wrong on any page that sets it.
+    for value in meta_contents(&f.page.html, &["geo.position", "icbm"]) {
+        if !coordinates_in_range(&value) {
+            out.push(warn(
+                "LOCAL_GEO_META_INVALID",
+                format!("Geo meta coordinates \"{}\" are outside latitude -90..90 and longitude -180..180", value.trim()),
+                Some(f.page.url.as_str()),
+                true,
+            ));
+        }
+    }
+}
+
+/// Whether `value` reads as `lat;lon` or `lat, lon` with both numbers in range.
+fn coordinates_in_range(value: &str) -> bool {
+    let parts: Vec<f64> = value
+        .split([';', ','])
+        .filter_map(|p| p.trim().parse::<f64>().ok())
+        .collect();
+    match parts.as_slice() {
+        [lat, lon] => (-90.0..=90.0).contains(lat) && (-180.0..=180.0).contains(lon),
+        _ => true,
+    }
 }
 
 /// Site-wide NAP and location checks over the OK pages.

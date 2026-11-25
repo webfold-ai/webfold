@@ -2,6 +2,7 @@
 //! `follow_redirects: false`, so each hop is seen and counted. A hop can continue through a
 //! `Location` header, a `<meta http-equiv="refresh">`, or a one-line inline script redirect.
 
+use super::css;
 use super::html::{tokenize, Token};
 use super::refs::resolve_ref;
 use super::sniff::{self, ImageInfo};
@@ -9,6 +10,7 @@ use super::Hop;
 use crate::fetch::{FetchBackend, FetchOptions, FetchResponse};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::time::Instant;
 
 /// Redirects and client-side hops followed per trace.
 pub const MAX_HOPS: usize = 10;
@@ -18,8 +20,14 @@ pub const REQUEST_BUDGET: usize = 1500;
 pub const REQUEST_TIMEOUT_MS: u64 = 15_000;
 /// Timeout for one external link request.
 pub const EXTERNAL_TIMEOUT_MS: u64 = 10_000;
-/// HTML bodies up to this size are read for meta and script redirects.
+/// HTML and CSS bodies up to this size are read for redirects, canonicals and style references.
 const HTML_SCAN_CAP: usize = 1024 * 1024;
+/// Response headers kept per response.
+const HEADER_CAP: usize = 40;
+/// `Set-Cookie` values kept per response.
+const SET_COOKIE_CAP: usize = 20;
+/// Characters kept from one header value.
+const HEADER_VALUE_CAP: usize = 300;
 
 /// What one hop response says. Bodies are not kept: anything the collectors need from a body is
 /// read when the response arrives.
@@ -42,6 +50,21 @@ pub struct Entry {
     pub image: Option<ImageInfo>,
     /// Why the request failed, when it did.
     pub error: Option<String>,
+    /// The protocol the backend reports for this response. None when the backend reports none.
+    pub protocol: Option<String>,
+    /// Milliseconds to the response head, as the backend reports it. None when it reports none.
+    pub ttfb_ms: Option<u64>,
+    /// When the backend call started and returned. The backend reports no connect or first-byte
+    /// time, so this is the whole request, body included.
+    pub timing: Option<(Instant, Instant)>,
+    /// Response headers in response order: at most 40, names lowercased, values at most 300 characters.
+    pub headers: Vec<(String, String)>,
+    /// Every `Set-Cookie` value, at most 20, values at most 300 characters.
+    pub set_cookie: Vec<String>,
+    /// `@import` and `@font-face` URLs named by a 2xx CSS body, resolved, as `(kind, url)`.
+    pub css_refs: Vec<(&'static str, String)>,
+    /// The canonical href a 2xx HTML body declares, resolved. None otherwise.
+    pub canonical: Option<String>,
 }
 
 impl Entry {
@@ -60,6 +83,26 @@ impl Entry {
                 .map(|(_, v)| v.trim().to_string())
         };
         let content_type = header("content-type");
+        let headers: Vec<(String, String)> = resp
+            .headers
+            .iter()
+            .take(HEADER_CAP)
+            .map(|(k, v)| {
+                let value = if k.eq_ignore_ascii_case("set-cookie") {
+                    redact_set_cookie(v)
+                } else {
+                    v.clone()
+                };
+                (k.to_ascii_lowercase(), capped_value(&value))
+            })
+            .collect();
+        let set_cookie: Vec<String> = resp
+            .headers
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("set-cookie"))
+            .take(SET_COOKIE_CAP)
+            .map(|(_, v)| capped_value(&redact_set_cookie(v)))
+            .collect();
         let body = resp.body;
         let mut entry = Entry {
             status: resp.status,
@@ -71,15 +114,29 @@ impl Entry {
             last_modified: header("last-modified").is_some(),
             body_bytes: body.len() as u64,
             content_type: content_type.clone(),
+            headers,
+            set_cookie,
             ..Default::default()
         };
         if (200..300).contains(&resp.status) {
             let html_like = content_type
                 .as_deref()
                 .is_none_or(|c| c.to_ascii_lowercase().contains("html"));
+            let css_like = content_type
+                .as_deref()
+                .is_some_and(|c| c.to_ascii_lowercase().contains("css"));
             if html_like && body.len() <= HTML_SCAN_CAP {
-                entry.client = client_redirect(&String::from_utf8_lossy(&body))
+                let text = String::from_utf8_lossy(&body);
+                entry.client = client_redirect(&text)
                     .and_then(|(kind, raw)| resolve_ref(url, &raw).map(|t| (kind, t)));
+                entry.canonical = canonical_of(&text).and_then(|raw| resolve_ref(url, &raw));
+            }
+            if css_like && body.len() <= HTML_SCAN_CAP {
+                let text = String::from_utf8_lossy(&body);
+                entry.css_refs = css::refs(&text)
+                    .into_iter()
+                    .filter_map(|(kind, raw)| resolve_ref(url, &raw).map(|t| (kind, t)))
+                    .collect();
             }
             if let Some(format) = sniff::format_of(&body) {
                 entry.image = Some(sniff::info(&body, format));
@@ -87,6 +144,60 @@ impl Entry {
         }
         entry
     }
+}
+
+/// Attributes a `Set-Cookie` value keeps, lowercase. Everything else is dropped.
+const COOKIE_ATTRIBUTES: [&str; 8] = [
+    "secure",
+    "httponly",
+    "samesite",
+    "path",
+    "domain",
+    "max-age",
+    "expires",
+    "partitioned",
+];
+
+/// A `Set-Cookie` value with the cookie's value replaced by `<redacted>`. The name and the listed
+/// attributes stay, in order: `sid=abc; Path=/; Secure` reads `sid=<redacted>; Path=/; Secure`.
+/// A first segment with no `=` is replaced whole.
+pub fn redact_set_cookie(value: &str) -> String {
+    let mut parts = value.split(';');
+    let first = parts.next().unwrap_or("").trim();
+    let mut out: Vec<String> = vec![match first.split_once('=') {
+        Some((name, _)) => format!("{}=<redacted>", name.trim()),
+        None => "<redacted>".to_string(),
+    }];
+    for part in parts {
+        let attribute = part.trim();
+        let name = attribute.split('=').next().unwrap_or("").trim();
+        if COOKIE_ATTRIBUTES.contains(&name.to_ascii_lowercase().as_str()) {
+            out.push(attribute.to_string());
+        }
+    }
+    out.join("; ")
+}
+
+/// A header value, trimmed and cut to `HEADER_VALUE_CAP` characters.
+fn capped_value(value: &str) -> String {
+    value.trim().chars().take(HEADER_VALUE_CAP).collect()
+}
+
+/// The `href` of the first `<link rel="canonical">` in an HTML body, as written.
+fn canonical_of(html: &str) -> Option<String> {
+    tokenize(html).into_iter().find_map(|tok| match tok {
+        Token::Open(tag) if tag.name == "link" => {
+            let is_canonical = tag.attr("rel").is_some_and(|rel| {
+                rel.split_ascii_whitespace()
+                    .any(|t| t.eq_ignore_ascii_case("canonical"))
+            });
+            tag.attr("href")
+                .map(str::trim)
+                .filter(|h| is_canonical && !h.is_empty())
+                .map(str::to_string)
+        }
+        _ => None,
+    })
 }
 
 /// One traced URL: its hops, where it ended, and the last response.
@@ -100,6 +211,8 @@ pub struct Trace {
     pub error: Option<String>,
     /// The last response received.
     pub entry: Rc<Entry>,
+    /// From the start of the first request to the end of the last one. None when no request was made.
+    pub timing: Option<(Instant, Instant)>,
 }
 
 /// The fetch side of the collector: budget, hop cache, and trace cache.
@@ -159,10 +272,21 @@ impl<'a> Tracer<'a> {
             timeout_ms,
             ..Default::default()
         };
-        let entry = match self.rt.block_on(self.backend.fetch(url, &opts)) {
-            Ok(resp) => Entry::from_response(url, resp),
+        let started = Instant::now();
+        let response = self
+            .rt
+            .block_on(self.backend.fetch_with_metadata(url, &opts));
+        let finished = Instant::now();
+        let mut entry = match response {
+            Ok(fetched) => {
+                let mut entry = Entry::from_response(url, fetched.response);
+                entry.protocol = fetched.protocol;
+                entry.ttfb_ms = fetched.ttfb_ms;
+                entry
+            }
             Err(message) => Entry::failed(&message),
         };
+        entry.timing = Some((started, finished));
         let entry = Rc::new(entry);
         self.hops.insert(url.to_string(), Rc::clone(&entry));
         entry
@@ -178,12 +302,20 @@ impl<'a> Tracer<'a> {
         trace
     }
 
+    /// From the first request of a trace (its cached hop) to the end of the last response.
+    fn span(&self, start: &str, last: &Entry) -> Option<(Instant, Instant)> {
+        let first = self.hops.get(start)?.timing?.0;
+        let end = last.timing?.1;
+        Some((first, end))
+    }
+
     fn walk(&mut self, start: &str, timeout_ms: u64) -> Trace {
         let mut hops: Vec<Hop> = Vec::new();
         let mut seen: HashSet<String> = HashSet::from([start.to_string()]);
         let mut current = start.to_string();
         loop {
             let entry = self.hop(&current, timeout_ms);
+            let timing = self.span(start, &entry);
             if let Some(error) = entry.error.clone() {
                 return Trace {
                     hops,
@@ -192,6 +324,7 @@ impl<'a> Tracer<'a> {
                     loop_detected: false,
                     error: Some(error),
                     entry,
+                    timing,
                 };
             }
             let Some((kind, next, location)) = next_step(&current, &entry) else {
@@ -202,6 +335,7 @@ impl<'a> Tracer<'a> {
                     loop_detected: false,
                     error: None,
                     entry,
+                    timing,
                 };
             };
             if hops.len() >= MAX_HOPS {
@@ -212,6 +346,7 @@ impl<'a> Tracer<'a> {
                     loop_detected: false,
                     error: None,
                     entry,
+                    timing,
                 };
             }
             hops.push(Hop {
@@ -228,6 +363,7 @@ impl<'a> Tracer<'a> {
                     loop_detected: true,
                     error: None,
                     entry,
+                    timing,
                 };
             }
             current = next;

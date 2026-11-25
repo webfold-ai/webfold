@@ -68,7 +68,7 @@ fn skip_string(b: &[u8], mut i: usize) -> usize {
 }
 
 /// Index just past the `}` that closes the `{` at `open`, or `None` when it never closes.
-fn block_end(b: &[u8], open: usize) -> Option<usize> {
+pub(super) fn block_end(b: &[u8], open: usize) -> Option<usize> {
     let mut depth = 0usize;
     let mut i = open;
     while i < b.len() {
@@ -472,62 +472,75 @@ fn static_part(sel: &Selector) -> Option<Selector> {
     Some(out)
 }
 
-/// Bytes of the style rules whose selectors match no element. Returns `(unused_bytes, truncated)`.
-fn unused_bytes(doc: &Document, elements: &[usize], rules: &[(&str, usize)]) -> (usize, bool) {
-    let mut budget = UNUSED_BUDGET;
-    let mut unused = 0usize;
-    let mut truncated = false;
-    'rules: for &(prelude, len) in rules {
-        if truncated {
-            break;
-        }
-        let (sels, dropped) = parse_selector_list_checked(prelude);
-        if !dropped.is_empty() || sels.is_empty() {
-            continue;
-        }
-        let mut parts = Vec::with_capacity(sels.len());
-        for s in &sels {
-            match static_part(s) {
-                Some(p) => parts.push(p),
-                None => continue 'rules,
-            }
-        }
-        let mut matched = false;
-        'search: for part in &parts {
-            for &el in elements {
-                if budget == 0 {
-                    truncated = true;
-                    break 'search;
-                }
-                budget -= 1;
-                if selector_matches(doc, el, part) {
-                    matched = true;
-                    break 'search;
-                }
-            }
-        }
-        if !matched && !truncated {
-            unused += len;
+/// True when a style rule's selectors match no element. Only the first `budget` attempts run; once the
+/// budget is spent `truncated` is set and the rule counts as used.
+fn rule_unused(
+    doc: &Document,
+    elements: &[usize],
+    prelude: &str,
+    budget: &mut usize,
+    truncated: &mut bool,
+) -> bool {
+    let (sels, dropped) = parse_selector_list_checked(prelude);
+    if !dropped.is_empty() || sels.is_empty() {
+        return false;
+    }
+    let mut parts = Vec::with_capacity(sels.len());
+    for s in &sels {
+        match static_part(s) {
+            Some(p) => parts.push(p),
+            None => return false,
         }
     }
-    (unused, truncated)
+    for part in &parts {
+        for &el in elements {
+            if *budget == 0 {
+                *truncated = true;
+                return false;
+            }
+            *budget -= 1;
+            if selector_matches(doc, el, part) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Byte offset of the slice `part` inside `whole` (`part` must borrow from `whole`).
+fn offset_in(whole: &str, part: &str) -> usize {
+    (part.as_ptr() as usize).saturating_sub(whole.as_ptr() as usize)
+}
+
+/// The first `url(...)` of a declared value, quotes removed. `None` when the value has none (`none`,
+/// gradients, plain keywords).
+pub(super) fn css_url(value: &str) -> Option<String> {
+    let lower = value.to_ascii_lowercase();
+    let at = lower.find("url(")?;
+    let inner = value[at + 4..].split(')').next().unwrap_or("");
+    let url = inner.trim().trim_matches(|c| c == '"' || c == '\'').trim();
+    (!url.is_empty()).then(|| url.to_string())
 }
 
 /// Collect the stylesheet facts. `raw` is the comment-stripped text in cascade order, `order` the
-/// elements in document order.
+/// elements in document order. `spans` are the byte ranges of the sheets in `raw`, in the order the caller
+/// lists them. Returns the facts and, per span, the bytes of its rules that match no element (the same
+/// pass that fills `CssFacts::unused_rule_bytes`).
 pub(super) fn css_facts(
     v: &Views<'_>,
     raw: &str,
     order: &[usize],
     import_depth: usize,
-) -> CssFacts {
+    spans: &[(usize, usize)],
+) -> (CssFacts, Vec<usize>) {
     let found = walk(raw);
     let mut facts = CssFacts {
         import_chain_depth: import_depth,
         ..CssFacts::default()
     };
     let mut media_seen: Vec<String> = Vec::new();
-    let mut rules: Vec<(&str, usize)> = Vec::new();
+    // (prelude, len, byte offset in raw) of every style rule.
+    let mut rules: Vec<(&str, usize, usize)> = Vec::new();
     let mut families: Vec<String> = Vec::new();
     // (selector text, selectors, declarations) of each style rule, for the focus checks.
     let mut focus_rules: Vec<(Vec<String>, Vec<Selector>, Vec<(String, String)>)> = Vec::new();
@@ -551,7 +564,7 @@ pub(super) fn css_facts(
             continue;
         }
         facts.total_rule_bytes += f.len;
-        rules.push((f.prelude, f.len));
+        rules.push((f.prelude, f.len, offset_in(raw, f.prelude)));
         let decls: Vec<(String, String, bool)> = parse_declaration_block(f.body.unwrap_or(""));
         for (prop, value, _) in &decls {
             if prop.starts_with("animation") || prop.starts_with("transition") {
@@ -578,10 +591,33 @@ pub(super) fn css_facts(
     facts.font_families = families;
     facts.focus_outline_removed = focus_outline_removed(&focus_rules);
     facts.link_decoration_removed = link_decoration_removed(v, order);
-    let (unused, truncated) = unused_bytes(v.doc, order, &rules);
-    facts.unused_rule_bytes = unused;
+    let mut budget = UNUSED_BUDGET;
+    let mut truncated = false;
+    let flags: Vec<bool> = rules
+        .iter()
+        .map(|&(prelude, _, _)| {
+            !truncated && rule_unused(v.doc, order, prelude, &mut budget, &mut truncated)
+        })
+        .collect();
+    facts.unused_rule_bytes = rules
+        .iter()
+        .zip(&flags)
+        .filter(|(_, unused)| **unused)
+        .map(|((_, len, _), _)| *len)
+        .sum();
     facts.unused_check_truncated = truncated;
-    facts
+    let per_span = spans
+        .iter()
+        .map(|&(start, end)| {
+            rules
+                .iter()
+                .zip(&flags)
+                .filter(|((_, _, at), unused)| **unused && *at >= start && *at < end)
+                .map(|((_, len, _), _)| *len)
+                .sum()
+        })
+        .collect();
+    (facts, per_span)
 }
 
 fn has_pseudo(sels: &[Selector], want: fn(&PseudoClass) -> bool) -> bool {
