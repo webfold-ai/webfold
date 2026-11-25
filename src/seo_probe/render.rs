@@ -5,32 +5,75 @@
 //!
 //! Each rendered page runs in a fresh `crate::engine::Engine`. External scripts are fetched through the audit's
 //! fetch backend and inlined before the document is committed, because the engine only loads external scripts
-//! when it has a network context. Interactions are synthetic: a `click()` is dispatched on clickable elements and
-//! its duration recorded. Nothing here judges the facts.
+//! when it has a network context. The scripts then run one at a time in the page's own runtime (the interpreter
+//! `crate::cdp` drives), as global code, after a recording prelude is installed; see `runtime` for what it records.
+//! Interactions are synthetic: a click is dispatched to the element's listeners and its duration recorded.
+//! Nothing here judges the facts.
+//!
+//! Submodules: `facts` (the fact types), `console` (console calls and failure classes), `runtime` (running code and
+//! reading the prelude's record), `static_scan` (facts from the rendered DOM and script text), `sourcemap`.
+
+mod benchmark;
+mod console;
+mod engine_run;
+mod facts;
+mod network;
+mod runtime;
+mod sourcemap;
+mod static_scan;
+
+pub use facts::{
+    ConsoleEntry, ListenerFact, ScriptRequestFact, ScriptRun, SourceMapFact, TaskFact,
+    UserTimingFact, WebMcpToolFact,
+};
 
 use super::ProbeCx;
+use crate::cdp::{
+    eval_script, fire_queued_timers, listeners_on, script_coverage, set_coverage, unused_bytes,
+    ListenTarget,
+};
 use crate::dom::{ChildRef, Document, Element};
+use crate::engine::Engine;
 use crate::fetch::FetchOptions;
 use crate::seo::SeoAnalysis;
 use crate::seo_audit::CrawledPage;
+use console::{classify, console_entry, exception_entry, Failure};
+use engine_run::drain_navigations;
+use runtime::{
+    dispatch_lifecycle, install_prelude, read_record, read_timeline, webmcp_tools, Lifecycle,
+};
 use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Script budget for one page's document and its scripts, in milliseconds.
 const SCRIPT_BUDGET_MS: u64 = 3000;
-/// The external scripts fetched once per audit, keyed by URL.
+/// The external scripts fetched once per audit, keyed by the script's absolute URL.
 ///
-/// The same script is named by many pages of one site: one key seen many times. It is fetched
-/// once and the response shared, which is the count language model's fold over the script URLs.
-/// Without it, a 120-page site fetches its one script 29 times -- once per rendered page -- and
-/// pays for it again on every audit.
-type ScriptCache = HashMap<String, (u16, Vec<u8>)>;
+/// One key is seen by every page that names the script, and a 120-page audit with one shared
+/// `/js/app.js` used to fetch it 120 times. The response (status, body) is shared instead.
+type ScriptCache = std::collections::HashMap<String, (u16, Vec<u8>)>;
 
 /// External scripts fetched per page.
 const MAX_EXTERNAL_SCRIPTS: usize = 30;
 /// Largest external script body that is inlined, in bytes.
 const MAX_SCRIPT_BYTES: usize = 2 * 1024 * 1024;
+/// Largest script text kept in `ScriptRun::content`, in bytes.
+const MAX_CONTENT_BYTES_PER_SCRIPT: usize = 512 * 1024;
+/// Script text kept per page in `ScriptRun::content`, in bytes.
+const MAX_CONTENT_BYTES_PER_PAGE: usize = 4 * 1024 * 1024;
+/// The same per-page cap for a Lighthouse run, whose audits read every script that ran (each is at most
+/// `MAX_SCRIPT_BYTES`, and at most `MAX_EXTERNAL_SCRIPTS` are fetched). A Lighthouse run audits few pages, so the text
+/// it holds stays bounded.
+const MAX_CONTENT_BYTES_PER_PAGE_LIGHTHOUSE: usize = 32 * 1024 * 1024;
+/// Timer callbacks and microtask drains pumped after load, per page.
+const MAX_PUMP_STEPS: usize = 500;
+/// Timers due within this many milliseconds of the world clock are pumped; the clock jumps to them.
+const MAX_TIMER_VIRTUAL_MS: f64 = 5000.0;
+/// Elements whose `addEventListener` registrations are looked up, per page.
+const MAX_LISTENER_ELEMENTS: usize = 2000;
+/// The events whose listeners are reported (`ListenerFact`).
+const WATCHED_EVENTS: [&str; 6] = ["paste", "copy", "touchstart", "touchmove", "wheel", "click"];
 /// Clickable elements dispatched per page.
 const MAX_INTERACTIONS: usize = 10;
 /// Hrefs recorded in `links_added_by_script`.
@@ -52,7 +95,7 @@ pub struct ScriptFact {
 }
 
 /// One synthetic click on a clickable element of the rendered DOM.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct InteractionFact {
     /// The element's tag, its `#id` when it has one, and its index among the clickable selector's matches in
     /// document order (for example `button#save[2]`).
@@ -63,6 +106,8 @@ pub struct InteractionFact {
     pub handler_ms: u64,
     /// The engine's error text when the call failed. None when it ran.
     pub error: Option<String>,
+    /// When the click was dispatched, in milliseconds since the render started (the render clock).
+    pub dispatched_at_ms: Option<f64>,
 }
 
 /// See the module doc. Every field is empty, zero or `None` when the fact was not collected.
@@ -75,6 +120,12 @@ pub struct RenderFacts {
     pub ran: bool,
     /// The DOM serialised after scripts ran. Empty when `ran` is false.
     pub rendered_html: String,
+    /// The DOM as it stood when the load finished (after the scripts and the `load` event, before the timers and
+    /// other work they queued ran), kept only when that later work added elements. What a script inserts while the
+    /// document loads is in place before the first frame is drawn and moves nothing a reader has seen; what a timer
+    /// inserts afterwards moves content that was already on screen. The layout-shift model compares this with
+    /// `rendered_html`.
+    pub html_at_load: Option<String>,
     /// Console lines the page's scripts wrote, in order. Empty when the engine recorded none.
     pub console: Vec<String>,
     /// Uncaught script errors, one message each, plus console lines that begin with `error`. Empty when none.
@@ -113,6 +164,59 @@ pub struct RenderFacts {
     /// Keys present in localStorage or sessionStorage after scripts and interactions ran, sorted and
     /// deduplicated. The engine starts each page with empty storage, so these are what the page wrote.
     pub storage_writes: Vec<String>,
+    /// Every console call and uncaught exception, in order. `console` is the console calls' text; exceptions are
+    /// here with source `exception` and not in `console`. Empty when `ran` is false.
+    pub console_entries: Vec<ConsoleEntry>,
+    /// Every executable `<script>` of the document in document order, inline ones included. `nomodule` scripts and
+    /// non-JavaScript types are left out. Empty when `ran` is false.
+    pub scripts: Vec<ScriptRun>,
+    /// Source maps of first-party scripts that name one, at most 10. Empty when none or `ran` is false.
+    pub source_maps: Vec<SourceMapFact>,
+    /// Main-thread work during load: the document parse, each script's evaluation and the lifecycle events.
+    /// Times are relative to the start of the render. Empty when the page was not rendered.
+    pub tasks: Vec<TaskFact>,
+    /// The host benchmark index (Lighthouse's `computeBenchmarkIndex`, run in the page runtime). Measured once per
+    /// audit run, on the first rendered page only. None when that page was not rendered or the runtime returned no number.
+    pub benchmark_index: Option<f64>,
+    /// When the `DOMContentLoaded` dispatch finished, in milliseconds from the render start. None when not rendered.
+    pub dom_content_loaded_ms: Option<f64>,
+    /// When the `load` dispatch finished, in milliseconds from the render start. None when not rendered.
+    pub load_ms: Option<f64>,
+    /// True when a `<body>` or `<html>` attribute declares `onunload`. `addEventListener('unload')` is not seen.
+    pub unload_listener: bool,
+    /// True when a `<body>` or `<html>` attribute declares `onbeforeunload`. `addEventListener` is not seen.
+    pub beforeunload_listener: bool,
+    /// True when a `<body>` or `<html>` attribute declares `onpagehide`. `addEventListener` is not seen.
+    pub pagehide_listener: bool,
+    /// `geolocation` and `notifications`, each once, when a script called the permission API during load.
+    pub permission_requests: Vec<String>,
+    /// Imperative WebMCP tools the page registered during load. Empty when none.
+    pub webmcp_tools: Vec<WebMcpToolFact>,
+    /// `performance.mark` and `performance.measure` entries the page recorded during load, from the runtime's
+    /// User Timing timeline, in call order. Empty when none or `ran` is false.
+    pub user_timings: Vec<UserTimingFact>,
+    /// Deprecated or discouraged APIs named in the text of the scripts that ran, each once. A text match.
+    pub deprecated_apis: Vec<String>,
+    /// Listeners declared in markup (`on*` attributes) and the watched events registered with
+    /// `addEventListener`, each on its element (`tag_ordinal`).
+    pub listeners: Vec<ListenerFact>,
+    /// True when the document had more elements than the listener scan reads, so listeners on the
+    /// later ones are not known.
+    pub listeners_truncated: bool,
+    /// Requests the scripts made during load: `fetch` and XHR calls, `sendBeacon` calls, and script or image elements
+    /// they inserted. Empty when none. `status` is always None; `blocked` says why a request was not sent.
+    pub script_requests: Vec<ScriptRequestFact>,
+    /// Script features the runtime could not run, one line each (a parse failure, or a host object it lacks).
+    /// These are not page errors and are not in `js_errors`. WebSocket, EventSource and service worker use land here.
+    pub unsupported_features: Vec<String>,
+    /// True when the page's scripts ran out of their wall budget and the rest were skipped.
+    pub script_budget_exhausted: bool,
+    /// Navigations a script asked for (`location` assignments, `window.open`, form submission), in order, as the URL
+    /// the page named. Nothing is fetched for them. Empty when none.
+    pub script_navigations: Vec<String>,
+    /// True when the page's script-caused requests ran out of their budget (50 requests, 10 s of network time) and the
+    /// rest failed without being sent.
+    pub script_request_budget_exhausted: bool,
 }
 
 /// One entry per crawled page, index-aligned with `pages`. Runs the page's scripts in webfold's engine and records the rendered DOM, console output and script errors.
@@ -137,7 +241,12 @@ pub fn collect(cx: &ProbeCx<'_>, pages: &[CrawledPage]) -> Vec<RenderFacts> {
             continue;
         }
         rendered += 1;
-        let facts = match catch_unwind(AssertUnwindSafe(|| render_page(cx, page, &mut scripts))) {
+        // The host benchmark runs once per Lighthouse run, on the first page this collector renders. A plain audit
+        // does not use it and does not pay for it.
+        let benchmark = rendered == 1 && cx.options.lighthouse;
+        let facts = match catch_unwind(AssertUnwindSafe(|| {
+            render_page(cx, page, benchmark, &mut scripts)
+        })) {
             Ok(facts) => facts,
             Err(_) => RenderFacts {
                 error: Some("engine panicked while rendering this page".to_string()),
@@ -157,11 +266,32 @@ fn not_rendered(reason: &str) -> RenderFacts {
 }
 
 /// Fetch, inline and run one page. Returns facts; never panics on its own (the caller catches engine panics).
-fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage, scripts: &mut ScriptCache) -> RenderFacts {
+///
+/// Scripts run in the page's own runtime (`crate::cdp`'s interpreter, reached through the engine), one at a time, as
+/// global code. The engine only installs the document: with deferred callbacks it runs no script itself.
+fn render_page(
+    cx: &ProbeCx<'_>,
+    page: &CrawledPage,
+    benchmark: bool,
+    scripts: &mut ScriptCache,
+) -> RenderFacts {
+    let started = Instant::now();
     let mut facts = RenderFacts::default();
     let base = page.url.as_str();
 
+    let parse_started = Instant::now();
     let (doc, depth_exceeded) = crate::headless::build_document_checked(&page.html, base);
+    facts.tasks.push(TaskFact {
+        start_ms: ms_between(started, parse_started),
+        duration_ms: ms_between(parse_started, Instant::now()),
+        group: "parseHTML",
+        url: None,
+        forced_reflow: false,
+        forced_layouts: 0,
+        forced_layout_ms: 0.0,
+        clock_reads: 0,
+        parse_ms: 0.0,
+    });
     if depth_exceeded {
         facts.error = Some(format!(
             "HTML exceeds the maximum DOM nesting depth of {}",
@@ -172,17 +302,40 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage, scripts: &mut ScriptCache) 
     facts.static_text_len = visible_text_chars(&doc);
     facts.static_node_count = reachable_elements(&doc, None).len();
     let static_hrefs = anchor_hrefs(&doc);
-    let static_set: HashSet<&str> = static_hrefs.iter().map(String::as_str).collect();
+    let static_images: HashSet<String> = reachable_elements(&doc, None)
+        .into_iter()
+        .filter(|i| doc.elements[*i].tag_name.eq_ignore_ascii_case("img"))
+        .filter_map(|i| doc.elements[i].attr("src"))
+        .filter_map(|src| crate::crawl_plan::resolve(base, src.trim()))
+        .collect();
 
     // The static DOM drops script elements, so scripts come from a scan of the raw HTML, as the engine reads them.
     let raw_scripts = scan_raw_scripts(&page.html);
-    let mut sources: Vec<String> = Vec::new();
+    let head_end = page.html.to_ascii_lowercase().find("</head");
+    let mut runs: Vec<ScriptRun> = Vec::new();
+    // The text each run executes, parallel to `runs`. None when the run has no text (not fetched, failed, or not inlined).
+    let mut texts: Vec<Option<String>> = Vec::new();
+    let mut static_script_urls: HashSet<String> = HashSet::new();
     let mut fetched = 0usize;
+    let mut content_bytes = 0usize;
     let mut replacements: Vec<(usize, usize, String)> = Vec::new();
     for script in &raw_scripts {
         if script.nomodule || !is_javascript_type(script.type_attr.as_deref()) {
             continue;
         }
+        let is_module = script
+            .type_attr
+            .as_deref()
+            .is_some_and(|t| t.trim().eq_ignore_ascii_case("module"));
+        let mut run = ScriptRun {
+            inline: true,
+            is_module,
+            is_async: script.is_async,
+            is_defer: script.is_defer,
+            in_head: head_end.is_some_and(|h| script.start < h),
+            parser_blocking: !is_module && !script.is_async && !script.is_defer,
+            ..ScriptRun::default()
+        };
         match script
             .src
             .as_deref()
@@ -191,186 +344,272 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage, scripts: &mut ScriptCache) 
         {
             None => {
                 facts.inline_script_bytes += script.body.len();
-                sources.push(script.body.clone());
+                run.bytes = script.body.len();
+                run.content = keep_content(&script.body, &mut content_bytes, cx.options.lighthouse);
+                run.source_map_url = sourcemap::map_from_comment(&script.body);
+                texts.push(Some(script.body.clone()));
+                runs.push(run);
             }
             Some(src) => {
-                if fetched >= MAX_EXTERNAL_SCRIPTS {
-                    continue;
-                }
                 // Unresolvable sources (javascript:, data:) are not network scripts: nothing to fetch.
                 let Some(abs) = crate::crawl_plan::resolve(base, src) else {
                     continue;
                 };
+                run.inline = false;
+                run.url = abs.clone();
+                static_script_urls.insert(abs.clone());
+                if fetched >= MAX_EXTERNAL_SCRIPTS {
+                    texts.push(None);
+                    runs.push(run);
+                    continue;
+                }
                 fetched += 1;
-                // One fetch per URL for the whole audit: the cache is keyed by the script's
-                // absolute URL, and the response is shared by every page that names it.
-                let (status, body) = match scripts.get(&abs) {
-                    Some(hit) => hit.clone(),
+                // One fetch per URL for the whole audit: the response is shared by every page
+                // that names the script. A failed fetch is cached too, as status 0.
+                let (status, body, headers) = match scripts.get(&abs) {
+                    Some((status, body)) => (*status, body.clone(), Vec::new()),
                     None => {
                         let hit = match cx
                             .rt
                             .block_on(cx.backend.fetch(&abs, &FetchOptions::default()))
                         {
-                            Ok(resp) => (resp.status, resp.body),
-                            Err(_) => (0, Vec::new()),
+                            Ok(resp) => (resp.status, resp.body, resp.headers),
+                            Err(_) => (0, Vec::new(), Vec::new()),
                         };
-                        scripts.insert(abs.clone(), hit.clone());
+                        scripts.insert(abs.clone(), (hit.0, hit.1.clone()));
                         hit
                     }
                 };
                 {
                     {
                         let bytes = body.len();
+                        run.status = status;
+                        run.bytes = bytes;
+                        let text = (bytes <= MAX_SCRIPT_BYTES)
+                            .then(|| String::from_utf8_lossy(&body).into_owned());
+                        run.source_map_url = text
+                            .as_deref()
+                            .and_then(sourcemap::map_from_comment)
+                            .or_else(|| sourcemap::map_from_headers(&headers));
                         let mut fact = ScriptFact {
                             url: abs.clone(),
                             bytes,
                             status,
                             inlined: false,
                         };
+                        let mut body_text = None;
                         if !(200..300).contains(&status) {
                             facts.failed_scripts.push((abs, status));
-                            facts.external_scripts.push(fact);
-                            continue;
-                        }
-                        if bytes <= MAX_SCRIPT_BYTES {
-                            let text = String::from_utf8_lossy(&body).into_owned();
-                            if !text.to_ascii_lowercase().contains("</script") {
-                                // Rewrite the element without its src, with the fetched text as its body.
-                                replacements.push((
-                                    script.start,
-                                    script.end,
-                                    script.inline_with(&text),
-                                ));
-                                fact.inlined = true;
-                                sources.push(text);
-                            }
+                        } else if let Some(text) =
+                            text.filter(|t| !t.to_ascii_lowercase().contains("</script"))
+                        {
+                            // Rewrite the element without its src, with the fetched text as its body.
+                            replacements.push((
+                                script.start,
+                                script.end,
+                                script.inline_with(&text),
+                            ));
+                            fact.inlined = true;
+                            run.content =
+                                keep_content(&text, &mut content_bytes, cx.options.lighthouse);
+                            body_text = Some(text);
                         }
                         facts.external_scripts.push(fact);
+                        texts.push(body_text);
+                        runs.push(run);
                     }
                 }
             }
         }
     }
-    facts.document_write_used = sources.iter().any(|s| s.contains("document.write("));
+    facts.document_write_used = texts
+        .iter()
+        .flatten()
+        .any(|s| s.contains("document.write("));
     let engine_html = splice(&page.html, &replacements);
 
-    // Run the document in a fresh engine.
-    let mut engine = crate::engine::Engine::new();
-    engine.set_js_budget_ms(SCRIPT_BUDGET_MS);
-    engine.set_markdown_on_load(false);
-    let pid = engine.new_page(base);
-    let started = Instant::now();
-    let committed = cx.rt.block_on(engine.commit_document(
-        pid,
-        base,
-        &engine_html,
-        page.status,
-        page.headers.clone(),
-    ));
-    facts.script_ms = elapsed_ms(started);
-    if let Err(e) = committed {
-        facts.error = Some(e);
-        return facts;
-    }
-    facts.ran = true;
-    facts.console = engine
-        .console(pid)
-        .map(|lines| lines.to_vec())
-        .unwrap_or_default();
-    facts.js_errors = engine.take_script_errors(pid);
-    facts.js_errors.extend(
-        facts
-            .console
-            .iter()
-            .filter(|line| line.to_ascii_lowercase().starts_with("error"))
-            .cloned(),
-    );
-
-    // Read the rendered DOM. The borrow of `engine` ends with this block.
-    let candidates = {
-        if let Some(live) = engine.page_document_mut(pid) {
-            sync_title(live);
-        }
-        let Some(live) = engine.page_document(pid) else {
-            facts.error = Some("engine has no document after commit".to_string());
-            return facts;
-        };
-        facts.rendered_html = live.serialize_html();
-        facts.rendered_text_len = visible_text_chars(live);
-        facts.rendered_node_count = reachable_elements(live, None).len();
-        let rendered_hrefs = anchor_hrefs(live);
-        let mut seen: HashSet<&str> = HashSet::new();
-        for href in &rendered_hrefs {
-            if facts.links_added_by_script.len() >= MAX_ADDED_LINKS {
-                break;
-            }
-            if !static_set.contains(href.as_str()) && seen.insert(href.as_str()) {
-                facts.links_added_by_script.push(href.clone());
-            }
-        }
-        facts.uses_hashbang_routing = rendered_hrefs
-            .iter()
-            .chain(static_hrefs.iter())
-            .any(|h| h.contains("#!"));
-        clickable_candidates(live)
+    // The engine half runs on its own thread and answers its page requests through the audit's backend.
+    let input = engine_run::EngineInput {
+        base: base.to_string(),
+        html: engine_html,
+        status: page.status,
+        headers: page.headers.clone(),
+        started,
+        static_hrefs,
+        static_images,
+        static_script_urls,
+        runs,
+        texts,
+        facts,
+        rt: cx.rt.clone(),
+        benchmark,
+        cost_model: cx.options.lighthouse,
     };
-
-    // The rendered analysis, built as `crate::mcp::site_audit` builds its static one.
-    let blocks = crate::html_extract::to_blocks(&facts.rendered_html, base);
-    let (md, _, _) = crate::html_extract::render(&blocks, None, 1);
-    facts.rendered = Some(crate::seo::analyze(base, base, &md, &facts.rendered_html));
-
-    // Synthetic clicks. Stop when a click moves the page to another document.
-    let start_url = strip_fragment(base).to_string();
-    for candidate in candidates.iter().filter(|c| !c.skip).take(MAX_INTERACTIONS) {
-        let js = format!(
-            "document.querySelectorAll('{CLICKABLE_SELECTOR}')[{}].click()",
-            candidate.index
-        );
-        let started = Instant::now();
-        let result = cx.rt.block_on(engine.evaluate_async(pid, &js));
-        let handler_ms = elapsed_ms(started);
-        facts.interactions.push(InteractionFact {
-            selector: format!("{}{}[{}]", candidate.tag, candidate.id, candidate.index),
-            kind: candidate.kind.to_string(),
-            handler_ms,
-            error: result.err(),
-        });
-        let moved = engine
-            .page_url(pid)
-            .is_some_and(|u| strip_fragment(u) != start_url);
-        if moved {
-            break;
-        }
-    }
-    facts.js_errors.extend(engine.take_script_errors(pid));
-
-    let mut keys: Vec<String> = engine
-        .storage_items(pid, true)
-        .into_iter()
-        .chain(engine.storage_items(pid, false))
-        .map(|(k, _)| k)
-        .collect();
-    keys.sort();
-    keys.dedup();
-    facts.storage_writes = keys;
+    let (mut facts, runs) = engine_run::run_with_network(cx, input);
+    let Some(runs) = runs else {
+        return facts;
+    };
+    facts.source_maps = sourcemap::collect(cx, &runs);
+    facts.scripts = runs;
     facts
 }
 
-/// The clickable set, as one CSS selector: exactly what [`clickable_kind`] accepts.
-///
-/// This constant was lost in the SEO wave-2 merge (#216): it is referenced by the synthetic-click
-/// script, by `Candidate`'s docs and by `clickable_kind`'s contract, but it was never defined, so the
-/// crate did not compile at all. It has to stay in step with `clickable_kind`: the script clicks
-/// `matches[index]`, and `index` is the position within `clickable_candidates`, which is built from
-/// this same set in document order.
-const CLICKABLE_SELECTOR: &str =
-    "button, a[href^=\"#\"], [role=\"button\"], input[type=\"button\"], input[type=\"submit\"]";
+/// Run the queued timers and promise jobs, one step per call, until none is due within the virtual-time window or
+/// the step cap is reached. Each step is one task; its console output and uncaught errors are recorded.
+fn pump_queued_work(
+    engine: &mut Engine,
+    page: u64,
+    started: Instant,
+    base: &str,
+    facts: &mut RenderFacts,
+    entries: &mut Vec<ConsoleEntry>,
+) {
+    for _ in 0..MAX_PUMP_STEPS {
+        let counted_before = runtime::Counters::read(engine, page);
+        let t = Instant::now();
+        if fire_queued_timers(engine, page, 1, MAX_TIMER_VIRTUAL_MS) == 0 {
+            break;
+        }
+        let end = Instant::now();
+        let counted = runtime::Counters::read(engine, page).since(counted_before);
+        facts.tasks.push(TaskFact {
+            start_ms: ms_between(started, t),
+            duration_ms: ms_between(t, end),
+            group: "other",
+            url: None,
+            forced_reflow: counted.forced_layouts > 0,
+            forced_layouts: counted.forced_layouts as u32,
+            forced_layout_ms: counted.forced_layout_ms,
+            clock_reads: counted.clock_reads as u32,
+            parse_ms: 0.0,
+        });
+        drain_console(engine, page, base, entries);
+        drain_navigations(engine, page, base, &mut facts.script_navigations);
+        for message in engine.take_script_errors(page) {
+            record_failure(facts, entries, base, &message);
+        }
+    }
+}
+
+/// The listeners registered with `addEventListener` (or an `on*` property) on the window, the document and the
+/// elements, for the watched events. The window's `unload`, `beforeunload` and `pagehide` set the lifecycle flags.
+/// `passive` and `cancels_default` are None: the runtime does not keep the options, and the handler's source is
+/// not reachable from here.
+fn collect_listeners(engine: &mut Engine, page: u64, facts: &mut RenderFacts) {
+    const GROUP: &str = "webfold-render-listeners";
+    let mut targets: Vec<(ListenTarget, String, Option<usize>)> = vec![
+        (ListenTarget::Window, "window".to_string(), None),
+        (ListenTarget::Document, "document".to_string(), None),
+    ];
+    if let Some(doc) = engine.page_document(page) {
+        let all = reachable_elements(doc, None);
+        facts.listeners_truncated = all.len() > MAX_LISTENER_ELEMENTS;
+        let mut per_tag: HashMap<String, usize> = HashMap::new();
+        for (pos, idx) in all.into_iter().enumerate() {
+            let el = &doc.elements[idx];
+            let tag = el.tag_name.to_ascii_lowercase();
+            let slot = per_tag.entry(tag.clone()).or_insert(0);
+            let ordinal = *slot;
+            *slot += 1;
+            if pos >= MAX_LISTENER_ELEMENTS {
+                continue;
+            }
+            let id = el
+                .attr("id")
+                .filter(|v| !v.is_empty())
+                .map(|v| format!("#{v}"))
+                .unwrap_or_default();
+            targets.push((
+                ListenTarget::Element(idx),
+                format!("{tag}{id}"),
+                Some(ordinal),
+            ));
+        }
+    }
+    for (target, selector, ordinal) in targets {
+        let is_window = matches!(target, ListenTarget::Window);
+        for (ty, _capture, _once) in listeners_on(engine, page, target, GROUP) {
+            if is_window {
+                match ty.as_str() {
+                    "unload" => facts.unload_listener = true,
+                    "beforeunload" => facts.beforeunload_listener = true,
+                    "pagehide" => facts.pagehide_listener = true,
+                    _ => {}
+                }
+            }
+            if WATCHED_EVENTS.contains(&ty.as_str())
+                && !facts
+                    .listeners
+                    .iter()
+                    .any(|l| l.selector == selector && l.event == ty && l.tag_ordinal == ordinal)
+            {
+                facts.listeners.push(ListenerFact {
+                    selector: selector.clone(),
+                    event: ty,
+                    passive: None,
+                    cancels_default: None,
+                    tag_ordinal: ordinal,
+                });
+            }
+        }
+    }
+}
+
+/// Drain the runtime's console calls since the last drain into `entries`, attributed to `url`.
+fn drain_console(
+    engine: &mut crate::engine::Engine,
+    page: u64,
+    url: &str,
+    entries: &mut Vec<ConsoleEntry>,
+) {
+    for (level, args) in engine.take_console_calls(page) {
+        entries.push(console_entry(&level, &args, Some(url)));
+    }
+}
+
+/// Record one failed evaluation: a page exception goes to `js_errors` and the console entries, a runtime gap goes
+/// to `unsupported_features` only.
+fn record_failure(
+    facts: &mut RenderFacts,
+    entries: &mut Vec<ConsoleEntry>,
+    url: &str,
+    message: &str,
+) {
+    match classify(message) {
+        Failure::Exception(text) => {
+            entries.push(exception_entry(&text, Some(url)));
+            facts.js_errors.push(text);
+        }
+        Failure::Unsupported(text) => facts.unsupported_features.push(format!("{url}: {text}")),
+    }
+}
+
+/// `text` when it fits the per-script and per-page caps, otherwise None. `total` counts what was kept. A Lighthouse
+/// run (`whole`) keeps every script that ran, up to its own per-page cap.
+fn keep_content(text: &str, total: &mut usize, whole: bool) -> Option<String> {
+    let (per_script, per_page) = if whole {
+        (MAX_SCRIPT_BYTES, MAX_CONTENT_BYTES_PER_PAGE_LIGHTHOUSE)
+    } else {
+        (MAX_CONTENT_BYTES_PER_SCRIPT, MAX_CONTENT_BYTES_PER_PAGE)
+    };
+    if text.len() > per_script || *total + text.len() > per_page {
+        return None;
+    }
+    *total += text.len();
+    Some(text.to_string())
+}
+
+/// Milliseconds from `from` to `to`, zero when `to` is earlier.
+fn ms_between(from: Instant, to: Instant) -> f64 {
+    to.saturating_duration_since(from).as_secs_f64() * 1000.0
+}
 
 /// One element that matches the clickable selector.
 struct Candidate {
-    /// Index among all matches of `CLICKABLE_SELECTOR`, in document order.
+    /// Index among the clickable elements, in document order.
     index: usize,
+    /// The element's index in the document arena, for dispatching the click.
+    element: usize,
     tag: String,
     /// ` #id` text for the selector field, or empty.
     id: String,
@@ -379,7 +618,8 @@ struct Candidate {
     skip: bool,
 }
 
-/// Every element matching `CLICKABLE_SELECTOR`, in document order, with the skip decision made.
+/// Every clickable element (a button, a hash link, a `role="button"`, or a button-type input), in document order,
+/// with the skip decision made.
 fn clickable_candidates(doc: &Document) -> Vec<Candidate> {
     let mut in_action_form: HashSet<usize> = HashSet::new();
     let mut in_form: HashSet<usize> = HashSet::new();
@@ -411,6 +651,7 @@ fn clickable_candidates(doc: &Document) -> Vec<Candidate> {
             .unwrap_or_default();
         out.push(Candidate {
             index,
+            element: idx,
             tag: el.tag_name.to_ascii_lowercase(),
             id,
             kind,
@@ -420,7 +661,7 @@ fn clickable_candidates(doc: &Document) -> Vec<Candidate> {
     out
 }
 
-/// The kind of clickable element, or None when the element does not match `CLICKABLE_SELECTOR`.
+/// The kind of clickable element, or None when the element is not clickable.
 fn clickable_kind(el: &Element) -> Option<&'static str> {
     let tag = el.tag_name.to_ascii_lowercase();
     if tag == "button" {
@@ -486,6 +727,10 @@ struct RawScript {
     type_attr: Option<String>,
     /// True when the open tag has a `nomodule` attribute: browsers that run modules skip the script.
     nomodule: bool,
+    /// True when the open tag has an `async` attribute.
+    is_async: bool,
+    /// True when the open tag has a `defer` attribute.
+    is_defer: bool,
     /// The text between the open and close tags.
     body: String,
 }
@@ -533,12 +778,22 @@ fn scan_raw_scripts(html: &str) -> Vec<RawScript> {
         let mut src = None;
         let mut type_attr = None;
         let mut nomodule = false;
+        let mut is_async = false;
+        let mut is_defer = false;
         for attr in &attrs {
             match attr.name.as_str() {
                 "src" => src = Some(attr.value.clone().unwrap_or_default()),
                 "type" => type_attr = Some(attr.value.clone().unwrap_or_default()),
                 "nomodule" => {
                     nomodule = true;
+                    rest_attrs.push_str(&attr.text);
+                }
+                "async" => {
+                    is_async = true;
+                    rest_attrs.push_str(&attr.text);
+                }
+                "defer" => {
+                    is_defer = true;
                     rest_attrs.push_str(&attr.text);
                 }
                 _ => rest_attrs.push_str(&attr.text),
@@ -551,6 +806,8 @@ fn scan_raw_scripts(html: &str) -> Vec<RawScript> {
             src,
             type_attr,
             nomodule,
+            is_async,
+            is_defer,
             body: html.get(open_end..body_end).unwrap_or_default().to_string(),
         });
         i = close_end;
@@ -661,8 +918,17 @@ fn sync_title(doc: &mut Document) {
     if doc.title.is_empty() {
         return;
     }
-    let Some(idx) = doc.get_elements_by_tag_name("title").first().copied() else {
-        return;
+    let idx = match doc.get_elements_by_tag_name("title").first().copied() {
+        Some(idx) => idx,
+        None => {
+            // A page with no title element: the script's title still belongs in the head, as a browser puts it there.
+            let Some(head) = doc.get_elements_by_tag_name("head").first().copied() else {
+                return;
+            };
+            let title = doc.create_element("title");
+            doc.append_child(head, title);
+            title
+        }
     };
     if doc.inner_text(idx) != doc.title {
         let title = doc.title.clone();
@@ -755,242 +1021,14 @@ fn elapsed_ms(started: Instant) -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::fetch::{FetchBackend, FetchResponse};
-    use crate::seo_probe::AuditOptions;
-    use std::collections::HashMap;
-    use std::future::Future;
-    use std::pin::Pin;
+mod tests;
 
-    /// Serves fixed bodies by absolute URL; any other URL is a 404.
-    struct MockBackend {
-        routes: HashMap<String, (u16, String)>,
-    }
+#[cfg(test)]
+mod fixture_tests;
+#[cfg(test)]
+mod network_tests;
+#[cfg(test)]
+mod script_tests;
 
-    impl MockBackend {
-        fn with(routes: &[(&str, u16, &str)]) -> Self {
-            Self {
-                routes: routes
-                    .iter()
-                    .map(|(u, s, b)| (u.to_string(), (*s, b.to_string())))
-                    .collect(),
-            }
-        }
-    }
-
-    impl FetchBackend for MockBackend {
-        fn fetch<'a>(
-            &'a self,
-            url: &'a str,
-            _options: &'a FetchOptions,
-        ) -> Pin<Box<dyn Future<Output = Result<FetchResponse, String>> + Send + 'a>> {
-            Box::pin(async move {
-                let (status, body) = self
-                    .routes
-                    .get(url)
-                    .cloned()
-                    .unwrap_or((404, String::new()));
-                Ok(FetchResponse {
-                    status,
-                    headers: Vec::new(),
-                    body: body.into_bytes(),
-                })
-            })
-        }
-    }
-
-    const SITE: &str = "https://site.test";
-
-    fn page(path: &str, status: u16, html: &str) -> CrawledPage {
-        let url = format!("{SITE}{path}");
-        CrawledPage {
-            final_url: None,
-            analysis: crate::seo::analyze(&url, &url, "", html),
-            url,
-            status,
-            html: html.to_string(),
-            headers: vec![("content-type".to_string(), "text/html".to_string())],
-            fetch_ms: 1,
-        }
-    }
-
-    fn run(backend: &MockBackend, pages: &[CrawledPage]) -> Vec<RenderFacts> {
-        let rt = tokio::runtime::Runtime::new().expect("runtime");
-        let options = AuditOptions::offline();
-        let cx = ProbeCx {
-            max_pages: 50,
-            rt: rt.handle(),
-            backend,
-            start: SITE,
-            origin: SITE,
-            options: &options,
-        };
-        collect(&cx, pages)
-    }
-
-    #[test]
-    fn inline_script_changes_title_and_adds_link() {
-        let html = r#"<html><head><title>Old</title></head><body>
-            <p>Hello world</p>
-            <script>
-              document.title = "New";
-              var a = document.createElement("a");
-              a.setAttribute("href", "/added");
-              document.body.appendChild(a);
-            </script></body></html>"#;
-        let facts = run(&MockBackend::with(&[]), &[page("/", 200, html)]);
-        let f = &facts[0];
-        assert!(f.error.is_none(), "error: {:?}", f.error);
-        assert!(f.ran);
-        assert_eq!(f.rendered.as_ref().map(|a| a.title.as_str()), Some("New"));
-        assert!(f.links_added_by_script.iter().any(|h| h == "/added"));
-        assert!(f.inline_script_bytes > 0);
-        assert!(!f.document_write_used);
-        assert!(f.static_text_len > 0);
-        assert!(f.rendered_text_len > 0);
-    }
-
-    #[test]
-    fn external_script_is_fetched_and_inlined() {
-        let backend = MockBackend::with(&[(
-            "https://site.test/app.js",
-            200,
-            r#"document.title = "From file";"#,
-        )]);
-        let html = r#"<html><head><title>Old</title><script src="/app.js"></script></head><body></body></html>"#;
-        let facts = run(&backend, &[page("/", 200, html)]);
-        let f = &facts[0];
-        assert!(f.ran, "error: {:?}", f.error);
-        assert!(f.failed_scripts.is_empty());
-        assert_eq!(f.external_scripts.len(), 1);
-        assert_eq!(f.external_scripts[0].status, 200);
-        assert!(f.external_scripts[0].inlined);
-        assert_eq!(
-            f.rendered.as_ref().map(|a| a.title.as_str()),
-            Some("From file")
-        );
-    }
-
-    #[test]
-    fn missing_external_script_is_recorded_as_failed() {
-        let html = r#"<html><body><script src="/gone.js"></script></body></html>"#;
-        let facts = run(&MockBackend::with(&[]), &[page("/", 200, html)]);
-        let f = &facts[0];
-        assert!(f.ran, "error: {:?}", f.error);
-        assert_eq!(
-            f.failed_scripts,
-            vec![("https://site.test/gone.js".to_string(), 404)]
-        );
-    }
-
-    #[test]
-    fn throwing_script_still_leaves_page_ran() {
-        // The engine does not report `throw`, ReferenceError or TypeError: js_errors stays empty for them.
-        // This pins the behaviour so a change in the engine shows up here.
-        let html = r#"<html><body><p>x</p><script>throw new Error("boom");</script></body></html>"#;
-        let facts = run(&MockBackend::with(&[]), &[page("/", 200, html)]);
-        let f = &facts[0];
-        assert!(f.ran, "error: {:?}", f.error);
-        assert!(f.js_errors.is_empty(), "js_errors: {:?}", f.js_errors);
-    }
-
-    #[test]
-    fn console_error_call_is_reported_as_js_error() {
-        // The engine reports `console.error(...)` as an uncaught error ("eval stmt: cannot apply function"), so
-        // js_errors is non-empty for it. That is the engine's own report, recorded as it is.
-        let html = r#"<html><body><p>x</p><script>console.error("bad");</script></body></html>"#;
-        let facts = run(&MockBackend::with(&[]), &[page("/", 200, html)]);
-        let f = &facts[0];
-        assert!(f.ran, "error: {:?}", f.error);
-        assert!(!f.js_errors.is_empty(), "no js_errors recorded");
-    }
-
-    #[test]
-    fn button_click_is_recorded_as_one_interaction() {
-        let html = r#"<html><head><title>Old</title></head><body>
-            <button id="go">Go</button>
-            <script>
-              document.getElementById("go").addEventListener("click", function () {
-                document.title = "clicked";
-              });
-            </script></body></html>"#;
-        let facts = run(&MockBackend::with(&[]), &[page("/", 200, html)]);
-        let f = &facts[0];
-        assert!(f.ran, "error: {:?}", f.error);
-        assert_eq!(
-            f.interactions.len(),
-            1,
-            "interactions: {:?}",
-            f.interactions
-        );
-        assert_eq!(f.interactions[0].kind, "button");
-        assert_eq!(f.interactions[0].selector, "button#go[0]");
-        assert!(f.interactions[0].error.is_none(), "{:?}", f.interactions[0]);
-    }
-
-    #[test]
-    fn submit_button_in_form_is_not_clicked() {
-        let html = r#"<html><body><form action="/x"><button>Send</button></form>
-            <form><input type="submit" value="Go"></form></body></html>"#;
-        let facts = run(&MockBackend::with(&[]), &[page("/", 200, html)]);
-        let f = &facts[0];
-        assert!(f.ran, "error: {:?}", f.error);
-        assert!(f.interactions.is_empty(), "{:?}", f.interactions);
-    }
-
-    #[test]
-    fn non_2xx_page_is_not_rendered() {
-        let pages = [page("/missing", 404, "<html><body>gone</body></html>")];
-        let facts = run(&MockBackend::with(&[]), &pages);
-        assert!(!facts[0].ran);
-        assert!(facts[0]
-            .error
-            .as_deref()
-            .is_some_and(|e| e.starts_with("not rendered: ")));
-    }
-
-    #[test]
-    fn render_budget_limits_rendered_pages() {
-        let rt = tokio::runtime::Runtime::new().expect("runtime");
-        let backend = MockBackend::with(&[]);
-        let options = AuditOptions {
-            max_render_pages: 1,
-            ..AuditOptions::offline()
-        };
-        let cx = ProbeCx {
-            max_pages: 50,
-            rt: rt.handle(),
-            backend: &backend,
-            start: SITE,
-            origin: SITE,
-            options: &options,
-        };
-        let pages = [page("/a", 200, "<p>a</p>"), page("/b", 200, "<p>b</p>")];
-        let facts = collect(&cx, &pages);
-        assert_eq!(facts.len(), 2);
-        assert!(facts[0].ran);
-        assert!(!facts[1].ran);
-        assert!(facts[1]
-            .error
-            .as_deref()
-            .is_some_and(|e| e.starts_with("not rendered: ")));
-    }
-
-    #[test]
-    fn malformed_html_does_not_panic() {
-        let html = "<div><p></span></div></p>>>&&<script>var x = ;</script><<<table><td>";
-        let facts = run(&MockBackend::with(&[]), &[page("/", 200, html)]);
-        assert_eq!(facts.len(), 1);
-    }
-
-    #[test]
-    fn hashbang_and_document_write_are_detected() {
-        let html = r##"<html><body><a href="#!/home">Home</a>
-            <script>document.write("<p>hi</p>");</script></body></html>"##;
-        let facts = run(&MockBackend::with(&[]), &[page("/", 200, html)]);
-        let f = &facts[0];
-        assert!(f.uses_hashbang_routing);
-        assert!(f.document_write_used);
-    }
-}
+#[cfg(test)]
+mod counter_tests;

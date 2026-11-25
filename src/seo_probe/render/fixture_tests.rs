@@ -8,7 +8,14 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 
-const FIXTURES: &str = "/home/user/webfold-bench/seo-audit-bench/fixtures/pages-site";
+/// The fixture site, generated rather than committed: `python3 bench/seo-audit-bench/gen_fixtures.py`.
+///
+/// It used to be an absolute `/home/user/...` path, so these five tests could only pass on the one
+/// machine that wrote them. Resolved from the crate root instead, so the suite travels.
+const FIXTURES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/bench/seo-audit-bench/fixtures/pages-site"
+);
 const SITE: &str = "https://site.test";
 /// The CSP the benchmark's pages-site sends (`fixtures/pages-site/_headers.json`).
 const SITE_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; require-trusted-types-for 'script'";
@@ -41,7 +48,9 @@ impl FetchBackend for SiteBackend {
 }
 
 fn read(path: &str) -> String {
-    std::fs::read_to_string(format!("{FIXTURES}/{path}")).unwrap_or_else(|e| panic!("{path}: {e}"))
+    std::fs::read_to_string(format!("{FIXTURES}/{path}")).unwrap_or_else(|e| {
+        panic!("{path}: {e} (generate the fixture site with: python3 bench/seo-audit-bench/gen_fixtures.py)")
+    })
 }
 
 /// Render one defect page: the page HTML and its two scripts, served from the test origin.

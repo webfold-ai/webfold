@@ -212,7 +212,7 @@ fn max_potential_fid_estimate(graph: &Graph, full: &Run, fcp: Est) -> Est {
 
 /// Speed Index from visual progress: the area above the progress curve, which starts at 0 at time
 /// zero and is joined linearly between samples.
-fn observed_speed_index(points: &[(f64, f64)]) -> Option<f64> {
+pub(crate) fn observed_speed_index(points: &[(f64, f64)]) -> Option<f64> {
     let mut samples: Vec<(f64, f64)> = points
         .iter()
         .filter(|(t, v)| t.is_finite() && v.is_finite())

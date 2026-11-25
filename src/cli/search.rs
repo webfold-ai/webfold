@@ -239,6 +239,21 @@ pub(crate) fn plan_of(
     planner_for(planner).plan(&request).map_err(|e| format!("{e}"))
 }
 
+/// The plan of `question` as JSON, with no request made: what `--plan-only` prints.
+///
+/// The call site (`src/main.rs`) removes the `trace` key unless `--trace` was passed, so this
+/// returns the plan object itself rather than wrapping it - `plan_only_output` is the other shape,
+/// `{"plan": ..., "compiled": [...]}`, for the path that also compiles the expressions.
+pub(crate) fn plan_json(
+    question: &str,
+    planner: webfold::search::plan::PlannerId,
+    budget: u8,
+    lang: Option<webfold::search::plan::Lang>,
+) -> Result<serde_json::Value, String> {
+    let plan = plan_of(question, planner, budget, lang)?;
+    serde_json::to_value(&plan).map_err(|e| format!("{e}"))
+}
+
 /// The planner a `--planner` flag names, as the planner itself.
 fn planner_for(id: PlannerId) -> Box<dyn Planner> {
     match id {
