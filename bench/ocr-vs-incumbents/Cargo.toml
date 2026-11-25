@@ -18,3 +18,8 @@ apeiron = { path = "/home/ctown/orca/apeiron" }
 
 [patch."https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git"]
 hashtrinity = { path = "../../../hashtrinity/hashtrinity" }
+
+# Standalone workspace: this crate pins a webfold revision and keeps its own lockfile
+# (see the root Cargo.toml comment). Without this table cargo walks up, finds the root
+# workspace, and refuses to build the crate at all.
+[workspace]
