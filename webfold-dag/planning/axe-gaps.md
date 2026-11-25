@@ -120,3 +120,99 @@ selector and matches predicate, which is mechanical and is most of the remaining
 
 Each step re-runs the bench and commits the new results. A rule that moves must not move any other
 rule's verdict: the bench's per-rule table is the check.
+
+
+
+---
+
+## 1. The axe port — what is not done
+
+The state: axe-core **4.14.0** (the version Lighthouse 13.6.0 runs) ships **105** rules.
+`src/lighthouse/axe/` implements **66**, and those 66 are exactly the rules Lighthouse's
+accessibility category reads — **66 of 66, zero missing**. The other **39** produce no Lighthouse
+audit, so no Lighthouse number has ever seen them.
+
+### 1.1 The 39 rules — not ported
+
+| group | file (the owner) | rules | count |
+|---|---|---|---|
+| ARIA | `src/lighthouse/axe/aria.rs` + `aria/` | `aria-braille-equivalent`, `aria-roledescription`, `aria-tab-name` | 3 |
+| names | `src/lighthouse/axe/names.rs` + `names/` | `label-title-only`, `nested-interactive`, `role-img-alt`, `summary-name` | 4 |
+| structure | `src/lighthouse/axe/structure.rs` + `structure/` | `duplicate-id`, `duplicate-id-active`, `empty-table-header`, `focus-order-semantics`, `frame-focusable-content`, `frame-tested`, `frame-title-unique`, `hidden-content`, `landmark-banner-is-top-level`, `landmark-complementary-is-top-level`, `landmark-contentinfo-is-top-level`, `landmark-main-is-top-level`, `landmark-no-duplicate-banner`, `landmark-no-duplicate-contentinfo`, `landmark-no-duplicate-main`, `landmark-unique`, `meta-refresh-no-exceptions`, `meta-viewport-large`, `page-has-heading-one`, `p-as-heading`, `region`, `scope-attr-valid`, `scrollable-region-focusable` | 23 |
+| visual / media | `src/lighthouse/axe/visual.rs` + `visual/` | `area-alt`, `audio-caption`, `avoid-inline-spacing`, `blink`, `color-contrast-enhanced`, `css-orientation-lock`, `marquee`, `no-autoplay-audio`, `server-side-image-map` | 9 |
+
+**How to implement them properly**
+
+- **The metadata is data, not a decision.** `id`, `impact` and `tags` come **verbatim** from
+  axe-core's own `lib/rules/<id>.json` (the source is at
+  `/home/ctown/.cache/axe-core-src/axe-core-4.14.0`, the tag `v4.14.0`). The **semantics** come
+  from `lib/rules/<id>.js` and `lib/checks/<name>.js`. axe-core is MPL-2.0: read the source,
+  **write the Rust yourself**. No upstream code enters the tree.
+- **The check is a function over `AxeCx`** — `{ doc, sheet, rects, viewport }` — and nothing else.
+  A rule that needs a fact outside that tuple returns `Outcome::Incomplete` with the reason
+  (**L4**).
+- **The verdict is a cell.** A rule that computes a numeric verdict (contrast ratio, target size,
+  tab-order distance) should return the value **with its interval**: `Cell<f32>` on the hyperbolic
+  face, exact + bound, and compare against the threshold through the bound (**L1**). A rule with a
+  categorical verdict returns the categorical and is not a cell — that is the honest split.
+- **The landmark family is one walk.** The nine `landmark-*` rules share one accessibility-tree
+  walk; writing the walk nine times is the failure mode, not the fix.
+- **The test is one `rule_cases!` entry per rule** — failing HTML with its node count, passing
+  HTML, HTML with nothing to select — and a **negative control**: the mutation that turns it red.
+- **The acceptance**: `cargo test -p webfold --lib` shows the port's rules green; the count is
+  **105**; no file over 1,500 lines; no directory over 12 `.rs` files.
+
+### 1.2 The tag skew — five rules are a version behind
+
+The port took its impacts and tags from axe-core **4.11.0**; the incumbent runs **4.14.0**.
+Five of the 66 differ: `aria-hidden-body` and `aria-hidden-focus` (`RGAA-7.1.1` → `RGAA-10.8.1`),
+`label-content-name-mismatch` (lost `experimental`), `target-size` (gained `EN-301-549v4`,
+`EN-9.2.5.8`), `valid-lang` (`RGAA-8.7.1` → `RGAA-8.8.1`).
+
+**How**: replace the five `tags` arrays with axe-core 4.14.0's, verbatim, in axe's order. Nothing
+else changes — the impacts are the same.
+
+### 1.3 The rule-count test — does not exist
+
+Nothing checks that the port implements what axe ships. **How**: a test that reads **axe's own rule
+list** (the same 105 ids the bench uses) and asserts the port implements every one; on failure it
+**names the missing rules**. Not a number in a comment: a number that can drift is not evidence
+(**L5**).
+
+### 1.4 The coverage table — counts the wrong set
+
+`scripts/seo_coverage.py --require-full` maps 1,158 incumbent entries to "a rule webfold emits or an
+audit webfold registers". For axe that is **Lighthouse's 66**. It says nothing about axe's other
+39, and the document `docs/seo/incumbents/lighthouse-axe.md` does not separate the two sets.
+
+**How**: the doc states two sets — *the rules Lighthouse audits* (66) and *the rules axe ships*
+(105) — and the script checks both. The coverage table's claim becomes: "every axe rule is
+implemented, and every Lighthouse audit that uses one is emitted".
+
+### 1.5 The direct axe-core bench — does not exist
+
+The 39 rules have **no evidence at all**: Lighthouse never audits them, so no comparison number
+can show them right or wrong.
+
+**How**: a bench that, for each of the 105 rules, runs a page built to break that rule through
+**axe-core 4.14.0** (the npm package) and through the port, and compares the two verdicts
+rule by rule — the same shape as the Lighthouse bench (`webfold-bench` PR #47): same fixtures,
+same three runs, same comparison, committed results. The acceptance is that they agree on the
+verdict, and that where the port cannot compute the fact it says `Incomplete` **instead of
+passing** (**L4**). A page that trips axe and passes the port is a **false pass** and is the
+worst outcome in this whole list.
+
+### 1.6 The engine's own gaps — the facts the port cannot have
+
+These are the known, named holes; each needs a decision, not a workaround:
+
+| gap | consequence | the honest answer |
+|---|---|---|
+| forced reflows are not observed (the runtime does not route `getBoundingClientRect`/`getComputedStyle` through the prototype) | `forced-reflow-insight` errors (48 pairs) | `Incomplete`; or make the runtime route the call — a real change to `src/cdp/pw` |
+| layout holds facts for the first elements of the document only | `image-aspect-ratio`, `image-delivery-insight`, `image-size-responsive`, `unsized-images` error on later images | `Incomplete`, or extend the layout's fact table |
+| no subresource has a start time | `network-rtt`, `network-server-latency` are not gathered | `Incomplete`, or instrument the transport |
+| parse time: 230 ms on a 1 MB script against Chrome's 10 ms | `total-blocking-time`, `bootup-time`, `interactive` are overstated | model lazy parsing, or carry the gap as a stated limit |
+| four fixture pages take 7.5–24 s (the resource is fetched several times across collectors) | slow pages | share one response across collectors |
+| `bootup-time` is `notApplicable` for webfold (42 pairs) | the pair is undecided, not agreed | it is a coverage row, and it says so |
+
+---
