@@ -1,0 +1,169 @@
+{
+  "engine": "openalex",
+  "query": "rust programming language",
+  "url": "https://api.openalex.org/works?search=rust+programming+language&per-page=20",
+  "status": 200,
+  "classification": "results",
+  "rows": [
+    {
+      "rank": 1,
+      "absolute_rank": 1,
+      "url": "https://doi.org/10.1145/3158154",
+      "title": "RustBelt: securing the foundations of the Rust programming language",
+      "snippet": "2017 Proceedings of the ACM on Programming Languages",
+      "ad": false
+    },
+    {
+      "rank": 2,
+      "absolute_rank": 2,
+      "url": "https://doi.org/10.22028/d291-31946",
+      "title": "Understanding and evolving the Rust programming language",
+      "snippet": "2020 Publications of the UdS (Saarland University)",
+      "ad": false
+    },
+    {
+      "rank": 3,
+      "absolute_rank": 3,
+      "url": "https://stm.cairn.info/computer-programming--bdti42304210-h3098-page-5?lang=en",
+      "title": "Rust (programming language)",
+      "snippet": "2026 Cairn.info",
+      "ad": false
+    },
+    {
+      "rank": 4,
+      "absolute_rank": 4,
+      "url": "https://doi.org/10.12968/s0047-9624(22)61402-0",
+      "title": "Rust Programming Language Application For Iot Device",
+      "snippet": "2019 New Electronics",
+      "ad": false
+    },
+    {
+      "rank": 5,
+      "absolute_rank": 5,
+      "url": "https://opus4.kobv.de/opus4-haw/files/786/I000819827Thesis.pdf",
+      "title": "The Rust Programming Language for Embedded Software Development",
+      "snippet": "2021",
+      "ad": false
+    },
+    {
+      "rank": 6,
+      "absolute_rank": 6,
+      "url": "https://doi.org/10.1109/scc61854.2024.00011",
+      "title": "Leveraging the Rust Programming Language for Space Applications",
+      "snippet": "2024 IEEE Space Computing Conference (SCC)",
+      "ad": false
+    },
+    {
+      "rank": 7,
+      "absolute_rank": 7,
+      "url": "https://doi.org/10.5281/zenodo.20430427",
+      "title": "A Tokenizer and Parser Generator for the Rust Programming Language",
+      "snippet": "2026 Zenodo (CERN European Organization for Nuclear Research)",
+      "ad": false
+    },
+    {
+      "rank": 8,
+      "absolute_rank": 8,
+      "url": "https://doi.org/10.1109/cicn.2017.8319363",
+      "title": "On utilizing rust programming language for Internet of Things",
+      "snippet": "2017 International Conference on Computational Intelligence and Communication Networks (CICN)",
+      "ad": false
+    },
+    {
+      "rank": 9,
+      "absolute_rank": 9,
+      "url": "https://doi.org/10.1007/978-3-030-39746-3_36",
+      "title": "Design of a DSL for Converting Rust Programming Language into RTL",
+      "snippet": "2020 Lecture notes on data engineering and communications technologies",
+      "ad": false
+    },
+    {
+      "rank": 10,
+      "absolute_rank": 10,
+      "url": "https://doi.org/10.1109/icit58056.2023.10226157",
+      "title": "The Current State of Research on Malware Written in the Rust Programming Language",
+      "snippet": "2023",
+      "ad": false
+    },
+    {
+      "rank": 11,
+      "absolute_rank": 11,
+      "url": "https://doi.org/10.1109/qrs62785.2024.00037",
+      "title": "An Empirical Study on Bugs in Rust Programming Language",
+      "snippet": "2024 IEEE International Conference on Software Quality, Reliability and Security (QRS)",
+      "ad": false
+    },
+    {
+      "rank": 12,
+      "absolute_rank": 12,
+      "url": "http://hdl.handle.net/10138/601004",
+      "title": "Game engine implementation in the Rust programming language",
+      "snippet": "2025 Helda - University of Helsinki Institutional Repository",
+      "ad": false
+    },
+    {
+      "rank": 13,
+      "absolute_rank": 13,
+      "url": "https://doi.org/10.21125/iceri.2024.1083",
+      "title": "AMEISE CORE REENGINEERED USING THE RUST PROGRAMMING LANGUAGE",
+      "snippet": "2024 ICERI proceedings",
+      "ad": false
+    },
+    {
+      "rank": 14,
+      "absolute_rank": 14,
+      "url": "https://doi.org/10.51257/a-v2-h3098",
+      "title": "Rust (langage de programmation)",
+      "snippet": "2022 Technologies logicielles Architectures des systèmes",
+      "ad": false
+    },
+    {
+      "rank": 15,
+      "absolute_rank": 15,
+      "url": "https://doi.org/10.3929/ethz-b-000474922",
+      "title": "Rust programming language in the high-performance computing environment",
+      "snippet": "2020 Repository for Publications and Research Data (ETH Zurich)",
+      "ad": false
+    },
+    {
+      "rank": 16,
+      "absolute_rank": 16,
+      "url": "https://doi.org/10.4204/eptcs.359.16",
+      "title": "Hardware/Software Co-Assurance using the Rust Programming Language and ACL2",
+      "snippet": "2022 Electronic Proceedings in Theoretical Computer Science",
+      "ad": false
+    },
+    {
+      "rank": 17,
+      "absolute_rank": 17,
+      "url": "https://doi.org/10.1007/978-3-032-34867-8_20",
+      "title": "MISRust: Mapping MISRA-C++ Coding Guidelines to the Rust Programming Language",
+      "snippet": "2026 Lecture notes in computer science",
+      "ad": false
+    },
+    {
+      "rank": 18,
+      "absolute_rank": 18,
+      "url": "https://doi.org/10.1007/978-3-031-19604-1_4",
+      "title": "The Experience of Developing a FAT File System Module in the Rust Programming Language",
+      "snippet": "2022 Studies in computational intelligence",
+      "ad": false
+    },
+    {
+      "rank": 19,
+      "absolute_rank": 19,
+      "url": "https://doi.org/10.21105/joss.06099",
+      "title": "faer: A linear algebra library for the Rust programming language",
+      "snippet": "2026 The Journal of Open Source Software",
+      "ad": false
+    },
+    {
+      "rank": 20,
+      "absolute_rank": 20,
+      "url": "https://doi.org/10.26077/qg05-ka97",
+      "title": "Investigation of the Rust Programming Language for Flight Software Development",
+      "snippet": "2024 Digital Commons - USU (Utah State University)",
+      "ad": false
+    }
+  ]
+}

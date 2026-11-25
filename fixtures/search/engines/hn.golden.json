@@ -1,0 +1,169 @@
+{
+  "engine": "hn",
+  "query": "rust programming language",
+  "url": "https://hn.algolia.com/api/v1/search?query=rust+programming+language&hitsPerPage=20&tags=story",
+  "status": 200,
+  "classification": "results",
+  "rows": [
+    {
+      "rank": 1,
+      "absolute_rank": 1,
+      "url": "https://rust-lang.github.io/book/",
+      "title": "Next Iteration of “The Rust Programming Language” Book",
+      "snippet": "346 points, 108 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 2,
+      "absolute_rank": 2,
+      "url": "https://dl.acm.org/citation.cfm?doid=3177123.3158154",
+      "title": "RustBelt: securing the foundations of the Rust programming language",
+      "snippet": "294 points, 105 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 3,
+      "absolute_rank": 3,
+      "url": "https://www.zdnet.com/article/microsoft-were-creating-a-new-rust-based-programming-language-for-secure-coding/",
+      "title": "Microsoft is creating a new Rust-based programming language for secure coding",
+      "snippet": "274 points, 194 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 4,
+      "absolute_rank": 4,
+      "url": "http://mail.mozilla.org/pipermail/rust-dev/2012-January/001256.html",
+      "title": "Mozilla releases version 0.1 of the Rust programming language",
+      "snippet": "236 points, 82 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 5,
+      "absolute_rank": 5,
+      "url": "https://doc.rust-lang.org/book/",
+      "title": "Rust Programming Language Book",
+      "snippet": "220 points, 48 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 6,
+      "absolute_rank": 6,
+      "url": "https://doc.rust-lang.org/nightly/adv-book/",
+      "title": "The Advanced Rust Programming Language Book Draft",
+      "snippet": "215 points, 47 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 7,
+      "absolute_rank": 7,
+      "url": "http://dl.dropbox.com/u/4186469/rust-all-hands-w2011/assets/fallback/index.html",
+      "title": "The Rust Programming Language",
+      "snippet": "170 points, 79 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 8,
+      "absolute_rank": 8,
+      "url": "http://www.rust-lang.org/",
+      "title": "The Rust Programming Language",
+      "snippet": "145 points, 126 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 9,
+      "absolute_rank": 9,
+      "url": "http://words.steveklabnik.com/whats-new-with-the-rust-programming-language",
+      "title": "What’s New with “The Rust Programming Language”?",
+      "snippet": "143 points, 50 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 10,
+      "absolute_rank": 10,
+      "url": "https://people.mpi-sws.org/~dreyer/papers/rustbelt/paper.pdf",
+      "title": "RustBelt: Securing the Foundations of the Rust Programming Language (2018) [pdf]",
+      "snippet": "120 points, 2 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 11,
+      "absolute_rank": 11,
+      "url": "http://jakob.space/blog/post/First+Impressions+of+the+Rust+Programming+Language",
+      "title": "First Impressions of the Rust Programming Language",
+      "snippet": "100 points, 45 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 12,
+      "absolute_rank": 12,
+      "url": "http://www.bluishcoder.co.nz/2011/03/31/a-quick-look-at-the-rust-programming-language.html",
+      "title": "A Quick Look at the Rust Programming Language",
+      "snippet": "98 points, 31 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 13,
+      "absolute_rank": 13,
+      "url": "https://david-delassus.medium.com/astmaker-a-dsl-in-rust-for-programming-language-designers-99691a00b831",
+      "title": "Astmaker – A DSL in Rust for programming language designers",
+      "snippet": "89 points, 33 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 14,
+      "absolute_rank": 14,
+      "url": "http://lambda-the-ultimate.org/node/4009",
+      "title": "The Rust programming language",
+      "snippet": "79 points, 44 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 15,
+      "absolute_rank": 15,
+      "url": "https://www.rustjobs.fyi/",
+      "title": "Jobs working with the Rust programming language. No crypto",
+      "snippet": "75 points, 30 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 16,
+      "absolute_rank": 16,
+      "url": "https://learning-rust.github.io",
+      "title": "Learning-Rust.Github.io: Rust Programming Language Tutorials for Everyone",
+      "snippet": "70 points, 11 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 17,
+      "absolute_rank": 17,
+      "url": "http://www.nostarch.com/Rust",
+      "title": "The Rust Programming Language Pre-Sale",
+      "snippet": "60 points, 14 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 18,
+      "absolute_rank": 18,
+      "url": "https://doc.rust-lang.org/book/",
+      "title": "The Rust Programming Language Book",
+      "snippet": "60 points, 2 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 19,
+      "absolute_rank": 19,
+      "url": "https://github.com/asvln/analog",
+      "title": "Analog – An analogous, indented syntax for the Rust programming language",
+      "snippet": "58 points, 66 comments on Hacker News",
+      "ad": false
+    },
+    {
+      "rank": 20,
+      "absolute_rank": 20,
+      "url": "https://twitter.com/steveklabnik/status/1445924875420332033",
+      "title": "Steve Klabnik is no longer involved with the book The Rust Programming Language",
+      "snippet": "40 points, 22 comments on Hacker News",
+      "ad": false
+    }
+  ]
+}

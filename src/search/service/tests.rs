@@ -165,6 +165,7 @@ async fn restart_scenario(durable: bool) {
     };
     let core = super::search_tiers(
         a.fetcher.clone(),
+        &super::meta::MetaSearch::new(super::meta::MetaPolicy::default(), &Default::default()),
         &[],
         &Default::default(),
         "rust compiler",

@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:10:28+00:00",
+  "engine": "brave",
+  "error": "HTTP 429",
+  "fixture": null,
+  "outcome": "error",
+  "query": "rust programming language",
+  "status": 429,
+  "url": "https://search.brave.com/search?q=rust+programming+language&offset=0"
+}

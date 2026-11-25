@@ -102,6 +102,8 @@ pub enum QueryError {
     BadCategory(String),
     BadSort(String),
     BadId(String),
+    /// A compiled expression was refused.
+    BadCompiled(String),
 }
 
 impl fmt::Display for QueryError {
@@ -112,6 +114,7 @@ impl fmt::Display for QueryError {
             Self::BadCategory(c) => write!(f, "invalid arXiv category {c:?}"),
             Self::BadSort(s) => write!(f, "invalid sort {s:?}: expected relevance or date"),
             Self::BadId(i) => write!(f, "invalid arXiv id {i:?}"),
+            Self::BadCompiled(e) => write!(f, "invalid compiled expression: {e}"),
         }
     }
 }
@@ -485,6 +488,143 @@ pub fn id_batches(raw: &[String], size: usize) -> (Vec<Vec<String>>, Vec<String>
     }
     let batches = ids.chunks(size).map(<[String]>::to_vec).collect();
     (batches, rejected)
+}
+
+
+/// The longest compiled expression this module accepts.
+pub const MAX_COMPILED_LEN: usize = 1_000;
+
+/// The fields a compiled expression may name.
+const COMPILED_FIELDS: &[&str] = &[
+    "all", "ti", "au", "abs", "co", "jr", "cat", "rn", "id", "submittedDate",
+];
+
+/// Validates an expression that was compiled elsewhere.
+///
+/// A compiled expression is one the planner wrote: it may name the fields
+/// above, use quotes for phrases, use `AND`, `OR` and `ANDNOT`, and group with
+/// parentheses. Anything else is refused, because the arXiv query parser reads
+/// a field prefix as syntax and a stray bracket as an unbalanced group.
+///
+/// # Errors
+///
+/// [`QueryError::BadCompiled`] when the expression is empty, too long, names an
+/// unknown field, has unbalanced parentheses or quotes, or carries a character
+/// that has no meaning in the query language.
+pub fn validate_compiled(expr: &str) -> Result<(), QueryError> {
+    let trimmed = expr.trim();
+    if trimmed.is_empty() {
+        return Err(QueryError::BadCompiled("the expression is empty".into()));
+    }
+    if trimmed.chars().count() > MAX_COMPILED_LEN {
+        return Err(QueryError::BadCompiled(format!(
+            "the expression is {} characters, over the cap of {MAX_COMPILED_LEN}",
+            trimmed.chars().count()
+        )));
+    }
+    for c in trimmed.chars() {
+        if !(c.is_alphanumeric() || c.is_whitespace() || "()[]\"':_-.,+*".contains(c)) {
+            return Err(QueryError::BadCompiled(format!(
+                "the expression carries {c:?}, which the query language has no meaning for"
+            )));
+        }
+    }
+    // The fields the expression names must be ones the API knows.
+    let mut rest = trimmed;
+    while let Some(position) = rest.find(':') {
+        let field = rest[..position]
+            .rsplit(|c: char| !c.is_alphanumeric() && c != '_')
+            .next()
+            .unwrap_or("");
+        if !COMPILED_FIELDS.contains(&field) {
+            return Err(QueryError::BadCompiled(format!(
+                "the expression names the unknown field {field:?}"
+            )));
+        }
+        rest = &rest[position + 1..];
+    }
+    // Balanced parentheses and quotes.
+    let mut depth = 0i32;
+    let mut in_quotes = false;
+    let mut escaped = false;
+    for c in trimmed.chars() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match c {
+            '\\' if in_quotes => escaped = true,
+            '"' => in_quotes = !in_quotes,
+            '(' => {
+                if !in_quotes {
+                    depth += 1;
+                }
+            }
+            ')' => {
+                if !in_quotes {
+                    depth -= 1;
+                    if depth < 0 {
+                        return Err(QueryError::BadCompiled(
+                            "the expression closes a group it never opened".into(),
+                        ));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if depth != 0 {
+        return Err(QueryError::BadCompiled(
+            "the expression has an unclosed group".into(),
+        ));
+    }
+    if in_quotes {
+        return Err(QueryError::BadCompiled(
+            "the expression has an unclosed quote".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Builds a request from an expression that was compiled elsewhere.
+///
+/// This is the entry point for a planned query. The expression goes to the API
+/// **as written**: it is not AND-joined, not escaped and not re-interpreted,
+/// because a compiler has already decided what the query means.
+///
+/// # Errors
+///
+/// [`QueryError::BadCompiled`] when the expression does not validate.
+pub fn build_compiled(
+    expr: &str,
+    categories: &[String],
+    date_from: Option<&str>,
+    date_to: Option<&str>,
+    start: u32,
+    max_results: u32,
+    sort: SortBy,
+) -> Result<ApiQuery, QueryError> {
+    validate_compiled(expr)?;
+    let mut q = expr.trim().to_owned();
+    if !categories.is_empty() {
+        let mut terms: Vec<String> = Vec::with_capacity(categories.len());
+        for c in categories {
+            if !valid_category(c) {
+                return Err(QueryError::BadCategory(c.clone()));
+            }
+            terms.push(format!("cat:{c}"));
+        }
+        q = format!("({q}) AND ({})", terms.join(" OR "));
+    }
+    if let Some(from) = date_from {
+        let bound = date_bound(from, "0000")?;
+        q = format!("{q} AND submittedDate:[{bound} TO *]");
+    }
+    if let Some(to) = date_to {
+        let bound = date_bound(to, "2359")?;
+        q = format!("{q} AND submittedDate:[* TO {bound}]");
+    }
+    Ok(ApiQuery { search_query: q, start, max_results, sort })
 }
 
 #[cfg(test)]

@@ -1,0 +1,39 @@
+bing: refused 200 challenge: cf-turnstile
+duckduckgo: refused 202 challenge: bots use duckduckgo too
+google: refused 200 challenge: enablejs
+brave: error 429 HTTP 429
+qwant: captured 200 qwant.html
+yahoo: error 500 HTTP 500
+yandex: refused 200 challenge: not a robot
+ecosia: error 403 HTTP 403
+seznam: captured 200 seznam.html
+naver: captured 200 naver.html
+mojeek: refused 200 challenge: captcha
+startpage: captured 200 startpage.html
+marginalia: captured 200 marginalia.html
+baidu: captured 200 baidu.html
+wikipedia: captured 200 wikipedia.json
+bing-news: captured 200 bing-news.html
+duckduckgo-news: refused 202 challenge: bots use duckduckgo too
+google-news: refused 200 challenge: enablejs
+brave-news: error 429 HTTP 429
+qwant-news: captured 200 qwant-news.html
+hn: captured 200 hn.json
+bing-images: captured 200 bing-images.html
+duckduckgo-images: refused 202 challenge: bots use duckduckgo too
+google-images: refused 200 challenge: enablejs
+brave-images: error 429 HTTP 429
+qwant-images: captured 200 qwant-images.html
+yandex-images: captured 200 yandex-images.html
+ecosia-images: error 403 HTTP 403
+baidu-images: captured 200 baidu-images.html
+bing-videos: captured 200 bing-videos.html
+duckduckgo-videos: refused 202 challenge: bots use duckduckgo too
+google-videos: refused 200 challenge: enablejs
+brave-videos: error 429 HTTP 429
+qwant-videos: captured 200 qwant-videos.html
+yandex-videos: refused 200 challenge: enablejs
+yandex-music: captured 200 yandex-music.html
+arxiv: error 429 HTTP 429
+crossref: captured 200 crossref.json
+openalex: captured 200 openalex.json

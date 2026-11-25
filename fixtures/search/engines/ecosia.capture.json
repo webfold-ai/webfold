@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:10:46+00:00",
+  "engine": "ecosia",
+  "error": "HTTP 403",
+  "fixture": null,
+  "outcome": "error",
+  "query": "rust programming language",
+  "status": 403,
+  "url": "https://www.ecosia.org/search?q=rust+programming+language&addon=opensearch"
+}

@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:10:40+00:00",
+  "engine": "yandex",
+  "error": "challenge: not a robot",
+  "fixture": null,
+  "outcome": "refused",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://yandex.com/search/?text=rust+programming+language&lr=87"
+}

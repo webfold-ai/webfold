@@ -239,6 +239,44 @@ impl<B: FetchBackend + ?Sized> ArxivClient<B> {
         })
     }
 
+    /// Runs a search with an expression that was compiled elsewhere.
+    ///
+    /// The expression goes to the API as written. It is not AND-joined, not
+    /// escaped and not re-interpreted, because a compiler has already decided
+    /// what the query means.
+    ///
+    /// # Errors
+    ///
+    /// `Query` for a refused expression, `Status`/`Transport` for the network,
+    /// `Feed` for a bad page.
+    pub async fn search_compiled(
+        &self,
+        expr: &str,
+        categories: &[String],
+        date_from: Option<&str>,
+        date_to: Option<&str>,
+        start: u32,
+        max_results: u32,
+        sort: query::SortBy,
+    ) -> Result<SearchPage, ArxivError> {
+        let api = query::build_compiled(
+            expr,
+            categories,
+            date_from,
+            date_to,
+            start,
+            max_results,
+            sort,
+        )?;
+        let feed = self.feed(&api.url()).await?;
+        Ok(SearchPage {
+            papers: feed.papers,
+            total_results: feed.total_results,
+            start_index: feed.start_index,
+            skipped_entries: feed.skipped_entries,
+        })
+    }
+
     /// Metadata for canonical ids, in requests of up to [`WARM_BATCH`].
     ///
     /// # Errors

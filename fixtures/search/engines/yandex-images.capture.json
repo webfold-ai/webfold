@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:12:10+00:00",
+  "engine": "yandex-images",
+  "error": null,
+  "fixture": "yandex-images.html",
+  "outcome": "captured",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://yandex.com/images/search?text=rust+programming+language"
+}

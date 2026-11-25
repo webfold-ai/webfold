@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:13:02+00:00",
+  "engine": "crossref",
+  "error": null,
+  "fixture": "crossref.json",
+  "outcome": "captured",
+  "query": "rust programming language",
+  "status": 200,
+  "url": "https://api.crossref.org/works?query=rust+programming+language&rows=20"
+}

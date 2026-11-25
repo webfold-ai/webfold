@@ -19,10 +19,15 @@ pub const RRF_K: f64 = 60.0;
 
 /// Index family of an engine. Unknown engines are their own family.
 pub fn family(engine: &str) -> String {
-    match engine.to_ascii_lowercase().as_str() {
-        "bing" | "bing_uk" | "bing_in" | "bing_de" | "bing_news" | "duckduckgo" | "ddg"
-        | "yahoo" => "bing".into(),
-        "ecosia" | "google" | "startpage" => "google".into(),
+    let name = engine.to_ascii_lowercase();
+    // The registry is the one place that says which index an engine speaks
+    // for, so the family map and the engine table cannot drift apart.
+    if let Some(spec) = crate::search::engine::registry::default_registry().get(&name) {
+        return spec.family().to_string();
+    }
+    match name.as_str() {
+        "bing_uk" | "bing_in" | "bing_de" => "bing".into(),
+        "ddg" => "duckduckgo".into(),
         // Every other engine, including the API ones, is its own index.
         other => other.to_string(),
     }
@@ -147,6 +152,32 @@ pub enum Verdict {
     Empty,
     /// No response at all.
     Unreachable,
+    /// The engine did not answer within its deadline. The attempt was cut off,
+    /// not refused: the engine may be perfectly able to answer, and it is the
+    /// deadline that ended it.
+    Timeout,
+    /// The engine was not asked at all: it is in the registry's cooldown after
+    /// refusing, or the selection policy did not choose it.
+    Skipped,
+}
+
+impl Verdict {
+    /// Whether the verdict means the engine did not answer usefully: it
+    /// refused, it timed out, it could not be reached, or its markup rotted.
+    ///
+    /// An engine that answered with no rows is not a failure: it answered.
+    /// These are the verdicts the circuit breaker counts.
+    #[must_use]
+    pub fn is_failure(self) -> bool {
+        matches!(
+            self,
+            Verdict::Blocked
+                | Verdict::SoftBlocked
+                | Verdict::SelectorRot
+                | Verdict::Unreachable
+                | Verdict::Timeout
+        )
+    }
 }
 
 /// Fraction of organic rows that mention at least half of the query's content words (stop words
@@ -288,6 +319,14 @@ mod tests {
         assert_eq!(verdict(None, None, None), Verdict::Unreachable);
         let ok = resp("bing", &["https://a.test/p"]);
         assert_eq!(verdict(Some(&ok), Some(10), None), Verdict::Healthy);
+        // The two verdicts the service path adds: the engine did not answer in
+        // time, and the engine was not asked at all.
+        assert!(Verdict::Timeout.is_failure());
+        assert!(Verdict::Blocked.is_failure());
+        assert!(Verdict::Unreachable.is_failure());
+        assert!(!Verdict::Skipped.is_failure());
+        assert!(!Verdict::Empty.is_failure());
+        assert!(!Verdict::Healthy.is_failure());
     }
 
     #[test]

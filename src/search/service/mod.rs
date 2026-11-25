@@ -12,6 +12,7 @@ pub mod meta;
 use crate::fetch::FetchBackend;
 use crate::iotadb::IoResult;
 use index::SearchIndex;
+use meta::MetaSearch;
 use std::{collections::BTreeMap, future::Future, sync::Arc};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -20,6 +21,9 @@ pub struct SearchResult {
     pub title: String,
     pub snippet: String,
     pub engine: String,
+    /// The score. In a ranked result it is the exact fixed-point integer of the
+    /// fusion (2^20 is one point); in a cached or operator row it is the
+    /// weighted vote of that row in its own list.
     pub score: f64,
     pub freshness_secs: Option<u64>,
 }
@@ -52,6 +56,9 @@ pub fn family_weights(raw: &str) -> BTreeMap<String, f64> {
 }
 
 /// Linear family agreement: one contribution per independent family, never agreement squared.
+///
+/// The lists are the arms of the fusion, and the heavier a family is the earlier
+/// its arm: the fusion's tie-break goes to the family the operator trusts.
 pub fn meta_lists(
     meta: &meta::Meta,
     n: usize,
@@ -70,14 +77,16 @@ pub fn meta_lists(
             });
         }
     }
-    lists
+    let mut arms: Vec<(f64, Vec<SearchResult>)> = lists
         .into_values()
         .map(|mut rows| {
             let weight = rows.first().map_or(1.0, |r| r.score);
             rank_votes(&mut rows, weight);
-            rows
+            (weight, rows)
         })
-        .collect()
+        .collect();
+    arms.sort_by(|a, b| b.0.total_cmp(&a.0));
+    arms.into_iter().map(|(_, rows)| rows).collect()
 }
 
 /// Calibrate heterogeneous providers by position, not incomparable raw BM25/flat scores.
@@ -97,17 +106,28 @@ pub struct TieredResult {
     pub operator_ran: bool,
 }
 impl TieredResult {
+    /// The ranking: the exact fusion over the lists, with the query as one more
+    /// arm. The query is used: the reranker scores the candidates against it.
     pub fn ranked(&self, query: &str, n: usize) -> Vec<SearchResult> {
-        fusion::fuse_and_rank(self.lists.clone(), query, n)
+        fusion::fuse_and_rank(&self.lists, query, n)
+    }
+    /// The ranking and what the fusion did: how many arm positions were read
+    /// and how many were pruned.
+    pub fn fused(&self, query: &str, n: usize) -> fusion::Fused {
+        fusion::fuse(&self.lists, query, n)
     }
 }
 
 /// Cache -> scoped corpus -> concurrent native/operator search. The provider future is never
 /// polled on a shared-cache hit. Credential approval and private-result persistence belong to callers.
 /// Storage failure is an error, not an empty corpus. Caller must validate query/count first.
+///
+/// The meta search carries the engines' state: the breaker's cooldown survives from one search to
+/// the next, so an engine that refused is not asked again while it is out of the rotation.
 #[allow(clippy::too_many_arguments)]
 pub async fn search_tiers<F, P>(
     fetcher: Arc<F>,
+    meta: &MetaSearch,
     engines: &[String],
     weights: &BTreeMap<String, f64>,
     query: &str,
@@ -155,7 +175,10 @@ where
         out.lists.push(own);
     }
     if !shared_cached {
-        let (meta, ran) = tokio::join!(meta::search(fetcher, query, engines, n), providers);
+        let (from_engines, ran) = tokio::join!(
+            meta.search(fetcher.clone(), query, engines, n),
+            providers
+        );
         out.operator_ran = !engines.is_empty() || !ran.is_empty();
         for (engine, result) in ran {
             let (ok, count, error) = match result {
@@ -177,18 +200,23 @@ where
                 verdict: None,
             });
         }
-        for report in &meta.engines {
+        for report in &from_engines.engines {
             let ok = report.verdict == "healthy";
             out.reports.push(EngineReport {
                 engine: report.engine.clone(),
                 ok,
                 count: report.rows,
-                error: (!ok).then(|| report.verdict.clone()),
+                error: (!ok).then(|| {
+                    report
+                        .reason
+                        .clone()
+                        .unwrap_or_else(|| report.verdict.clone())
+                }),
                 family: Some(report.family.clone()),
                 verdict: Some(report.verdict.clone()),
             });
         }
-        let lists = meta_lists(&meta, n, weights);
+        let lists = meta_lists(&from_engines, n, weights);
         if !lists.is_empty() {
             out.tiers.push("meta");
         }
@@ -210,8 +238,54 @@ mod tests {
         assert_eq!(w.len(), 2);
         assert_eq!(w["crossref"], 1.2);
     }
+    /// The query reaches the ranking through the service path: the same lists,
+    /// ranked with a query and without one, are not in the same order.
     #[test]
-    fn agreement_is_linear_and_family_weighted() {
+    fn the_query_reaches_the_ranking_through_the_service_path() {
+        let hit = |engine: &str, url: &str, title: &str| SearchResult {
+            url: url.into(),
+            title: title.into(),
+            snippet: String::new(),
+            engine: engine.into(),
+            score: 1.0,
+            freshness_secs: None,
+        };
+        let tiered = TieredResult {
+            lists: vec![
+                vec![
+                    hit("a", "https://x.test", "cooking fusion cuisine"),
+                    hit("a", "https://y.test", "rust ownership"),
+                ],
+                vec![
+                    hit("b", "https://y.test", "rust ownership"),
+                    hit("b", "https://x.test", "cooking fusion cuisine"),
+                ],
+            ],
+            reports: vec![],
+            operator_results: vec![],
+            tiers: vec![],
+            cached: false,
+            operator_ran: false,
+        };
+        let order = |rows: Vec<SearchResult>| {
+            rows.into_iter().map(|r| r.url).collect::<Vec<_>>()
+        };
+        assert_ne!(
+            order(tiered.ranked("rust borrow checker", 10)),
+            order(tiered.ranked("", 10)),
+            "the query did not reach the ranking"
+        );
+        // The ranking is the exact fusion, and the report says what it read.
+        let fused = tiered.fused("rust borrow checker", 10);
+        assert_eq!(fused.results.len(), 2);
+        assert_eq!(fused.summary().total, fused.report.total);
+        assert!(fused.summary().scored <= fused.summary().total);
+    }
+
+    /// Two families that agree are two contributions, and the score is the exact
+    /// fixed-point integer the fusion computed.
+    #[test]
+    fn agreement_is_linear_over_the_families_and_the_scores_are_exact() {
         let meta = meta::Meta {
             hits: vec![crate::search::consensus::ConsensusHit {
                 url: "https://example.org/".into(),
@@ -224,11 +298,16 @@ mod tests {
             }],
             engines: vec![],
         };
-        let r = fusion::fuse_and_rank(
-            meta_lists(&meta, 10, &family_weights("crossref=1.2,openalex=0.8")),
+        let fused = fusion::fuse(
+            &meta_lists(&meta, 10, &family_weights("crossref=1.2,openalex=0.8")),
             "",
             10,
         );
-        assert_eq!(r[0].score, 2.0);
+        assert_eq!(fused.results.len(), 1);
+        assert_eq!(
+            fused.scores[0],
+            2 * crate::rrf::contribution(fusion::FUSION_K, 0)
+        );
+        assert_eq!(fused.results[0].score, fused.scores[0] as f64);
     }
 }

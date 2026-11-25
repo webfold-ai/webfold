@@ -1,0 +1,10 @@
+{
+  "captured_at": "2026-11-23T05:12:58+00:00",
+  "engine": "arxiv",
+  "error": "HTTP 429",
+  "fixture": null,
+  "outcome": "error",
+  "query": "rust programming language",
+  "status": 429,
+  "url": "https://export.arxiv.org/api/query?search_query=all:rust+programming+language&max_results=20"
+}

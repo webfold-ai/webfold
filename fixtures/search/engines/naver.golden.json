@@ -1,0 +1,17 @@
+{
+  "engine": "naver",
+  "query": "rust programming language",
+  "url": "https://search.naver.com/search.naver?query=rust+programming+language&where=web",
+  "status": 200,
+  "classification": "results",
+  "rows": [
+    {
+      "rank": 1,
+      "absolute_rank": 1,
+      "url": "https://help.naver.com/support/alias/search/integration/intergration_84.naver",
+      "title": "검색옵션 가이드새 창 열림",
+      "snippet": "",
+      "ad": false
+    }
+  ]
+}

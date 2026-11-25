@@ -1,0 +1,8 @@
+{
+  "engine": "baidu-images",
+  "query": "rust programming language",
+  "url": "https://image.baidu.com/search/index?tn=baiduimage&word=rust+programming+language",
+  "status": 200,
+  "classification": "empty",
+  "rows": []
+}
