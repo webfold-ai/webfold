@@ -2,7 +2,7 @@
 
 use super::relations::focusable_descendants;
 use super::support::{
-    elements, global_aria_attr, node, node_related, screen_hidden, tag, Names, Tally,
+    elements, global_aria_attr, node, node_related, role_attr, screen_hidden, tag, Names, Tally,
 };
 use crate::a11y::is_focusable;
 use crate::lighthouse::axe::{AxeCx, Outcome};
@@ -86,10 +86,13 @@ fn focusable_in_tab_order(doc: &crate::dom::Document, names: &Names<'_>, el: usi
 }
 
 /// `duplicate-id-aria`: an id that ARIA refers to must be unique, or the reference resolves to
-/// the wrong element.
+/// the wrong element. axe applies the rule only to elements some `aria-*` attribute refers to
+/// (its `matches`), and it reports the duplicated id as a *review* (`reviewOnFail`): which of two
+/// elements that share an id a screen reader ends up reading the label from is a human's call.
+/// One node per id, as axe's `after` keeps only the first element of each duplicated id.
 pub(crate) fn duplicate_id_aria(cx: &AxeCx<'_>) -> Outcome {
     let mut referenced: HashSet<String> = HashSet::new();
-    let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut bearers: HashMap<String, Vec<usize>> = HashMap::new();
     let all = elements(cx.doc);
     for el in &all {
         let Some(e) = cx.doc.elements.get(*el) else {
@@ -101,10 +104,11 @@ pub(crate) fn duplicate_id_aria(cx: &AxeCx<'_>) -> Outcome {
             }
         }
         if let Some(id) = e.attr("id").map(str::trim).filter(|s| !s.is_empty()) {
-            *counts.entry(id.to_string()).or_insert(0) += 1;
+            bearers.entry(id.to_string()).or_default().push(*el);
         }
     }
     let mut t = Tally::default();
+    let mut reported: HashSet<String> = HashSet::new();
     for el in all {
         let Some(id) = cx
             .doc
@@ -116,22 +120,35 @@ pub(crate) fn duplicate_id_aria(cx: &AxeCx<'_>) -> Outcome {
         else {
             continue;
         };
-        t.select();
-        let n = counts.get(id).copied().unwrap_or(0);
-        if n > 1 && referenced.contains(id) {
-            t.fail(node(
-                cx.doc,
-                el,
-                format!("The id \"{id}\" is used by {n} elements and an ARIA attribute refers to it, so the reference is ambiguous."),
-            ));
+        if !referenced.contains(id) {
+            continue;
         }
+        t.select();
+        let others: Vec<usize> = bearers
+            .get(id)
+            .map(|v| v.iter().copied().filter(|&b| b != el).collect())
+            .unwrap_or_default();
+        if others.is_empty() || !reported.insert(id.to_string()) {
+            continue;
+        }
+        t.review(node_related(
+            cx.doc,
+            el,
+            format!(
+                "The id \"{id}\" is used by {} elements and an ARIA attribute refers to it, so which element the reference names cannot be decided; axe asks for a review.",
+                others.len() + 1
+            ),
+            &others,
+        ));
     }
     t.finish()
 }
 
 /// `presentation-role-conflict`: `role="none"` or `role="presentation"` on an element with a
 /// native role is ignored only if the element is neither focusable nor carries a global ARIA
-/// attribute.
+/// attribute. axe's selector is `img[alt=''], [role="none"], [role="presentation"]` and its
+/// `matches` asks only that the element has an implicit role, so an `img` with an empty `alt` —
+/// whose implicit role is `presentation` — is selected too.
 pub(crate) fn presentation_conflict(cx: &AxeCx<'_>) -> Outcome {
     let names = Names::new(cx);
     let nc = names.computer();
@@ -140,35 +157,38 @@ pub(crate) fn presentation_conflict(cx: &AxeCx<'_>) -> Outcome {
         let Some(e) = cx.doc.elements.get(el) else {
             continue;
         };
-        let Some(role) = e.attr("role").and_then(super::roles::resolve_role_attr) else {
-            continue;
-        };
-        if role != "none" && role != "presentation" {
+        let empty_alt_img = tag(cx.doc, el) == "img" && e.attr("alt") == Some("");
+        if !empty_alt_img && !super::support::is_presentational(cx.doc, el) {
             continue;
         }
         let Some(native) = super::roles::native_role(e) else {
             continue;
         };
-        if native == "none" || native == "presentation" || screen_hidden(&nc, cx.doc, el) {
+        if screen_hidden(&nc, cx.doc, el) {
             continue;
         }
         t.select();
         let focusable = is_focusable(cx.doc, el);
         let global = global_aria_attr(e);
-        if focusable || global.is_some() {
-            let why = if focusable {
-                "it is focusable".to_string()
-            } else {
-                format!("it has {}", global.unwrap_or("a global ARIA attribute"))
-            };
-            t.fail(node(
-                cx.doc,
-                el,
-                format!(
-                    "role=\"{role}\" removes the native {native} role, but {why}; remove the role or the conflicting attribute."
-                ),
-            ));
+        if !focusable && global.is_none() {
+            continue;
         }
+        let what = match role_attr(e) {
+            Some(raw) => format!("role=\"{raw}\""),
+            None => "an empty alt on this image".to_string(),
+        };
+        let why = if focusable {
+            "it is focusable".to_string()
+        } else {
+            format!("it has {}", global.unwrap_or("a global ARIA attribute"))
+        };
+        t.fail(node(
+            cx.doc,
+            el,
+            format!(
+                "{what} marks the element presentational, but it keeps its native {native} role because {why}; remove the role or the conflicting attribute."
+            ),
+        ));
     }
     t.finish()
 }

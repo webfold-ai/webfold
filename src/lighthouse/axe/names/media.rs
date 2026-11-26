@@ -7,6 +7,7 @@ use crate::lighthouse::axe::aria::support::{
     attr_nonblank, elements, explicit_name, is_presentational, node, role_attr, screen_hidden, tag,
     Names, Tally,
 };
+use crate::lighthouse::axe::structure::util::View;
 use crate::lighthouse::axe::{AxeCx, Outcome};
 
 /// `image-alt`: an `img` needs an `alt` attribute (empty for a decorative image) and an alt that
@@ -118,50 +119,61 @@ fn comparable(s: &str) -> String {
         .to_lowercase()
 }
 
-/// `image-redundant-alt`: an image inside a link or button should not repeat the text of that
-/// link or button, because a screen reader reads both.
+/// `image-redundant-alt`: an image's alternative text should not repeat the text next to it,
+/// because a screen reader reads both.
+///
+/// axe's selector is every `img` (visible to screen readers), and the check behind it —
+/// `duplicate-img-label` in the rule's `none` list — compares two facts: the text of the nearest
+/// ancestor matching `button, [role=button], a[href], p, li, td, th`, collected from text nodes
+/// only, and the image's accessible name. An image whose role is presentational is left alone,
+/// and so is one with no such ancestor or no text beside it. Every fact here is computable, so the
+/// rule has no undecided case.
 pub(crate) fn image_redundant_alt(cx: &AxeCx<'_>) -> Outcome {
     let names = Names::new(cx);
     let nc = names.computer();
+    let view = View::new(cx);
     let mut t = Tally::default();
     for el in elements(cx.doc) {
-        let Some(e) = cx.doc.elements.get(el) else {
-            continue;
-        };
-        if tag(cx.doc, el) != "img" || screen_hidden(&nc, cx.doc, el) {
+        if tag(cx.doc, el) != "img" || view.hidden(el) {
             continue;
         }
-        let Some(alt) = attr_nonblank(e, "alt") else {
-            continue;
-        };
-        let Some(owner) = crate::lighthouse::axe::aria::support::ancestors(cx.doc, el)
-            .into_iter()
-            .find(|a| is_link_or_button(cx.doc, *a))
-        else {
-            continue;
-        };
         t.select();
-        let owner_text = comparable(&cx.doc.inner_text(owner));
-        if !owner_text.is_empty() && owner_text == comparable(alt) {
-            t.fail(node(
-                cx.doc,
-                el,
-                "The image's alt repeats the text of the link or button it is in; make the alt empty or describe something else.",
-            ));
+        if is_presentational(cx.doc, el) {
+            continue;
         }
+        let Some(container) = label_container(cx.doc, el) else {
+            continue;
+        };
+        let beside = comparable(&view.visible_text(container));
+        if beside.is_empty() || beside != comparable(&nc.name(el)) {
+            continue;
+        }
+        t.fail(node(
+            cx.doc,
+            el,
+            "The image's alt repeats the text next to it; make the alt empty or describe something else.",
+        ));
     }
     t.finish()
 }
 
-fn is_link_or_button(doc: &crate::dom::Document, el: usize) -> bool {
-    let Some(e) = doc.elements.get(el) else {
-        return false;
-    };
-    tag(doc, el) == "button"
-        || (tag(doc, el) == "a" && e.attr("href").is_some())
-        || role_attr(e)
-            .and_then(roles::resolve_role_attr)
-            .is_some_and(|r| r == "button" || r == "link")
+/// The nearest ancestor axe's `duplicate-img-label` reads the text beside an image from:
+/// `button, [role=button], a[href], p, li, td, th`.
+fn label_container(doc: &crate::dom::Document, el: usize) -> Option<usize> {
+    crate::lighthouse::axe::aria::support::ancestors(doc, el)
+        .into_iter()
+        .find(|&a| {
+            let Some(e) = doc.elements.get(a) else {
+                return false;
+            };
+            match tag(doc, a).as_str() {
+                "button" | "p" | "li" | "td" | "th" => true,
+                "a" => e.attr("href").is_some(),
+                _ => role_attr(e)
+                    .and_then(roles::resolve_role_attr)
+                    .is_some_and(|r| r == "button"),
+            }
+        })
 }
 
 /// `svg-img-alt`: an SVG graphic (`role="img"`, `role="graphics-symbol"`, or an `svg` with
