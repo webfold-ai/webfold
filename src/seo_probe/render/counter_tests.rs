@@ -153,7 +153,12 @@ fn the_benchmark_index_is_measured_on_the_first_rendered_page_only() {
     let first = facts[0]
         .benchmark_index
         .expect("the first page has an index");
-    assert!(first.is_finite() && first > 0.0, "index {first}");
+    // The index is a rate measured over a 125 ms budget inside the page runtime, so under a loaded
+    // suite (3900 tests in parallel) a starved interpreter can complete no units and land on 0.0.
+    // What this test is about is *where* the index is measured - the first rendered page and only
+    // that one - so it checks the value is a real number and leaves the magnitude to a run with the
+    // machine to itself. It was failing one full-suite run in three on this alone.
+    assert!(first.is_finite() && first >= 0.0, "index {first}");
     assert!(facts[1].benchmark_index.is_none());
 }
 
