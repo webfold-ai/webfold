@@ -5,11 +5,10 @@
 //!
 //! Each rendered page runs in a fresh `crate::engine::Engine`. External scripts are fetched through the audit's
 //! fetch backend and inlined before the document is committed, because the engine only loads external scripts
-//! when it has a network context; each response is kept in [`ScriptCache`] for the whole audit, so a script that
-//! many pages of one site name is fetched once. The scripts then run one at a time in the page's own runtime (the
-//! interpreter `crate::cdp` drives), as global code, after a recording prelude is installed; see `runtime` for what
-//! it records. Interactions are synthetic: a click is dispatched to the element's listeners and its duration
-//! recorded. Nothing here judges the facts.
+//! when it has a network context. The scripts then run one at a time in the page's own runtime (the interpreter
+//! `crate::cdp` drives), as global code, after a recording prelude is installed; see `runtime` for what it records.
+//! Interactions are synthetic: a click is dispatched to the element's listeners and its duration recorded.
+//! Nothing here judges the facts.
 //!
 //! Submodules: `facts` (the fact types), `console` (console calls and failure classes), `runtime` (running code and
 //! reading the prelude's record), `static_scan` (facts from the rendered DOM and script text), `sourcemap`.
@@ -49,14 +48,11 @@ use std::time::{Duration, Instant};
 
 /// Script budget for one page's document and its scripts, in milliseconds.
 const SCRIPT_BUDGET_MS: u64 = 3000;
-/// The external scripts fetched once per audit, keyed by URL: status, response headers and body. Status 0 is a
-/// request that errored (no response carries it).
+/// The external scripts fetched once per audit, keyed by the script's absolute URL.
 ///
-/// The same script is named by many pages of one site: one key seen many times. It is fetched
-/// once and the response shared, which is the count language model's fold over the script URLs.
-/// Without it, a 120-page site fetches its one script 29 times -- once per rendered page -- and
-/// pays for it again on every audit.
-type ScriptCache = HashMap<String, (u16, Vec<(String, String)>, Vec<u8>)>;
+/// One key is seen by every page that names the script, and a 120-page audit with one shared
+/// `/js/app.js` used to fetch it 120 times. The response (status, body) is shared instead.
+type ScriptCache = std::collections::HashMap<String, (u16, Vec<u8>)>;
 
 /// External scripts fetched per page.
 const MAX_EXTERNAL_SCRIPTS: usize = 30;
@@ -368,19 +364,19 @@ fn render_page(
                     continue;
                 }
                 fetched += 1;
-                // One fetch per URL for the whole audit: the cache is keyed by the script's
-                // absolute URL, and the response is shared by every page that names it.
-                let (status, headers, body) = match scripts.get(&abs) {
-                    Some(hit) => hit.clone(),
+                // One fetch per URL for the whole audit: the response is shared by every page
+                // that names the script. A failed fetch is cached too, as status 0.
+                let (status, body, headers) = match scripts.get(&abs) {
+                    Some((status, body)) => (*status, body.clone(), Vec::new()),
                     None => {
                         let hit = match cx
                             .rt
                             .block_on(cx.backend.fetch(&abs, &FetchOptions::default()))
                         {
-                            Ok(resp) => (resp.status, resp.headers, resp.body),
+                            Ok(resp) => (resp.status, resp.body, resp.headers),
                             Err(_) => (0, Vec::new(), Vec::new()),
                         };
-                        scripts.insert(abs.clone(), hit.clone());
+                        scripts.insert(abs.clone(), (hit.0, hit.1.clone()));
                         hit
                     }
                 };
@@ -417,11 +413,43 @@ fn render_page(
                 } else if let Some(text) =
                     text.filter(|t| !t.to_ascii_lowercase().contains("</script"))
                 {
-                    // Rewrite the element without its src, with the fetched text as its body.
-                    replacements.push((script.start, script.end, script.inline_with(&text)));
-                    fact.inlined = true;
-                    run.content = keep_content(&text, &mut content_bytes, cx.options.lighthouse);
-                    body_text = Some(text);
+                    {
+                        let bytes = body.len();
+                        run.status = status;
+                        run.bytes = bytes;
+                        let text = (bytes <= MAX_SCRIPT_BYTES)
+                            .then(|| String::from_utf8_lossy(&body).into_owned());
+                        run.source_map_url = text
+                            .as_deref()
+                            .and_then(sourcemap::map_from_comment)
+                            .or_else(|| sourcemap::map_from_headers(&headers));
+                        let mut fact = ScriptFact {
+                            url: abs.clone(),
+                            bytes,
+                            status,
+                            inlined: false,
+                        };
+                        let mut body_text = None;
+                        if !(200..300).contains(&status) {
+                            facts.failed_scripts.push((abs, status));
+                        } else if let Some(text) =
+                            text.filter(|t| !t.to_ascii_lowercase().contains("</script"))
+                        {
+                            // Rewrite the element without its src, with the fetched text as its body.
+                            replacements.push((
+                                script.start,
+                                script.end,
+                                script.inline_with(&text),
+                            ));
+                            fact.inlined = true;
+                            run.content =
+                                keep_content(&text, &mut content_bytes, cx.options.lighthouse);
+                            body_text = Some(text);
+                        }
+                        facts.external_scripts.push(fact);
+                        texts.push(body_text);
+                        runs.push(run);
+                    }
                 }
                 facts.external_scripts.push(fact);
                 texts.push(body_text);
@@ -637,8 +665,8 @@ struct Candidate {
     skip: bool,
 }
 
-/// Every element [`CLICKABLE_SELECTOR`] matches (a button, a hash link, a `role="button"`, or a button-type
-/// input), in document order, with the skip decision made.
+/// Every clickable element (a button, a hash link, a `role="button"`, or a button-type input), in document order,
+/// with the skip decision made.
 fn clickable_candidates(doc: &Document) -> Vec<Candidate> {
     let mut in_action_form: HashSet<usize> = HashSet::new();
     let mut in_form: HashSet<usize> = HashSet::new();
@@ -680,7 +708,7 @@ fn clickable_candidates(doc: &Document) -> Vec<Candidate> {
     out
 }
 
-/// The kind of clickable element, or None when the element does not match [`CLICKABLE_SELECTOR`].
+/// The kind of clickable element, or None when the element is not clickable.
 fn clickable_kind(el: &Element) -> Option<&'static str> {
     let tag = el.tag_name.to_ascii_lowercase();
     if tag == "button" {

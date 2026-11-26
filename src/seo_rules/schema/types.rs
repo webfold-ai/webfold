@@ -448,7 +448,10 @@ pub fn author(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
         let bare = list(m.get("author")).into_iter().any(|a| match a {
             Value::String(s) => !s.trim().is_empty(),
             Value::Object(o) => {
+                // A typed object is an entity by construction ({"@type":"Person","name":"Jo"}
+                // needs no @id); only a bare {"name":"Jo"} is a name with no entity behind it.
                 present(o, "name")
+                    && !present(o, "@type")
                     && !(present(o, "@id") || present(o, "url") || present(o, "sameAs"))
             }
             _ => false,
@@ -464,7 +467,10 @@ pub fn author(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
 pub fn entity_ids(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
     let mut no_id = 0;
     let mut relative = 0;
-    for m in doc.nodes.iter().filter(|m| graph::is_entity(m)) {
+    // `doc.top` is the page's own entities: root objects and `@graph` members. A publisher
+    // embedded inside the Article is a helper, not a graph node the page must give an @id to, and
+    // counting `doc.nodes` (which includes nested objects) flagged it as one.
+    for m in doc.top.iter().filter(|m| graph::is_entity(m)) {
         match text(m, "@id") {
             None => no_id += 1,
             Some(id) if !graph::is_absolute(id) => relative += 1,

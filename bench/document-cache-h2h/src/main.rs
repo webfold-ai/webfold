@@ -229,6 +229,19 @@ fn measure_baseline(ext: &str, bytes: &[u8], warmup: usize, samples: usize) -> R
     })
 }
 
+/// The cache's numeric slot key. Webfold's DocumentCache keys entries by a u64 identity
+/// (a hit also requires equal source bytes and format), so a stable content hash of the
+/// document gives each document its own slot and makes the warm rounds hit it.
+fn identity(bytes: &[u8]) -> u64 {
+    // FNV-1a, 64-bit: no dependency, stable across runs.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
 fn measure_cached(
     ext: &str,
     bytes: &[u8],
@@ -243,7 +256,7 @@ fn measure_cached(
         let mut cache = webfold::document::DocumentCache::new();
         let mut sink = BufWriter::new(Vec::with_capacity(64 * 1024));
         let start = Instant::now();
-        cache.convert(ext, black_box(bytes), &mut sink)?;
+        cache.convert(identity(bytes), ext, black_box(bytes), &mut sink)?;
         let elapsed = start.elapsed().as_secs_f64() * 1e6;
         if _round >= warmup {
             cold_samples.push(elapsed);
@@ -263,14 +276,14 @@ fn measure_cached(
         let mut cache = webfold::document::DocumentCache::new();
         // Prime: one cold lift, not measured.
         let mut prime_sink = BufWriter::new(Vec::with_capacity(64 * 1024));
-        cache.convert(ext, black_box(bytes), &mut prime_sink)?;
+        cache.convert(identity(bytes), ext, black_box(bytes), &mut prime_sink)?;
         let pre_hits = cache.hits();
         let pre_misses = cache.misses();
         // Warm: iterations-1 cache hits.
         let mut sink = BufWriter::new(Vec::with_capacity(64 * 1024));
         let start = Instant::now();
         for _ in 0..iterations.saturating_sub(1) {
-            cache.convert(ext, black_box(bytes), &mut sink)?;
+            cache.convert(identity(bytes), ext, black_box(bytes), &mut sink)?;
         }
         let elapsed = start.elapsed().as_secs_f64() * 1e6 / iterations.saturating_sub(1).max(1) as f64;
         if _round >= warmup {

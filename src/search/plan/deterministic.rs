@@ -84,7 +84,12 @@ impl DeterministicPlanner {
     }
 
     /// The concepts of `question`, by this planner's extractor.
-    fn concepts(&self, question: &str, lang: PlanLang, spans: &[super::protect::ProtectedSpan]) -> Vec<Concept> {
+    fn concepts(
+        &self,
+        question: &str,
+        lang: PlanLang,
+        spans: &[super::protect::ProtectedSpan],
+    ) -> Vec<Concept> {
         match self.extractor {
             Extractor::Rake => rake::concepts(question, lang, spans),
             Extractor::Linguistic => chunk::concepts(question, lang, spans),
@@ -120,10 +125,7 @@ impl DeterministicPlanner {
 }
 
 /// The protected spans as concepts, and nothing else.
-fn stopword_concepts(
-    lang: PlanLang,
-    spans: &[super::protect::ProtectedSpan],
-) -> Vec<Concept> {
+fn stopword_concepts(lang: PlanLang, spans: &[super::protect::ProtectedSpan]) -> Vec<Concept> {
     let _ = lang;
     let dict = AliasDict::v1();
     let mut out: Vec<Concept> = Vec::new();
@@ -269,11 +271,7 @@ impl Planner for DeterministicPlanner {
             trace.push(TraceStep::Compiled {
                 search: search.id,
                 backend: "arxiv".to_owned(),
-                text: format!(
-                    "{} concept(s) at {:?}",
-                    search.concepts.len(),
-                    search.relax
-                ),
+                text: format!("{} concept(s) at {:?}", search.concepts.len(), search.relax),
             });
         }
 
@@ -307,7 +305,11 @@ fn ladder(concepts: &[Concept], budget: usize, max_results: u16) -> Vec<PlannedS
         return Vec::new();
     }
     let anchor = concepts.iter().find(|c| c.protected).map(|c| c.id);
-    let required: Vec<u8> = concepts.iter().filter(|c| c.required).map(|c| c.id).collect();
+    let required: Vec<u8> = concepts
+        .iter()
+        .filter(|c| c.required)
+        .map(|c| c.id)
+        .collect();
     let all: Vec<u8> = concepts.iter().map(|c| c.id).collect();
     // The optional concepts, the best one first.
     let mut optional: Vec<u8> = concepts
@@ -323,9 +325,7 @@ fn ladder(concepts: &[Concept], budget: usize, max_results: u16) -> Vec<PlannedS
                 .map(|c| c.weight)
                 .unwrap_or(0.0)
         };
-        weight_of(b)
-            .total_cmp(&weight_of(a))
-            .then_with(|| a.cmp(b))
+        weight_of(b).total_cmp(&weight_of(a)).then_with(|| a.cmp(b))
     });
 
     // The rungs are the **kinds** of relaxation, not one step at a time. Dropping one
@@ -353,7 +353,8 @@ fn ladder(concepts: &[Concept], budget: usize, max_results: u16) -> Vec<PlannedS
     // No empty rung: a query with no terms is not a query.
     rungs.retain(|(concepts, _)| !concepts.is_empty());
     rungs.truncate(budget);
-    rungs.into_iter()
+    rungs
+        .into_iter()
         .enumerate()
         .map(|(index, (concepts, relax))| PlannedSearch {
             id: index as u8,
@@ -387,12 +388,14 @@ mod tests {
         request.budget = 4;
         let plan = planner.plan(&request).expect("a plan");
         for search in &plan.searches {
-            assert!(!search.concepts.is_empty(), "a rung with no terms is not a query");
+            assert!(
+                !search.concepts.is_empty(),
+                "a rung with no terms is not a query"
+            );
         }
         // And every rung compiles.
         for search in &plan.searches {
-            let compiled = crate::search::plan::compile::ArxivCompiler
-                .compile(&plan, search);
+            let compiled = crate::search::plan::compile::ArxivCompiler.compile(&plan, search);
             assert!(compiled.is_ok(), "{search:?}: {compiled:?}");
         }
     }
@@ -421,7 +424,10 @@ mod tests {
             .searches
             .iter()
             .any(|s| s.concepts.len() == 1 && s.concepts[0] == anchor);
-        assert!(has_anchor_rung, "the anchor rung must be inside the budget: {relaxes:?}");
+        assert!(
+            has_anchor_rung,
+            "the anchor rung must be inside the budget: {relaxes:?}"
+        );
         assert!(relaxes.len() <= 4, "the budget is the cap: {relaxes:?}");
         // And the rungs relax in order.
         let rank = |r: Relax| match r {
@@ -432,13 +438,15 @@ mod tests {
             Relax::AnyOf => 4,
         };
         for pair in relaxes.windows(2) {
-            assert!(rank(pair[1]) >= rank(pair[0]), "the ladder tightened: {relaxes:?}");
+            assert!(
+                rank(pair[1]) >= rank(pair[0]),
+                "the ladder tightened: {relaxes:?}"
+            );
         }
     }
 
-
     use super::*;
-    use crate::search::plan::types::{FilterSource, Lang};
+    use crate::search::plan::types::FilterSource;
 
     fn request(question: &str) -> PlanRequest {
         PlanRequest::new(question)
@@ -447,8 +455,16 @@ mod tests {
     #[test]
     fn the_same_question_gives_the_same_plan() {
         let planner = DeterministicPlanner::rake();
-        let first = planner.plan(&request("Which paper improves upon GRPO by decoupling normalization?")).expect("plan");
-        let second = planner.plan(&request("Which paper improves upon GRPO by decoupling normalization?")).expect("plan");
+        let first = planner
+            .plan(&request(
+                "Which paper improves upon GRPO by decoupling normalization?",
+            ))
+            .expect("plan");
+        let second = planner
+            .plan(&request(
+                "Which paper improves upon GRPO by decoupling normalization?",
+            ))
+            .expect("plan");
         assert_eq!(first, second);
     }
 
@@ -485,7 +501,10 @@ mod tests {
         let mut req = request("Which paper from Nvidia improves upon GRPO by decoupling the normalization of individual reward components?");
         req.budget = 2;
         let plan = planner.plan(&req).expect("plan");
-        assert!(plan.searches.len() <= 2, "the ladder was longer than the budget");
+        assert!(
+            plan.searches.len() <= 2,
+            "the ladder was longer than the budget"
+        );
     }
 
     #[test]
@@ -501,7 +520,9 @@ mod tests {
     fn a_filter_from_a_flag_is_carried() {
         let planner = DeterministicPlanner::rake();
         let mut req = request("Which paper from Nvidia improves upon GRPO?");
-        req.filters.categories.push(("cs.LG".to_owned(), FilterSource::Flag));
+        req.filters
+            .categories
+            .push(("cs.LG".to_owned(), FilterSource::Flag));
         let plan = planner.plan(&req).expect("plan");
         assert_eq!(plan.filters.categories.len(), 1);
         assert_eq!(plan.filters.categories[0].1, FilterSource::Flag);
@@ -510,7 +531,9 @@ mod tests {
     #[test]
     fn the_plan_records_its_policy_version_and_its_planner() {
         let planner = DeterministicPlanner::rake();
-        let plan = planner.plan(&request("Which paper improves upon GRPO?")).expect("plan");
+        let plan = planner
+            .plan(&request("Which paper improves upon GRPO?"))
+            .expect("plan");
         assert_eq!(plan.policy_version, POLICY_VERSION);
         assert_eq!(plan.planner, PlannerId::Rake);
     }
@@ -524,8 +547,12 @@ mod tests {
     #[test]
     fn the_three_extractors_differ_only_in_their_concepts() {
         let q = "Which paper from Nvidia improves upon GRPO by decoupling the normalization of individual reward components?";
-        let rake_plan = DeterministicPlanner::rake().plan(&request(q)).expect("plan");
-        let chunk_plan = DeterministicPlanner::linguistic().plan(&request(q)).expect("plan");
+        let rake_plan = DeterministicPlanner::rake()
+            .plan(&request(q))
+            .expect("plan");
+        let chunk_plan = DeterministicPlanner::linguistic()
+            .plan(&request(q))
+            .expect("plan");
         assert_ne!(rake_plan.concepts, chunk_plan.concepts);
         assert_eq!(rake_plan.kind, chunk_plan.kind);
     }
@@ -533,7 +560,9 @@ mod tests {
     #[test]
     fn a_non_english_question_still_plans() {
         let planner = DeterministicPlanner::rake();
-        let plan = planner.plan(&request("Welche Papiere nutzen GRPO?")).expect("plan");
+        let plan = planner
+            .plan(&request("Welche Papiere nutzen GRPO?"))
+            .expect("plan");
         assert!(!plan.searches.is_empty());
     }
 }
