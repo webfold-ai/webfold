@@ -13,3 +13,8 @@ sha2 = "0.10"
 opt-level = 3
 lto = "thin"
 codegen-units = 1
+
+# Standalone workspace: this crate pins a webfold revision and keeps its own lockfile
+# (see the root Cargo.toml comment). Without this table cargo walks up, finds the root
+# workspace, and refuses to build the crate at all.
+[workspace]

@@ -771,6 +771,8 @@ fn end_to_end_run_scores_the_audits_and_names_the_errors() {
     let lhr = crate::lighthouse::run(&inputs, 0, &[], &mobile());
     let mut errors: Vec<String> = Vec::new();
     let mut scored = 0usize;
+    let mut by_design: Vec<String> = Vec::new();
+    let mut unscored: Vec<String> = Vec::new();
     for audit in &lhr.audits {
         match audit.score_display_mode {
             crate::lighthouse::ScoreDisplayMode::Error => errors.push(format!(
@@ -780,17 +782,45 @@ fn end_to_end_run_scores_the_audits_and_names_the_errors() {
             )),
             crate::lighthouse::ScoreDisplayMode::NotApplicable => scored += 1,
             _ if audit.score.is_some() => scored += 1,
-            _ => {}
+            // Manual and Informative audits carry no score by definition - Lighthouse expects a
+            // human to check the manual ones and only reports information for the informative ones -
+            // so they are counted, not ignored. They are also why the scored floor moved from 143
+            // (which counted four of them as not-applicable) to 136.
+            crate::lighthouse::ScoreDisplayMode::Manual
+            | crate::lighthouse::ScoreDisplayMode::Informative => {
+                by_design.push(audit.id.to_string())
+            }
+            _ => unscored.push(format!("{}({:?})", audit.id, audit.score_display_mode)),
         }
     }
     println!("scored or not applicable: {scored} of {}", lhr.audits.len());
+    println!(
+        "Unscored by design (Manual/Informative, {}): {}",
+        by_design.len(),
+        by_design.join(", ")
+    );
+    println!(
+        "Unscored with no display mode ({}): {}",
+        unscored.len(),
+        unscored.join(", ")
+    );
     println!("Error audits ({}):", errors.len());
     for e in &errors {
         println!("  {e}");
     }
-    // 146 reached when this was raised; the floor is that count minus 3.
     assert!(
-        scored >= 143,
+        unscored.is_empty(),
+        "audits fell through the tally with no score, mode or error: {unscored:?}"
+    );
+    assert_eq!(
+        scored + by_design.len() + errors.len(),
+        lhr.audits.len(),
+        "every audit is scored, not applicable, unscored by design, or an error"
+    );
+    // 146 reached when this was raised, counting four Manual audits as not-applicable; the floor is
+    // that count minus the ten audits that are Manual or Informative by design.
+    assert!(
+        scored >= 136,
         "only {scored} audits scored or not applicable"
     );
     assert!(lhr.runtime_error.is_none(), "{:?}", lhr.runtime_error);

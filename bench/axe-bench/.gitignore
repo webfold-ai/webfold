@@ -1,7 +1,6 @@
-# The generated fixtures, the npm tool (axe-core + puppeteer) and the raw run output are not
-# committed; the summary and the report are. Same rule as bench/lighthouse-bench.
-.tools/
+# The generated fixtures and the tools are not committed.
 fixtures/
+.tools/
+# The raw output of each run; the summary and the report are.
 results/*/raw/
 __pycache__/
-*.pyc

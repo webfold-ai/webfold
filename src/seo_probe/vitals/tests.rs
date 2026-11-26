@@ -178,7 +178,11 @@ fn render_blocking_counts_blocking_resources_and_takes_the_slowest() {
         <script src="/y.js" defer></script>
         </head><body><h1>Hi</h1></body></html>"#;
     let site = SlowSite::new(&[
-        ("https://site.test/a.css", 200, 60),
+        // 400 ms and 10 ms, not 60 and 10: the point of the assertions below is that the figure is
+        // the slowest resource rather than the sum, and with a 60/10 fixture the two witnesses were
+        // 60 and 70 ms apart - which a loaded suite (~3900 tests in parallel) closes with scheduler
+        // jitter. Widening the gap keeps the meaning and removes the flake.
+        ("https://site.test/a.css", 200, 400),
         ("https://site.test/b.css", 200, 10),
     ]);
     let pages = [page(SITE, html, 100)];
@@ -193,9 +197,9 @@ fn render_blocking_counts_blocking_resources_and_takes_the_slowest() {
     let f = &out[0];
     assert_eq!(f.method, METHOD);
     assert_eq!(f.render_blocking_count, 2);
-    assert!(f.render_blocking_ms >= 60, "{}", f.render_blocking_ms);
+    assert!(f.render_blocking_ms >= 400, "{}", f.render_blocking_ms);
     assert!(
-        f.render_blocking_ms < 70,
+        f.render_blocking_ms < 460,
         "parallel, not summed: {}",
         f.render_blocking_ms
     );

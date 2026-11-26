@@ -212,7 +212,7 @@ fn max_potential_fid_estimate(graph: &Graph, full: &Run, fcp: Est) -> Est {
 
 /// Speed Index from visual progress: the area above the progress curve, which starts at 0 at time
 /// zero and is joined linearly between samples.
-fn observed_speed_index(points: &[(f64, f64)]) -> Option<f64> {
+pub(crate) fn observed_speed_index(points: &[(f64, f64)]) -> Option<f64> {
     let mut samples: Vec<(f64, f64)> = points
         .iter()
         .filter(|(t, v)| t.is_finite() && v.is_finite())
@@ -471,13 +471,11 @@ pub(super) fn compute(
                 &mut errors,
             )
         }
-        (None, _) => {
-            errors.push(
-                "Largest Contentful Paint: no LCP time was observed, so the simulation has no cutoff"
-                    .to_string(),
-            );
-            None
-        }
+        // No LCP observation is a partial result, not a simulation failure: FCP, Speed Index and the
+        // network metrics above stand on their own, and only LCP (and TTI, which is timed from it)
+        // are absent. Missing FCP is different - without it the simulation has no cutoff at all -
+        // and that one still reports an error.
+        (None, _) => None,
         (Some(_), None) => None,
     };
     metrics.largest_contentful_paint = lcp.map(|e| e.value());
