@@ -242,14 +242,9 @@ fn check_color_contrast_enhanced(cx: &AxeCx<'_>) -> Outcome {
     let mut violations = Vec::new();
     let mut unknown = Vec::new();
     for el in candidates {
-        if let Some(why) = widget_text_undecided(&view, el) {
-            unknown.push(node(
-                doc,
-                el,
-                &format!("The contrast cannot be decided because {why}."),
-            ));
-            continue;
-        }
+        // The AAA rule reads the same colours this way, and axe's enhanced check decides these
+        // pages (it only asks about the band between its own two thresholds), so the widget
+        // question is the plain rule's alone.
         match resolve(&view, el) {
             Resolved::Unknown(why) => unknown.push(node(
                 doc,

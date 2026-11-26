@@ -8,18 +8,6 @@ use crate::a11y::is_focusable;
 use crate::lighthouse::axe::{AxeCx, Outcome};
 use std::collections::{HashMap, HashSet};
 
-/// Attributes whose value is one or more element ids.
-const ID_REF_ATTRS: &[&str] = &[
-    "aria-activedescendant",
-    "aria-controls",
-    "aria-describedby",
-    "aria-details",
-    "aria-errormessage",
-    "aria-flowto",
-    "aria-labelledby",
-    "aria-owns",
-];
-
 /// `aria-hidden-body`: the body must not be hidden from assistive technology.
 pub(crate) fn hidden_body(cx: &AxeCx<'_>) -> Outcome {
     let mut t = Tally::default();
@@ -86,10 +74,11 @@ fn focusable_in_tab_order(doc: &crate::dom::Document, names: &Names<'_>, el: usi
 }
 
 /// `duplicate-id-aria`: an id that ARIA refers to must be unique, or the reference resolves to
-/// the wrong element. axe applies the rule only to elements some `aria-*` attribute refers to
-/// (its `matches`), and it reports the duplicated id as a *review* (`reviewOnFail`): which of two
-/// elements that share an id a screen reader ends up reading the label from is a human's call.
-/// One node per id, as axe's `after` keeps only the first element of each duplicated id.
+/// the wrong element. axe applies the rule only to elements some `aria-*` attribute (an `idref` or
+/// `idrefs` one) or a `<label>`'s `for` refers to — its `matches` is `isAccessibleRef` — and it
+/// reports the duplicated id as a *review* (`reviewOnFail`): which of two elements that share an id
+/// a screen reader ends up reading the label from is a human's call. One node per id, as axe's
+/// `after` keeps only the first element of each duplicated id.
 pub(crate) fn duplicate_id_aria(cx: &AxeCx<'_>) -> Outcome {
     let mut referenced: HashSet<String> = HashSet::new();
     let mut bearers: HashMap<String, Vec<usize>> = HashMap::new();
@@ -98,9 +87,19 @@ pub(crate) fn duplicate_id_aria(cx: &AxeCx<'_>) -> Outcome {
         let Some(e) = cx.doc.elements.get(*el) else {
             continue;
         };
-        for attr in ID_REF_ATTRS {
-            if let Some(v) = e.attr(attr) {
+        for spec in super::roles::ATTRS.iter().filter(|a| {
+            matches!(
+                a.kind,
+                super::roles::ValueKind::IdRef | super::roles::ValueKind::IdRefs
+            )
+        }) {
+            if let Some(v) = e.attr(spec.name) {
                 referenced.extend(v.split_whitespace().map(str::to_string));
+            }
+        }
+        if tag(cx.doc, *el) == "label" {
+            if let Some(id) = e.attr("for").map(str::trim).filter(|s| !s.is_empty()) {
+                referenced.insert(id.to_string());
             }
         }
         if let Some(id) = e.attr("id").map(str::trim).filter(|s| !s.is_empty()) {
