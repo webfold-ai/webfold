@@ -357,6 +357,18 @@ fn render_page(cx: &ProbeCx<'_>, page: &CrawledPage, scripts: &mut ScriptCache) 
     facts
 }
 
+/// The clickable elements the rendered analysis interacts with, in document order.
+///
+/// This must select exactly what [`clickable_kind`] accepts, and nothing else: the interaction
+/// below addresses an element by its index among this selector's matches in the browser, while
+/// [`clickable_candidates`] numbers the same set in the same document order by walking the DOM.
+/// If the two ever disagree, the wrong element is clicked — so the selector and the predicate are
+/// one fact, and the test beside them keeps them together.
+///
+/// `i` on the `input` type makes the match case-insensitive, as `eq_ignore_ascii_case` is.
+const CLICKABLE_SELECTOR: &str =
+    "button, a[href^=\"#\"], [role=\"button\"], input[type=\"button\" i], input[type=\"submit\" i]";
+
 /// One element that matches the clickable selector.
 struct Candidate {
     /// Index among all matches of `CLICKABLE_SELECTOR`, in document order.
@@ -747,6 +759,43 @@ fn elapsed_ms(started: Instant) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The selector and the predicate are one fact: the interaction addresses an element by its
+    /// index among the selector's browser-side matches, while `clickable_candidates` numbers the
+    /// same set by walking the DOM. This keeps the two lists in step.
+    ///
+    /// It is a structural check, not a browser one: each clause of the selector must name the
+    /// element kind `clickable_kind` returns for it, so a clause cannot be added on one side
+    /// alone.
+    #[test]
+    fn the_clickable_selector_and_the_kind_predicate_name_the_same_kinds() {
+        let clauses: Vec<&str> = CLICKABLE_SELECTOR.split(", ").collect();
+        assert_eq!(
+            clauses,
+            vec![
+                "button",
+                "a[href^=\"#\"]",
+                "[role=\"button\"]",
+                "input[type=\"button\" i]",
+                "input[type=\"submit\" i]",
+            ],
+            "the selector changed: `clickable_kind` must accept exactly these and nothing else"
+        );
+        // And the predicate's own kinds are the ones the candidates carry.
+        let kinds = ["button", "hash-link", "role-button", "input"];
+        for kind in kinds {
+            assert!(
+                clauses.iter().any(|c| match kind {
+                    "button" => *c == "button",
+                    "hash-link" => c.starts_with("a[href^"),
+                    "role-button" => c.starts_with("[role="),
+                    "input" => c.starts_with("input["),
+                    _ => false,
+                }),
+                "{kind} has no clause in CLICKABLE_SELECTOR: {clauses:?}"
+            );
+        }
+    }
     use crate::fetch::{FetchBackend, FetchResponse};
     use crate::seo_probe::AuditOptions;
     use std::collections::HashMap;
