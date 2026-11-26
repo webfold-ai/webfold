@@ -3,10 +3,12 @@
 //! parse, is undecided rather than passed.
 
 use crate::a11y::contrast_ratio;
-use crate::css::{parse_css_color, selector::natively_disabled, ComputedStyle, Rgba};
+use crate::css::{
+    parse_css_color, parse_length_px, selector::natively_disabled, ComputedStyle, Rgba,
+};
 use crate::layout::Color;
 use crate::lighthouse::axe::structure::util::{
-    has_own_text, node, parent_of, tag_of, text_of, undecided, verdict, View,
+    has_attr, has_own_text, node, parent_of, tag_of, text_of, undecided, verdict, View,
 };
 use crate::lighthouse::axe::{AxeCx, Outcome, RuleDef};
 
@@ -127,6 +129,43 @@ fn text_candidates(view: &View<'_>) -> Vec<usize> {
     })
 }
 
+/// The user-agent widgets whose interior neither the cascade nor webfold's layout describes.
+const UA_WIDGETS: &[&str] = &["button", "input", "select", "textarea", "meter", "progress"];
+
+/// Why the colours behind this element's text cannot be decided, when they cannot.
+///
+/// axe decides the background behind a text from the *painted* text rectangles: the element that
+/// paints the background must fully encompass them (its `elmPartiallyObscured` and `bgOverlap`
+/// reviews). webfold's rules are given one box per element and no text rectangles, and two kinds
+/// of element lay their text out in a way the cascade does not describe: a form control sizes and
+/// places its content in the browser's own control layout, and a closed `details` keeps its
+/// content in a slot. When the author sized the control, or the `details` is closed, the box the
+/// text is painted in may not be the box webfold computed, so the colour the cascade resolves may
+/// not be the colour behind the text. That is the fact webfold cannot compute, and the rule says
+/// so instead of passing.
+fn widget_text_undecided(view: &View<'_>, el: usize) -> Option<&'static str> {
+    let doc = view.doc;
+    let tag = tag_of(doc, el);
+    if tag == "details" && !has_attr(doc, el, "open") {
+        return Some(
+            "the browser keeps a closed details element's content in a slot that webfold's cascade does not model, so the box painted behind this text cannot be determined",
+        );
+    }
+    if !UA_WIDGETS.contains(&tag.as_str()) {
+        return None;
+    }
+    // An auto-sized control grows to its text; one the author sized may not fit it.
+    let style = view.style(el);
+    let sized = ["width", "height"].iter().any(|prop| {
+        style
+            .get(prop)
+            .is_some_and(|v| parse_length_px(v.trim(), 16.0).is_some())
+    });
+    sized.then_some(
+        "webfold's layout does not model the interior of a form control, so a control the author sized may paint its text outside the box webfold computed, and the colour behind the text cannot be determined",
+    )
+}
+
 fn check_color_contrast(cx: &AxeCx<'_>) -> Outcome {
     let view = View::new(cx);
     let doc = cx.doc;
@@ -137,6 +176,14 @@ fn check_color_contrast(cx: &AxeCx<'_>) -> Outcome {
     let mut violations = Vec::new();
     let mut unknown = Vec::new();
     for el in candidates {
+        if let Some(why) = widget_text_undecided(&view, el) {
+            unknown.push(node(
+                doc,
+                el,
+                &format!("The contrast cannot be decided because {why}."),
+            ));
+            continue;
+        }
         match resolve(&view, el) {
             Resolved::Unknown(why) => unknown.push(node(
                 doc,
@@ -195,6 +242,14 @@ fn check_color_contrast_enhanced(cx: &AxeCx<'_>) -> Outcome {
     let mut violations = Vec::new();
     let mut unknown = Vec::new();
     for el in candidates {
+        if let Some(why) = widget_text_undecided(&view, el) {
+            unknown.push(node(
+                doc,
+                el,
+                &format!("The contrast cannot be decided because {why}."),
+            ));
+            continue;
+        }
         match resolve(&view, el) {
             Resolved::Unknown(why) => unknown.push(node(
                 doc,

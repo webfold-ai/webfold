@@ -6,8 +6,8 @@
 //! in the pass list. webfold does the same, and says why.
 
 use crate::lighthouse::axe::structure::util::{
-    all_elements, attr_nonblank, has_text, is_visual_content, node, parent_of, tag_of, undecided,
-    View,
+    all_elements, attr_nonblank, has_attr, has_text, is_visual_content, node, parent_of, tag_of,
+    undecided, View,
 };
 use crate::lighthouse::axe::{AxeCx, Outcome, RuleDef};
 
@@ -34,6 +34,16 @@ fn has_content(view: &View<'_>, el: usize) -> bool {
         || attr_nonblank(doc, el, "aria-label").is_some()
 }
 
+/// Chromium's user-agent stylesheet hides an `<audio>` that offers no controls
+/// (`audio:not([controls]) { display: none }`). webfold's own user-agent stylesheet
+/// (`css::UA_CSS`) does not carry that rule yet, so the fact is read here; the request to move it
+/// into the stylesheet is in this task's report. Until then an `<audio>` without `controls` is
+/// hidden from the screen, and the content inside it — and the poster-less player itself — is
+/// exactly what axe could not analyse.
+fn ua_hides_audio(doc: &crate::dom::Document, el: usize) -> bool {
+    tag_of(doc, el) == "audio" && !has_attr(doc, el, "controls")
+}
+
 /// `hidden-content`: the content CSS hides was never analysed, so it is reported for review.
 fn check_hidden_content(cx: &AxeCx<'_>) -> Outcome {
     let view = View::new(cx);
@@ -44,7 +54,7 @@ fn check_hidden_content(cx: &AxeCx<'_>) -> Outcome {
             continue;
         }
         let style = view.style(el);
-        let hidden_by_display = style.display_none();
+        let hidden_by_display = style.display_none() || ua_hides_audio(doc, el);
         let hidden_by_visibility = style.visibility_hidden()
             && !parent_of(doc, el)
                 .map(|p| view.style(p).visibility_hidden())

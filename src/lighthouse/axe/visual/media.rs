@@ -4,7 +4,7 @@
 use crate::dom::Document;
 use crate::lighthouse::axe::structure::util::{
     all_elements, attr, element_children, has_attr, is_ancestor_or_descendant, node, tag_of,
-    undecided, verdict,
+    undecided,
 };
 use crate::lighthouse::axe::{AxeCx, Outcome, RuleDef};
 
@@ -86,9 +86,10 @@ fn has_captions_track(doc: &Document, media: usize) -> bool {
 /// The facts the rule reads are the `autoplay`, `muted`, `paused`, `loop`, `controls` and `src`
 /// attributes and the `<source>` children of the media element. Two of them webfold cannot read:
 /// the media's *duration* (axe preloads the media to learn it) and whether the media is actually
-/// playing. So an autoplaying media element that does not loop is a review — the duration that
-/// decides the rule is a fact webfold cannot compute — and an autoplaying, looping media element
-/// without a control to stop it is a violation, as axe reports it.
+/// playing. And axe's own rule declares `reviewOnFail`, so even the case it does decide — a looping
+/// media element with no control to stop or mute it — is reported as a review, never as a
+/// violation: the rule asks a human to confirm that audio plays. So every node this rule reports
+/// is undecided.
 fn check_no_autoplay_audio(cx: &AxeCx<'_>) -> Outcome {
     let doc = cx.doc;
     let candidates: Vec<usize> = all_elements(doc)
@@ -100,7 +101,6 @@ fn check_no_autoplay_audio(cx: &AxeCx<'_>) -> Outcome {
     if candidates.is_empty() {
         return Outcome::NotApplicable;
     }
-    let mut violations = Vec::new();
     let mut reviews = Vec::new();
     let mut evaluated = 0usize;
     for el in candidates {
@@ -116,10 +116,10 @@ fn check_no_autoplay_audio(cx: &AxeCx<'_>) -> Outcome {
         if has_attr(doc, el, "loop") {
             // With `loop` the playable duration does not matter: the element must have controls.
             if !has_attr(doc, el, "controls") {
-                violations.push(node(
+                reviews.push(node(
                     doc,
                     el,
-                    "The media plays automatically, loops, and has no control to stop or mute it.",
+                    "The media plays automatically, loops, and has no control to stop or mute it; axe reports this failing check for review rather than as a violation, because whether audible media actually plays needs a human.",
                 ));
             }
             continue;
@@ -133,11 +133,7 @@ fn check_no_autoplay_audio(cx: &AxeCx<'_>) -> Outcome {
     if evaluated == 0 {
         return Outcome::NotApplicable;
     }
-    if !violations.is_empty() {
-        verdict(violations)
-    } else {
-        undecided(reviews)
-    }
+    undecided(reviews)
 }
 
 /// Does the media element have a source to play?

@@ -211,6 +211,31 @@ fn color_contrast_not_applicable_without_text() {
     assert_not_applicable("color-contrast", r#"<img src="a.png" alt="">"#);
 }
 
+#[test]
+fn color_contrast_undecided_for_a_closed_details() {
+    // axe asks for a review here: the painted text rectangles of a closed `details` sit in a slot
+    // the cascade does not describe (`bgOverlap`). webfold's layout exposes no text rectangles.
+    assert_incomplete(
+        "color-contrast",
+        r#"<details><summary></summary>Details</details>"#,
+    );
+}
+
+#[test]
+fn color_contrast_undecided_for_a_form_control_the_author_sized() {
+    // axe asks for a review here too (`elmPartiallyObscured`): the control's text is laid out by
+    // the browser's control layout, which webfold does not model.
+    assert_incomplete(
+        "color-contrast",
+        r#"<button style="width:40px;height:40px">Press</button>"#,
+    );
+}
+
+#[test]
+fn color_contrast_decides_a_form_control_without_an_author_size() {
+    assert_pass("color-contrast", r#"<button>Press</button>"#);
+}
+
 // ── link-in-text-block ──────────────────────────────────────────────────────────────────
 
 #[test]
@@ -283,6 +308,40 @@ fn target_size_undecided_without_layout() {
 #[test]
 fn target_size_not_applicable_without_widgets() {
     let o = run_with("target-size", "<p>text</p>", "", &[("x", 0, 0, 1, 1)]);
+    assert!(matches!(o, Outcome::NotApplicable), "got {o:?}");
+}
+
+#[test]
+fn target_size_counts_a_widget_nested_in_another_widget() {
+    // axe asks `isSeparateTarget`, not `is it related`: a link inside a button is a target of its
+    // own, and each is below the minimum with the other inside its spacing circle.
+    let html = r##"<button id="outer">Press <a id="inner" href="#">a link</a></button>"##;
+    let o = run_with(
+        "target-size",
+        html,
+        "",
+        &[("outer", 0, 0, 80, 21), ("inner", 34, 2, 44, 17)],
+    );
+    match &o {
+        Outcome::Violation(nodes) => assert_eq!(nodes.len(), 2, "{nodes:?}"),
+        other => panic!("got {other:?}"),
+    }
+}
+
+#[test]
+fn target_size_skips_a_widget_with_text_beside_it() {
+    // axe's `isInTextBlock` does not count the text inside a widget, but it does count a label's
+    // text: an input with a label next to it is not a target of its own.
+    let html = r#"<label for="q">Search</label><input id="q" type="text">"#;
+    let o = run_with("target-size", html, "", &[("q", 0, 0, 120, 18)]);
+    assert!(matches!(o, Outcome::NotApplicable), "got {o:?}");
+}
+
+#[test]
+fn target_size_skips_a_widget_kept_out_of_the_tab_order_inside_one() {
+    // axe: "skip nested widgets with tabindex=-1".
+    let html = r##"<button>Press <a id="inner" href="#" tabindex="-1">a link</a></button>"##;
+    let o = run_with("target-size", html, "", &[("inner", 34, 2, 44, 17)]);
     assert!(matches!(o, Outcome::NotApplicable), "got {o:?}");
 }
 
@@ -380,17 +439,20 @@ rule_cases! {
         na = r#"<img src="a.png" alt="">"#;
 
     // A media query that asks about the orientation must not turn the content by a quarter turn.
+    // The stylesheet is the document's own `<style>` block, because that is where the rule reads
+    // the media conditions from (the cascade sheet the other rules read has them resolved away).
     // The undecided case is a rotation webfold cannot read.
     css_orientation_lock: "css-orientation-lock",
         kind = violation,
-        fail = "<p>x</p>", nodes = 1,
-        css = "@media (orientation: landscape) { body { transform: rotate(90deg); } }",
+        fail = "<style>@media (orientation: landscape) { body { transform: rotate(90deg); } }</style><p>x</p>",
+        nodes = 1,
+        css = "",
         boxes = [],
-        undecided = "<p>x</p>",
-        undecided_css = "@media (orientation: portrait) { body { transform: rotate(var(--angle)); } }",
+        undecided = "<style>@media (orientation: portrait) { body { transform: rotate(var(--angle)); } }</style><p>x</p>",
+        undecided_css = "",
         undecided_boxes = [],
-        pass = "<p>x</p>",
-        pass_css = "@media (min-width: 600px) { body { color: red; } }",
+        pass = "<style>@media (min-width: 600px) { body { color: red; } }</style><p>x</p>",
+        pass_css = "",
         na = "-";
 
     // The obsolete `<marquee>` element, when it is on the screen.
@@ -406,10 +468,11 @@ rule_cases! {
         pass_css = "",
         na = "<p>x</p>";
 
-    // A media element that plays itself. The duration of the media is a fact webfold cannot
-    // read, so only the looping media without a control is a violation.
+    // A media element that plays itself. axe's rule declares `reviewOnFail`, so even the case it
+    // decides — a looping media with no control — is a review and never a violation: whether the
+    // audio is audible is a human's call.
     no_autoplay_audio: "no-autoplay-audio",
-        kind = violation,
+        kind = review,
         fail = r#"<audio src="a.mp3" autoplay loop></audio>"#, nodes = 1,
         css = "",
         boxes = [],

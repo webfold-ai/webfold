@@ -1,7 +1,9 @@
 //! Rule `css-orientation-lock`: a media query must not lock the display orientation.
 
-use crate::css::{MediaFeatures, MediaQueryList};
-use crate::lighthouse::axe::structure::util::{html_element, node, undecided, verdict};
+use crate::css::{collect_stylesheet, MediaFeatures, MediaQueryList};
+use crate::lighthouse::axe::structure::util::{
+    all_elements, attr, html_element, node, tag_of, undecided, verdict,
+};
 use crate::lighthouse::axe::{AxeCx, Outcome, RuleDef};
 
 pub(super) const CSS_ORIENTATION_LOCK: RuleDef = RuleDef {
@@ -32,26 +34,35 @@ enum Rotation {
 
 /// Rule `css-orientation-lock`.
 ///
-/// The facts the rule reads are the media queries of the stylesheet and the rotation the rules
-/// inside them apply. axe reads them out of the CSSOM; webfold reads them out of its own parsed
-/// stylesheet. Two of them webfold cannot always read: the rotation of a transform written with a
-/// variable or a function (`rotate(var(--angle))`), and the stylesheets webfold was never given —
-/// so a page whose stylesheet holds no rule at all is a review, as it is in axe.
+/// The facts the rule reads are the media queries of the page's stylesheets and the rotation the
+/// rules inside them apply. axe reads them out of the CSSOM, where every `@media` block is still
+/// in place; the sheet the other rules read has had its `@media` blocks resolved for the emulated
+/// orientation (`seo_probe::layoutfacts` flattens them before the cascade), so this rule reads the
+/// document's own `<style>` blocks instead, through `css::collect_stylesheet`, whose rules keep
+/// their `media` list.
+///
+/// Two facts webfold cannot read, and both are reviews:
+///
+/// * a rotation written with a variable or a function (`rotate(var(--angle))`);
+/// * the stylesheets the document only links. `collect_stylesheet` reads the `<style>` blocks; a
+///   `<link rel="stylesheet">` (or an `@import`) is fetched by the audit but its `@media` blocks
+///   are not in the document the rule is given, so whether it locks the orientation is undecided.
 fn check_css_orientation_lock(cx: &AxeCx<'_>) -> Outcome {
     let doc = cx.doc;
     let Some(html) = html_element(doc) else {
         return Outcome::NotApplicable;
     };
-    if cx.sheet.rules.is_empty() {
+    let sheet = collect_stylesheet(doc);
+    if sheet.rules.is_empty() && !has_linked_sheet(doc) {
         return undecided(vec![node(
             doc,
             html,
-            "The page has no stylesheet rule webfold can read, so the media queries that might lock the orientation cannot be judged.",
+            "The page has no stylesheet at all (axe's CSSOM is empty), so no media query can be judged; axe asks for a review here.",
         )]);
     }
     let mut violations = Vec::new();
     let mut reviews = Vec::new();
-    for rule in &cx.sheet.rules {
+    for rule in &sheet.rules {
         if !rule.media.iter().any(orientation_query) {
             continue;
         }
@@ -88,10 +99,30 @@ fn check_css_orientation_lock(cx: &AxeCx<'_>) -> Outcome {
         }
     }
     if !violations.is_empty() {
-        verdict(violations)
-    } else {
-        undecided(reviews)
+        return verdict(violations);
     }
+    if has_linked_sheet(doc) {
+        reviews.push(node(
+            doc,
+            html,
+            "The page's stylesheet is linked, and the media queries of a linked sheet are not in the document this rule is given, so whether it locks the orientation cannot be decided.",
+        ));
+    }
+    undecided(reviews)
+}
+
+/// Does the document link a stylesheet, or import one from inside a `<style>` block? Either way
+/// the stylesheet's own `@media` blocks are a fact the rule cannot read.
+fn has_linked_sheet(doc: &crate::dom::Document) -> bool {
+    all_elements(doc).into_iter().any(|el| {
+        let tag = tag_of(doc, el);
+        (tag == "link"
+            && attr(doc, el, "rel").is_some_and(|rel| {
+                rel.split_whitespace()
+                    .any(|t| t.eq_ignore_ascii_case("stylesheet"))
+            }))
+            || (tag == "style" && doc.inner_text(el).contains("@import"))
+    })
 }
 
 /// The value a declaration in a rule has, if the rule declares it. The last declaration wins, as
@@ -130,17 +161,22 @@ fn orientation_query(query: &MediaQueryList) -> bool {
     query.matches(&square) != query.matches(&flat) && query.matches(&square) != query.matches(&tall)
 }
 
+/// axe's `degreeThreshold` option: a rotation this many degrees away from a quarter turn still
+/// counts as one.
+const DEGREE_THRESHOLD: f64 = 2.0;
+
 /// Does the rotation lock the orientation? A quarter turn does; a half turn — a multiple of 180
-/// degrees — does not, because the content still reads the same way up.
+/// degrees — does not, because the content still reads the same way up. The tolerance is axe's
+/// `degreeThreshold`, so a rotation a degree or two off the quarter turn still counts.
 fn locks_orientation(degrees: f64) -> bool {
     let d = degrees.abs();
     if d == 0.0 {
         return false;
     }
-    if (d - 180.0).rem_euclid(180.0) == 0.0 {
+    if (d - 180.0).rem_euclid(180.0) <= DEGREE_THRESHOLD {
         return false;
     }
-    (d - 90.0).rem_euclid(90.0) == 0.0
+    (d - 90.0).rem_euclid(90.0) <= DEGREE_THRESHOLD
 }
 
 /// The rotation a transform applies, in degrees: the last rotation function in the value, as
