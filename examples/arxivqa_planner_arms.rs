@@ -126,6 +126,7 @@ enum Failure {
 
 impl Failure {
     /// The failure's name, as it appears in the summary.
+    #[allow(dead_code)] // the summary prints the variant; the scorer reads the run files
     fn name(self) -> &'static str {
         match self {
             Failure::RateLimited => "rate_limited",
@@ -249,7 +250,10 @@ struct Slot {
 
 impl Slot {
     fn new(interval: Duration) -> Self {
-        Slot { interval, next_allowed: None }
+        Slot {
+            interval,
+            next_allowed: None,
+        }
     }
 
     /// Blocks until the next request is allowed.
@@ -284,7 +288,12 @@ impl McpClient {
             .map_err(|e| format!("cannot start {binary}: {e}"))?;
         let stdin = child.stdin.take().ok_or("the server has no stdin")?;
         let stdout = child.stdout.take().ok_or("the server has no stdout")?;
-        let mut client = McpClient { child, stdin, stdout: BufReader::new(stdout), next_id: 0 };
+        let mut client = McpClient {
+            child,
+            stdin,
+            stdout: BufReader::new(stdout),
+            next_id: 0,
+        };
         client.request(
             "initialize",
             json!({
@@ -299,7 +308,9 @@ impl McpClient {
 
     fn send(&mut self, payload: &Value) -> Result<(), String> {
         let line = serde_json::to_string(payload).map_err(|e| e.to_string())?;
-        self.stdin.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+        self.stdin
+            .write_all(line.as_bytes())
+            .map_err(|e| e.to_string())?;
         self.stdin.write_all(b"\n").map_err(|e| e.to_string())?;
         self.stdin.flush().map_err(|e| e.to_string())
     }
@@ -315,7 +326,10 @@ impl McpClient {
         self.send(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))?;
         loop {
             let mut line = String::new();
-            let read = self.stdout.read_line(&mut line).map_err(|e| e.to_string())?;
+            let read = self
+                .stdout
+                .read_line(&mut line)
+                .map_err(|e| e.to_string())?;
             if read == 0 {
                 return Err("the server closed the connection".to_owned());
             }
@@ -335,7 +349,10 @@ impl McpClient {
 
     /// The `search` tool: one expression in, the papers it found out.
     fn search(&mut self, expression: &str, n: u16) -> Result<Vec<String>, String> {
-        let result = self.request("tools/call", json!({ "name": "search", "arguments": { "q": expression, "n": n } }))?;
+        let result = self.request(
+            "tools/call",
+            json!({ "name": "search", "arguments": { "q": expression, "n": n } }),
+        )?;
         let mut ids = Vec::new();
         for paper in papers_in_tool_result(&result) {
             if let Some(id) = paper_id(&paper) {
@@ -363,14 +380,23 @@ impl Drop for McpClient {
 struct Outcome {
     ids: Vec<String>,
     error: Option<String>,
+    // Kept as the record's evidence: the run files carry ids, and these two are what a failed
+    // request is diagnosed from when the harness is read back.
+    #[allow(dead_code)]
     failure: Option<Failure>,
+    #[allow(dead_code)]
     ms: u64,
 }
 
 impl Outcome {
     fn failed(message: String, ms: u64) -> Self {
         let failure = classify(&message);
-        Outcome { ids: Vec::new(), error: Some(message), failure: Some(failure), ms }
+        Outcome {
+            ids: Vec::new(),
+            error: Some(message),
+            failure: Some(failure),
+            ms,
+        }
     }
 
     fn empty(ms: u64) -> Self {
@@ -442,9 +468,7 @@ impl Clients {
                         failure: None,
                         ms: started.elapsed().as_millis() as u64,
                     },
-                    Err(error) => {
-                        Outcome::failed(error, started.elapsed().as_millis() as u64)
-                    }
+                    Err(error) => Outcome::failed(error, started.elapsed().as_millis() as u64),
                 },
                 None => Outcome::failed(
                     "no MCP server was given (--mcp-bin)".to_owned(),
@@ -481,7 +505,11 @@ fn webfold_arxiv(binary: &str, expression: &str, n: u16, started: Instant) -> Ou
                 Err(error) => return Outcome::failed(format!("non-json answer: {error}"), ms),
             };
             let mut ids = Vec::new();
-            for paper in payload.get("papers").and_then(Value::as_array).unwrap_or(&Vec::new()) {
+            for paper in payload
+                .get("papers")
+                .and_then(Value::as_array)
+                .unwrap_or(&Vec::new())
+            {
                 if let Some(id) = paper_id(paper) {
                     if !id.is_empty() && !ids.contains(&id) {
                         ids.push(id);
@@ -491,7 +519,12 @@ fn webfold_arxiv(binary: &str, expression: &str, n: u16, started: Instant) -> Ou
             if ids.is_empty() {
                 Outcome::empty(ms)
             } else {
-                Outcome { ids, error: None, failure: None, ms }
+                Outcome {
+                    ids,
+                    error: None,
+                    failure: None,
+                    ms,
+                }
             }
         }
     }
@@ -504,9 +537,14 @@ fn webfold_arxiv(binary: &str, expression: &str, n: u16, started: Instant) -> Ou
 fn llm_endpoint_status() -> Result<(), String> {
     let key = std::env::var("OPENAI_API_KEY").unwrap_or_default();
     if key.trim().is_empty() {
-        return Err("OPENAI_API_KEY is not set, so no OpenAI-compatible endpoint is configured".to_owned());
+        return Err(
+            "OPENAI_API_KEY is not set, so no OpenAI-compatible endpoint is configured".to_owned(),
+        );
     }
-    let options = webfold::llm::ChatOptions { max_tokens: 8, ..Default::default() };
+    let options = webfold::llm::ChatOptions {
+        max_tokens: 8,
+        ..Default::default()
+    };
     let answer = webfold::llm::chat_completion("ping", &options)
         .map_err(|error| format!("the LLM endpoint did not answer: {error}"))?;
     let lower = answer.to_ascii_lowercase();
@@ -608,6 +646,7 @@ fn plan_question(
 ///
 /// The run files are the scorer's shape: `qid`, `query` and `arxiv_ids` per line, so the
 /// published scorer reads them without knowing anything about this harness.
+#[allow(clippy::too_many_arguments)] // one arm of the harness: the parameters are its axes
 async fn run_arm(
     mode: &PlannerId,
     questions: &[String],
@@ -619,8 +658,10 @@ async fn run_arm(
     out_dir: &std::path::Path,
 ) -> Result<Vec<(Adapter, Vec<Record>)>, String> {
     let planner = planner_for(mode);
-    let mut per_adapter: Vec<(Adapter, Vec<Record>)> =
-        adapters.iter().map(|adapter| (*adapter, Vec::with_capacity(questions.len()))).collect();
+    let mut per_adapter: Vec<(Adapter, Vec<Record>)> = adapters
+        .iter()
+        .map(|adapter| (*adapter, Vec::with_capacity(questions.len())))
+        .collect();
     // The run files are written as the run goes, so an interrupted run keeps what it measured.
     let mut files: Vec<(Adapter, std::fs::File)> = Vec::new();
     for adapter in adapters {
@@ -685,7 +726,12 @@ async fn run_arm(
             records.push(record);
         }
         if (index + 1) % 10 == 0 {
-            eprintln!("  [{}/{}] {} questions", index + 1, questions.len(), mode_name(mode));
+            eprintln!(
+                "  [{}/{}] {} questions",
+                index + 1,
+                questions.len(),
+                mode_name(mode)
+            );
         }
     }
 
@@ -735,8 +781,14 @@ fn write_run_file(path: &std::path::Path, records: &[Record]) -> Result<(), Stri
 fn summarise(records: &[Record]) -> BTreeMap<String, usize> {
     let mut out = BTreeMap::new();
     out.insert("questions".to_owned(), records.len());
-    out.insert("answered".to_owned(), records.iter().filter(|r| !r.arxiv_ids.is_empty()).count());
-    out.insert("failed".to_owned(), records.iter().filter(|r| r.error.is_some()).count());
+    out.insert(
+        "answered".to_owned(),
+        records.iter().filter(|r| !r.arxiv_ids.is_empty()).count(),
+    );
+    out.insert(
+        "failed".to_owned(),
+        records.iter().filter(|r| r.error.is_some()).count(),
+    );
     out.insert(
         "queries".to_owned(),
         records.iter().map(|r| r.compiled.len()).sum::<usize>(),
@@ -775,7 +827,11 @@ fn hits_of(payload: &Value) -> Vec<String> {
 
 /// The engine reports of a `webfold search --consensus` answer.
 fn engines_of(payload: &Value) -> Vec<Value> {
-    payload.get("engines").and_then(Value::as_array).cloned().unwrap_or_default()
+    payload
+        .get("engines")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// Write one row of the p95 measurement: the arm, the latency, the quality, the engines.
@@ -796,13 +852,23 @@ fn write_p95_row(file: &mut std::fs::File, row: &P95Row) -> Result<(), String> {
 }
 
 /// One search through a webfold binary's consensus path, as a subprocess.
-fn binary_search(binary: &str, query: &str, args: &[String]) -> Result<(Vec<String>, Vec<Value>), String> {
+fn binary_search(
+    binary: &str,
+    query: &str,
+    args: &[String],
+) -> Result<(Vec<String>, Vec<Value>), String> {
     let mut command = Command::new(binary);
-    command.arg("search").arg(query).arg("--consensus").arg("--quiet");
+    command
+        .arg("search")
+        .arg(query)
+        .arg("--consensus")
+        .arg("--quiet");
     for arg in args {
         command.arg(arg);
     }
-    let output = command.output().map_err(|e| format!("cannot run {binary}: {e}"))?;
+    let output = command
+        .output()
+        .map_err(|e| format!("cannot run {binary}: {e}"))?;
     if !output.status.success() {
         let message = String::from_utf8_lossy(&output.stderr);
         let last = message.lines().last().unwrap_or("nonzero exit").to_owned();
@@ -820,10 +886,9 @@ fn binary_search(binary: &str, query: &str, args: &[String]) -> Result<(Vec<Stri
 /// * `new` — the new path: the service's meta search, with its per-engine deadline, its global
 ///   deadline, its breaker and its selection policy.
 async fn run_p95(args: &Args) -> Result<(), String> {
-    let queries: Vec<LabelledQuery> = serde_json::from_str(
-        &std::fs::read_to_string(&args.questions).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
+    let queries: Vec<LabelledQuery> =
+        serde_json::from_str(&std::fs::read_to_string(&args.questions).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
     let out_dir = std::path::Path::new(&args.out);
     std::fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
 
@@ -847,7 +912,12 @@ async fn run_p95(args: &Args) -> Result<(), String> {
             let (urls, engines, failure) = match binary_search(
                 &args.main_bin,
                 &labelled.query,
-                &["--profile".to_owned(), profile.clone(), "--count".to_owned(), count.clone()],
+                &[
+                    "--profile".to_owned(),
+                    profile.clone(),
+                    "--count".to_owned(),
+                    count.clone(),
+                ],
             ) {
                 Ok((urls, engines)) => (urls, engines, None),
                 Err(error) => (Vec::new(), Vec::new(), Some(error)),
@@ -906,7 +976,9 @@ async fn run_p95(args: &Args) -> Result<(), String> {
             );
             let fetcher = Arc::new(NativeFetcher::new());
             let requested = webfold::search::service::meta::configured_engines();
-            let meta = search.search(fetcher, &labelled.query, &requested, args.count).await;
+            let meta = search
+                .search(fetcher, &labelled.query, &requested, args.count)
+                .await;
             let latency = started.elapsed().as_millis() as u64;
             let urls: Vec<String> = meta.hits.iter().map(|hit| hit.url.clone()).collect();
             let metrics = score_query(&urls, &labelled.relevant);
@@ -1016,7 +1088,7 @@ fn parse_args() -> Result<Args, Box<dyn std::error::Error>> {
                     .get(i + 1)
                     .map(|v| {
                         v.split(',')
-                            .map(|s| Adapter::parse(s))
+                            .map(Adapter::parse)
                             .collect::<Result<Vec<Adapter>, String>>()
                     })
                     .transpose()?
@@ -1036,7 +1108,10 @@ fn parse_args() -> Result<Args, Box<dyn std::error::Error>> {
                 i += 2;
             }
             "--delay-ms" => {
-                delay_ms = args.get(i + 1).and_then(|v| v.parse().ok()).unwrap_or(ARXIV_MIN_INTERVAL_MS);
+                delay_ms = args
+                    .get(i + 1)
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(ARXIV_MIN_INTERVAL_MS);
                 i += 2;
             }
             "--mcp-bin" => {
@@ -1122,9 +1197,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&args.out)?;
     println!("questions: {}", questions.len());
 
-    let mut cfg = ClientConfig::default();
     // The slot below is the one every adapter shares, so the client's own gate is not needed.
-    cfg.min_interval = Duration::ZERO;
+    let cfg = ClientConfig {
+        min_interval: Duration::ZERO,
+        ..ClientConfig::default()
+    };
     let client = ArxivClient::new(Arc::new(NativeFetcher::new()), cfg);
     let mcp = match &args.mcp_bin {
         Some(binary) => match McpClient::start(binary) {
@@ -1143,7 +1220,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         webfold_bin: args.webfold_bin.clone(),
     };
 
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
     let mut summary: Vec<Value> = Vec::new();
     for name in &args.planners {
         let mode = mode_of(name)?;
@@ -1192,7 +1271,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let path = std::path::Path::new(&args.out).join("summary.json");
-    std::fs::write(&path, serde_json::to_string_pretty(&summary).unwrap_or_default())?;
+    std::fs::write(
+        &path,
+        serde_json::to_string_pretty(&summary).unwrap_or_default(),
+    )?;
     println!("wrote {}", path.display());
     Ok(())
 }
@@ -1208,7 +1290,10 @@ mod tests {
         assert_eq!(classify("429 Too Many Requests"), Failure::RateLimited);
         assert_eq!(classify("no entries"), Failure::Empty);
         assert_eq!(classify("timeout"), Failure::Timeout);
-        assert_eq!(classify("arXiv request failed: connection reset"), Failure::Transport);
+        assert_eq!(
+            classify("arXiv request failed: connection reset"),
+            Failure::Transport
+        );
         assert_eq!(classify("something else"), Failure::Other);
     }
 

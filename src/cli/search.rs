@@ -19,10 +19,19 @@
 //!
 //! What it does not do: it does not reach the network for `--plan-only`, and it does not compile
 //! an expression the plan did not ask for.
+// The search core landed ahead of its CLI wiring: `search_cmd`, `SearchJob`, `SearchFlags`,
+// `run_planned`, `search_output` and the rest are exercised by this module's tests, but
+// `src/main.rs` still calls the older path - PR #217 (the cell-first search core) is the plan
+// that connects them. The dead-code warning is therefore true, and silencing it here says so
+// in one place instead of hiding thirty items one at a time. `type_complexity` is the same
+// code: the backend and fetcher closures carry their full types until the wiring lands.
+#![allow(dead_code, clippy::type_complexity)]
+
 use crate::cli_document::{query_component, read_source_with_timeout};
 use crate::{arg_present, arg_usize, arg_val};
 
 use webfold::search::engine::EngineTab;
+use webfold::search::pipeline::{PipelineConfig, PipelineOutput};
 use webfold::search::plan::compile::{ArxivCompiler, WebCompiler};
 use webfold::search::plan::deterministic::DeterministicPlanner;
 use webfold::search::plan::llm_planner::LlmPlanner;
@@ -33,7 +42,6 @@ use webfold::search::plan::types::{
 use webfold::search::plan::{
     classify::classify, lang::detect, BackendCompiler, PlanRequest, Planner,
 };
-use webfold::search::pipeline::{PipelineConfig, PipelineOutput};
 use webfold::search::rerank::RerankQuery;
 use webfold::serp::{SerpResponse, SerpRow};
 
@@ -130,7 +138,9 @@ pub(crate) fn engines_from_args(args: &[String]) -> Vec<String> {
     for e in &engines {
         // A registered engine is always a valid name; the rest have to be an
         // HTML engine the SERP layer knows or an API engine it can parse.
-        let registered = webfold::search::engine::registry::default_registry().get(e).is_some();
+        let registered = webfold::search::engine::registry::default_registry()
+            .get(e)
+            .is_some();
         if !registered && !HTML_ENGINES.contains(&e.as_str()) && !webfold::search::api::is_api(e) {
             eprintln!(
                 "unsupported engine {e:?}; expected a registered engine, one of: {}, or one of: {}",
@@ -236,7 +246,9 @@ pub(crate) fn plan_of(
     let mut request = PlanRequest::new(question);
     request.budget = budget;
     request.lang_hint = lang;
-    planner_for(planner).plan(&request).map_err(|e| format!("{e}"))
+    planner_for(planner)
+        .plan(&request)
+        .map_err(|e| format!("{e}"))
 }
 
 /// The plan of `question` as JSON, with no request made: what `--plan-only` prints.
@@ -693,7 +705,10 @@ impl SearchJob {
                             .map(|e| e.trim().to_ascii_lowercase())
                             .filter(|e| !e.is_empty())
                             .collect();
-                        tab_engines.into_iter().filter(|e| wanted.contains(e)).collect::<Vec<String>>()
+                        tab_engines
+                            .into_iter()
+                            .filter(|e| wanted.contains(e))
+                            .collect::<Vec<String>>()
                     }
                     None => tab_engines,
                 }
@@ -758,7 +773,8 @@ impl webfold::search::plan::Executor for EngineExecutor<'_> {
         // The verdict screen: an engine that answers with a page about something else is
         // soft-blocked, and a soft block is not a result. The screen is the one the consensus
         // path uses, so the two paths agree on what an answer is worth.
-        if attempt_verdict(&self.question, &attempt) != webfold::search::consensus::Verdict::Healthy {
+        if attempt_verdict(&self.question, &attempt) != webfold::search::consensus::Verdict::Healthy
+        {
             return Err(format!("{engine} answered with something else"));
         }
         let Some(response) = attempt.resp else {
@@ -786,7 +802,12 @@ impl webfold::search::plan::Executor for EngineExecutor<'_> {
 
 /// The plan of the job, and the expressions it compiles to. No request is made.
 fn plan_only_output(job: &SearchJob) -> Result<serde_json::Value, String> {
-    let plan = plan_of(&job.query, job.flags.planner, job.flags.budget, job.flags.lang)?;
+    let plan = plan_of(
+        &job.query,
+        job.flags.planner,
+        job.flags.budget,
+        job.flags.lang,
+    )?;
     let compiler = compiler_for(&job.engines);
     let mut compiled = Vec::new();
     for search in &plan.searches {
@@ -868,7 +889,12 @@ fn response_of(output: &PipelineOutput, count: usize) -> SerpResponse {
         .results
         .first()
         .map(|(candidate, _)| candidate.backend.clone())
-        .or_else(|| output.reports.first().map(|r| r.compiled.backend.to_string()))
+        .or_else(|| {
+            output
+                .reports
+                .first()
+                .map(|r| r.compiled.backend.to_string())
+        })
         .unwrap_or_else(|| "web".to_owned());
     let error = if results.is_empty() {
         output
@@ -881,7 +907,11 @@ fn response_of(output: &PipelineOutput, count: usize) -> SerpResponse {
     };
     SerpResponse {
         engine,
-        classification: if results.is_empty() { "empty".into() } else { "results".into() },
+        classification: if results.is_empty() {
+            "empty".into()
+        } else {
+            "results".into()
+        },
         error,
         results,
     }
@@ -917,7 +947,11 @@ fn answer_payload(query: &str, rows: &[SerpRow], args: &[String]) -> serde_json:
 }
 
 /// The pages of the ranking, read through the policy router.
-fn read_sources(rows: &[SerpRow], pages: usize, args: &[String]) -> Vec<webfold::search::answer::Source> {
+fn read_sources(
+    rows: &[SerpRow],
+    pages: usize,
+    args: &[String],
+) -> Vec<webfold::search::answer::Source> {
     let top: Vec<&SerpRow> = rows.iter().take(pages).collect();
     let router = match crate::cli_route::build_router(args, 16) {
         Ok(router) => router,
@@ -984,9 +1018,10 @@ fn answer_from_sources(
         match webfold::llm::chat_completion(&prompt, &opts) {
             Ok(answer) => {
                 out["llm_answer"] = serde_json::json!(answer);
-                out["citation_checks"] =
-                    serde_json::to_value(webfold::search::answer::check_citations(&answer, &passages))
-                        .unwrap_or(serde_json::Value::Null);
+                out["citation_checks"] = serde_json::to_value(
+                    webfold::search::answer::check_citations(&answer, &passages),
+                )
+                .unwrap_or(serde_json::Value::Null);
             }
             Err(error) => out["llm_error"] = serde_json::json!(error),
         }
@@ -1031,7 +1066,8 @@ pub(crate) fn search_output(args: &[String], fetcher: Option<&dyn Fetcher>) -> S
         return planned_output(&job, fetcher, args);
     }
     if job.consensus {
-        let (attempts, hits) = run_consensus_with(&job.query, &job.engines, job.flags.count, fetcher);
+        let (attempts, hits) =
+            run_consensus_with(&job.query, &job.engines, job.flags.count, fetcher);
         return serde_json::json!({ "query": job.query, "engines": engine_report(&job.query, &attempts), "hits": hits })
             .to_string();
     }
@@ -1169,8 +1205,7 @@ pub(crate) fn search_eval_cmd(args: &[String]) {
         std::time::Duration::from_millis(arg_usize(args, "--delay-ms").unwrap_or(1500) as u64);
     let mut per: std::collections::BTreeMap<String, Vec<Metrics>> =
         std::collections::BTreeMap::new();
-    let mut answered: std::collections::BTreeMap<String, usize> =
-        std::collections::BTreeMap::new();
+    let mut answered: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
     let mut by_kind: std::collections::BTreeMap<String, Vec<Metrics>> =
         std::collections::BTreeMap::new();
     for (i, q) in queries.iter().enumerate() {
@@ -1254,7 +1289,13 @@ mod tests {
             answer: impl Fn(&str, &str) -> Vec<SerpRow> + Send + Sync + 'static,
         ) -> (Self, Arc<Mutex<Vec<(String, String)>>>) {
             let calls = Arc::new(Mutex::new(Vec::new()));
-            (Self { calls: calls.clone(), answer: Box::new(answer) }, calls)
+            (
+                Self {
+                    calls: calls.clone(),
+                    answer: Box::new(answer),
+                },
+                calls,
+            )
         }
     }
 
@@ -1311,7 +1352,12 @@ mod tests {
 
     /// The keys of a JSON object, sorted.
     fn keys(value: &serde_json::Value) -> Vec<String> {
-        let mut keys: Vec<String> = value.as_object().expect("a JSON object").keys().cloned().collect();
+        let mut keys: Vec<String> = value
+            .as_object()
+            .expect("a JSON object")
+            .keys()
+            .cloned()
+            .collect();
         keys.sort();
         keys
     }
@@ -1334,11 +1380,17 @@ mod tests {
     #[test]
     fn the_plan_only_path_makes_no_request() {
         let (fetcher, calls) = FakeFetcher::new(|_, _| vec![row(1, "https://a.test", "A", "a")]);
-        let output = search_output(&args(&["a question", "--plan-only", "--planner", "rake"]), Some(&fetcher));
+        let output = search_output(
+            &args(&["a question", "--plan-only", "--planner", "rake"]),
+            Some(&fetcher),
+        );
         assert_eq!(requests(&calls), 0, "--plan-only made a request");
         let value: serde_json::Value = serde_json::from_str(&output).expect("the output is JSON");
         assert!(value.get("plan").is_some(), "the plan is missing");
-        assert!(value.get("compiled").is_some(), "the expressions are missing");
+        assert!(
+            value.get("compiled").is_some(),
+            "the expressions are missing"
+        );
     }
 
     #[test]
@@ -1347,8 +1399,14 @@ mod tests {
         // two-letter word, the phrase extractor keeps it.
         let question = "which ai model improves upon GRPO";
         let (fetcher, calls) = FakeFetcher::new(|_, _| Vec::new());
-        let stopword = search_output(&args(&[question, "--plan-only", "--planner", "stopword"]), Some(&fetcher));
-        let rake = search_output(&args(&[question, "--plan-only", "--planner", "rake"]), Some(&fetcher));
+        let stopword = search_output(
+            &args(&[question, "--plan-only", "--planner", "stopword"]),
+            Some(&fetcher),
+        );
+        let rake = search_output(
+            &args(&[question, "--plan-only", "--planner", "rake"]),
+            Some(&fetcher),
+        );
         assert_eq!(requests(&calls), 0);
         assert_ne!(
             compiled_texts(&stopword),
@@ -1361,7 +1419,10 @@ mod tests {
     fn the_verbatim_planner_compiles_the_question_as_it_was_written() {
         let question = "which paper improves upon GRPO";
         let (fetcher, calls) = FakeFetcher::new(|_, _| Vec::new());
-        let output = search_output(&args(&[question, "--plan-only", "--planner", "none"]), Some(&fetcher));
+        let output = search_output(
+            &args(&[question, "--plan-only", "--planner", "none"]),
+            Some(&fetcher),
+        );
         assert_eq!(requests(&calls), 0);
         assert_eq!(compiled_texts(&output), vec![question.to_owned()]);
     }
@@ -1394,32 +1455,54 @@ mod tests {
                 budget,
             ]);
             search_output(call, Some(&fetcher));
-            assert_eq!(requests(&calls), expected, "the budget of {budget} was not honoured");
+            assert_eq!(
+                requests(&calls),
+                expected,
+                "the budget of {budget} was not honoured"
+            );
         }
     }
 
     #[test]
     fn the_tab_selects_the_engines() {
-        let (fetcher, calls) = FakeFetcher::new(|_, _| vec![row(1, "https://a.test", "A", "alpha")]);
-        let call = &args(&["alpha", "--planner", "rake", "--tab", "news", "--budget", "4"]);
+        let (fetcher, calls) =
+            FakeFetcher::new(|_, _| vec![row(1, "https://a.test", "A", "alpha")]);
+        let call = &args(&[
+            "alpha",
+            "--planner",
+            "rake",
+            "--tab",
+            "news",
+            "--budget",
+            "4",
+        ]);
         search_output(call, Some(&fetcher));
         let asked = asked(&calls);
         assert!(!asked.is_empty(), "the tab asked no engine");
         let news = engines_of_tab(EngineTab::News);
         for engine in &asked {
-            assert!(news.contains(engine), "{engine} is not an engine of the news tab");
+            assert!(
+                news.contains(engine),
+                "{engine} is not an engine of the news tab"
+            );
         }
     }
 
     #[test]
     fn the_trace_is_printed_only_when_it_is_asked_for() {
         let (fetcher, _) = FakeFetcher::new(|_, _| vec![row(1, "https://a.test", "A", "alpha")]);
-        let with = search_output(&args(&["alpha", "--planner", "rake", "--trace"]), Some(&fetcher));
+        let with = search_output(
+            &args(&["alpha", "--planner", "rake", "--trace"]),
+            Some(&fetcher),
+        );
         let value: serde_json::Value = serde_json::from_str(&with).expect("the output is JSON");
         assert!(value.get("trace").is_some(), "the trace is missing");
         let without = search_output(&args(&["alpha", "--planner", "rake"]), Some(&fetcher));
         let value: serde_json::Value = serde_json::from_str(&without).expect("the output is JSON");
-        assert!(value.get("trace").is_none(), "the trace was printed unasked");
+        assert!(
+            value.get("trace").is_none(),
+            "the trace was printed unasked"
+        );
         assert!(value.get("plan").is_none(), "the plan was printed unasked");
     }
 
@@ -1429,8 +1512,13 @@ mod tests {
         let legacy = search_output(&args(&["alpha"]), Some(&fetcher));
         let flagged = search_output(&args(&["alpha", "--planner", "rake"]), Some(&fetcher));
         let legacy: serde_json::Value = serde_json::from_str(&legacy).expect("the output is JSON");
-        let flagged: serde_json::Value = serde_json::from_str(&flagged).expect("the output is JSON");
-        assert_eq!(keys(&legacy), keys(&flagged), "the two paths print two dialects");
+        let flagged: serde_json::Value =
+            serde_json::from_str(&flagged).expect("the output is JSON");
+        assert_eq!(
+            keys(&legacy),
+            keys(&flagged),
+            "the two paths print two dialects"
+        );
         let legacy_rows = legacy["results"].as_array().expect("the rows");
         let flagged_rows = flagged["results"].as_array().expect("the rows");
         assert!(!legacy_rows.is_empty(), "the fake answered nothing");
@@ -1445,13 +1533,23 @@ mod tests {
         let answer = |engine: &str, _query: &str| -> Vec<SerpRow> {
             if engine == "bing" {
                 vec![
-                    row(1, "https://alpha.test", "alpha", "alpha answers the question"),
+                    row(
+                        1,
+                        "https://alpha.test",
+                        "alpha",
+                        "alpha answers the question",
+                    ),
                     row(2, "https://gamma.test", "gamma", "gamma says nothing"),
                 ]
             } else {
                 vec![
                     row(1, "https://gamma.test", "gamma", "gamma says nothing"),
-                    row(2, "https://alpha.test", "alpha", "alpha answers the question"),
+                    row(
+                        2,
+                        "https://alpha.test",
+                        "alpha",
+                        "alpha answers the question",
+                    ),
                 ]
             }
         };
@@ -1475,7 +1573,8 @@ mod tests {
         off.push("--no-rerank".to_owned());
         let (fetcher, _) = FakeFetcher::new(answer);
         let without = search_output(&off, Some(&fetcher));
-        let without: serde_json::Value = serde_json::from_str(&without).expect("the output is JSON");
+        let without: serde_json::Value =
+            serde_json::from_str(&without).expect("the output is JSON");
         assert_eq!(
             without["results"][0]["url"], "https://gamma.test",
             "--no-rerank still reranked"
@@ -1484,7 +1583,10 @@ mod tests {
 
     #[test]
     fn the_rerank_flags_are_read() {
-        assert!(SearchFlags::from_args(&args(&["q"])).rerank, "the reranker is on by default");
+        assert!(
+            SearchFlags::from_args(&args(&["q"])).rerank,
+            "the reranker is on by default"
+        );
         assert!(!SearchFlags::from_args(&args(&["q", "--no-rerank"])).rerank);
         assert!(SearchFlags::from_args(&args(&["q", "--rerank"])).rerank);
         let plan = SearchFlags::from_args(&args(&["q", "--rerank-query", "plan"]));
@@ -1509,7 +1611,10 @@ mod tests {
     #[test]
     fn the_old_entry_points_keep_their_engines() {
         // `webfold ask` and `webfold search-eval` read their engines through these helpers.
-        assert_eq!(profile_engines("web"), Some("duckduckgo,bing,ecosia,wikipedia"));
+        assert_eq!(
+            profile_engines("web"),
+            Some("duckduckgo,bing,ecosia,wikipedia")
+        );
         assert_eq!(
             engines_from_args(&args(&["q", "--profile", "academic"])),
             vec!["arxiv", "openalex", "crossref", "wikipedia"]
