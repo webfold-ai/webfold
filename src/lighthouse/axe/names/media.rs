@@ -4,8 +4,7 @@ use super::helpers::{elements_with_generated_text, referenced_elements};
 use crate::a11y::NameSource;
 use crate::lighthouse::axe::aria::roles;
 use crate::lighthouse::axe::aria::support::{
-    attr_nonblank, elements, explicit_name, is_presentational, node, role_attr, screen_hidden, tag,
-    Names, Tally,
+    elements, explicit_name, is_presentational, node, role_attr, screen_hidden, tag, Names, Tally,
 };
 use crate::lighthouse::axe::structure::util::View;
 use crate::lighthouse::axe::{AxeCx, Outcome};

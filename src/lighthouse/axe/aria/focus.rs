@@ -98,9 +98,12 @@ pub(crate) fn duplicate_id_aria(cx: &AxeCx<'_>) -> Outcome {
             }
         }
         if tag(cx.doc, *el) == "label" {
-            if let Some(id) = e.attr("for").map(str::trim).filter(|s| !s.is_empty()) {
-                referenced.insert(id.to_string());
-            }
+            referenced.extend(
+                e.attr("for")
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string),
+            );
         }
         if let Some(id) = e.attr("id").map(str::trim).filter(|s| !s.is_empty()) {
             bearers.entry(id.to_string()).or_default().push(*el);
