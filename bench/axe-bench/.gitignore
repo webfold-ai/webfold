@@ -1,0 +1,7 @@
+# The generated fixtures, the npm tool (axe-core + puppeteer) and the raw run output are not
+# committed; the summary and the report are. Same rule as bench/lighthouse-bench.
+.tools/
+fixtures/
+results/*/raw/
+__pycache__/
+*.pyc
