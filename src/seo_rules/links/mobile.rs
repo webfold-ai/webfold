@@ -264,11 +264,28 @@ fn layout_sizes(l: &crate::seo_probe::layoutfacts::LayoutFacts, url: &str, out: 
             false,
         ));
     }
-    if !l.tap_targets_small_mobile.is_empty() {
+    // An element parked off-screen (a slide-out menu, a skip link) is not a tap target the visitor
+    // can miss, so it is not reported: the probe collects geometry, not intent.
+    let on_screen: Vec<String> = l
+        .tap_targets_small_mobile
+        .iter()
+        .filter(|entry| {
+            let selector = entry.split(" (").next().unwrap_or(entry.as_str());
+            match l.elements.iter().find(|e| e.selector == selector) {
+                Some(e) => match e.mobile.as_ref() {
+                    Some(r) => r.x + r.w > 0 && r.x < l.mobile.width,
+                    None => true,
+                },
+                None => true,
+            }
+        })
+        .cloned()
+        .collect();
+    if !on_screen.is_empty() {
         let message = format!(
             "Modelled mobile layout: {} link(s) or control(s) under 48x48px: {}",
-            l.tap_targets_small_mobile.len(),
-            examples_of(&l.tap_targets_small_mobile)
+            on_screen.len(),
+            examples_of(&on_screen)
         );
         out.push(flag(
             "mobile",
@@ -299,7 +316,17 @@ fn horizontal_scroll(
 ) {
     if let Some(l) = layout {
         let (width, content) = (l.mobile.width, l.mobile.content_width);
-        if content > width {
+        // An image alone does not make the page scroll sideways: images are expected to be capped
+        // by their container (`max-width: 100%`), and a widened <img> is a fixed-width finding, not
+        // a horizontal-scroll one. Only a non-image element wider than the viewport counts.
+        let wider: Vec<&str> = l
+            .elements
+            .iter()
+            .filter(|e| e.mobile.as_ref().is_some_and(|r| r.w > width))
+            .map(|e| e.tag.as_str())
+            .collect();
+        let image_only = !wider.is_empty() && wider.iter().all(|tag| *tag == "img");
+        if content > width && !image_only {
             let message = format!(
                 "Modelled mobile layout: content is {content}px wide on a {width}px viewport, so the page scrolls sideways"
             );

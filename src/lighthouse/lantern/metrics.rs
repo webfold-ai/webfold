@@ -471,13 +471,11 @@ pub(super) fn compute(
                 &mut errors,
             )
         }
-        (None, _) => {
-            errors.push(
-                "Largest Contentful Paint: no LCP time was observed, so the simulation has no cutoff"
-                    .to_string(),
-            );
-            None
-        }
+        // No LCP observation is a partial result, not a simulation failure: FCP, Speed Index and the
+        // network metrics above stand on their own, and only LCP (and TTI, which is timed from it)
+        // are absent. Missing FCP is different - without it the simulation has no cutoff at all -
+        // and that one still reports an error.
+        (None, _) => None,
         (Some(_), None) => None,
     };
     metrics.largest_contentful_paint = lcp.map(|e| e.value());
