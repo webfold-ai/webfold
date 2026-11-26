@@ -178,6 +178,115 @@ fn data_tables(view: &View<'_>) -> Vec<usize> {
     view.visible_elements(|el| tag_of(view.doc, el) == "table" && is_data_table(view, el))
 }
 
+/// axe's `isDataTable` in full — the fallback chain that [`is_data_table`] leaves out, for the
+/// tables with no structural markup at all (no `th`, no caption, no summary, no `thead`).
+/// `table-fake-caption` reads this one because `data-table-matches` is that rule's `matches`;
+/// the other table rules keep the shared prefix they were ported against, so that this task moves
+/// the fake-caption verdict and no other.
+fn is_data_table_by_axe(view: &View<'_>, table: usize) -> bool {
+    let doc = view.doc;
+    let role = explicit_role(doc, table);
+    if matches!(role.as_deref(), Some("presentation" | "none")) && !is_focusable(doc, table) {
+        return false;
+    }
+    if attr(doc, table, "datatable").as_deref() == Some("0") {
+        return false;
+    }
+    if is_data_table(view, table) {
+        return true;
+    }
+    let rows = table_rows(doc, table);
+    let cells = all_cells(doc, table);
+    // A cell that carries a header's markup (or a header role) makes the table a data table.
+    if cells.iter().any(|&c| cell_says_header(doc, c)) {
+        return true;
+    }
+    // A table nested in a table is a layout table.
+    if descendants(doc, table)
+        .into_iter()
+        .any(|c| tag_of(doc, c) == "table")
+    {
+        return false;
+    }
+    // One row, or a sample row of one plain cell, is a layout table.
+    if rows.len() < 2 {
+        return false;
+    }
+    let sample = rows[rows.len().div_ceil(2)];
+    let sample_cells = super::grid::cells_of_row(doc, sample);
+    let spans = sample_cells.iter().any(|&c| {
+        attr(doc, c, "colspan")
+            .and_then(|v| v.trim().parse::<i64>().ok())
+            .is_some_and(|n| n > 1)
+    });
+    if sample_cells.len() == 1 && !spans {
+        return false;
+    }
+    // Many columns make a data table.
+    if sample_cells.len() >= 5 {
+        return true;
+    }
+    // Borders around the cells make a data table.
+    if cells.iter().any(|&c| {
+        ["top", "right", "bottom", "left"]
+            .iter()
+            .any(|&side| view.style(c).border_visible(side))
+    }) {
+        return true;
+    }
+    // Rows painted with a background of their own, or differently from each other, make a data
+    // table.
+    let backgrounds: Vec<_> = rows
+        .iter()
+        .map(|&r| view.style(r).background_color())
+        .collect();
+    if backgrounds.iter().any(|bg| !bg.is_transparent())
+        || backgrounds.windows(2).any(|w| w[0] != w[1])
+    {
+        return true;
+    }
+    // Many rows make a data table.
+    if rows.len() >= 20 {
+        return true;
+    }
+    // A table nearly as wide as the viewport, or with few cells, is a layout table.
+    if view
+        .rect(table)
+        .is_some_and(|r| r.w > (view.viewport.0 as f64 * 0.95) as i64)
+    {
+        return false;
+    }
+    if cells.len() < 10 {
+        return false;
+    }
+    // A table holding an embedded object is a layout table.
+    if descendants(doc, table).into_iter().any(|c| {
+        matches!(
+            tag_of(doc, c).as_str(),
+            "object" | "embed" | "iframe" | "applet"
+        )
+    }) {
+        return false;
+    }
+    true
+}
+
+/// Does the cell carry a header's markup: a `scope`, `headers` or `abbr` attribute, a header role,
+/// or an `abbr` element as its only child?
+fn cell_says_header(doc: &Document, cell: usize) -> bool {
+    if ["scope", "headers", "abbr"]
+        .iter()
+        .any(|name| has_attr(doc, cell, name))
+    {
+        return true;
+    }
+    if explicit_role(doc, cell).is_some_and(|r| r == "columnheader" || r == "rowheader") {
+        return true;
+    }
+    let children = element_children(doc, cell);
+    children.len() == 1 && tag_of(doc, children[0]) == "abbr"
+}
+
 // ── Cell classification ─────────────────────────────────────────────────────────────────
 
 /// The scope a header declares: `col`, `row`, or `auto` for a th with no valid scope. `None` for a td.
@@ -432,7 +541,8 @@ fn summary_repeats_caption(doc: &Document, table: usize) -> bool {
 
 fn check_table_fake_caption(cx: &AxeCx<'_>) -> Outcome {
     let view = View::new(cx);
-    let tables = data_tables(&view);
+    let tables: Vec<usize> = view
+        .visible_elements(|el| tag_of(cx.doc, el) == "table" && is_data_table_by_axe(&view, el));
     if tables.is_empty() {
         return Outcome::NotApplicable;
     }

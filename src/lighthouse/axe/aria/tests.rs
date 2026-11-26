@@ -94,10 +94,6 @@ rule_cases! {
         fail = r#"<div role="heading" aria-level="0">x</div>"#, nodes = 1,
         pass = r#"<div role="heading" aria-level="2">x</div>"#,
         na = "<p>x</p>";
-    duplicate_id: "duplicate-id-aria",
-        fail = r#"<div id="a">x</div><div id="a">y</div><span aria-labelledby="a">z</span>"#, nodes = 2,
-        pass = r#"<div id="a">x</div><div id="b">y</div>"#,
-        na = "<p>x</p>";
     presentation_conflict: "presentation-role-conflict",
         fail = r#"<button role="presentation">Go</button>"#, nodes = 1,
         pass = r#"<h2 role="presentation">Title</h2>"#,
@@ -113,10 +109,63 @@ rule_cases! {
 }
 
 review_cases! {
+    duplicate_id: "duplicate-id-aria",
+        review = r#"<div id="a">x</div><div id="a">y</div><span aria-labelledby="a">z</span>"#, nodes = 1,
+        pass = r#"<div id="a">x</div><span aria-labelledby="a">z</span>"#,
+        na = r#"<div id="a">x</div><div id="a">y</div>"#;
     braille_equivalent: "aria-braille-equivalent",
         review = r#"<button id="b" aria-braillelabel="hello"></button>"#, nodes = 1,
         pass = r#"<button id="b" aria-braillelabel="hello">Hello</button>"#,
         na = "<p>x</p>";
+}
+
+#[test]
+fn allowed_role_flags_a_document_role_on_an_element_of_another_type() {
+    // axe's `getElementUnallowedRoles`: a dpub role may only go on an element whose implicit role
+    // is the role's own type, so `doc-endnote` (a `listitem`) is not allowed on a `div`.
+    let rule = find(RULES, "aria-allowed-role");
+    assert_violation(&run(rule, r#"<div role="doc-endnote">a note</div>"#), 1);
+    assert!(matches!(
+        run(rule, r#"<ul><li role="doc-endnote">a note</li></ul>"#),
+        Outcome::Pass
+    ));
+    // A role that names nothing is `aria-roles`' finding; axe's `matches` does not select it.
+    assert!(matches!(
+        run(rule, r#"<div role="not-a-role">x</div>"#),
+        Outcome::NotApplicable
+    ));
+}
+
+#[test]
+fn allowed_role_is_a_review_when_the_element_is_hidden() {
+    // axe returns `undefined` for a hidden element whose role is not allowed: it cannot say what
+    // a screen reader made of a role it never sees.
+    let rule = find(RULES, "aria-allowed-role");
+    assert!(matches!(
+        run(
+            rule,
+            r#"<div role="doc-endnote" style="display:none">a note</div>"#
+        ),
+        Outcome::Incomplete(n) if n.len() == 1
+    ));
+}
+
+#[test]
+fn presentation_conflict_selects_an_image_with_an_empty_alt() {
+    // axe's selector is `img[alt=''], [role="none"], [role="presentation"]` and its `matches` asks
+    // only for an implicit role — which `img[alt=""]` has (`presentation`).
+    let rule = find(RULES, "presentation-role-conflict");
+    assert_violation(
+        &run(
+            rule,
+            r#"<img src="a.png" alt="" role="presentation" tabindex="0">"#,
+        ),
+        1,
+    );
+    assert!(matches!(
+        run(rule, r#"<img src="a.png" alt="" role="presentation">"#),
+        Outcome::Pass
+    ));
 }
 
 #[test]

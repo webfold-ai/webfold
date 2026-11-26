@@ -447,6 +447,16 @@ fn landmark_one_main_pass_with_main() {
 }
 
 #[test]
+fn landmark_one_main_fails_when_the_main_landmark_is_hidden() {
+    // axe's `page-has-main` counts a main landmark *visible to assistive technology*, so a body
+    // hidden with `aria-hidden="true"` leaves the page with none.
+    assert_violation(
+        "landmark-one-main",
+        r#"<html><body aria-hidden="true"><main>x</main></body></html>"#,
+    );
+}
+
+#[test]
 fn skip_link_violation_when_target_is_missing() {
     assert_violation(
         "skip-link",
@@ -528,8 +538,24 @@ fn table_fake_caption_pass_for_distinct_header_cells() {
 }
 
 #[test]
+fn table_fake_caption_violation_for_a_table_with_no_structural_markup() {
+    // axe's `data-table-matches` is `isDataTable`, whose fallback chain calls a table with five
+    // columns in its sample row a data table even with no `th`, caption or summary.
+    assert_violation(
+        "table-fake-caption",
+        r#"<table><tr><td colspan="5"><strong>Sales</strong></td></tr><tr><td>Q1</td><td>10</td><td>12</td><td>14</td><td>16</td></tr><tr><td>Q2</td><td>20</td><td>22</td><td>24</td><td>26</td></tr></table>"#,
+    );
+}
+
+#[test]
 fn table_fake_caption_not_applicable_without_tables() {
     assert_not_applicable("table-fake-caption", "<p>x</p>");
+}
+
+#[test]
+fn table_fake_caption_not_applicable_for_a_layout_table() {
+    // One row, and a sample row of one plain cell, are axe's layout-table cases.
+    assert_not_applicable("table-fake-caption", "<table><tr><td>x</td></tr></table>");
 }
 
 const LARGE_TABLE_NO_HEADERS: &str = r#"<table summary="data"><tr><td>a</td><td>b</td><td>c</td></tr><tr><td>1</td><td>2</td><td>3</td></tr><tr><td>4</td><td>5</td><td>6</td></tr></table>"#;
@@ -985,5 +1011,16 @@ fn empty_table_header_accepts_the_alternative_text_of_an_image() {
     assert_pass(
         "empty-table-header",
         r#"<table><tr><th><img src="a.png" alt="Quarter"></th></tr></table>"#,
+    );
+}
+
+#[test]
+fn hidden_content_reports_an_audio_with_no_controls() {
+    // Chromium's user-agent stylesheet hides an `<audio>` that offers no controls, so the content
+    // inside it was never analysed and axe asks for a review. webfold's own user-agent stylesheet
+    // does not carry that rule yet, and the rule reads the fact itself (see `page/hidden.rs`).
+    assert_incomplete(
+        "hidden-content",
+        r#"<audio src="a.mp3" autoplay loop></audio>"#,
     );
 }

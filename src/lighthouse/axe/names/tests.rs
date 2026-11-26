@@ -41,10 +41,6 @@ rule_cases! {
         fail = "<button></button>", nodes = 1,
         pass = "<button>Go</button>",
         na = "<p>x</p>";
-    form_multiple_labels: "form-field-multiple-labels",
-        fail = r#"<label for="a">One</label><label for="a">Two</label><input id="a">"#, nodes = 1,
-        pass = r#"<label for="a">One</label><input id="a">"#,
-        na = "<p>x</p>";
     frame_title: "frame-title",
         fail = r#"<iframe src="x"></iframe>"#, nodes = 1,
         pass = r#"<iframe src="x" title="Map"></iframe>"#,
@@ -148,8 +144,13 @@ fn document_title_fails_without_a_title_and_passes_with_one() {
 }
 
 #[test]
-fn image_redundant_alt_flags_alt_that_repeats_the_link_text() {
+fn image_redundant_alt_flags_alt_that_repeats_the_text_beside_it() {
     let rule = find(RULES, "image-redundant-alt");
+    // axe's selector is every image, and the text comes from the nearest `p`/`li`/`a[href]`/...
+    assert_violation(
+        &run(rule, r#"<p><img src="a.png" alt="Bananas">Bananas</p>"#),
+        1,
+    );
     assert_violation(
         &run(rule, r#"<a href="/"><img src="l.png" alt="Home"> Home</a>"#),
         1,
@@ -157,14 +158,44 @@ fn image_redundant_alt_flags_alt_that_repeats_the_link_text() {
     assert!(matches!(
         run(
             rule,
-            r#"<a href="/"><img src="l.png" alt="Webfold logo"> Home</a>"#
+            r#"<p><img src="a.png" alt="A bunch of fruit">Bananas</p>"#
         ),
         Outcome::Pass
     ));
+    // axe selects the image even with no text beside it: nothing is repeated, so it passes.
     assert!(matches!(
         run(rule, r#"<img src="a.png" alt="x">"#),
-        Outcome::NotApplicable
+        Outcome::Pass
     ));
+    // A presentational image is out of the check, and so is a page with no image at all.
+    assert!(matches!(
+        run(
+            rule,
+            r#"<p><img src="a.png" alt="" role="presentation">x</p>"#
+        ),
+        Outcome::Pass
+    ));
+    assert!(matches!(run(rule, "<p>x</p>"), Outcome::NotApplicable));
+}
+
+#[test]
+fn form_field_multiple_labels_is_a_review_and_never_a_violation() {
+    // axe's `multiple-label` check can only be `false` or `undefined`, so two labels on one field
+    // are a review: assistive technologies disagree about which label they read.
+    let rule = find(RULES, "form-field-multiple-labels");
+    let out = run(
+        rule,
+        r#"<label for="a">One</label><label for="a">Two</label><input id="a">"#,
+    );
+    match out {
+        Outcome::Incomplete(nodes) => assert_eq!(nodes.len(), 1, "{nodes:?}"),
+        other => panic!("expected a review, got {other:?}"),
+    }
+    assert!(matches!(
+        run(rule, r#"<label for="a">One</label><input id="a">"#),
+        Outcome::Pass
+    ));
+    assert!(matches!(run(rule, "<p>x</p>"), Outcome::NotApplicable));
 }
 
 #[test]

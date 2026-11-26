@@ -165,8 +165,13 @@ pub(crate) fn select_name(cx: &AxeCx<'_>) -> Outcome {
     t.finish()
 }
 
-/// `form-field-multiple-labels`: a field should have one label. More than one visible label is
-/// reported; the name would concatenate them.
+/// `form-field-multiple-labels`: a field should have one label.
+///
+/// axe's `multiple-label` check can only return `false` or `undefined`: with more than one label a
+/// user can see, it asks for a review, because assistive technologies disagree about which label
+/// they read (iOS/Safari reads the last, a screen reader on another platform the first, and an
+/// `aria-labelledby` can override both). The port reports the same review, with the same reason,
+/// instead of calling the field a violation.
 pub(crate) fn form_field_multiple_labels(cx: &AxeCx<'_>) -> Outcome {
     let names = Names::new(cx);
     let nc = names.computer();
@@ -176,16 +181,15 @@ pub(crate) fn form_field_multiple_labels(cx: &AxeCx<'_>) -> Outcome {
             continue;
         }
         t.select();
-        let visible = nc
-            .labels_of(el)
-            .into_iter()
-            .filter(|l| !nc.is_hidden(*l))
-            .count();
+        let labels = nc.labels_of(el);
+        let visible = labels.iter().filter(|l| !nc.is_hidden(**l)).count();
         if visible > 1 {
-            t.fail(node(
+            t.review(node(
                 cx.doc,
                 el,
-                format!("The field has {visible} labels; keep one."),
+                format!(
+                    "The field has {visible} labels, and assistive technologies do not agree on which one they read; axe asks for a review rather than reporting a violation."
+                ),
             ));
         }
     }

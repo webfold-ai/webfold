@@ -84,42 +84,82 @@ pub(crate) fn deprecated_role(cx: &AxeCx<'_>) -> Outcome {
     t.finish()
 }
 
+/// The document-structure roles axe's `getElementUnallowedRoles` treats as bound to a type
+/// (its `dpubRoles`): each may only be used on an element whose implicit role is the role's own
+/// superclass type — `doc-endnote` is a `listitem`, so it may go on an `li` and not on a `div`.
+const DPUB_TYPED: &[&str] = &[
+    "doc-backlink",
+    "doc-biblioentry",
+    "doc-biblioref",
+    "doc-cover",
+    "doc-endnote",
+    "doc-glossref",
+    "doc-noteref",
+];
+
 /// `aria-allowed-role`: ARIA in HTML says which roles an element may take. An element not
-/// restricted by the table (a `div`, a `span`) may take any role. Not limited to visible
-/// elements, as in axe.
+/// restricted by the table (a `div`, a `span`) may take any role — except a document-structure
+/// role, whose type must match the element's implicit role. Not limited to visible elements, as
+/// in axe: axe selects every element whose `role` names a usable role (`getExplicitRole`), and an
+/// element whose role is unusable is left to `aria-roles`.
+///
+/// The facts the rule reads — the `role` attribute, the tag, the attributes the element's
+/// allowed-role list varies on, and the element's implicit role — are all computable. The one
+/// undecided path is axe's own: a hidden element whose role is not allowed is a review, not a
+/// failure, because axe cannot say what a screen reader made of the hidden role.
 pub(crate) fn allowed_role(cx: &AxeCx<'_>) -> Outcome {
+    let names = Names::new(cx);
+    let nc = names.computer();
     let mut t = Tally::default();
     for el in elements(cx.doc) {
         let Some(e) = cx.doc.elements.get(el) else {
             continue;
         };
-        let Some(raw) = role_attr(e) else {
+        let Some(role) = role_attr(e).and_then(roles::resolve_role_attr) else {
             continue;
         };
-        if raw.trim().is_empty() {
-            continue;
-        }
         t.select();
-        let Some(role) = roles::resolve_role_attr(raw) else {
-            continue;
-        };
-        if role == "none" || role == "presentation" || native_role(e) == Some(role) {
+        let implicit = native_role(e);
+        if role == "none" || role == "presentation" || implicit == Some(role) {
             continue;
         }
-        let Some(allowed) = roles::html_allowed_roles(e) else {
+        let why = if DPUB_TYPED.contains(&role) {
+            let wanted = roles::role_spec(role).map(|s| s.kind).unwrap_or_default();
+            if implicit == Some(wanted) {
+                None
+            } else {
+                let has = match implicit {
+                    Some(r) => format!(
+                        "the implicit role of this <{}> element is \"{r}\"",
+                        tag(cx.doc, el)
+                    ),
+                    None => format!("this <{}> element has no implicit role", tag(cx.doc, el)),
+                };
+                Some(format!(
+                    "The document role \"{role}\" may only be used on an element whose implicit role is \"{wanted}\", and {has}."
+                ))
+            }
+        } else {
+            match roles::html_allowed_roles(e) {
+                Some(allowed) if !allowed.contains(&role) => Some(format!(
+                    "The role \"{role}\" is not allowed on a <{}> element.",
+                    tag(cx.doc, el)
+                )),
+                _ => None,
+            }
+        };
+        let Some(why) = why else {
             continue;
         };
-        if allowed.contains(&role) {
+        if screen_hidden(&nc, cx.doc, el) {
+            t.review(node(
+                cx.doc,
+                el,
+                format!("{why} The element is hidden from assistive technology, so axe asks for a review instead of reporting a failure."),
+            ));
             continue;
         }
-        t.fail(node(
-            cx.doc,
-            el,
-            format!(
-                "The role \"{role}\" is not allowed on a <{}> element.",
-                tag(cx.doc, el)
-            ),
-        ));
+        t.fail(node(cx.doc, el, why));
     }
     t.finish()
 }

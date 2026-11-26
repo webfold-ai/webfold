@@ -185,13 +185,18 @@ fn check_bypass(cx: &AxeCx<'_>) -> Outcome {
 }
 
 fn check_landmark_one_main(cx: &AxeCx<'_>) -> Outcome {
+    let view = View::new(cx);
     let doc = cx.doc;
     let Some(html) = html_element(doc) else {
         return Outcome::NotApplicable;
     };
+    // axe's `page-has-main` holds when a main landmark is visible to assistive technology; a
+    // `<main>` the page hides — inside a `body` with `aria-hidden="true"`, under `display:none`
+    // — is not one, and the rule fails as it does in axe.
     let has_main = all_elements(doc).into_iter().any(|el| {
-        (tag_of(doc, el) == "main" && !has_attr(doc, el, "role"))
-            || attr(doc, el, "role").as_deref() == Some("main")
+        ((tag_of(doc, el) == "main" && !has_attr(doc, el, "role"))
+            || attr(doc, el, "role").as_deref() == Some("main"))
+            && !view.hidden(el)
     });
     if has_main {
         Outcome::Pass
