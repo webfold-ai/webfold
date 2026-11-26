@@ -329,6 +329,19 @@ fn target_size_counts_a_widget_nested_in_another_widget() {
 }
 
 #[test]
+fn target_size_is_undecided_for_a_target_the_layout_did_not_place() {
+    // A widget webfold's layout produced no box for — the inside of a form control is painted by
+    // the control layout — cannot be measured, so neither its size nor its distance to the target
+    // around it is decidable. axe measures both from the browser's boxes.
+    let html = r##"<button id="outer">Press <a id="inner" href="#">a link</a></button>"##;
+    let o = run_with("target-size", html, "", &[("outer", 0, 0, 80, 21)]);
+    match &o {
+        Outcome::Incomplete(nodes) => assert_eq!(nodes.len(), 1, "{nodes:?}"),
+        other => panic!("got {other:?}"),
+    }
+}
+
+#[test]
 fn target_size_skips_a_widget_with_text_beside_it() {
     // axe's `isInTextBlock` does not count the text inside a widget, but it does count a label's
     // text: an input with a label next to it is not a target of its own.
@@ -339,10 +352,17 @@ fn target_size_skips_a_widget_with_text_beside_it() {
 
 #[test]
 fn target_size_skips_a_widget_kept_out_of_the_tab_order_inside_one() {
-    // axe: "skip nested widgets with tabindex=-1".
-    let html = r##"<button>Press <a id="inner" href="#" tabindex="-1">a link</a></button>"##;
-    let o = run_with("target-size", html, "", &[("inner", 34, 2, 44, 17)]);
-    assert!(matches!(o, Outcome::NotApplicable), "got {o:?}");
+    // axe: "skip nested widgets with tabindex=-1". The button is a target of its own and has room
+    // around it, so the page passes; the inner link is not a target at all.
+    let html =
+        r##"<button id="outer">Press <a id="inner" href="#" tabindex="-1">a link</a></button>"##;
+    let o = run_with(
+        "target-size",
+        html,
+        "",
+        &[("outer", 0, 0, 80, 21), ("inner", 34, 2, 44, 17)],
+    );
+    assert!(matches!(o, Outcome::Pass), "got {o:?}");
 }
 
 // ── video-caption ───────────────────────────────────────────────────────────────────────

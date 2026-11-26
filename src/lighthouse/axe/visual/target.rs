@@ -7,6 +7,9 @@
 //! and that is not inside a block of prose. The prose test is axe's `isInTextBlock`, whose detail
 //! matters here: the text of a widget is not the surrounding prose, so a link inside the text of a
 //! button is a target of its own, and a form field with a `<label>` beside it is not selected.
+//!
+//! A target webfold's layout produced no box for cannot be measured — axe reads the box the
+//! browser paints — so it is undecided rather than passed.
 
 use crate::css::StyleResolver;
 use crate::dom::{ChildRef, Document};
@@ -231,17 +234,17 @@ fn check_target_size(cx: &AxeCx<'_>) -> Outcome {
                 .collect(),
         );
     }
+    let mut missing = Vec::new();
     let targets: Vec<(usize, ElementRect)> = widgets
         .into_iter()
-        .filter_map(|el| {
-            view.rect(el)
-                .filter(|r| r.w > 0 && r.h > 0)
-                .map(|r| (el, r))
+        .filter_map(|el| match view.rect(el) {
+            Some(r) if r.w > 0 && r.h > 0 => Some((el, r)),
+            _ => {
+                missing.push(el);
+                None
+            }
         })
         .collect();
-    if targets.is_empty() {
-        return Outcome::NotApplicable;
-    }
     let mut bad = Vec::new();
     for &(el, r) in &targets {
         if r.w >= MIN_TARGET_PX && r.h >= MIN_TARGET_PX {
@@ -266,5 +269,24 @@ fn check_target_size(cx: &AxeCx<'_>) -> Outcome {
             ));
         }
     }
-    verdict(bad)
+    if !bad.is_empty() {
+        return verdict(bad);
+    }
+    // axe measures a target from the box the browser paints it in. webfold's layout gives no box
+    // for a widget it did not place itself — the inside of a form control is painted by the
+    // control layout, not by the inline formatter — so neither that target's size nor its
+    // distance to the targets around it can be measured. That is a fact webfold cannot compute,
+    // and the rule says so instead of passing the page.
+    undecided(
+        missing
+            .into_iter()
+            .map(|el| {
+                node(
+                    doc,
+                    el,
+                    "The layout produced no box for this target, so its size and its distance to the other targets cannot be measured.",
+                )
+            })
+            .collect(),
+    )
 }
