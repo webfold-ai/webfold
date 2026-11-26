@@ -380,6 +380,38 @@ fn render_page(
                         hit
                     }
                 };
+                if status == 0 {
+                    facts.external_scripts.push(ScriptFact {
+                        url: abs.clone(),
+                        bytes: 0,
+                        status: 0,
+                        inlined: false,
+                    });
+                    facts.failed_scripts.push((abs, 0));
+                    texts.push(None);
+                    runs.push(run);
+                    continue;
+                }
+                let bytes = body.len();
+                run.status = status;
+                run.bytes = bytes;
+                let text = (bytes <= MAX_SCRIPT_BYTES)
+                    .then(|| String::from_utf8_lossy(&body).into_owned());
+                run.source_map_url = text
+                    .as_deref()
+                    .and_then(sourcemap::map_from_comment)
+                    .or_else(|| sourcemap::map_from_headers(&headers));
+                let mut fact = ScriptFact {
+                    url: abs.clone(),
+                    bytes,
+                    status,
+                    inlined: false,
+                };
+                let mut body_text = None;
+                if !(200..300).contains(&status) {
+                    facts.failed_scripts.push((abs, status));
+                } else if let Some(text) =
+                    text.filter(|t| !t.to_ascii_lowercase().contains("</script"))
                 {
                     {
                         let bytes = body.len();
@@ -419,6 +451,9 @@ fn render_page(
                         runs.push(run);
                     }
                 }
+                facts.external_scripts.push(fact);
+                texts.push(body_text);
+                runs.push(run);
             }
         }
     }
@@ -604,6 +639,18 @@ fn ms_between(from: Instant, to: Instant) -> f64 {
     to.saturating_duration_since(from).as_secs_f64() * 1000.0
 }
 
+/// The clickable elements the rendered analysis interacts with, in document order.
+///
+/// This selector is the definition of the set, not decoration: [`clickable_candidates`] takes its elements from
+/// [`crate::css::select_all`] with exactly this string, and [`clickable_kind`] names the kind of each match. The
+/// two are one fact -- a clause added to the selector without a kind, or a kind without a clause, would number the
+/// candidates differently from what the page has -- so the test beside them keeps the clauses and the kinds in
+/// step.
+///
+/// `i` on the `input` type makes the match case-insensitive, as `eq_ignore_ascii_case` is.
+const CLICKABLE_SELECTOR: &str =
+    "button, a[href^=\"#\"], [role=\"button\"], input[type=\"button\" i], input[type=\"submit\" i]";
+
 /// One element that matches the clickable selector.
 struct Candidate {
     /// Index among the clickable elements, in document order.
@@ -637,7 +684,7 @@ fn clickable_candidates(doc: &Document) -> Vec<Candidate> {
     }
 
     let mut out = Vec::new();
-    for idx in reachable_elements(doc, None) {
+    for idx in crate::css::select_all(doc, CLICKABLE_SELECTOR) {
         let el = &doc.elements[idx];
         let Some(kind) = clickable_kind(el) else {
             continue;

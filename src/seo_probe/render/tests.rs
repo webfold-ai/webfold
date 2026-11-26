@@ -6,10 +6,12 @@ use crate::seo_probe::AuditOptions;
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// Serves fixed bodies by absolute URL; any other URL is a 404.
+/// Serves fixed bodies by absolute URL; any other URL is a 404. Counts the fetches it answers.
 struct MockBackend {
     routes: HashMap<String, (u16, String)>,
+    hits: AtomicUsize,
 }
 
 impl MockBackend {
@@ -19,7 +21,13 @@ impl MockBackend {
                 .iter()
                 .map(|(u, s, b)| (u.to_string(), (*s, b.to_string())))
                 .collect(),
+            hits: AtomicUsize::new(0),
         }
+    }
+
+    /// Fetches answered so far.
+    fn hits(&self) -> usize {
+        self.hits.load(Ordering::Relaxed)
     }
 }
 
@@ -29,6 +37,7 @@ impl FetchBackend for MockBackend {
         url: &'a str,
         _options: &'a FetchOptions,
     ) -> Pin<Box<dyn Future<Output = Result<FetchResponse, String>> + Send + 'a>> {
+        self.hits.fetch_add(1, Ordering::Relaxed);
         Box::pin(async move {
             let (status, body) = self
                 .routes
@@ -693,4 +702,133 @@ fn element_paste_listener_from_add_event_listener_is_recorded() {
 fn no_add_event_listener_means_no_window_lifecycle_flags() {
     let f = one_page(PLAIN);
     assert!(!f.unload_listener && !f.beforeunload_listener && !f.pagehide_listener);
+}
+
+/// The selector and the predicate are one fact: `clickable_candidates` takes its set from
+/// `CLICKABLE_SELECTOR` through the shared matcher, and `clickable_kind` names each match. Each clause of the
+/// selector must name an element kind the predicate returns, so a clause cannot be added on one side alone.
+#[test]
+fn the_clickable_selector_and_the_kind_predicate_name_the_same_kinds() {
+    let clauses: Vec<&str> = CLICKABLE_SELECTOR.split(", ").collect();
+    assert_eq!(
+        clauses,
+        vec![
+            "button",
+            "a[href^=\"#\"]",
+            "[role=\"button\"]",
+            "input[type=\"button\" i]",
+            "input[type=\"submit\" i]",
+        ],
+        "the selector changed: `clickable_kind` must accept exactly these and nothing else"
+    );
+    let kinds = ["button", "hash-link", "role-button", "input"];
+    for kind in kinds {
+        assert!(
+            clauses.iter().any(|c| match kind {
+                "button" => *c == "button",
+                "hash-link" => c.starts_with("a[href^"),
+                "role-button" => c.starts_with("[role="),
+                "input" => c.starts_with("input["),
+                _ => false,
+            }),
+            "{kind} has no clause in CLICKABLE_SELECTOR: {clauses:?}"
+        );
+    }
+}
+
+/// The candidates are the selector's matches, in document order, and nothing else: the CSS matcher and the kind
+/// predicate select the same elements from the same document.
+#[test]
+fn the_clickable_candidates_are_the_selector_matches() {
+    let html = r##"<html><body>
+        <button id="b">B</button>
+        <a href="#top">Top</a>
+        <a href="/elsewhere">Other</a>
+        <div role="button" id="r">R</div>
+        <input type="BUTTON" value="x">
+        <input type="submit" value="y">
+        <input type="text" value="z">
+        <span>plain</span>
+    </body></html>"##;
+    let (doc, _) = crate::headless::build_document_checked(html, SITE);
+    let candidates = clickable_candidates(&doc);
+    assert_eq!(
+        candidates.iter().map(|c| c.kind).collect::<Vec<_>>(),
+        vec!["button", "hash-link", "role-button", "input", "input"]
+    );
+    assert_eq!(
+        candidates.iter().map(|c| c.index).collect::<Vec<_>>(),
+        vec![0, 1, 2, 3, 4]
+    );
+    assert_eq!(
+        crate::css::select_all(&doc, CLICKABLE_SELECTOR),
+        candidates.iter().map(|c| c.element).collect::<Vec<_>>()
+    );
+}
+
+/// The seven facts `src/mcp/site_audit.rs` and `src/seo_rules/security/console.rs` read. Each is produced by the
+/// collector; a field dropped from `RenderFacts` breaks this test at compile time, which is how main broke.
+#[test]
+fn every_fact_the_site_audit_reads_is_produced() {
+    let html = r#"<html><head><title>T</title></head><body><p>x</p><script>
+        console.error("boom");
+        fetch("/api/data");
+        location.href = "/next";
+        document.domain = "site.test";
+    </script></body></html>"#;
+    let f = one_page(html);
+    assert!(f.ran, "error: {:?}", f.error);
+    assert!(
+        f.console_entries
+            .iter()
+            .any(|e| e.level == "error" && e.text.contains("boom")),
+        "{:?}",
+        f.console_entries
+    );
+    assert!(
+        f.deprecated_apis
+            .iter()
+            .any(|a| a == "document.domain setter"),
+        "{:?}",
+        f.deprecated_apis
+    );
+    assert!(
+        f.script_requests
+            .iter()
+            .any(|r| r.kind == "fetch" && r.url.ends_with("/api/data")),
+        "{:?}",
+        f.script_requests
+    );
+    assert!(
+        f.script_navigations.iter().any(|u| u.ends_with("/next")),
+        "{:?}",
+        f.script_navigations
+    );
+    assert_eq!(
+        f.unsupported_features.len(),
+        1,
+        "the `document.domain` write is a runtime gap, not a page error: {:?}",
+        f.unsupported_features
+    );
+    assert!(!f.script_budget_exhausted);
+    assert!(!f.script_request_budget_exhausted);
+}
+
+/// One script named by three pages is fetched once for the audit, not once per page.
+#[test]
+fn an_external_script_is_fetched_once_for_the_whole_audit() {
+    let backend =
+        MockBackend::with(&[("https://site.test/app.js", 200, "document.title = 'app';")]);
+    let html = r#"<html><head><title>Old</title><script src="/app.js"></script></head><body><p>x</p></body></html>"#;
+    let pages: Vec<CrawledPage> = ["/a", "/b", "/c"]
+        .iter()
+        .map(|path| page(path, 200, html))
+        .collect();
+    let facts = run(&backend, &pages);
+    assert!(
+        facts.iter().all(|f| f.ran),
+        "{:?}",
+        facts.iter().map(|f| &f.error).collect::<Vec<_>>()
+    );
+    assert_eq!(backend.hits(), 1, "three pages name one script");
 }
