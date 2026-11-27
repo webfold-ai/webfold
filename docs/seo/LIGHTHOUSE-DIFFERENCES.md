@@ -2,6 +2,13 @@
 
 Source: `webfold-bench/lighthouse-bench/results/2026-11-23-wide`, section 8 (audits where exactly one tool fails). The rows are every (site, audit) pair where the two tools' stored median verdicts differ, recomputed from `results.json` (median score over successful runs, fail below 0.9). Each row was re-run on the current webfold build (`webfold-seo-bench lighthouse`, one run) and compared with Lighthouse 13.6.0's raw result for the same site (`raw/lighthouse/<site>/run1`).
 
+**This analysis is of the 2026-11-23 head.** The current head's aggregate is in
+`bench/lighthouse-bench/results/2026-11-27/report.md`: 2,865 decided pairs, 2,817 agreeing (98.3%),
+**30 where only Lighthouse fails and 18 where only webfold does, 0 of either in accessibility** (412
+of 412 agree). §8 of that report lists the pairs the same way for that run. One row below no longer
+reproduces: `a11y-duplicate-aria-id × agent-accessibility-tree` is `informative` for both tools at
+the current head, so neither tool fails it (§2 of the 2026-11-27 report).
+
 "Stored" is the verdict in the 2026-11-23 run (webfold / Lighthouse). "Now" is the current build. Status is pass/fail on the current build; "agree" means the two tools now give the same verdict.
 
 ## Classes

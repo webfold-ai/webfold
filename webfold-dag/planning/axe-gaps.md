@@ -188,14 +188,46 @@ not a read of the agent's report.
 
 ## Where the port stands
 
+**State on 2026-11-27: the seven are closed.** The P7 fixes are in `origin/main` (`bcd26ac3` —
+webfold#225 the bench, #226 the false passes and selectors, #227/#229 the render facts, iotadb#53),
+and the bench has been re-run at that head twice: **webfold#231** (the acceptance run,
+`bench/axe-bench/results/2026-11-26/`) and **webfold#232** (the last unexplained pair,
+`results/2026-11-27/`).
+
+| | 2026-11-24 (the run that drove P7) | 2026-11-26, merged head | 2026-11-27, + #232 |
+|---|---|---|---|
+| each rule's own breaking page: agree / incomplete / disagree | 96 / 2 / 7 | 103 / 2 / 0 | 103 / 2 / 0 |
+| each rule's passing page | 102 / 1 / 2 | 104 / 1 / 0 | 104 / 1 / 0 |
+| whole matrix, 22,050 pairs: agree / incomplete / differ | 21,970 / 9 / 71 | 22,007 / 14 / 29 | 22,008 / 14 / 28 |
+
+§4's four items, measured rather than asserted:
+
+1. **No false pass anywhere in the matrix — met.** No pair in 22,050 has webfold reporting `pass` or
+   `not-applicable` where axe-core reports a violation or an incomplete.
+2. **The seven own-page disagreements move to `agree` — met**, and no rule's own page moved the
+   other way. The two `incomplete` are `avoid-inline-spacing` and `frame-focusable-content`, the
+   honesty rule working as designed.
+3. **The applicability classes shrink** — 28 pairs remain, all axe `not-applicable`/`pass` against
+   webfold `pass`/`not-applicable`/`incomplete`, named per page in the report's §6. The 54
+   selector/matches pairs of §3 are closed.
+4. **The results are committed and the counts are generated from them**, never typed.
+
+Two runner defects the acceptance run exposed are fixed in #231, both measured: the runner had been
+built without `bundled-fonts` (legacy bitmap metrics instead of the product's fonts — that build
+reported `scrollable-region-focusable` pass where axe says violation, 101/2/2 instead of 103/2/0),
+and the run script did not stop when the build failed (a stale binary was measured).
+
+Everything below is the 2026-11-24 measurement and the plan it produced. It is kept as the record
+of what the work was for, not as the current state.
+
 **105 of 105 rules implemented**, machine-checked: the committed rule list is generated from
 axe-core 4.14.0's own `lib/rules/<id>.json` by `scripts/axe_rule_list.py`, and the test in
 `src/lighthouse/axe/mod.rs` fails naming any rule the port does not register.
 `scripts/seo_coverage.py --require-full` prints
 `axe-core rules: 105/105 implemented; 66 with a Lighthouse audit, 39 axe-only` and exits 0.
 
-The port is **not** yet in full agreement with axe-core. The bench compares every rule on every
-page — 105 rules × 210 pages = **22,050 pairs**:
+At the 2026-11-24 head the port was **not** in full agreement with axe-core. The bench compares
+every rule on every page — 105 rules × 210 pages = **22,050 pairs**:
 
 | outcome | pairs | share |
 |---|---|---|

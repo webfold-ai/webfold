@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import filecmp
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -553,6 +554,41 @@ class ServerTests(unittest.TestCase):
             with urllib.request.urlopen(req) as r:
                 self.assertEqual(r.headers.get("Content-Encoding"), "gzip")   # unchanged default
                 self.assertTrue(gz.decompress(r.read()).startswith(b"<!DOCTYPE html>"))
+
+class ChromePathTests(unittest.TestCase):
+    """The browser the bench measures is `CHROME_PATH` first, then the Playwright image's layout."""
+
+    def setUp(self):
+        self._old = os.environ.get("CHROME_PATH")
+
+    def tearDown(self):
+        if self._old is None:
+            os.environ.pop("CHROME_PATH", None)
+        else:
+            os.environ["CHROME_PATH"] = self._old
+
+    def test_chrome_path_env_is_used(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "chrome"
+            fake.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            fake.chmod(0o755)
+            os.environ["CHROME_PATH"] = str(fake)
+            self.assertEqual(adapters.chrome_path(), str(fake))
+
+    def test_a_non_executable_chrome_path_is_not_used(self):
+        # Negative control for the line above: drop the os.access check and this test passes the
+        # non-executable file back, which Lighthouse then fails to launch.
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "chrome"
+            fake.write_text("", encoding="utf-8")
+            fake.chmod(0o644)
+            os.environ["CHROME_PATH"] = str(fake)
+            try:
+                got = adapters.chrome_path()
+            except RuntimeError:
+                return  # no browser anywhere on this machine: the fallbacks are the only candidates
+            self.assertNotEqual(got, str(fake))
+
 
 if __name__ == "__main__":
     unittest.main()
