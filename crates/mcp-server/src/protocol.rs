@@ -1,48 +1,69 @@
+//! The stdio MCP server over the AT-SPI toolbox. The protocol itself (framing, lifecycle, dispatch, error codes) is
+//! `conduit-mcp`; this file only feeds it the toolbox's descriptors and runs the one async `tools/call`.
+
 use anyhow::Result;
-use serde::{Deserialize, Serialize};
+use conduit_mcp::{call_response, route, CallError, Describe, Routed, ServerInfo, Tool, ToolResult};
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 use crate::tools::Toolbox;
 
-const PROTOCOL_VERSION: &str = "2025-06-18";
 const SERVER_NAME: &str = "atspi-kbm-mcp";
 
-#[derive(Debug, Deserialize)]
-struct Request {
-    jsonrpc: String,
-    id: Option<Value>,
-    method: String,
-    #[serde(default)]
-    params: Value,
+/// What `initialize` and `tools/list` report: the toolbox's descriptors, read once.
+struct Described {
+    tools: Vec<Tool>,
 }
 
-#[derive(Debug, Serialize)]
-struct Response {
-    jsonrpc: &'static str,
-    id: Value,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    result: Option<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    error: Option<RpcError>,
+impl Described {
+    fn from_descriptors(descriptors: &Value) -> Self {
+        let tools = descriptors
+            .as_array()
+            .map(|a| a.iter().filter_map(Tool::from_json).collect())
+            .unwrap_or_default();
+        Self { tools }
+    }
+
+    fn knows(&self, name: &str) -> bool {
+        self.tools.iter().any(|t| t.name == name)
+    }
 }
 
-#[derive(Debug, Serialize)]
-struct RpcError {
-    code: i32,
-    message: String,
+impl Describe for Described {
+    fn info(&self) -> ServerInfo {
+        ServerInfo::new(SERVER_NAME, env!("CARGO_PKG_VERSION"))
+    }
+
+    fn tools(&self) -> Vec<Tool> {
+        self.tools.clone()
+    }
+}
+
+/// A toolbox answer as the protocol core wants it: a name the toolbox does not list never reaches it (a protocol
+/// error, not a tool failure), a toolbox error is an internal error, and a result without `content` is reported as one.
+fn outcome(known: bool, name: &str, called: Option<Result<Value>>) -> Result<ToolResult, CallError> {
+    if !known {
+        return Err(CallError::UnknownTool(name.to_string()));
+    }
+    match called {
+        None => Err(CallError::Internal("the toolbox was not called".into())),
+        Some(Err(e)) => Err(CallError::Internal(e.to_string())),
+        Some(Ok(v)) => ToolResult::from_json(&v).map_err(CallError::Internal),
+    }
 }
 
 pub struct Server {
     toolbox: Toolbox,
+    described: Described,
 }
 
 impl Server {
     pub fn new(toolbox: Toolbox) -> Self {
-        Self { toolbox }
+        let described = Described::from_descriptors(&toolbox.descriptors());
+        Self { toolbox, described }
     }
 
-    pub async fn run_stdio(mut self) -> Result<()> {
+    pub async fn run_stdio(self) -> Result<()> {
         let stdin = tokio::io::stdin();
         let mut stdout = tokio::io::stdout();
         let mut reader = BufReader::new(stdin).lines();
@@ -51,106 +72,83 @@ impl Server {
             if line.trim().is_empty() {
                 continue;
             }
-
-            let req: Request = match serde_json::from_str(&line) {
-                Ok(r) => r,
-                Err(e) => {
-                    tracing::warn!(error = %e, "ignoring malformed request");
-                    continue;
+            let reply = match route(&self.described, &line) {
+                Routed::Silent => continue,
+                Routed::Reply(v) => v,
+                Routed::Call { id, name, arguments } => {
+                    let known = self.described.knows(&name);
+                    let called = if known {
+                        Some(self.toolbox.call(json!({"name": name, "arguments": arguments})).await)
+                    } else {
+                        None
+                    };
+                    call_response(id, outcome(known, &name, called))
                 }
             };
-
-            if req.jsonrpc != "2.0" {
-                continue;
-            }
-
-            let is_notification = req.id.is_none();
-            let id = req.id.clone().unwrap_or(Value::Null);
-            let response = self.dispatch(req).await;
-
-            if is_notification {
-                continue;
-            }
-
-            let payload = match response {
-                Ok(result) => Response {
-                    jsonrpc: "2.0",
-                    id,
-                    result: Some(result),
-                    error: None,
-                },
-                Err(e) => Response {
-                    jsonrpc: "2.0",
-                    id,
-                    result: None,
-                    error: Some(RpcError {
-                        code: -32000,
-                        message: e.to_string(),
-                    }),
-                },
-            };
-
-            let mut bytes = serde_json::to_vec(&payload)?;
+            let mut bytes = serde_json::to_vec(&reply)?;
             bytes.push(b'\n');
             stdout.write_all(&bytes).await?;
             stdout.flush().await?;
         }
-
         Ok(())
-    }
-
-    async fn dispatch(&mut self, req: Request) -> Result<Value> {
-        match req.method.as_str() {
-            "initialize" => Ok(json!({
-                "protocolVersion": PROTOCOL_VERSION,
-                "capabilities": { "tools": {} },
-                "serverInfo": { "name": SERVER_NAME, "version": env!("CARGO_PKG_VERSION") }
-            })),
-            "tools/list" => Ok(json!({ "tools": self.toolbox.descriptors() })),
-            "tools/call" => self.toolbox.call(req.params).await,
-            "ping" => Ok(json!({})),
-            other => anyhow::bail!("method not found: {other}"),
-        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::descriptors;
+    use anyhow::anyhow;
 
-    #[test]
-    fn request_parses_with_explicit_params() {
-        let line = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}"#;
-        let req: Request = serde_json::from_str(line).unwrap();
-        assert_eq!(req.jsonrpc, "2.0");
-        assert_eq!(req.method, "tools/list");
-        assert_eq!(req.id, Some(json!(1)));
+    fn described() -> Described {
+        Described::from_descriptors(&descriptors())
     }
 
     #[test]
-    fn request_treats_missing_params_as_null() {
-        let line = r#"{"jsonrpc":"2.0","id":"abc","method":"ping"}"#;
-        let req: Request = serde_json::from_str(line).unwrap();
-        assert!(req.params.is_null());
+    fn every_toolbox_descriptor_is_adopted_and_nothing_is_lost() {
+        let d = described();
+        let raw = descriptors();
+        let raw = raw.as_array().unwrap();
+        assert_eq!(d.tools.len(), raw.len(), "a descriptor that does not convert would vanish from tools/list");
+        let Routed::Reply(r) = route(&d, r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#) else { panic!() };
+        assert_eq!(r["result"]["tools"].as_array().unwrap(), raw, "tools/list is the toolbox's own list, unchanged");
     }
 
     #[test]
-    fn notification_has_no_id() {
-        let line = r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;
-        let req: Request = serde_json::from_str(line).unwrap();
-        assert!(req.id.is_none());
+    fn initialize_names_this_server_and_negotiates_the_protocol_version() {
+        let d = described();
+        let Routed::Reply(r) = route(&d, r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#) else { panic!() };
+        assert_eq!(r["result"]["serverInfo"]["name"], SERVER_NAME);
+        assert_eq!(r["result"]["protocolVersion"], "2025-03-26");
     }
 
     #[test]
-    fn response_omits_error_when_result_present() {
-        let r = Response {
-            jsonrpc: "2.0",
-            id: json!(1),
-            result: Some(json!({"ok": true})),
-            error: None,
+    fn only_listed_tools_are_known() {
+        let d = described();
+        assert!(d.knows("get_ui_tree") && d.knows("session_log"));
+        assert!(!d.knows("rm_rf") && !d.knows(""));
+    }
+
+    #[test]
+    fn the_failures_this_server_used_to_flatten_to_minus_32000_now_have_their_own_codes() {
+        let d = described();
+        let code = |line: &str| match route(&d, line) {
+            Routed::Reply(r) => r["error"]["code"].as_i64().unwrap(),
+            other => panic!("{other:?}"),
         };
-        let s = serde_json::to_string(&r).unwrap();
-        assert!(s.contains("\"result\""));
-        assert!(!s.contains("\"error\""));
+        assert_eq!(code(r#"{"jsonrpc":"2.0","id":1,"method":"nope"}"#), -32601);
+        assert_eq!(code("{broken"), -32700, "malformed input is answered, not dropped");
+        assert_eq!(code(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"arguments":{}}}"#), -32602);
+    }
+
+    #[test]
+    fn an_unlisted_tool_never_reaches_the_toolbox_and_a_toolbox_failure_is_not_a_tool_result() {
+        assert_eq!(outcome(false, "x", None), Err(CallError::UnknownTool("x".into())));
+        assert!(matches!(outcome(true, "x", Some(Err(anyhow!("desktop gone")))), Err(CallError::Internal(m)) if m == "desktop gone"));
+        let ok = outcome(true, "x", Some(Ok(json!({"content": [{"type": "text", "text": "ok"}], "isError": false})))).unwrap();
+        assert!(!ok.is_error);
+        let failed = outcome(true, "x", Some(Ok(json!({"content": [], "isError": true})))).unwrap();
+        assert!(failed.is_error, "a tool that ran and failed stays a result the model can read");
+        assert!(matches!(outcome(true, "x", Some(Ok(json!({"nope": 1})))), Err(CallError::Internal(_))));
     }
 }
