@@ -185,6 +185,39 @@ fn hidden_body_fails_and_passes() {
 }
 
 #[test]
+fn prohibited_attr_passes_a_roleless_element_html_can_name() {
+    // `<object aria-label>`: axe passes (its `standards/htmlElms` can name an object, and
+    // `namingProhibited` is not set for it). Negative control: put back the blanket no-role default
+    // in `prohibited_attr` and this test fails — that is the false positive the bench measured on
+    // the `object-alt-pass` fixture in the 2026-11-24 and 2026-11-27 runs.
+    let rule = find(RULES, "aria-prohibited-attr");
+    assert!(
+        matches!(
+            run(
+                rule,
+                r#"<object data="frame.html" aria-label="An embedded page"></object>"#
+            ),
+            Outcome::Pass
+        ),
+        "a named object is not a prohibited name"
+    );
+}
+
+#[test]
+fn prohibited_attr_still_fails_naming_a_tag_nothing_knows() {
+    // axe prohibits naming on an element its standards do not define; the object case above must
+    // not turn into "any roleless element may be named".
+    let rule = find(RULES, "aria-prohibited-attr");
+    assert!(
+        matches!(
+            run(rule, r#"<foo aria-label="Hello"></foo>"#),
+            Outcome::Violation(_)
+        ),
+        "an element nothing knows cannot be named"
+    );
+}
+
+#[test]
 fn prohibited_attr_with_text_is_a_review() {
     let rule = find(RULES, "aria-prohibited-attr");
     assert!(

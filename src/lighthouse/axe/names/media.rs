@@ -6,7 +6,7 @@ use crate::lighthouse::axe::aria::roles;
 use crate::lighthouse::axe::aria::support::{
     elements, explicit_name, is_presentational, node, role_attr, screen_hidden, tag, Names, Tally,
 };
-use crate::lighthouse::axe::structure::util::View;
+use crate::lighthouse::axe::structure::util::{parent_of, View};
 use crate::lighthouse::axe::{AxeCx, Outcome};
 
 /// `image-alt`: an `img` needs an `alt` attribute (empty for a decorative image) and an alt that
@@ -175,6 +175,22 @@ fn label_container(doc: &crate::dom::Document, el: usize) -> Option<usize> {
         })
 }
 
+/// axe's `svg-namespace-matches`: the element is an `svg`, or it sits inside one. The rule's
+/// selector picks up `[role="img"]` anywhere, and this match is what keeps `svg-img-alt` off a
+/// non-SVG element: a `<div role="img">` is `role-img-alt`'s business, and axe marks
+/// `svg-img-alt` not-applicable on it. The port fired both rules on that element — the
+/// `role-img-alt` fixture, measured as a false positive in the 2026-11-24 and 2026-11-27 benches.
+fn in_svg_namespace(doc: &crate::dom::Document, el: usize) -> bool {
+    let mut cur = Some(el);
+    while let Some(i) = cur {
+        if tag(doc, i) == "svg" {
+            return true;
+        }
+        cur = parent_of(doc, i);
+    }
+    false
+}
+
 /// `svg-img-alt`: an SVG graphic (`role="img"`, `role="graphics-symbol"`, or an `svg` with
 /// `role="graphics-document"`) needs a name, from `aria-label`, `aria-labelledby`, a `title` or an
 /// SVG `<title>` child.
@@ -194,7 +210,7 @@ pub(crate) fn svg_img_alt(cx: &AxeCx<'_>) -> Outcome {
             "graphics-document" => tag(cx.doc, el) == "svg",
             _ => false,
         };
-        if !wanted || screen_hidden(&nc, cx.doc, el) {
+        if !wanted || !in_svg_namespace(cx.doc, el) || screen_hidden(&nc, cx.doc, el) {
             continue;
         }
         t.select();

@@ -29,7 +29,7 @@ The accessibility rules are axe-core's. The port re-implements them in Rust, ove
 | audited by Lighthouse's accessibility category | 66 |
 | axe-only: no Lighthouse audit | 39 |
 
-The 39 axe-only rules produce no Lighthouse audit at all, so no Lighthouse comparison number has ever seen them; they are shown right by the direct axe-core comparison, rule by rule.
+The 39 axe-only rules produce no Lighthouse audit at all, so no Lighthouse comparison number has ever seen them; they are shown right by the direct axe-core comparison, rule by rule — 105 rules × 210 pages = 22,050 pairs, **0 disagreements on any rule's own page and no pair where the port reports pass or not-applicable while axe reports a violation or needs-review** (`bench/axe-bench/results/2026-11-27/report.md`). The two `Incomplete` outcomes (`avoid-inline-spacing`, `frame-focusable-content`) are the port saying a fact is not computable, not a pass.
 
 ### Rules with no Lighthouse audit
 

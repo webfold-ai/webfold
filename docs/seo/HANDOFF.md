@@ -51,20 +51,44 @@ SEOmator ran without `--render` and squirrelscan with `--offline`, so neither ra
 precision loss is mostly two link rules that are true of the fixture (`LINK_EQUITY_LOW` on 78 pages,
 `LINK_WEAK_INBOUND` on 24) and side effects of the planted defect (a thin page is also short).
 
-**Lighthouse** (`webfold-bench/lighthouse-bench/results/2026-11-23-final/report.md`; 48 fixtures,
-mobile, against Google Lighthouse 13.6.0 with Chromium):
+**Lighthouse** — measured twice, and the two runs disagree enough that both are kept. The first
+(`2026-11-23-final`, at `aca50e5`) is the run this handoff was written from; the second
+(`bench/lighthouse-bench/results/2026-11-27/report.md`) is the same bench at `origin/main`
+`df666f2c` plus the `td-has-header` fix, 48 fixtures, mobile, three runs per site, Google
+Lighthouse 13.6.0 with Chrome for Testing 139.0.7258.66:
 
-| | webfold | Google Lighthouse |
-|---|---|---|
-| Runs that succeeded | 144 of 144 | 144 of 144 |
-| Planted conditions detected | 36 of 43 | 35 of 43 |
-| Median wall time per page | 0.98 s | 10.4 s |
-| Peak memory, whole process tree | 45.8 MB | 1431.5 MB |
+| | webfold 2026-11-27 | Lighthouse 2026-11-27 | webfold 2026-11-23 | Lighthouse 2026-11-23 |
+|---|---|---|---|---|
+| Runs that succeeded | 144 of 144 | 144 of 144 | 144 of 144 | 144 of 144 |
+| Planted conditions detected | **35 of 43 (81.4%)** | 37 of 43 (86.1%) | 36 of 43 | 35 of 43 |
+| Median wall time per page | 1.48 s | 10.57 s | 0.98 s | 10.4 s |
+| Peak memory, whole process tree | 44.1 MB | 1427.5 MB | 45.8 MB | 1431.5 MB |
 
-- webfold decides 99.0% of the audit results Lighthouse decides (6243 of 6309; performance 96.4%,
-  best practices 99.7%, the other three categories 100%).
-- Where at least one tool fails an audit, the two agree on 77.0% of pairs (117 both fail, 18 only
-  webfold, 17 only Lighthouse). Over all decided pairs they agree on 98.8%.
+- webfold decides **6301 of 6359** audit results Lighthouse decides (99.1%; 133 audits in the
+  universe; the first run was 6243 of 6309, 99.0%).
+- Agreement over all decided pairs: **2817 of 2865 (98.3%)** — performance 97.0%, best-practices
+  99.4%, **accessibility 412 of 412 (100.0%)**, seo 100.0%, agentic-browsing 100.0%. On 2026-11-23
+  it was 98.8% overall and accessibility 411 of 411.
+- **Where exactly one tool fails** (the number to read twice): both fail 112, **webfold-only 18,
+  Lighthouse-only 30** — against 117 / 18 / **17** on 2026-11-23. "Lighthouse-only" is the false
+  pass: webfold reports the page clean where Lighthouse fails it. It grew from 17 to 30 while the
+  port also decided 56 more pairs; all 30 are outside accessibility (27 performance, 3
+  best-practices) and are named per audit in §3 of the report — `largest-contentful-paint` 5,
+  `network-dependency-tree-insight` 4, `interactive` 3, `unsized-images` 3, `unused-css-rules` 3,
+  `image-size-responsive` 3, `document-latency-insight` 2, `cache-insight` 2, `speed-index` 2,
+  `first-contentful-paint` 2. Agreement on the pairs where at least one tool fails fell from 77.0%
+  to 70.0% for the same reason.
+- **Accessibility is 0 and 0 in that table** (402 both pass, 10 both fail, nothing one-sided), and
+  category scores match exactly: mean absolute difference 0.00, Pearson 1.00, mean 97.23 both.
+- **That 100% is real and it is narrow.** It is 66 audits over 48 fixtures: a rule no fixture trips
+  cannot appear in it. The direct axe-core comparison (105 rules × 210 pages) is what covers the
+  rest, and at the pre-P7 head it found **eight pairs where webfold said `pass`** — plus four where
+  it said `not-applicable` — while axe-core said `violation` or "needs review"; a false pass of
+  exactly the kind this line would have hidden,
+  on rules Lighthouse's accessibility category reads. The axe P7 work closed them; the bench at
+  this head reports **0 disagreements on all 105 rules' own pages** and **no pair in 22,050 where
+  webfold passes and axe fails** (`bench/axe-bench/results/2026-11-27/`). The false passes that
+  remain are the 30 performance and best-practices pairs above, and they are named.
 - Metrics on the 17 heavier pages: FCP median relative difference 6%, LCP 30%, Speed Index 22%, TTI
   33%. Total blocking time matches on time-bound work (1551 vs 1536 ms, 4752 vs 4750 ms) and is
   overstated on a 1 MB script (919 vs 37.5 ms) because webfold's parser is slower than Chrome's.
@@ -82,6 +106,13 @@ mobile, against Google Lighthouse 13.6.0 with Chromium):
    cd ../lighthouse-bench && python3 run_bench.py --runs 3 --form-factor mobile --out results/<name>
    ```
    Run nothing else on the machine meanwhile. Commit `report.md` and a gzipped `results.json`.
+
+   **The Lighthouse half is done** (`bench/lighthouse-bench/results/2026-11-27/`, at `df666f2c` plus
+   the `td-has-header` fix, see the numbers above). Two things it needed that this file did not say:
+   the bench takes its browser from `CHROME_PATH` now (it read only `/opt/pw-browsers`, so on any
+   machine without the Playwright image it could not run at all), and Lighthouse 13.6.0 needs Node
+   ≥ 20.10 for its JSON import attributes. **The SEO-audit half still has to be re-run** — its
+   numbers above are still `aca50e5`'s.
 2. **Decide whether the script-cost calibration stays** (`src/lighthouse/artifacts/scripts.rs`,
    `REFERENCE_INDEX`). It scales script execution by webfold's benchmark index over 1750, a factor
    near 0.001 to 0.01, so compute-bound script cost is close to zero. On the fixtures agreement

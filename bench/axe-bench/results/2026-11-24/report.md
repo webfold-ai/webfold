@@ -28,6 +28,16 @@ On the pages that *satisfy* each rule (the second page of every rule): 102 agree
 
 Over the whole matrix — every rule on every page, 22050 pairs — 21970 agreed, 9 were incomplete by design, 71 disagreed and 0 could not be compared.
 
+What the differing pairs cost a reader — a wrong verdict is worse than no verdict:
+
+| Kind | Pairs | What it is |
+|---|---|---|
+| **webfold reported a defect axe-core does not** | **5** | a false positive: a page called broken that is not |
+| **webfold called clean what axe-core fails or leaves for review** | **12** | a false negative: the direction an audit must never get wrong |
+| webfold declined to decide (`Incomplete`, with the reason) | 9 | the honesty path: no claim either way |
+| label only (`pass` against `not-applicable`) | 54 | both say the page does not break the rule |
+| one tool did not report the rule | 0 | not comparable |
+
 ## 3. The per-rule table
 
 | Rule | axe-core | webfold | Outcome | webfold's reason |

@@ -237,7 +237,11 @@ pub(crate) fn prohibited_attr(cx: &AxeCx<'_>) -> Outcome {
         let prohibited: &[&str] = match role {
             Some(r) => roles::role_spec(r).map_or(&[], |s| s.prohibited),
             None if ancestor_is_widget(cx.doc, el) => &[],
-            None => &["aria-label", "aria-labelledby"],
+            None if naming_prohibited(cx.doc, el) => &["aria-label", "aria-labelledby"],
+            // A roleless element HTML can name is not prohibited from naming itself. axe passes
+            // `<object aria-label=".">` and `<area>`-style roleless naming for every element its
+            // `standards/htmlElms` can name; the port failed all of them.
+            None => &[],
         };
         let present: Vec<&str> = prohibited
             .iter()
@@ -275,6 +279,69 @@ fn ancestor_is_widget(doc: &crate::dom::Document, el: usize) -> bool {
         .find_map(|a| meaningful_role(doc, a))
         .and_then(roles::role_spec)
         .is_some_and(|s| s.kind == "widget")
+}
+
+/// The tags whose specification forbids an author-provided name: axe-core 4.14.0's
+/// `standards/html-elms.js` marks exactly these `namingProhibited: true`. A name on one of them is
+/// ignored by the accessible-name computation, so putting one there is the violation.
+const NAMING_PROHIBITED: &[&str] = &[
+    "a",
+    "abbr",
+    "area",
+    "b",
+    "bdi",
+    "bdo",
+    "body",
+    "caption",
+    "cite",
+    "code",
+    "data",
+    "dd",
+    "del",
+    "div",
+    "em",
+    "figcaption",
+    "i",
+    "ins",
+    "kbd",
+    "label",
+    "legend",
+    "mark",
+    "p",
+    "pre",
+    "q",
+    "rp",
+    "rt",
+    "s",
+    "samp",
+    "small",
+    "span",
+    "strong",
+    "sub",
+    "sup",
+    "time",
+    "u",
+    "var",
+];
+
+/// Whether naming this roleless element is prohibited: axe's `listProhibitedAttrs` for an element
+/// with no role. It prohibits `aria-label`/`aria-labelledby` on a tag whose spec forbids naming,
+/// and on a tag nothing knows at all — but not on a tag HTML can name (`object`, `embed`), and not
+/// on a valid custom element name (`isValidCustomElementName`: lower-case with a dash).
+fn naming_prohibited(doc: &crate::dom::Document, el: usize) -> bool {
+    let Some(e) = doc.elements.get(el) else {
+        return false;
+    };
+    let tag = tag(doc, el);
+    if NAMING_PROHIBITED.contains(&tag.as_str()) {
+        return true;
+    }
+    if tag.contains('-') {
+        return false; // a custom element: axe allows reflected aria attributes on it
+    }
+    // Nothing in HTML-AAM or ARIA-in-HTML knows this tag, so the only name it could take is the
+    // prohibited one.
+    roles::native_role(e).is_none() && roles::html_allowed_roles(e).is_none()
 }
 
 /// `aria-conditional-attr`: `aria-checked` on a native checkbox must match its checked state, and

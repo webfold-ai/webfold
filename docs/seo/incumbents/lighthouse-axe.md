@@ -23,6 +23,15 @@ generated from axe-core 4.14.0's own rule descriptors (`lib/rules/<file>.json` a
 The two sets are never the same number. "66 of 66" is the Lighthouse comparison; "105 of 105"
 is the port against axe-core. The 39 axe-only rules are listed at the end of this file.
 
+Both comparisons have now been measured at the same head. The Lighthouse accessibility category —
+these 66 audits — agrees on **412 of 412** decided pairs over 48 fixtures, three runs each
+(`bench/lighthouse-bench/results/2026-11-27/report.md`); the direct axe-core comparison agrees on
+**every one of the 105 rules' own pages**, with 0 disagreements and no pair in 22,050 where the
+port reports pass or not-applicable while axe reports a violation or needs-review
+(`bench/axe-bench/results/2026-11-27/report.md`). The second number is the stronger one: the
+Lighthouse fixtures trip 10 of the 66 accessibility audits, so the category percentage cannot see
+a rule they do not trip — the direct comparison is what covers the rest.
+
 | Lighthouse audit id | axe rule | WCAG SC | axe tag / impact (from config comment) | category weight | scoreDisplayMode | source file |
 |---|---|---|---|---|---|---|
 | `accesskeys` | `accesskeys` | not stated | Serious, best-practice | 7 | binary | `core/audits/accessibility/accesskeys.js` |

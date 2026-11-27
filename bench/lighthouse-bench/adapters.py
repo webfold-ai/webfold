@@ -65,14 +65,20 @@ def _iso(ts: float) -> str:
 
 
 def chrome_path() -> str:
-    """CHROME_PATH=/opt/pw-browsers/chromium when executable, else chrome under a chromium-* directory."""
-    preferred = "/opt/pw-browsers/chromium"
-    if os.path.isfile(preferred) and os.access(preferred, os.X_OK):
-        return preferred
+    """`CHROME_PATH` when executable, else `/opt/pw-browsers/chromium`, else a `chromium-*` chrome.
+
+    `CHROME_PATH` is read because `/opt/pw-browsers` is the Playwright image's layout: on any other
+    machine the bench could not find a browser at all and the accessibility columns above (and every
+    other Lighthouse number) could not be regenerated without root. The sibling axe bench already
+    takes its browser from `AXE_BENCH_CHROME`, for the same reason.
+    """
+    for candidate in (os.environ.get("CHROME_PATH", ""), "/opt/pw-browsers/chromium"):
+        if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
     for found in sorted(glob.glob("/opt/pw-browsers/chromium-*/*/chrome")):
         if os.access(found, os.X_OK):
             return found
-    raise RuntimeError("no Chromium executable found under /opt/pw-browsers")
+    raise RuntimeError("no Chromium executable found: set CHROME_PATH, or install one under /opt/pw-browsers")
 
 
 def chrome_version(path: str) -> str:
