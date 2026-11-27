@@ -178,6 +178,29 @@ unverified hosted CI setup.
   no-ops, and `Page.printToPDF` is unsupported. Screenshots use Webfold's own
   renderer. Connecting a CDP client does not establish full browser compatibility.
 
+## Agent memory infrastructure
+
+Webfold is not only a crawler and search tool. The same content-addressed store that holds pages
+also holds what AI coding agents produce while they work — this is the iotadb memory layer
+(`iotadb::memory`), the peregrine agent runtime, and the same faces the page pipeline uses.
+
+- **Capture AI agent sessions as you work.** Transcripts, tool calls and file edits are recorded
+  as they happen, with session identity and provider inventory attached as evidence.
+- **Link code changes to prompts, transcripts and checkpoints.** Checkpoints are git commits under
+  `refs/memoryfold/checkpoints/*` with git notes; the link between a change and the prompt that
+  produced it is queryable.
+- **Rewind to known-good states.** Every checkpoint is a content-addressed version with parents;
+  diffs between versions are exact (the differ carries an admissible-bound optimality certificate
+  and round-trips `git apply`).
+- **Preserve context without polluting your active branch.** Agent context lives under its own
+  refs, never `main`; push rules refuse non-fast-forwards.
+- **Support multi-agent workflows.** The policy gate (telos), the scoped and metered tool catalog
+  (conduit) and the agent runtime (peregrine) read the same store.
+
+Retrieval over the store is measured: on the lane corpus the hybrid lane reaches recall@10
+0.9995 at 36.9 bytes per document, and the lexical index is 0.43 GB at the 25.2 million-document
+Australian crawl scale (`docs/measurements/retrieval-lanes.md`).
+
 ## Formal results and verification
 
 The [Lean suite](proof/README.md) checks finite extracted kernels and bounded
