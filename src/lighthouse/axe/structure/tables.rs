@@ -180,9 +180,10 @@ fn data_tables(view: &View<'_>) -> Vec<usize> {
 
 /// axe's `isDataTable` in full — the fallback chain that [`is_data_table`] leaves out, for the
 /// tables with no structural markup at all (no `th`, no caption, no summary, no `thead`).
-/// `table-fake-caption` reads this one because `data-table-matches` is that rule's `matches`;
-/// the other table rules keep the shared prefix they were ported against, so that this task moves
-/// the fake-caption verdict and no other.
+/// `table-fake-caption` reads this one because `data-table-matches` is that rule's `matches`, and
+/// `td-has-header` reads it because `data-table-large-matches` asks `isDataTable` too. The other
+/// table rules keep the shared prefix they were ported against, so that moving one rule's
+/// applicability moves that rule's verdict and no other.
 fn is_data_table_by_axe(view: &View<'_>, table: usize) -> bool {
     let doc = view.doc;
     let role = explicit_role(doc, table);
@@ -575,8 +576,16 @@ fn caption_is_faked(doc: &Document, table: usize) -> bool {
 // ── td-has-header ───────────────────────────────────────────────────────────────────────
 
 /// axe's large-table test: at least three rows, and the first three rows each have three columns.
+///
+/// axe's `data-table-large-matches` is `isDataTable(node)` **and** `tableArray[0..3]` each with three
+/// or more cells, so the data-table question is axe's full `isDataTable` chain and not the port's
+/// shorter prefix ([`is_data_table`], which wants a `th`, a `thead`, a `caption` or a `summary`).
+/// The difference is a whole class of table: a headerless grid whose first row spans every column as
+/// its caption. axe fails it (`td-has-header`, because the cells have no headers at all); with the
+/// prefix it was `NotApplicable`, and the bench measured that miss — `td-has-header` violation in
+/// axe-core against not-applicable here, on the `table-fake-caption` fixture, the one pair in 22 050.
 fn is_large_data_table(view: &View<'_>, table: usize) -> bool {
-    if !is_data_table(view, table) {
+    if !is_data_table_by_axe(view, table) {
         return false;
     }
     let grid = build(view.doc, table);

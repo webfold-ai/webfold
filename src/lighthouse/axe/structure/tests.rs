@@ -562,6 +562,20 @@ const LARGE_TABLE_NO_HEADERS: &str = r#"<table summary="data"><tr><td>a</td><td>
 
 const LARGE_TABLE_WITH_HEADERS: &str = r#"<table summary="data"><tr><th>A</th><th>B</th><th>C</th></tr><tr><td>1</td><td>2</td><td>3</td></tr><tr><td>4</td><td>5</td><td>6</td></tr></table>"#;
 
+/// The `table-fake-caption` fixture: no `th`, no `thead`, no `caption`, no `summary` — the data-table
+/// question is only answerable through axe's `isDataTable` fallback chain, and axe fails
+/// `td-has-header` on the cells. Measured before this test existed: axe-core `violation` (1 node),
+/// the port `not-applicable`, on 2026-11-26.
+const LARGE_TABLE_WITH_A_FAKE_CAPTION: &str = r#"<table><tr><td colspan="5"><strong>Sales</strong></td></tr><tr><td>Q1</td><td>10</td><td>12</td><td>14</td><td>16</td></tr><tr><td>Q2</td><td>20</td><td>22</td><td>24</td><td>26</td></tr></table>"#;
+
+#[test]
+fn td_has_header_violation_for_a_headerless_table_with_a_fake_caption() {
+    // Negative control: put `is_data_table` back in `is_large_data_table` (tables.rs) and this goes
+    // red — the port answers `NotApplicable`, because nothing in the table says "data table" in the
+    // prefix's sense. The bench measured exactly that pair on 2026-11-26.
+    assert_violation("td-has-header", LARGE_TABLE_WITH_A_FAKE_CAPTION);
+}
+
 #[test]
 fn td_has_header_violation_for_unheaded_data_cells() {
     assert_violation("td-has-header", LARGE_TABLE_NO_HEADERS);
