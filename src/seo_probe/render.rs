@@ -52,6 +52,10 @@ const SCRIPT_BUDGET_MS: u64 = 3000;
 ///
 /// One key is seen by every page that names the script, and a 120-page audit with one shared
 /// `/js/app.js` used to fetch it 120 times. The response (status, body) is shared instead.
+///
+/// Headers are not kept, so a cached hit has none: a `SourceMap` response header names a map on
+/// the one page whose fetch filled the cache, while the body's `//# sourceMappingURL` comment names
+/// one on every page.
 type ScriptCache = std::collections::HashMap<String, (u16, Vec<u8>)>;
 
 /// External scripts fetched per page.
@@ -413,43 +417,11 @@ fn render_page(
                 } else if let Some(text) =
                     text.filter(|t| !t.to_ascii_lowercase().contains("</script"))
                 {
-                    {
-                        let bytes = body.len();
-                        run.status = status;
-                        run.bytes = bytes;
-                        let text = (bytes <= MAX_SCRIPT_BYTES)
-                            .then(|| String::from_utf8_lossy(&body).into_owned());
-                        run.source_map_url = text
-                            .as_deref()
-                            .and_then(sourcemap::map_from_comment)
-                            .or_else(|| sourcemap::map_from_headers(&headers));
-                        let mut fact = ScriptFact {
-                            url: abs.clone(),
-                            bytes,
-                            status,
-                            inlined: false,
-                        };
-                        let mut body_text = None;
-                        if !(200..300).contains(&status) {
-                            facts.failed_scripts.push((abs, status));
-                        } else if let Some(text) =
-                            text.filter(|t| !t.to_ascii_lowercase().contains("</script"))
-                        {
-                            // Rewrite the element without its src, with the fetched text as its body.
-                            replacements.push((
-                                script.start,
-                                script.end,
-                                script.inline_with(&text),
-                            ));
-                            fact.inlined = true;
-                            run.content =
-                                keep_content(&text, &mut content_bytes, cx.options.lighthouse);
-                            body_text = Some(text);
-                        }
-                        facts.external_scripts.push(fact);
-                        texts.push(body_text);
-                        runs.push(run);
-                    }
+                    // Rewrite the element without its src, with the fetched text as its body.
+                    replacements.push((script.start, script.end, script.inline_with(&text)));
+                    fact.inlined = true;
+                    run.content = keep_content(&text, &mut content_bytes, cx.options.lighthouse);
+                    body_text = Some(text);
                 }
                 facts.external_scripts.push(fact);
                 texts.push(body_text);
