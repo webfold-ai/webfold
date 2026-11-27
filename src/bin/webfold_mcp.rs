@@ -1561,18 +1561,17 @@ fn search_json(args: &Value) -> Result<String, String> {
     let timeout = opt_u64(args, "timeout_seconds").unwrap_or(60);
     let started = std::time::Instant::now();
     if platform == "web" {
-        if let Ok(rows) = web_search_rows(query, timeout) {
-            if !rows.is_empty() {
-                return Ok(json!({
-                    "query": query,
-                    "platform": platform,
-                    "elapsed_ms": started.elapsed().as_millis(),
-                    "results": rows,
-                    "stderr": ""
-                })
-                .to_string());
-            }
-        }
+        // The engine chain answers, or says why it could not. Never fall through to the social
+        // scraper: "web" is not one of its platforms.
+        let rows = web_search_rows(query, timeout)?;
+        return Ok(json!({
+            "query": query,
+            "platform": platform,
+            "elapsed_ms": started.elapsed().as_millis(),
+            "results": rows,
+            "stderr": ""
+        })
+        .to_string());
     }
     let mut scraper = webfold::social::Scraper::new();
     let posts = scraper.search(platform, query);
@@ -1611,72 +1610,48 @@ fn workflow_run(args: &Value) -> Result<String, String> {
     serde_json::to_string(&result).map_err(|e| format!("serialize workflow result: {e}"))
 }
 
+/// Web search rows from the one engine chain the CLI runs (`webfold search`: duckduckgo, then
+/// bing, then ecosia; a captcha, a block, or a page of results unrelated to the query falls
+/// through to the next engine). When no engine returns usable results the CLI exits non-zero with
+/// every engine's reason on stderr, and that is the error here. `Ok` and empty means the engines
+/// answered and found nothing.
 fn web_search_rows(query: &str, timeout: u64) -> Result<Vec<Value>, String> {
-    let url = format!("https://duckduckgo.com/html/?q={}", query_encode(query));
-    let opts = FetchOptions {
-        user_agent: Some(
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
-                .to_string(),
-        ),
-        follow_redirects: true,
-        max_redirects: 5,
-        timeout_ms: timeout.saturating_mul(1000),
-        ..Default::default()
-    };
-    let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio runtime: {e}"))?;
-    let resp = rt.block_on(async {
-        let fetcher = native_backend();
-        fetcher.fetch(&url, &opts).await
-    })?;
-    if resp.status >= 400 {
-        return Ok(Vec::new());
-    }
-
-    let html = String::from_utf8_lossy(&resp.body);
-    let mut rows = Vec::new();
-    let mut rest = html.as_ref();
-    while let Some(pos) = rest.find("result__a") {
-        rest = &rest[pos..];
-        let Some(href_at) = rest.find("href=\"") else {
-            break;
-        };
-        let href_start = href_at + 6;
-        let Some(href_end) = rest[href_start..].find('"') else {
-            break;
-        };
-        let raw_href = &rest[href_start..href_start + href_end];
-        let after = &rest[href_start + href_end..];
-        let Some(gt) = after.find('>') else {
-            break;
-        };
-        let Some(close) = after[gt + 1..].find("</a>") else {
-            break;
-        };
-        let url = ddg_result_url(raw_href);
-        let title = html_text(&after[gt + 1..gt + 1 + close]);
-        if !url.is_empty() && !title.is_empty() && !is_ddg_ad_url(&url) {
-            let rank = rows.len();
-            rows.push(json!({
+    let out = run_webfold(&["search", query, "--count", "20", "--quiet"], timeout, false)
+        .map_err(|e| format!("web search failed: {e}"))?;
+    let answer: Value = serde_json::from_str(out.stdout.trim())
+        .map_err(|e| format!("web search: `webfold search` answered with something unreadable: {e}"))?;
+    let engine = answer
+        .get("engine")
+        .and_then(Value::as_str)
+        .unwrap_or("web")
+        .to_owned();
+    let results = answer
+        .get("results")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    Ok(results
+        .iter()
+        .filter(|row| row.get("ad").and_then(Value::as_bool) != Some(true))
+        .enumerate()
+        .map(|(rank, row)| {
+            let text = |key: &str| row.get(key).and_then(Value::as_str).unwrap_or("");
+            json!({
                 "rank": rank,
                 "kind": "web",
-                "title": title,
-                "url": url,
-                "snippet": "",
-                "source": "web",
+                "title": text("title"),
+                "url": text("url"),
+                "snippet": text("snippet"),
+                "source": engine,
                 "community": "",
                 "author": "",
                 "timestamp": 0,
                 "score": 1.0 / (rank as f64 + 1.0),
                 "matches": 0,
                 "stance": 0.0
-            }));
-            if rows.len() >= 20 {
-                break;
-            }
-        }
-        rest = after;
-    }
-    Ok(rows)
+            })
+        })
+        .collect())
 }
 
 fn normalized_post_rows(source: &str, posts: &[webfold::social::Post]) -> Vec<Value> {
@@ -1736,21 +1711,22 @@ fn fetch_dump(url: &str, dump: &str, timeout: u64) -> Result<String, String> {
 fn search_text(platform: &str, query: &str, timeout: u64) -> Result<String, String> {
     if platform == "web" {
         let rows = web_search_rows(query, timeout)?;
-        if !rows.is_empty() {
-            return Ok(rows
-                .iter()
-                .enumerate()
-                .map(|(i, row)| {
-                    format!(
-                        "[{}] {} · {}",
-                        i,
-                        row.get("title").and_then(Value::as_str).unwrap_or(""),
-                        row.get("url").and_then(Value::as_str).unwrap_or("")
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join("\n"));
+        if rows.is_empty() {
+            return Ok(format!("no results for {query:?}"));
         }
+        return Ok(rows
+            .iter()
+            .enumerate()
+            .map(|(i, row)| {
+                format!(
+                    "[{}] {} · {}",
+                    i,
+                    row.get("title").and_then(Value::as_str).unwrap_or(""),
+                    row.get("url").and_then(Value::as_str).unwrap_or("")
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n"));
     }
     let mut scraper = webfold::social::Scraper::new();
     let posts = scraper.search(platform, query);
@@ -2510,41 +2486,6 @@ fn tokenize(text: &str) -> Vec<String> {
         .collect()
 }
 
-fn query_encode(text: &str) -> String {
-    use std::fmt::Write as _;
-    let mut out = String::new();
-    for b in text.bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(b as char);
-            }
-            b' ' => out.push('+'),
-            _ => {
-                let _ = write!(out, "%{b:02X}");
-            }
-        }
-    }
-    out
-}
-
-fn percent_decode(text: &str) -> String {
-    let mut out = Vec::new();
-    let bytes = text.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(a), Some(b)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
-                out.push(a * 16 + b);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(if bytes[i] == b'+' { b' ' } else { bytes[i] });
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 fn hex_val(b: u8) -> Option<u8> {
     match b {
         b'0'..=b'9' => Some(b - b'0'),
@@ -2552,49 +2493,6 @@ fn hex_val(b: u8) -> Option<u8> {
         b'A'..=b'F' => Some(b - b'A' + 10),
         _ => None,
     }
-}
-
-fn ddg_result_url(raw: &str) -> String {
-    let href = html_unescape(raw);
-    if let Some(start) = href.find("uddg=") {
-        let value = &href[start + 5..];
-        let end = value.find('&').unwrap_or(value.len());
-        return percent_decode(&value[..end]);
-    }
-    if href.starts_with("//") {
-        format!("https:{href}")
-    } else {
-        href
-    }
-}
-
-fn is_ddg_ad_url(url: &str) -> bool {
-    url.contains("duckduckgo.com/y.js") || url.contains("/y.js?")
-}
-
-fn html_text(raw: &str) -> String {
-    let mut out = String::new();
-    let mut in_tag = false;
-    for ch in raw.chars() {
-        match ch {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => out.push(ch),
-            _ => {}
-        }
-    }
-    html_unescape(&out)
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn html_unescape(raw: &str) -> String {
-    raw.replace("&amp;", "&")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
 }
 
 fn snippet(markdown: &str, terms: &[String]) -> String {

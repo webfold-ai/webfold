@@ -84,6 +84,45 @@ impl SerpKind {
 /// they parse with the same parser. Every other name with a dash is the
 /// generic shape; a name with neither a dash nor an entry is not an engine
 /// this layer can parse.
+/// Words too common to show that a result is about the query.
+const QUERY_STOPWORDS: &[&str] = &[
+    "the", "and", "for", "with", "that", "this", "from", "are", "was", "how", "what", "why", "who",
+    "when", "where", "which", "into", "about", "your", "you", "can", "does", "not", "all",
+];
+
+/// How many leading results are checked for the query's words.
+const DECOY_WINDOW: usize = 10;
+
+/// The query's content words: lowercase alphanumeric runs of three or more characters that are
+/// not stopwords.
+fn query_terms(query: &str) -> Vec<String> {
+    query
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() >= 3 && !QUERY_STOPWORDS.contains(w))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whether a result set is about its query: at least one of the first [`DECOY_WINDOW`] results
+/// carries one of the query's content words in its title, snippet or URL.
+///
+/// A search engine that suspects automation can answer with a full, well-formed page of
+/// unrelated results (observed: "tokio async runtime" answered with spit-roast hire and iPhone
+/// recovery pages). Such a page parses as `results`, so only the content can tell it apart. A
+/// query with no content words (all stopwords or short tokens) cannot be judged and passes.
+#[must_use]
+pub fn mentions_query(query: &str, rows: &[SerpRow]) -> bool {
+    let terms = query_terms(query);
+    if terms.is_empty() || rows.is_empty() {
+        return true;
+    }
+    rows.iter().take(DECOY_WINDOW).any(|row| {
+        let hay = format!("{} {} {}", row.title, row.snippet, row.url).to_lowercase();
+        terms.iter().any(|t| hay.contains(t.as_str()))
+    })
+}
+
 pub fn serp_kind(engine: &str) -> Option<SerpKind> {
     match engine.to_ascii_lowercase().as_str() {
         "baidu" => Some(SerpKind::Baidu),
@@ -761,5 +800,60 @@ mod tests {
         let out = normalize("duckduckgo", html, "https://ddg.test").unwrap();
         assert_eq!(out.classification, "results");
         assert_eq!(out.results[0].url, "https://article.test");
+    }
+}
+
+#[cfg(test)]
+mod decoy_tests {
+    use super::*;
+
+    fn row(title: &str, snippet: &str, url: &str) -> SerpRow {
+        SerpRow {
+            rank: 1,
+            absolute_rank: 1,
+            url: url.to_owned(),
+            title: title.to_owned(),
+            snippet: snippet.to_owned(),
+            ad: false,
+        }
+    }
+
+    /// The three decoy sets Bing actually returned for these queries (titles as observed).
+    #[test]
+    fn the_observed_decoys_are_rejected() {
+        let spit = [
+            row("SpitRoastHireMelbourne | Roasters, Meat & Cooking", "Hire a spit roaster", "https://example.com/hire"),
+            row("Spit and Smoker Hire", "Packages", "https://example.com/smoker"),
+        ];
+        assert!(!mentions_query("tokio async runtime", &spit));
+        let iphone = [row("my iphone was stolen and he disabled FIND MY", "", "https://support.example.com/a")];
+        assert!(!mentions_query("tokio async runtime", &iphone));
+        let appliances = [row("The Good Guys - Leading Appliance Retailer", "Fridges and freezers", "https://goodguys.example/")];
+        assert!(!mentions_query("zero-one law one-shot identification", &appliances));
+    }
+
+    #[test]
+    fn a_real_result_set_passes_on_any_content_word() {
+        let rows = [
+            row("Rust docs", "unrelated", "https://example.com/a"),
+            row("Tokio - An asynchronous Rust runtime", "", "https://tokio.rs/"),
+        ];
+        assert!(mentions_query("tokio async runtime", &rows));
+        // The word may be only in the URL.
+        assert!(mentions_query("tokio", &[row("Home", "", "https://tokio.rs/")]));
+    }
+
+    #[test]
+    fn only_the_leading_window_counts() {
+        let mut rows: Vec<SerpRow> = (0..DECOY_WINDOW).map(|i| row(&format!("junk {i}"), "", "https://x.example/")).collect();
+        rows.push(row("tokio", "", "https://tokio.rs/"));
+        assert!(!mentions_query("tokio", &rows), "a match past the window is not evidence");
+    }
+
+    #[test]
+    fn a_query_with_no_content_words_cannot_be_judged() {
+        assert!(mentions_query("how to be", &[row("anything", "", "https://x.example/")]));
+        assert!(mentions_query("", &[row("anything", "", "https://x.example/")]));
+        assert!(mentions_query("tokio", &[]), "an empty set is the empty case, not the decoy case");
     }
 }

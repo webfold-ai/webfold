@@ -51,7 +51,7 @@ fn curl_get(src: &str, timeout: &str) -> std::io::Result<(Vec<u8>, Option<String
             "-A",
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36",
             "-w",
-            "\n%{url_effective}\n%{content_type}",
+            "\n%{url_effective}\n%{content_type}\n%{http_code}\n%header{cf-mitigated}",
             src,
         ])
         .stdout(Stdio::piped())
@@ -110,17 +110,31 @@ fn curl_get(src: &str, timeout: &str) -> std::io::Result<(Vec<u8>, Option<String
             code.map_or_else(|| "signal".to_string(), |c| c.to_string()),
         )));
     }
-    // split the trailer off: `\n<final url>\n<content-type>` after the body
-    let split_ct = body.iter().rposition(|&b| b == b'\n').unwrap_or(0);
-    let ctype = String::from_utf8_lossy(&body[split_ct..])
-        .trim()
-        .to_string();
-    body.truncate(split_ct);
-    let split_url = body.iter().rposition(|&b| b == b'\n').unwrap_or(0);
-    let final_url = String::from_utf8_lossy(&body[split_url..])
-        .trim()
-        .to_string();
-    body.truncate(split_url);
+    // split the trailer off: `\n<final url>\n<content-type>\n<status>\n<cf-mitigated>` after the body,
+    // last field first.
+    let pop_field = |body: &mut Vec<u8>| {
+        let at = body.iter().rposition(|&b| b == b'\n').unwrap_or(0);
+        let field = String::from_utf8_lossy(&body[at..]).trim().to_string();
+        body.truncate(at);
+        field
+    };
+    let challenge = pop_field(&mut body).eq_ignore_ascii_case("challenge");
+    let status: u16 = pop_field(&mut body).parse().unwrap_or(0);
+    let ctype = pop_field(&mut body);
+    let final_url = pop_field(&mut body);
+    if status >= 400 {
+        // A 4xx or 5xx page is not the content asked for. Reporting it as a successful fetch is how
+        // a Cloudflare challenge came back as an empty answer with exit status 0.
+        let note = if challenge {
+            " (a Cloudflare challenge: no plain HTTP client passes it)"
+        } else {
+            ""
+        };
+        return Err(std::io::Error::other(format!(
+            "{} returned HTTP {status}{note}; the response was not read as content",
+            host_of(if final_url.is_empty() { src } else { &final_url }),
+        )));
+    }
     let final_url = if final_url.is_empty() {
         src.to_string()
     } else {
@@ -584,4 +598,10 @@ pub(super) fn emit_markdown_or_chunks(
     } else {
         let _ = writeln!(std::io::stdout(), "{md}");
     }
+}
+
+/// The host of a URL, for an error that has to say which server answered.
+fn host_of(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    rest.split(['/', '?', '#']).next().unwrap_or(rest)
 }

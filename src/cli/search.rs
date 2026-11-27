@@ -35,7 +35,7 @@ use webfold::search::plan::{
 };
 use webfold::search::pipeline::{PipelineConfig, PipelineOutput};
 use webfold::search::rerank::RerankQuery;
-use webfold::serp::{SerpResponse, SerpRow};
+use webfold::serp::{mentions_query, SerpResponse, SerpRow};
 
 /// The usage the search job prints when it is called with nothing to search for.
 const SEARCH_USAGE: &str = "usage: webfold search <query> [--count n] [--backend auto|ddg|bing|ecosia] \
@@ -985,6 +985,20 @@ fn answer_from_sources(
 pub(crate) fn search_cmd(args: &[String]) {
     let output = search_output(args, None);
     println!("{output}");
+    // An engine that blocked us is a failure, not an empty answer: the JSON above carries the
+    // reason, stderr repeats it, and the exit status says it did not work. A genuinely empty
+    // result set (`empty`) is still a successful search.
+    if let Ok(value) = serde_json::from_str::<serde_json::Value>(&output) {
+        let class = value.get("classification").and_then(serde_json::Value::as_str);
+        if matches!(class, Some("captcha" | "blocked" | "decoy")) {
+            let why = value
+                .get("error")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("the search engines blocked this client");
+            eprintln!("search: {why}");
+            std::process::exit(1);
+        }
+    }
 }
 
 /// The JSON the search job prints.
@@ -1071,6 +1085,8 @@ fn legacy_output(job: &SearchJob, fetcher: &dyn Fetcher) -> String {
     };
     let mut result: Option<SerpResponse> = None;
     let mut last_response: Option<SerpResponse> = None;
+    // Why each engine that did not answer did not, for the error when none does.
+    let mut tried: Vec<String> = Vec::new();
     for engine in &backends {
         let attempt = fetcher.fetch(engine, &job.query, job.flags.count);
         if let Some(error) = &attempt.error {
@@ -1080,21 +1096,35 @@ fn legacy_output(job: &SearchJob, fetcher: &dyn Fetcher) -> String {
                     std::process::exit(1);
                 }
                 AttemptError::Unreachable(message) => {
+                    tried.push(format!("{engine}: unreachable ({message})"));
                     if !job.quiet {
                         eprintln!("search fetch error from {engine}: {message}");
                     }
                 }
             }
         }
-        let Some(response) = attempt.resp else {
+        let Some(mut response) = attempt.resp else {
             continue;
         };
+        // A page of well-formed results that are not about the query is a block, not an answer:
+        // engines that suspect automation serve unrelated pages. Reject it and move on.
+        if response.classification == "results" && !mentions_query(&job.query, &response.results) {
+            response.classification = "decoy".into();
+            response.error = Some(
+                "none of the leading results mention the query: the engine is serving unrelated pages to this client".into(),
+            );
+            response.results.clear();
+        }
         if response.classification == "results" {
             result = Some(response);
             break;
         }
-        // captcha | blocked | empty — try the next engine. The last response is reported if no
-        // engine returned results.
+        // captcha | blocked | empty | decoy — try the next engine. The last response is reported
+        // if no engine returned results, with every engine's reason.
+        tried.push(match &response.error {
+            Some(error) => format!("{engine}: {} ({error})", response.classification),
+            None => format!("{engine}: {}", response.classification),
+        });
         last_response = Some(response);
     }
     let mut result = match result {
@@ -1106,6 +1136,9 @@ fn legacy_output(job: &SearchJob, fetcher: &dyn Fetcher) -> String {
             results: Vec::new(),
         }),
     };
+    if result.classification != "results" && !tried.is_empty() {
+        result.error = Some(format!("no search engine returned usable results: {}", tried.join("; ")));
+    }
     result.results.truncate(job.flags.count);
     render(&result, &[])
 }
@@ -1314,6 +1347,47 @@ mod tests {
             .iter()
             .map(|(engine, _)| engine.clone())
             .collect()
+    }
+
+    #[test]
+    fn a_decoy_page_falls_through_to_the_next_engine() {
+        // duckduckgo and bing answer with well-formed pages that are not about the query.
+        let (fetcher, calls) = FakeFetcher::new(|engine, _| {
+            if engine == "ecosia" {
+                vec![row(1, "https://tokio.rs/", "Tokio - an asynchronous Rust runtime", "async")]
+            } else {
+                vec![row(1, "https://spit.example/", "Spit roast hire Melbourne", "Packages")]
+            }
+        });
+        let output = search_output(&args(&["tokio async runtime", "--count", "5"]), Some(&fetcher));
+        let value: serde_json::Value = serde_json::from_str(&output).expect("the output is JSON");
+        assert_eq!(value["classification"], "results", "{output}");
+        assert_eq!(value["engine"], "ecosia", "{output}");
+        assert_eq!(asked(&calls), ["duckduckgo", "bing", "ecosia"]);
+    }
+
+    #[test]
+    fn when_every_engine_serves_decoys_none_is_returned_and_each_is_named() {
+        let (fetcher, _calls) =
+            FakeFetcher::new(|_, _| vec![row(1, "https://spit.example/", "Spit roast hire", "Melbourne")]);
+        let output = search_output(&args(&["tokio async runtime"]), Some(&fetcher));
+        let value: serde_json::Value = serde_json::from_str(&output).expect("the output is JSON");
+        assert_eq!(value["classification"], "decoy", "{output}");
+        assert_eq!(value["results"].as_array().map(Vec::len), Some(0), "decoys must not be passed on: {output}");
+        let error = value["error"].as_str().expect("the reason");
+        for engine in ["duckduckgo", "bing", "ecosia"] {
+            assert!(error.contains(engine), "{engine} missing from {error}");
+        }
+    }
+
+    #[test]
+    fn a_relevant_result_set_is_untouched_by_the_decoy_check() {
+        let (fetcher, calls) =
+            FakeFetcher::new(|_, _| vec![row(1, "https://tokio.rs/", "Tokio runtime", "async I/O")]);
+        let output = search_output(&args(&["tokio async runtime"]), Some(&fetcher));
+        let value: serde_json::Value = serde_json::from_str(&output).expect("the output is JSON");
+        assert_eq!(value["classification"], "results");
+        assert_eq!(asked(&calls), ["duckduckgo"], "the first engine answered, so the chain stops");
     }
 
     #[test]
