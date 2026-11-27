@@ -34,7 +34,7 @@ fn cand(url: impl Into<String>, kind: Kind, via: &'static str) -> Candidate {
 }
 
 /// Percent-encode a DOI for use inside a path or query (slashes stay; they are part of a DOI path).
-fn enc(s: &str) -> String {
+pub(crate) fn enc(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
             b'A'..=b'Z'

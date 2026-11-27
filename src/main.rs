@@ -13,6 +13,8 @@ use webfold::{chunk_markdown, links, render, to_blocks, Template};
 mod acquisition_cli;
 #[path = "cli/arxiv/mod.rs"]
 mod cli_arxiv;
+#[path = "cli/paper.rs"]
+mod cli_paper;
 #[path = "cli/ask.rs"]
 mod cli_ask;
 #[path = "cli/dataset.rs"]
@@ -89,6 +91,7 @@ Search & indexing:
   search-eval --queries <labelled.json> [--profile p | --engines a,b] [--limit n] [--delay-ms ms] [--kind k]
   arxiv search <query...> [--n n] [--from d] [--to d] [--cat c]... [--sort relevance|date]
   arxiv get <id> [--chunk-chars n] [--overlap n] [--no-prune]
+  paper  <doi|arxiv-id|url> [--references] [--cited-by] [--citations] [--similar] [--max n]   resolve a paper directly
   search <query> [--count n] [--backend ddg|bing|ecosia|auto]
   serp   <engine> <html-file> [base-url]
   index crawl  <seed-url> [--max n] [--depth n] [--out file] [--http-cache dir]
@@ -1257,6 +1260,7 @@ fn main() {
         "route" => cli_route::route_cmd(&args),
         "search-eval" => search_eval_cmd(&args),
         "arxiv" => cli_arxiv::arxiv_cmd(&args),
+        "paper" => cli_paper::paper_cmd(&args),
         "sink" => sink_cmd(&args),
         "verify" => verify_cmd(&args),
         "doctor" => doctor_cmd(&args),

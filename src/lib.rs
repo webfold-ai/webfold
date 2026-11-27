@@ -16,6 +16,8 @@
 pub mod a11y;
 #[cfg(feature = "native")]
 pub mod arxiv; // arXiv search, retrieval and warming (native): see src/arxiv/mod.rs
+#[cfg(feature = "native")]
+pub mod paper; // resolve a DOI or arXiv id to a paper, its references, citing works and similar work: see src/paper/mod.rs
                // Expands compressed PDF object streams for the pinned parser; the binary includes the same file.
 #[cfg(feature = "native")]
 #[path = "cli/pdf_objstm.rs"]

@@ -141,6 +141,20 @@ fn tools() -> Value {
         _ => Vec::new(),
     };
     all.push(tool(
+        "webfold_paper",
+        "Resolve a paper directly from a DOI or arXiv id (no scraping): title, authors, venue, abstract, counts, and optionally its references, the works that cite it, and similar work. Accepts 10.1073/pnas.2624491123, doi:..., https://doi.org/..., 2607.15832, arXiv:2607.15832, hep-th/9901001, or an arxiv.org/doi.org URL. Lists come from OpenAlex and are capped at max with the true total and a truncated flag; `notes` reports any fallback or list that was not returned.",
+        json!({
+            "id": string_schema(),
+            "references": { "type": "boolean", "default": false, "description": "Also list the works this paper cites" },
+            "cited_by": { "type": "boolean", "default": false, "description": "Also list the works that cite this paper" },
+            "citations": { "type": "boolean", "default": false, "description": "references and cited_by together" },
+            "similar": { "type": "boolean", "default": false, "description": "Also list similar work (a separate list from the citations)" },
+            "max": int_schema(1, 10_000, 500),
+            "timeout_seconds": int_schema(1, 300, 120)
+        }),
+        &["id"],
+    ));
+    all.push(tool(
         "webfold_folder_search",
         "Ranked passage search (BM25) over a local folder: returns path:first-last line ranges with a snippet. Skips .git, target, node_modules and symlinks; files over 1 MiB are not read.",
         json!({
@@ -683,6 +697,27 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
                     stderr: String::new(),
                 },
             ))
+        }
+        "webfold_paper" => {
+            let id = required(args, "id")?;
+            let timeout = opt_u64(args, "timeout_seconds").unwrap_or(120);
+            let mut argv = vec!["paper".to_string(), id.to_string()];
+            for (arg, flag) in [
+                ("references", "--references"),
+                ("cited_by", "--cited-by"),
+                ("citations", "--citations"),
+                ("similar", "--similar"),
+            ] {
+                if opt_bool(args, arg).unwrap_or(false) {
+                    argv.push(flag.into());
+                }
+            }
+            if let Some(n) = opt_u64(args, "max") {
+                argv.push("--max".into());
+                argv.push(n.to_string());
+            }
+            // The command's stdout is the JSON answer; a failure is its stderr, which names the host.
+            Ok(run_owned(&argv, timeout)?.stdout)
         }
         "webfold_search_json" => search_json(args),
         "webfold_serp_normalize" => serp_normalize(args),

@@ -583,6 +583,7 @@ fn every_tool_that_can_return_retrieved_text_is_labelled() {
         "webfold_pdf",
         "webfold_links",
         "webfold_batch",
+        "webfold_paper",
         "dataset_show",
     ] {
         assert!(
