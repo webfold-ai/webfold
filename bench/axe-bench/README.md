@@ -68,6 +68,51 @@ The runner finds the browser in `AXE_BENCH_CHROME`, `/usr/bin/chromium`, `/usr/b
 or the one the npm driver brought with it; and the webfold runner in `WEBFOLD_AXE_BIN`,
 `.tools/bin/axe_dump` or the box's release build.
 
+The driver version is not verdict-sensitive: running the axe side of the whole matrix under
+`puppeteer@23.11.1` (Chrome 131.0.6778.204) and under `puppeteer@24.16.0` (Chrome 139.0.7258.66)
+changed **0 of the 22050** rule × page verdicts (measured 2026-11-27). `adapters.py` pins 24.16.0;
+the acceptance run below used 23.11.1, and the report names the Chrome it ran in.
+
+## The acceptance run, 2026-11-26 (the axe P7 fixes merged)
+
+`run-rerun.sh` (at the repo root) is that run: the same 105 rules × 210 pages at the merged
+head, on the build box.
+Result, in `results/2026-11-26/`:
+
+| | 2026-11-24 (pre-P7) | 2026-11-26 (merged head) |
+|---|---|---|
+| each rule's own breaking page | 96 agree, 2 incomplete by design, **7 disagree** | 103 agree, 2 incomplete by design, **0 disagree** |
+| each rule's passing page | 102 agree, 1 incomplete, 2 disagree | 104 agree, 1 incomplete, 0 disagree |
+| the whole matrix, 22050 pairs | 21970 agree, 9 incomplete, 71 differ | 22007 agree, 14 incomplete, 29 differ, 0 uncomparable |
+
+The seven that moved are exactly the seven the P7 plan named — `css-orientation-lock`,
+`duplicate-id-aria`, `form-field-multiple-labels`, `image-redundant-alt`, `no-autoplay-audio`,
+`presentation-role-conflict`, `table-fake-caption` — and no rule's own page changed the other way.
+The false passes on *other* rules' pages closed too (`aria-allowed-role` on the
+`aria-deprecated-role` page, `landmark-one-main` on `aria-hidden-body`, `target-size` on
+`nested-interactive`, `color-contrast` on three pages): 42 pairs gone, and the 5 pairs that
+appeared are all webfold saying `Incomplete` where axe decided — the honesty path, not a pass.
+
+Two things the runner must be, and one it still is not:
+
+- **Built with `bundled-fonts`.** Without the feature `render::FontBook::bundled()` is `None` and
+  the layout measures text with the legacy bitmap metrics, so the boxes a rule reads are boxes no
+  real run produces. Measured 2026-11-27 with the same tree: a runner built without it reported
+  `scrollable-region-focusable` **pass** where axe says violation (a false pass) and `skip-link`
+  **not-applicable** where axe says violation; with the feature on, both agree. The line in
+  `run-rerun.sh` now says so, and it fails the run if the build fails instead of measuring
+  whatever binary was already there.
+- **The same tree it names.** `webfold-build.txt` carries the branch, commit, feature set and
+  driver, and the report prints it beside the runner's sha256.
+- **One pair still misses a violation.** On the `table-fake-caption` fixture axe reports
+  `td-has-header` and webfold reports not-applicable: `is_large_data_table`
+  (`src/lighthouse/axe/structure/tables.rs:578`) asks `is_data_table` (`:130`), which needs a `th`,
+  a `thead`, a `caption` or a `summary` — this table has none, so the rule does not apply, while
+  axe's `data-table-large-matches` reaches the same table through `isDataTable`'s full chain. P7
+  added that chain as `is_data_table_by_axe` for `table-fake-caption` only, deliberately, so this
+  pair is pre-existing and unchanged; it is the next table task, and this bench is where it will
+  show.
+
 ## The negative controls
 
 `negative-controls.sh` runs the two mutations that must turn the measurement red, and checks
