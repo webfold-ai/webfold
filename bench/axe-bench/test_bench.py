@@ -156,6 +156,23 @@ class AdapterTests(unittest.TestCase):
 class ScoringTests(unittest.TestCase):
     """The three outcomes: agreed, incomplete by design, disagreed."""
 
+    def test_harm_class_separates_a_wrong_verdict_from_a_label(self):
+        # A wrong verdict is worse than no verdict, so the report counts it apart from label noise.
+        self.assertEqual(analysis.harm_class("violation", "violation"), "none")
+        # webfold reports a defect axe-core does not: a false positive.
+        self.assertEqual(analysis.harm_class("pass", "violation"), "false-positive")
+        self.assertEqual(analysis.harm_class("not-applicable", "violation"), "false-positive")
+        # axe-core fails (or leaves for review) and webfold does not: a false negative.
+        self.assertEqual(analysis.harm_class("violation", "pass"), "false-negative")
+        self.assertEqual(analysis.harm_class("violation", "not-applicable"), "false-negative")
+        self.assertEqual(analysis.harm_class("incomplete", "pass"), "false-negative")
+        # webfold declined: no claim either way.
+        self.assertEqual(analysis.harm_class("violation", "incomplete"), "declined")
+        self.assertEqual(analysis.harm_class("pass", "incomplete"), "declined")
+        # both say the page does not break the rule.
+        self.assertEqual(analysis.harm_class("pass", "not-applicable"), "label-only")
+        self.assertEqual(analysis.harm_class("not-applicable", "pass"), "label-only")
+
     def test_the_same_verdict_agrees(self):
         self.assertEqual(analysis.outcome({"verdict": "violation"}, {"verdict": "violation"}), "agree")
         self.assertEqual(analysis.outcome({"verdict": "pass"}, {"verdict": "pass"}), "agree")

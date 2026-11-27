@@ -60,6 +60,29 @@ def outcome(axe: dict | None, webfold: dict | None) -> str:
     return "disagree"
 
 
+def harm_class(axe_verdict: str, webfold_verdict: str) -> str:
+    """What a reader loses on a pair the two tools decide differently.
+
+    A wrong verdict is worse than no verdict. `false-positive` is webfold reporting a defect
+    axe-core does not: a page called broken that is not. `false-negative` is webfold calling a
+    page clean that axe-core fails (or leaves for review) — the one direction a black-box audit
+    must never get wrong. `declined` is webfold returning `Incomplete`, which is the honesty path
+    and loses nothing. `label-only` is `pass` against `not-applicable`: both say the page does not
+    break the rule, so only the label differs. `none` is agreement.
+    """
+    if axe_verdict == webfold_verdict:
+        return "none"
+    if webfold_verdict == "incomplete":
+        return "declined"
+    if webfold_verdict == "violation":
+        return "false-positive"
+    if axe_verdict in ("violation", "incomplete"):
+        return "false-negative"
+    if {axe_verdict, webfold_verdict} == {"pass", "not-applicable"}:
+        return "label-only"
+    return "one tool did not report the rule"
+
+
 def disagreement_family(axe: dict | None, webfold: dict | None) -> str:
     """What kind of difference the two verdicts are, in words."""
     if axe is None or webfold is None:
@@ -128,7 +151,7 @@ def analyze(results: dict) -> dict:
         fixture_counts["broken" if row["fixture_broken"] else "not-broken"] += 1
     # Every rule on every page: the whole matrix, not only the page built for the rule.
     matrix = {"pairs": 0, "agree": 0, "incomplete-by-design": 0, "disagree": 0,
-              "not-compared": 0, "disagreements": []}
+              "not-compared": 0, "disagreements": [], "harm": {}}
     for name, page in sorted(pages.items()):
         rows = compare_pages(page.get("axe_all", {}), page.get("webfold_all", {}), rules)
         for row in rows:
@@ -138,6 +161,8 @@ def analyze(results: dict) -> dict:
                 matrix[key] += 1
             else:
                 matrix["not-compared"] += 1
+            harm = harm_class(row["axe"], row["webfold"])
+            matrix["harm"][harm] = matrix["harm"].get(harm, 0) + 1
             if key == "disagree":
                 matrix["disagreements"].append({"page": name, "rule": row["rule"],
                                                 "axe": row["axe"], "webfold": row["webfold"],
@@ -235,6 +260,24 @@ def render_report(results: dict) -> str:
                f"{matrix['agree']} agreed, {matrix['incomplete-by-design']} were incomplete by "
                f"design, {matrix['disagree']} disagreed and {matrix['not-compared']} could not be "
                "compared.")
+    out.append("")
+    harm = matrix.get("harm", {})
+    fp = harm.get("false-positive", 0)
+    fn = harm.get("false-negative", 0)
+    out.append("What the differing pairs cost a reader — a wrong verdict is worse than no verdict:")
+    out.append("")
+    out.append("| Kind | Pairs | What it is |")
+    out.append("|---|---|---|")
+    out.append(f"| **webfold reported a defect axe-core does not** | **{fp}** | a false positive: "
+               "a page called broken that is not |")
+    out.append(f"| **webfold called clean what axe-core fails or leaves for review** | **{fn}** | "
+               "a false negative: the direction an audit must never get wrong |")
+    out.append(f"| webfold declined to decide (`Incomplete`, with the reason) | "
+               f"{harm.get('declined', 0)} | the honesty path: no claim either way |")
+    out.append(f"| label only (`pass` against `not-applicable`) | {harm.get('label-only', 0)} | "
+               "both say the page does not break the rule |")
+    out.append(f"| one tool did not report the rule | "
+               f"{harm.get('one tool did not report the rule', 0)} | not comparable |")
     out.append("")
     out.append("## 3. The per-rule table")
     out.append("")

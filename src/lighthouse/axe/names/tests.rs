@@ -128,6 +128,31 @@ rule_cases! {
 }
 
 #[test]
+fn svg_img_alt_does_not_apply_to_a_non_svg_role_img() {
+    // axe's `svg-namespace-matches`: the selector takes `[role="img"]` anywhere, and the match keeps
+    // the rule inside an `svg`. A `<div role="img">` is `role-img-alt`'s element, and axe marks
+    // `svg-img-alt` not-applicable on it. Negative control: drop `in_svg_namespace` from
+    // `svg_img_alt` and this fails — the `role-img-alt` fixture, a false positive until 2026-11-27.
+    let rule = find(RULES, "svg-img-alt");
+    assert!(
+        matches!(
+            run(rule, r#"<div role="img"></div>"#),
+            Outcome::NotApplicable
+        ),
+        "a non-SVG element with role img is not an svg-img-alt candidate"
+    );
+}
+
+#[test]
+fn svg_img_alt_applies_to_a_role_img_inside_an_svg() {
+    let rule = find(RULES, "svg-img-alt");
+    match run(rule, r#"<svg><g role="img"></g></svg>"#) {
+        Outcome::Violation(nodes) => assert_eq!(nodes.len(), 1),
+        other => panic!("expected a violation, got {other:?}"),
+    }
+}
+
+#[test]
 fn document_title_fails_without_a_title_and_passes_with_one() {
     let rule = find(RULES, "document-title");
     assert_violation(
