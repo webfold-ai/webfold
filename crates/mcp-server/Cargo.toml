@@ -17,6 +17,9 @@ path = "src/bin/atspi-ego-lite.rs"
 
 [dependencies]
 atspi-perception = { workspace = true, features = ["uinput", "wayland", "x11"] }
+# The one MCP server protocol core (JSON-RPC framing, lifecycle, tools/list and tools/call dispatch). This crate
+# supplies only its tools.
+conduit-mcp = { git = "https://github.com/webfold-ai/conduit", rev = "07bd7130b01a331fb72ccc35046506a373425686", package = "conduit-mcp" }
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
