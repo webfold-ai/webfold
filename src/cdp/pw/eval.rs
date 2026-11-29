@@ -994,6 +994,15 @@ impl<'a> Interp<'a> {
                     }
                 ));
             }
+            // `list[0]()`, `table[name]()`: an element or property that holds a function, called with the object as
+            // `this` (a builtin method of that name is found by `call_method` below, as before)
+            if *computed {
+                if let Ok(f) = self.get_member(&this, &key) {
+                    if f.is_function() {
+                        return self.call(&f, this, argv);
+                    }
+                }
+            }
             return self.call_method(&this, &key, argv);
         }
         let f = self.eval(callee, scope)?;

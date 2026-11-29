@@ -495,6 +495,62 @@ fn a_stylesheet_link_inserted_by_script_fires_load_or_error() {
 }
 
 #[test]
+fn calling_an_array_element_or_a_computed_property_that_holds_a_function() {
+    // `nodes[0]()` is how SvelteKit loads a route's component; it was `TypeError: 0 is not a function`
+    let html = page_with(
+        r#"<script>
+        var out = [];
+        var a = [function(){ return "A" + (this === a); }, () => "arrow"];
+        out.push(a[0](), a[1]());
+        var k = 0; out.push(a[k]());
+        var o = { er: a, m: function(){ return "m" + (this === o); } };
+        out.push(o.er[0](), o["m"]());
+        var xs = [1]; xs["push"](2); out.push(xs.length);
+        try { a[5](); } catch (e) { out.push(e.name); }
+        document.body.setAttribute("data-call", out.join("|"));
+        </script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    has(&f, "data-call=\"Atrue|arrow|Atrue|Atrue|mtrue|2|TypeError\"");
+}
+
+#[test]
+fn a_primitive_has_its_wrapper_constructor() {
+    // a deep-clone helper in the GUI reads `value.constructor.name` for every value, strings included
+    let html = page_with(
+        r#"<script>document.body.setAttribute("data-ctor", ["".constructor.name, (1).constructor.name, true.constructor.name, "x".constructor === String, (2).constructor === Number, (10n).constructor.name].join());</script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
+    has(&f, "data-ctor=\"String,Number,Boolean,true,true,BigInt\"");
+}
+
+#[test]
+fn match_media_and_document_fonts_have_the_listener_apis_pages_use() {
+    // the GUI's layout does `"addEventListener" in mql ? mql.addEventListener("change", f) : mql.addListener(f)` and
+    // reads `document.fonts`
+    let html = page_with(
+        r#"<script>
+        var mq = matchMedia("(min-width: 1px)");
+        var out = [mq.matches, "addEventListener" in mq, typeof mq.addListener];
+        mq.addEventListener("change", function(){}); mq.addListener(function(){}); mq.removeListener(function(){});
+        out.push(matchMedia("(max-width: 1px)").matches);
+        document.fonts.addEventListener("loadingdone", function(){});
+        out.push(document.fonts.check("12px x"), document.fonts === document.fonts);
+        document.fonts.ready.then(function(){ document.body.setAttribute("data-fonts", "ready"); });
+        document.body.setAttribute("data-mm", out.join());
+        </script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
+    has(&f, "data-mm=\"true,true,function,false,true,true\"");
+    has(&f, "data-fonts=\"ready\"");
+}
+
+#[test]
 fn inline_module_runs_and_nomodule_does_not() {
     let html = page_with(
         r#"<script type="module">document.body.setAttribute("data-mod", "1");</script><script nomodule>document.body.setAttribute("data-nomod", "1");</script>"#,
