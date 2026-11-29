@@ -137,7 +137,7 @@ glossa (locale_map regions) -> ptyktos-qa audit_language (SC 3.1.1 / 3.1.2)
 ```
 
 caretaker does not link ptyktos-qa or webfold; it reads their JSON, partly to keep a transitive GPL-3.0 dependency of ptyktos-qa out of its build
-(`qa-checks.md`). That is the main reason not to merge ptyktos-qa into webfold, whose licence is Apache-2.0 (the engine moved from FSL-1.1-ALv2 to Apache-2.0 on 2026-11-06).
+(`qa-checks.md`). That is the main reason not to merge ptyktos-qa into webfold, whose licence is Apache-2.0.
 
 ### What this means for accessibility
 
