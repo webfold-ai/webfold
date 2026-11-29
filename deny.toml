@@ -13,8 +13,8 @@
 #   - cargo-audit: rustsec advisory database (the canonical CVE feed for
 #     the Rust ecosystem).
 #
-# Together: the supply-chain gate enforces Ptyktos's policy that no Ptyktos
-# substrate crate ships a known-vulnerable dep or an incompatible license
+# Together: the supply-chain gate enforces the org's policy that no substrate
+# crate ships a known-vulnerable dep or an incompatible license
 # without an explicit exception. Both checks fail the PR; caretaker's
 # release-pr job will not merge until they're green.
 
@@ -103,9 +103,6 @@ allow = [
     "CC0-1.0",
     "OpenSSL",
     "Unlicense",
-    "FSL-1.1-ALv2", # Legacy: older pinned revisions of the Ptyktos substrate (modelfold,
-                    # memoryfold, the engine) were FSL-1.1-ALv2 before the Apache-2.0
-                    # relicense of 2026-11. Remove once no pinned revision predates it.
 ]
 confidence-threshold = 0.93
 
@@ -114,35 +111,13 @@ confidence-threshold = 0.93
 # reject this dependency until its owner provides licensed source at the pin
 # or the dependency can be moved to a compatible licensed revision.
 
-# `apeiron` is rejected as GPL-3.0-or-later, and that is a TRUE POSITIVE, not a
-# detection artifact — it is not being cleared here. Evidence:
-#   - cargo-deny reads it "via license files: LICENSE" from the synthesized
-#     manifest of git+https://github.com/Ptyktos/apeiron.git
-#     ?rev=a2b50938679888cba22e5174e8dce92dfb6414cc;
-#   - `Cargo.toml:12` in that checkout is `license-file = "LICENSE"`, and the
-#     LICENSE's first lines are "GNU GENERAL PUBLIC LICENSE Version 3".
-# The local sibling checkout at /home/socol/Workspace/apeiron is a DIFFERENT
-# line of development: its Cargo.toml:8 says `license = "MPL-2.0"` and its
-# LICENSE is MPL-2.0, and `git merge-base --is-ancestor a2b5093 HEAD` returns
-# false, so a2b5093 is not on that branch's history at all. The GPL-3 text is
-# genuinely in the rev webfold pins.
-#
-# GPL-3.0-or-later is strong copyleft and is deliberately NOT in the allow
-# list above, whose stated policy is "server-side binaries, not redistributable
-# libraries with mixed licensing". Adding it would reverse that policy for
-# every Ptyktos binary, which is the owner's call and not a supply-chain
-# finding to be papered over. LEAD DECISION REQUIRED — the two real options
-# are (a) re-pin `apeiron` to an MPL-2.0 rev, which also retires this
-# exception, or (b) accept GPL-3.0-or-later in [licenses] allow and amend the
-# policy comment. Until then this finding stays RED on purpose.
-
 [licenses.private]
 ignore = true
 
 [bans]
-# Banned crates — keep this list SHORT. The Ptyktos substrate (memoryfold,
+# Banned crates — keep this list SHORT. The substrate crates (memoryfold,
 # apeiron, kleis, iotadb, modelfold, verdict, guardfold,
-# telos, sangsec) is a path-dep stack, not a crates.io dep. Anything else
+# telos, sangsec) are a path-dep stack, not a crates.io dep. Anything else
 # pulled from crates.io must have a justified reason.
 multiple-versions = "warn"
 wildcards = "deny"
@@ -153,15 +128,12 @@ allow-wildcard-paths = true
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-# cargo-deny 0.20 matches a git source by its canonical URL, not by a glob:
-# the `https://github.com/Ptyktos/*` and
-# `https://gitlab.tas.twn.network/twn/ptyktos/*` entries that were here
-# reported `unmatched-source` and still let both real sources through as
-# `source-not-allowed`. The org-wide rule is `[sources.allow-org]` below, which
-# is what actually covers the GitHub Ptyktos substrate; the self-hosted GitLab
-# below is not github.com and needs an explicit URL, spelled without `.git`
-# (the `.git` spelling is a second, never-matched source — see the leftover
-# entry, removed).
+# cargo-deny 0.20 matches a git source by its canonical URL, not by a glob, so a
+# `/*` entry reports `unmatched-source` and still lets the real source through as
+# `source-not-allowed`. Every git source in this lockfile resolves to
+# github.com/webfold-ai/*, so `[sources.allow-org]` below is the whole
+# mechanism and `allow-git` stays empty. A source outside that org needs its own
+# exact URL here, spelled without a `.git` suffix.
 allow-git = []
 
 # Substrate crates resolve from git at their pinned revs: Cargo.toml has no
@@ -170,11 +142,10 @@ allow-git = []
 # the explicit entry in allow-git above. The allow-registry list above is the
 # crates-io allowlist.
 
-# caretakers routes Ptyktos's release-management through caretaker
-# (forge-neutral maintenance control plane); the Ptyktos forge
-# (`https://github.com/Ptyktos/*`) is the trusted source.
+# caretakers routes release-management through caretaker
+# (forge-neutral maintenance control plane); the webfold-ai forge
+# (`https://github.com/webfold-ai/*`) is the trusted source.
 
 [sources.allow-org]
-# Ptyktos: the substrate crates; webfold-ai: wirefold and apeiron (the serialization and table crates every
-# substrate crate shares).
-github = ["Ptyktos", "webfold-ai"]
+# The substrate crates and wirefold/apeiron (the serialization and table crates every substrate crate shares).
+github = ["webfold-ai"]
