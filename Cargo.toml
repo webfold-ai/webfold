@@ -23,6 +23,8 @@ members = [
     "crates/computer-android",
     "crates/atspi-perception",
     "crates/mcp-server",
+    # `webfold login` (RFC 8628 device grant) and `webfold_auth::bearer()`: the one home of platform sign-in.
+    "crates/webfold-auth",
     "crates/computer-takeover",
     "crates/computer-audit",
     "crates/computer-display",
@@ -236,6 +238,8 @@ quick-xml = { version = "0.42", optional = true }
 # lockfile as a transitive dep of `reqwest`; pinning it here so the
 # `fetch` subcommand can call `url::Url::parse` directly.
 url = "2"
+# Platform sign-in (webfold auth ...): the one home, shared with telos-hook, conduit and peregrine via `webfold_auth::bearer()`.
+webfold-auth = { path = "crates/webfold-auth" }
 libc = { version = "0.2", optional = true }
 # calamine (with apeiron workbook maps) is the `calamine/` workspace member of superdocuments.
 calamine = { version = "0.36.1",  git = "https://github.com/webfold-ai/superdocuments", rev = "ea1dbe5714a3923136c1dd61e3e4ae4051e13147", optional = true }

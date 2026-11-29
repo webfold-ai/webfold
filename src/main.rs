@@ -13,6 +13,8 @@ use webfold::{chunk_markdown, links, render, to_blocks, Template};
 mod acquisition_cli;
 #[path = "cli/arxiv/mod.rs"]
 mod cli_arxiv;
+#[path = "cli/auth.rs"]
+mod cli_auth;
 #[path = "cli/ask.rs"]
 mod cli_ask;
 #[path = "cli/dataset.rs"]
@@ -962,6 +964,9 @@ fn main() {
             }
         }
         "replay" => cli_replay::run_replay(&args),
+        "auth" => std::process::exit(cli_auth::run_auth(&args)),
+        "sync" => std::process::exit(cli_auth::run_sync(&args)),
+        "push" => std::process::exit(cli_auth::run_push(&args)),
         "gain" => std::process::exit(cli_gain::run_gain(&args)),
         "report" => std::process::exit(cli_report::run_report(&args)),
         "seo-audit" => std::process::exit(cli_seo_audit::run_seo_audit(&args)),

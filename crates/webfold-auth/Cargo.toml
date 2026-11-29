@@ -1,0 +1,16 @@
+[package]
+name = "webfold-auth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Sign local Webfold software in to the platform with the OAuth 2.0 Device Authorization Grant (RFC 8628): login, logout, whoami, status and bearer()."
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+# Small blocking client; the platform calls here are a handful of requests, so no async runtime is pulled in.
+ureq = { version = "2", default-features = false, features = ["tls", "json", "cookies"] }
+url = "2"
+sha2 = "0.10"
