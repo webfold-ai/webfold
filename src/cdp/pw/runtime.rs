@@ -327,12 +327,17 @@ impl Interp<'_> {
 
     /// Run queued microtasks until none are left.
     pub(super) fn drain_jobs(&mut self) -> R<()> {
-        loop {
+        // microtasks are not script execution: `document.currentScript` is `null` in them, even when the script that
+        // queued them is still on the stack of a caller
+        let running = std::mem::take(&mut self.w().script_stack);
+        let out = (|| loop {
             self.drain_job_queue()?;
             if !self.scan_mutations()? {
                 return Ok(());
             }
-        }
+        })();
+        self.w().script_stack = running;
+        out
     }
 
     fn drain_job_queue(&mut self) -> R<()> {

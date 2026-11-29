@@ -1385,7 +1385,17 @@ pub fn build_document(html: &str, base_uri: &str) -> Document {
 }
 
 pub(crate) fn build_document_checked(html: &str, base_uri: &str) -> (Document, bool) {
-    let (mut doc, depth_exceeded) = build_dom_tree_checked(&normalize_document(html), base_uri);
+    build_document_impl(html, base_uri, false)
+}
+
+/// [`build_document_checked`] keeping the executable `<script>` elements (see `build_dom_tree_impl`).
+pub(crate) fn build_document_for_scripts(html: &str, base_uri: &str) -> (Document, bool) {
+    build_document_impl(html, base_uri, true)
+}
+
+fn build_document_impl(html: &str, base_uri: &str, keep_scripts: bool) -> (Document, bool) {
+    let (mut doc, depth_exceeded) =
+        build_dom_tree_impl(&normalize_document(html), base_uri, keep_scripts);
     doc.has_doctype = html
         .trim_start()
         .get(..9)
@@ -1566,6 +1576,13 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
 }
 
 pub(crate) fn build_dom_tree_checked(html: &str, base_uri: &str) -> (Document, bool) {
+    build_dom_tree_impl(html, base_uri, false)
+}
+
+/// With `keep_scripts` (a document a script runtime will run) executable `<script>` elements stay in the tree with
+/// their attributes, text and position, because page script reads them (`document.currentScript`, `querySelector`,
+/// `parentElement` of the running script). The static readers pass `false`, which drops them.
+fn build_dom_tree_impl(html: &str, base_uri: &str, keep_scripts: bool) -> (Document, bool) {
     let mut doc = Document::new(base_uri);
     let b = html.as_bytes();
     let n = b.len();
@@ -1640,13 +1657,18 @@ pub(crate) fn build_dom_tree_checked(html: &str, base_uri: &str) -> (Document, b
                         && std::str::from_utf8(attr_region).is_ok_and(|attrs| {
                             attrs.to_ascii_lowercase().contains("application/ld+json")
                         });
-                    if overflow_depth == 0 && !text.trim().is_empty() {
+                    let kept_script = is_script && keep_scripts;
+                    if overflow_depth == 0 && (!text.trim().is_empty() || kept_script) {
                         if stack.len() >= MAX_DOM_DEPTH {
                             depth_exceeded = true;
                             overflow_depth = 1;
-                        } else if is_style || json_ld {
+                        } else if is_style || json_ld || kept_script {
                             let el_idx =
-                                doc.create_element(if json_ld { "script" } else { "style" });
+                                doc.create_element(if json_ld || kept_script {
+                                    "script"
+                                } else {
+                                    "style"
+                                });
                             if let Some(ns) =
                                 foreign_namespace(&doc, &mut stack, &tag_lower, attr_region)
                             {
@@ -1661,8 +1683,10 @@ pub(crate) fn build_dom_tree_checked(html: &str, base_uri: &str) -> (Document, b
                             } else {
                                 doc.document_element = Some(el_idx);
                             }
-                            let text_idx = doc.create_text_node(text.trim());
-                            doc.append_text_child(el_idx, text_idx);
+                            if !text.trim().is_empty() {
+                                let text_idx = doc.create_text_node(text.trim());
+                                doc.append_text_child(el_idx, text_idx);
+                            }
                         } else if let Some(&parent) = stack.last() {
                             if parent < doc.elements.len() {
                                 if let Some(p) = doc.elements.get_mut(parent) {

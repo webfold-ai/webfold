@@ -386,10 +386,12 @@ impl Interp<'_> {
         if !failed {
             if let Ok(program) = super::parse::parse_program(&code) {
                 let scope = self.global.clone();
-                let r = self
-                    .run_script(&program, &scope)
-                    .map(|_| ())
-                    .and_then(|()| self.drain_jobs());
+                // the stack nests: a script inserted by another one runs inside it, and the outer one is current again
+                // once the inner one is done
+                self.w().script_stack.push(Some(e));
+                let ran = self.run_script(&program, &scope).map(|_| ());
+                self.w().script_stack.pop();
+                let r = ran.and_then(|()| self.drain_jobs());
                 if let Err(c) = r {
                     let m = super::failure_text(self, c);
                     self.engine.report_script_error(self.env.page, m);

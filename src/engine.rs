@@ -273,6 +273,7 @@ impl Engine {
             last_dispatch_allowed: true,
             world: None,
             pending_scripts: Vec::new(),
+            pending_script_elems: Vec::new(),
             held_scripts: Vec::new(),
             csp: Vec::new(),
             csp_violations: Vec::new(),
@@ -560,9 +561,20 @@ impl Engine {
         url: &str,
         items: Vec<ScriptItem>,
         enforce: bool,
-    ) -> Vec<String> {
+    ) -> (Vec<String>, Vec<Option<usize>>) {
         let mut texts = Vec::new();
+        let mut elems = Vec::new();
+        let mut cursor = 0usize;
         for item in items {
+            // the `<script>` element this item came from, found before the item can be dropped, so that
+            // `document.currentScript` is the right element for the scripts that do run
+            let elem = match &item {
+                ScriptItem::Inline(text) => self.find_script_element(page_id, &mut cursor, text, None),
+                ScriptItem::External(src, _) => {
+                    self.find_script_element(page_id, &mut cursor, "", Some(src))
+                }
+            };
+            let before = texts.len();
             match item {
                 ScriptItem::Inline(text) => texts.push(text),
                 ScriptItem::External(src, nonce) => {
@@ -620,8 +632,41 @@ impl Engine {
                     }
                 }
             }
+            if texts.len() > before {
+                elems.push(elem);
+            }
         }
-        texts
+        (texts, elems)
+    }
+
+    /// The arena index of the next classic `<script>` element at or after `*cursor` that matches: one whose `src`
+    /// attribute is `src`, or (no `src`) whose trimmed text is `text`. `*cursor` moves past it, so equal scripts are
+    /// matched in document order. `None` when there is no such element (an event handler attribute, say).
+    pub(crate) fn find_script_element(
+        &self,
+        page_id: u64,
+        cursor: &mut usize,
+        text: &str,
+        src: Option<&str>,
+    ) -> Option<usize> {
+        let found = self.with_document(page_id, |d| {
+            (*cursor..d.elements.len()).find(|&i| {
+                let el = &d.elements[i];
+                // a module or data block is not a classic script: it is never the current script
+                if !el.tag_name.eq_ignore_ascii_case("script")
+                    || !classic_script_type(el.attr("type").as_deref())
+                {
+                    return false;
+                }
+                match (src, el.attr("src").filter(|s| !s.trim().is_empty())) {
+                    (Some(want), Some(have)) => have.trim() == want.trim(),
+                    (None, None) => script_element_text(d, i).trim() == text.trim(),
+                    _ => false,
+                }
+            })
+        })??;
+        *cursor = found + 1;
+        Some(found)
     }
 
     async fn install_document(
@@ -633,7 +678,7 @@ impl Engine {
         status: u16,
         headers: Vec<(String, String)>,
     ) -> Result<String, String> {
-        let (mut doc, depth_exceeded) = crate::headless::build_document_checked(&html, url);
+        let (mut doc, depth_exceeded) = crate::headless::build_document_for_scripts(&html, url);
         if depth_exceeded {
             return Err(format!(
                 "HTML exceeds the maximum DOM nesting depth of {}",
@@ -680,6 +725,7 @@ impl Engine {
             page.hooks.reset_document();
             page.world = None;
             page.pending_scripts.clear();
+            page.pending_script_elems.clear();
             page.held_scripts.clear();
             page.hooks.set_response_body(&html);
 
@@ -728,12 +774,13 @@ impl Engine {
             .get(&page_id)
             .is_some_and(|p| p.hooks.scripts_disabled())
         {
-            Vec::new()
+            (Vec::new(), Vec::new())
         } else {
             self.run_init_scripts(page_id)?;
             self.document_script_texts(page_id, url, items, enforce)
         };
-        self.schedule_scripts(page_id, &scripts);
+        let (scripts, script_elems) = scripts;
+        self.schedule_scripts(page_id, &scripts, &script_elems);
         // A `<meta http-equiv=refresh>` with no delay navigates as soon as the document is in place, as Chromium does.
         let refresh = self
             .pages
@@ -3774,6 +3821,8 @@ struct Page {
     world: Option<crate::cdp::WorldBox>,
     /// Scripts of the loaded document the CDP server will run in its interpreter.
     pending_scripts: Vec<String>,
+    /// For each of `pending_scripts`, the arena index of its `<script>` element, or `None` for one with no element.
+    pending_script_elems: Vec<Option<usize>>,
     /// External scripts whose requests the client's `Fetch` patterns hold: announced once the document is installed.
     held_scripts: Vec<String>,
     /// The `Content-Security-Policy` of the loaded document, and what it refused.
@@ -3928,6 +3977,24 @@ fn tag_attr(tag: &str, name: &str) -> Option<String> {
 
 /// [`extract_scripts`] where `allow(kind, nonce)` decides, for each inline `<script>` body and event handler attribute,
 /// whether it is kept (a Content-Security-Policy may refuse it).
+/// The text of a `<script>` element: its text children, as written.
+fn script_element_text(doc: &crate::dom::Document, idx: usize) -> String {
+    let mut out = String::new();
+    if let Some(el) = doc.elements.get(idx) {
+        for c in &el.node.children {
+            if let crate::dom::ChildRef::Text(t) = c {
+                if let Some(n) = doc.nodes.get(*t) {
+                    out.push_str(&n.ws_before);
+                    out.push_str(&n.ws_lead);
+                    out.push_str(&n.node_value);
+                    out.push_str(&n.ws_trail);
+                }
+            }
+        }
+    }
+    out
+}
+
 /// A script of a document, in document order: the body of an inline `<script>` (or an event handler), or the `src` of
 /// a classic external `<script>`.
 enum ScriptItem {

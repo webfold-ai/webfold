@@ -581,7 +581,8 @@ fn inserted_content_page(snippet: &str) -> String {
 fn assert_inserted(f: &RenderFacts, marker: &str) {
     assert!(f.ran, "error: {:?}", f.error);
     assert!(
-        f.rendered_html.contains(marker),
+        // the heading the script built, not the script's own text (which now stays in the DOM, as in a browser)
+        f.rendered_html.contains(&format!(">{marker}</h2>")),
         "rendered_html lacks {marker}: {}",
         f.rendered_html
     );
@@ -641,7 +642,7 @@ fn timer_beyond_the_virtual_window_is_not_pumped() {
     );
     let f = one_page(&inserted_content_page(&snippet));
     assert!(f.ran, "error: {:?}", f.error);
-    assert!(!f.rendered_html.contains("late-content"));
+    assert!(!f.rendered_html.contains(">late-content</h2>"));
 }
 
 #[test]

@@ -122,14 +122,18 @@ pub(crate) fn eval_script(
     page: u64,
     source: &str,
     script: u32,
+    element: Option<usize>,
 ) -> Result<Value, String> {
     set_pending_script(engine, page, script);
+    // `document.currentScript` is the script's element for the length of the call, and `null` again afterwards
+    push_current_script(engine, page, element);
     let out = super::call_page_function(
         engine,
         page,
         "(s) => (0, eval)(s)",
         &[Value::String(source.to_string())],
     );
+    pop_current_script(engine, page);
     set_pending_script(engine, page, 0);
     out
 }
@@ -140,6 +144,21 @@ pub(crate) fn parse_ms(source: &str) -> Option<f64> {
     let t = std::time::Instant::now();
     super::parse::parse_program(source).ok()?;
     Some(t.elapsed().as_secs_f64() * 1000.0)
+}
+
+fn push_current_script(engine: &mut Engine, page: u64, element: Option<usize>) {
+    let env = super::page_env(engine, page);
+    let mut it = Interp::new(engine, env);
+    if let Some(e) = element {
+        it.set_expando(super::world::Tgt::Element(e), "%started", super::value::V::Bool(true));
+    }
+    it.w().script_stack.push(element);
+}
+
+fn pop_current_script(engine: &mut Engine, page: u64) {
+    let env = super::page_env(engine, page);
+    let mut it = Interp::new(engine, env);
+    it.w().script_stack.pop();
 }
 
 fn set_pending_script(engine: &mut Engine, page: u64, script: u32) {
@@ -236,7 +255,7 @@ mod tests {
     fn a_called_timer_called_and_never_called_function_are_told_apart() {
         let (mut eng, id) = page();
         set_coverage(&mut eng, id, true);
-        eval_script(&mut eng, id, THREE, 1).unwrap();
+        eval_script(&mut eng, id, THREE, 1, None).unwrap();
         fire_queued_timers(&mut eng, id, 100, 1000.0);
         let report = script_coverage(&mut eng, id);
         assert_eq!(report.len(), 1);
@@ -264,7 +283,7 @@ mod tests {
         let text = "function outer() { function inner() { return 1; } return 0; }\nouter();\n";
         let (mut eng, id) = page();
         set_coverage(&mut eng, id, true);
-        eval_script(&mut eng, id, text, 1).unwrap();
+        eval_script(&mut eng, id, text, 1, None).unwrap();
         let s = &script_coverage(&mut eng, id)[0];
         assert_eq!(s.functions.len(), 2, "outer and inner are both parsed");
         assert_eq!(s.executed.len(), 1, "only outer ran");
@@ -277,7 +296,7 @@ mod tests {
         let text = "function outer() { function inner() { return 1; } return 0; }\n1;\n";
         let (mut eng, id) = page();
         set_coverage(&mut eng, id, true);
-        eval_script(&mut eng, id, text, 1).unwrap();
+        eval_script(&mut eng, id, text, 1, None).unwrap();
         let s = &script_coverage(&mut eng, id)[0];
         assert!(s.executed.is_empty());
         let outer = span_of(
@@ -293,7 +312,7 @@ mod tests {
             const made = new Function('return 2;'); made();";
         let (mut eng, id) = page();
         set_coverage(&mut eng, id, true);
-        eval_script(&mut eng, id, text, 1).unwrap();
+        eval_script(&mut eng, id, text, 1, None).unwrap();
         let s = &script_coverage(&mut eng, id)[0];
         assert!(s.functions.is_empty(), "{:?}", s.functions);
         assert!(s.executed.is_empty(), "{:?}", s.executed);
@@ -303,12 +322,12 @@ mod tests {
     #[test]
     fn coverage_off_records_nothing() {
         let (mut eng, id) = page();
-        eval_script(&mut eng, id, THREE, 1).unwrap();
+        eval_script(&mut eng, id, THREE, 1, None).unwrap();
         fire_queued_timers(&mut eng, id, 100, 1000.0);
         assert!(script_coverage(&mut eng, id).is_empty());
         set_coverage(&mut eng, id, true);
         set_coverage(&mut eng, id, false);
-        eval_script(&mut eng, id, THREE, 2).unwrap();
+        eval_script(&mut eng, id, THREE, 2, None).unwrap();
         assert!(script_coverage(&mut eng, id).is_empty());
     }
 
@@ -317,7 +336,7 @@ mod tests {
         let text = "var s = 'é';\nfunction unused() { return 'ü'; }\nvar t = 'ß';\n";
         let (mut eng, id) = page();
         set_coverage(&mut eng, id, true);
-        eval_script(&mut eng, id, text, 1).unwrap();
+        eval_script(&mut eng, id, text, 1, None).unwrap();
         let s = &script_coverage(&mut eng, id)[0];
         let needle = "function unused() { return 'ü'; }";
         let start = text.find(needle).unwrap();
@@ -329,7 +348,7 @@ mod tests {
     fn a_script_that_fails_to_parse_is_not_marked_as_run() {
         let (mut eng, id) = page();
         set_coverage(&mut eng, id, true);
-        assert!(eval_script(&mut eng, id, "function (", 1).is_err());
+        assert!(eval_script(&mut eng, id, "function (", 1, None).is_err());
         assert!(script_coverage(&mut eng, id).iter().all(|s| !s.ran));
     }
 
@@ -337,7 +356,7 @@ mod tests {
     fn the_pending_script_is_taken_by_one_eval_only() {
         let (mut eng, id) = page();
         set_coverage(&mut eng, id, true);
-        eval_script(&mut eng, id, "function a() {} a();", 1).unwrap();
+        eval_script(&mut eng, id, "function a() {} a();", 1, None).unwrap();
         // a later eval is no page script: its functions are attributed to none
         call_page_function(&mut eng, id, "() => eval('function b() {} b();')", &[]).unwrap();
         let s = &script_coverage(&mut eng, id)[0];
