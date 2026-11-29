@@ -38,6 +38,13 @@ impl Server {
         };
         let (http, resp, pg) = ports.unwrap_or_else(|| (free(), free(), free()));
         let mut cmd = std::process::Command::new(bin);
+        // A server that authenticates every face (iotaDB#79) refuses to start without a credential store. These tests
+        // are about durability, not authentication (`auth_tests` covers that): opt in to the open mode, which an older
+        // server simply ignores.
+        cmd.env(
+            "IOTADB_ALLOW_UNAUTHENTICATED",
+            "i-understand-every-face-is-open",
+        );
         cmd.args([http.to_string(), resp.to_string(), pg.to_string()])
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
@@ -62,6 +69,16 @@ impl Server {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         panic!("iotadb-server did not come up on {addr}");
+    }
+
+    /// Wrap an already spawned server process (the authentication tests start it with their own environment).
+    pub fn from_child(child: std::process::Child, ports: (u16, u16, u16)) -> Server {
+        Server {
+            child,
+            addr: format!("127.0.0.1:{}", ports.1),
+            http_addr: format!("127.0.0.1:{}", ports.0),
+            ports,
+        }
     }
 
     /// SIGKILL: no shutdown path runs, so only what was already on disk survives.

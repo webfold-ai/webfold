@@ -35,6 +35,33 @@ pub fn io_err(msg: impl Into<String>) -> std::io::Error {
     std::io::Error::other(msg.into())
 }
 
+/// The environment variable naming the file that holds the iotaDB key (scope `iotadb:access`). iotaDB servers authenticate
+/// every face; both clients here send that key on every connection (RESP `AUTH`, HTTP `Authorization: Bearer`).
+pub const ENV_KEY_FILE: &str = "IOTADB_KEY_FILE";
+
+/// Read an iotaDB key from `path`: the file's trimmed content, which must not be empty. The key is never echoed.
+pub fn read_key_file(path: &str) -> IoResult<String> {
+    let raw = std::fs::read_to_string(path)
+        .map_err(|e| io_err(format!("{ENV_KEY_FILE}: cannot read {path}: {}", e.kind())))?;
+    let key = raw.trim();
+    if key.is_empty() {
+        return Err(io_err(format!("{ENV_KEY_FILE}: {path} is empty")));
+    }
+    Ok(key.to_string())
+}
+
+/// The key named by `IOTADB_KEY_FILE`: `Ok(None)` when unset or empty, `Err` when it names a file that cannot be read or
+/// is empty (a misconfiguration must stop startup, not run unauthenticated).
+pub fn key_from_env() -> IoResult<Option<String>> {
+    match std::env::var(ENV_KEY_FILE) {
+        Ok(p) if !p.trim().is_empty() => read_key_file(p.trim()).map(Some),
+        _ => Ok(None),
+    }
+}
+
+/// What a `-NOAUTH` reply means to an operator.
+const NOAUTH_HELP: &str = "the store requires authentication but no key is configured: set IOTADB_KEY_FILE to a file holding an iotaDB key with scope iotadb:access";
+
 pub fn encode(args: &[&[u8]]) -> Vec<u8> {
     let mut out = format!("*{}\r\n", args.len()).into_bytes();
     for a in args {
@@ -66,6 +93,7 @@ fn read_reply_depth<'a, R: tokio::io::AsyncBufRead + Unpin + Send>(
         let (kind, rest) = line.split_at(line.chars().next().map_or(0, char::len_utf8));
         match kind {
             "+" => Ok(Reply::Ok),
+            "-" if rest.starts_with("NOAUTH") => Err(io_err(NOAUTH_HELP)),
             "-" => Err(io_err(format!("the store refused the command: {rest}"))),
             ":" => Ok(Reply::Int(
                 rest.parse().map_err(|_| io_err("bad integer reply"))?,
@@ -162,6 +190,8 @@ pub struct IotadbClient {
     cmd_timeout: Duration,
     down_timeout: Duration,
     connect_window: Duration,
+    /// Sent as `AUTH <key>` first on every connection. Never printed.
+    key: Option<String>,
 }
 
 impl IotadbClient {
@@ -176,7 +206,23 @@ impl IotadbClient {
             cmd_timeout: CMD_TIMEOUT,
             down_timeout: IO_TIMEOUT,
             connect_window: CONNECT_RETRY_WINDOW,
+            key: None,
         }
+    }
+
+    /// Authenticate every connection with `key` (`AUTH <key>` first).
+    #[must_use]
+    pub fn with_key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// Use the key in the file named by `IOTADB_KEY_FILE`, if that variable is set (see [`key_from_env`]).
+    pub fn with_key_from_env(self) -> IoResult<Self> {
+        Ok(match key_from_env()? {
+            Some(k) => self.with_key(k),
+            None => self,
+        })
     }
 
     /// Whether the last round trip worked.
@@ -258,10 +304,25 @@ impl IotadbClient {
         let mut s = TcpStream::connect(&self.addr)
             .await
             .map_err(Failed::Connect)?;
-        s.write_all(&encode(args)).await.map_err(Failed::Sent)?;
-        read_reply(&mut BufReader::new(s))
-            .await
-            .map_err(Failed::Sent)
+        // With a key, `AUTH <key>` goes first in the same write: an authenticating server hears nothing else from a
+        // new connection.
+        let mut out = Vec::new();
+        if let Some(key) = &self.key {
+            out.extend_from_slice(&encode(&[b"AUTH", key.as_bytes()]));
+        }
+        out.extend_from_slice(&encode(args));
+        s.write_all(&out).await.map_err(Failed::Sent)?;
+        let mut rd = BufReader::new(s);
+        if self.key.is_some() {
+            if let Err(e) = read_reply(&mut rd).await {
+                return Err(Failed::Sent(if e.to_string().contains("refused the command") {
+                    io_err("the store refused this client's key: check the file named by IOTADB_KEY_FILE (tenant, scope iotadb:access, not revoked)")
+                } else {
+                    e
+                }));
+            }
+        }
+        read_reply(&mut rd).await.map_err(Failed::Sent)
     }
 
     async fn exchange(&self, args: &[&[u8]], within: Duration, retry: Retry) -> IoResult<Reply> {
@@ -424,6 +485,8 @@ fn now_ms() -> u64 {
 }
 
 pub mod posting;
+#[cfg(test)]
+mod auth_tests;
 #[cfg(test)]
 mod reconnect_tests;
 #[cfg(test)]

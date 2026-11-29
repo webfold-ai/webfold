@@ -1,6 +1,6 @@
 //! iotaDB's HTTP posting face. The address is operator configuration, never request input.
 //! No redirects, no retry of writes, and no in-process storage fallback.
-use super::{io_err, IoResult};
+use super::{io_err, key_from_env, IoResult};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use transport::{
@@ -23,6 +23,8 @@ pub struct PostingClient {
     base: String,
     http: Client,
     up: AtomicBool,
+    /// Sent as `Authorization: Bearer <key>` on every request. Never printed.
+    key: Option<String>,
 }
 pub fn valid_table(t: &str) -> bool {
     !t.is_empty()
@@ -42,6 +44,26 @@ impl PostingClient {
             base,
             http: Client::builder().redirect(false).build(),
             up: AtomicBool::new(true),
+            key: None,
+        }
+    }
+    /// Send `Authorization: Bearer <key>` on every request.
+    #[must_use]
+    pub fn with_key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+    /// Use the key in the file named by `IOTADB_KEY_FILE`, if that variable is set.
+    pub fn with_key_from_env(self) -> IoResult<Self> {
+        Ok(match key_from_env()? {
+            Some(k) => self.with_key(k),
+            None => self,
+        })
+    }
+    fn authed(&self, req: RequestBuilder) -> RequestBuilder {
+        match &self.key {
+            Some(k) => req.header("authorization", format!("Bearer {k}").as_str()),
+            None => req,
         }
     }
     pub fn is_up(&self) -> bool {
@@ -52,7 +74,7 @@ impl PostingClient {
         r
     }
     async fn send(&self, req: RequestBuilder) -> IoResult<Response> {
-        tokio::time::timeout(Duration::from_secs(5), req.send())
+        tokio::time::timeout(Duration::from_secs(5), self.authed(req).send())
             .await
             .map_err(|_| io_err("posting face timed out"))?
             .map_err(|_| io_err("posting face unreachable"))
@@ -66,7 +88,7 @@ impl PostingClient {
             .await
         {
             Ok(r) if r.status().as_u16() == 404 || r.status().is_success() => Ok(()),
-            Ok(r) => Err(io_err(format!("posting face answered {}", r.status()))),
+            Ok(r) => Err(refused("ping", r.status().as_u16())),
             Err(e) => Err(e),
         };
         self.note(r)
@@ -88,7 +110,7 @@ impl PostingClient {
                 Ok(text) => serde_json::from_str(&text).map_err(|_| io_err("bad posting reply")),
                 Err(_) => Err(io_err("bad posting reply")),
             },
-            Ok(r) => Err(io_err(format!("posting {op} refused: {}", r.status()))),
+            Ok(r) => Err(refused(op, r.status().as_u16())),
             Err(e) => Err(e),
         };
         self.note(r)
@@ -124,7 +146,7 @@ impl PostingClient {
             .await
         {
             Ok(r) if r.status().is_success() || r.status().as_u16() == 404 => Ok(()),
-            Ok(r) => Err(io_err(format!("posting drop refused: {}", r.status()))),
+            Ok(r) => Err(refused("drop", r.status().as_u16())),
             Err(e) => Err(e),
         };
         self.note(r)
@@ -156,12 +178,25 @@ impl PostingClient {
                 Ok(text) => parse_hits(&text),
                 Err(_) => Err(io_err("bad posting reply")),
             },
-            Ok(r) => Err(io_err(format!("posting search refused: {}", r.status()))),
+            Ok(r) => Err(refused("search", r.status().as_u16())),
             Err(e) => Err(e),
         };
         self.note(r)
     }
 }
+/// The error for a non-success answer. 401 and 403 are the authentication outcomes and say what to do about them.
+fn refused(what: &str, status: u16) -> std::io::Error {
+    match status {
+        401 => io_err(format!(
+            "posting {what}: the store requires a key and none (or an unknown one) was sent (401): set IOTADB_KEY_FILE to a file holding an iotaDB key with scope iotadb:access"
+        )),
+        403 => io_err(format!(
+            "posting {what}: the key lacks the scope iotadb:access (403): check the file named by IOTADB_KEY_FILE"
+        )),
+        other => io_err(format!("posting {what} refused: {other}")),
+    }
+}
+
 fn parse_hits(text: &str) -> IoResult<Vec<PostingHit>> {
     text.lines()
         .filter(|l| !l.trim().is_empty())
