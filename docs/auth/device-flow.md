@@ -56,10 +56,13 @@ JWTs of 15 minutes (verified offline by the API against the issuer's JWKS, audie
 
 ## Token storage
 
-`$WEBFOLD_CONFIG_DIR/auth.json`, else `$XDG_CONFIG_HOME/webfold/auth.json`, else `~/.config/webfold/auth.json`: a 0600 file in
-a 0700 directory, written atomically. Tokens have a redacting `Debug` and are never printed or logged; `status` and `whoami`
-show no token. An OS keyring or a kleis-sealed store would sit behind the same `Store` interface; **neither is wired yet**. A
-file written for another issuer is not offered to this one. Plain `http` is accepted only for a loopback issuer (a local test stack).
+Best first, chosen automatically (or forced with `WEBFOLD_AUTH_STORE=keyring|kleis|file`, which then fails instead of falling back):
+
+1. **OS keyring** (macOS Keychain, Windows Credential Manager, Linux Secret Service over D-Bus, built by default): the tokens never touch the disk.
+2. **kleis-sealed** (`--features kleis`, needs `WEBFOLD_KLEIS_DIR` and `WEBFOLD_KLEIS_SEED_FILE`, the same operator setup as `webfold secret-put`).
+3. **Plain 0600 file**, the LABELLED LAST RESORT (`status` says "last resort: tokens are readable by anything running as you"): `auth.json` in a 0700 directory, written atomically.
+
+`$WEBFOLD_CONFIG_DIR`, else `$XDG_CONFIG_HOME/webfold`, else `~/.config/webfold` always holds `auth.json`, which records which backend holds the tokens (only the file backend keeps them in it). Tokens have a redacting `Debug` and are never printed or logged; `status` and `whoami` show no token. A file written for another issuer is not offered to this one, and an `auth.json` from before backends existed still loads. Plain `http` is accepted only for a loopback issuer (a local test stack). Not verified: the keyring path on a real desktop session (the build box is headless, so only the compile and the fallback logic were exercised).
 
 ## Revocation
 
