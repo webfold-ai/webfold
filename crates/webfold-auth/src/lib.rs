@@ -3,8 +3,9 @@
 //! to the platform, then pushes only what its user chooses.
 //!
 //! One home for the capability. `webfold login|logout|whoami|status` call these functions, and telos-hook,
-//! conduit and peregrine call [`bearer`] to get a current access token. Tokens are stored in a 0600 file in a 0700
-//! directory (`$WEBFOLD_CONFIG_DIR`, else `$XDG_CONFIG_HOME/webfold`, else `~/.config/webfold`) and are never printed:
+//! conduit and peregrine call [`bearer`] to get a current access token. Tokens go to the OS keyring, else a kleis-sealed
+//! store, else (labelled last resort) a 0600 file in a 0700 directory (`$WEBFOLD_CONFIG_DIR`, else
+//! `$XDG_CONFIG_HOME/webfold`, else `~/.config/webfold`; see `store`) and are never printed:
 //! [`Tokens`] has a redacting `Debug` and no `Display`.
 
 pub mod device;
@@ -65,4 +66,6 @@ pub struct Status {
     pub access_expires_in: Option<u64>,
     pub has_refresh_token: bool,
     pub store_path: String,
+    /// Where the tokens are held: the OS keyring, the kleis-sealed store, or (last resort) the plain 0600 file.
+    pub storage: Option<String>,
 }

@@ -395,5 +395,6 @@ pub fn status_with(cfg: &Config, st: &Store, now: u64) -> Status {
         access_expires_in: t.as_ref().map(|t| t.expires_at.saturating_sub(now)),
         has_refresh_token: t.as_ref().is_some_and(|t| t.refresh_token.is_some()),
         store_path: st.path().display().to_string(),
+        storage: st.backend().map(|b| b.label().to_string()),
     }
 }

@@ -339,3 +339,54 @@ fn plain_http_is_refused_except_to_loopback() {
     .is_ok());
     let _ = Duration::from_secs(0);
 }
+
+#[test]
+fn an_auth_json_written_before_backends_existed_still_loads_and_the_file_backend_is_labelled_last_resort(
+) {
+    let st = tmp("legacy");
+    std::fs::create_dir_all(st.path().parent().unwrap()).unwrap();
+    std::fs::write(st.path(), br#"{"issuer":"https://i","client_id":"c","tokens":{"access_token":"a","refresh_token":"r","expires_at":5,"scope":"openid"}}"#).unwrap();
+    let t = st
+        .load("https://i", "c")
+        .unwrap()
+        .expect("the old layout loads as the file backend");
+    assert_eq!(t.expires_at, 5);
+    assert_eq!(st.backend(), Some(webfold_auth::store::Backend::File));
+    let s = device::status_with(
+        &Config {
+            issuer: "https://i".into(),
+            client_id: "c".into(),
+            scope: String::new(),
+            audience: String::new(),
+        },
+        &st,
+        0,
+    );
+    assert!(s.storage.unwrap().contains("last resort"));
+}
+
+#[test]
+fn forcing_an_unavailable_backend_fails_instead_of_silently_downgrading() {
+    // Built without the kleis feature here, so forcing it must error, never fall back to a plaintext file.
+    #[cfg(not(feature = "kleis"))]
+    {
+        std::env::set_var("WEBFOLD_AUTH_STORE", "kleis");
+        std::env::set_var(
+            "WEBFOLD_CONFIG_DIR",
+            std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+                .join(format!("forced-{}", std::process::id())),
+        );
+        let st = Store::default_location().unwrap();
+        let t = device::Tokens {
+            access_token: "a".into(),
+            refresh_token: None,
+            id_token: None,
+            expires_at: 1,
+            scope: String::new(),
+        };
+        assert!(st.save("https://i", "c", &t).is_err());
+        assert!(!st.path().exists(), "nothing was written");
+        std::env::remove_var("WEBFOLD_AUTH_STORE");
+        std::env::remove_var("WEBFOLD_CONFIG_DIR");
+    }
+}

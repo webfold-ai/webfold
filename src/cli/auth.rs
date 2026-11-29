@@ -105,12 +105,13 @@ pub fn run_auth(args: &[String]) -> i32 {
                     println!("{}", serde_json::to_string(&s).unwrap_or_default());
                 } else if s.signed_in {
                     println!(
-                        "signed in to {} as client {}; access token {}s left; refresh token {}; scope: {}\nstore: {}",
+                        "signed in to {} as client {}; access token {}s left; refresh token {}; scope: {}\nstorage: {} ({})",
                         s.issuer,
                         s.client_id,
                         s.access_expires_in.unwrap_or(0),
                         if s.has_refresh_token { "stored" } else { "absent" },
                         s.scope.unwrap_or_default(),
+                        s.storage.unwrap_or_default(),
                         s.store_path
                     );
                 } else {

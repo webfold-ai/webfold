@@ -444,6 +444,10 @@ fn device_access_token_is_a_short_jwt_with_the_claims_the_api_checks_and_a_grant
         "access token lifetime is 15 minutes from issue (rounded up to a second): exp={} iat={} now={}", claims["exp"], claims["iat"], device::now()
     );
     assert!(claims["jti"].as_str().is_some() && claims["sub"].as_str().is_some());
+    if let Ok(out) = std::env::var("WF_DT_TOKEN_OUT") {
+        // A throwaway token of the throwaway stack, for the platform's real-token test (webfold-saas-api device_tests).
+        std::fs::write(out, fresh_for_export(&t.access_token)).unwrap();
+    }
     let grant = claims["ext"]["grant"]
         .as_str()
         .expect("the bridge stamps a grant id on device tokens")
@@ -474,4 +478,8 @@ fn device_access_token_is_a_short_jwt_with_the_claims_the_api_checks_and_a_grant
             .unwrap(),
         grant
     );
+}
+
+fn fresh_for_export(t: &str) -> String {
+    t.to_string()
 }
