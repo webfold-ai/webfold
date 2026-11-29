@@ -23,8 +23,16 @@ async fn run() -> Result<(), String> {
     let service = Arc::new(
         HostService::new(
             Arc::new(NativeFetcher::new()),
-            Arc::new(PostingClient::new(required("IOTADB_HTTP_ADDR")?)),
-            Arc::new(IotadbClient::new(required("IOTADB_RESP_ADDR")?)),
+            Arc::new(
+                PostingClient::new(required("IOTADB_HTTP_ADDR")?)
+                    .with_key_from_env()
+                    .map_err(|e| e.to_string())?,
+            ),
+            Arc::new(
+                IotadbClient::new(required("IOTADB_RESP_ADDR")?)
+                    .with_key_from_env()
+                    .map_err(|e| e.to_string())?,
+            ),
             std::env::var("WEBFOLD_SCOPE").unwrap_or_else(|_| "selfhost".into()),
             meta::configured_engines(),
             &std::env::var("WEBFOLD_SEARCH_FAMILY_WEIGHTS").unwrap_or_default(),
