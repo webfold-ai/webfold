@@ -1056,6 +1056,20 @@ impl Interp<'_> {
         if let Some(v) = self.primitive_user_get(obj, key)? {
             return Ok(v);
         }
+        // `"x".constructor`, `(1).constructor`, `true.constructor`: the wrapper's constructor (deep-clone helpers read
+        // `value.constructor.name`)
+        if key == "constructor" {
+            let wrapper = match obj {
+                V::Str(_) => Some("String"),
+                V::Num(_) => Some("Number"),
+                V::Bool(_) => Some("Boolean"),
+                V::BigInt(_) => Some("BigInt"),
+                _ => None,
+            };
+            if let Some(w) = wrapper {
+                return Ok(self.intrinsic_ctor(w));
+            }
+        }
         match obj {
             V::Undef | V::Null => self.type_error(&format!(
                 "Cannot read properties of {} (reading '{key}')",

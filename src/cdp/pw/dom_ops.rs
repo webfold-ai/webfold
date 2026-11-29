@@ -306,6 +306,7 @@ impl Interp<'_> {
             {
                 self.ce_connection_change(e, true);
                 self.maybe_run_script(e);
+                self.maybe_load_link(e);
             }
         }
     }
@@ -338,6 +339,13 @@ impl Interp<'_> {
             .get_expando(&super::world::Tgt::Element(e), "%started")
             .is_some()
         {
+            return;
+        }
+        if ty
+            .as_deref()
+            .is_some_and(|t| t.trim().eq_ignore_ascii_case("module"))
+        {
+            self.run_inserted_module(e, src, nonce, text);
             return;
         }
         let js = match ty.as_deref().map(|t| t.trim().to_ascii_lowercase()) {
@@ -403,9 +411,101 @@ impl Interp<'_> {
         let _ = self.dispatch_event_world(super::world::Tgt::Element(e), &ev);
     }
 
+    /// A `<link rel="stylesheet" href>` that has just become part of the document: the stylesheet is fetched, then `load`
+    /// (or `error`: a failed request, a non-2xx status, a scheme that is not http or https) fires on the element. Page
+    /// code waits for it (Vite's preload helper does, before it runs a route's module). The fetched CSS is not applied
+    /// to layout here: only `<style>` elements are (a gap, see docs/engine-gaps/).
+    fn maybe_load_link(&mut self, e: usize) {
+        let info = self.with_doc(|d| {
+            let el = d.elements.get(e)?;
+            if !el.tag_name.eq_ignore_ascii_case("link") {
+                return None;
+            }
+            let rel = el.attr("rel")?;
+            let is_sheet = rel
+                .split_ascii_whitespace()
+                .any(|t| t.eq_ignore_ascii_case("stylesheet"));
+            let href = el.attr("href")?;
+            (is_sheet && !href.trim().is_empty()).then(|| href.to_string())
+        });
+        let Some(href) = info.flatten() else {
+            return;
+        };
+        if self
+            .get_expando(&super::world::Tgt::Element(e), "%started")
+            .is_some()
+        {
+            return;
+        }
+        self.set_expando(super::world::Tgt::Element(e), "%started", V::Bool(true));
+        let target = crate::cdp::input::resolve_url(&self.env.url, &href);
+        let loaded = (target.starts_with("http://") || target.starts_with("https://"))
+            && self.fetch_resource_text(&target, "Stylesheet").is_some();
+        let ev = self.make_event(if loaded { "load" } else { "error" }, false, false, vec![]);
+        ev.set_own("isTrusted", V::Bool(true));
+        let _ = self.dispatch_event_world(super::world::Tgt::Element(e), &ev);
+        let _ = self.drain_jobs();
+    }
+
+    /// A `<script type="module">` that has just become part of the document: its module (and what it imports) runs, and
+    /// `load` or `error` follows on the element. Module code sees `document.currentScript === null`.
+    fn run_inserted_module(&mut self, e: usize, src: Option<String>, nonce: Option<String>, text: String) {
+        if src.is_none() && text.trim().is_empty() {
+            return;
+        }
+        self.set_expando(super::world::Tgt::Element(e), "%started", V::Bool(true));
+        let doc_url = self.env.url.split('#').next().unwrap_or("").to_string();
+        let ran = match src.as_deref().filter(|s| !s.trim().is_empty()) {
+            Some(s) => {
+                let target = crate::cdp::input::resolve_url(&self.env.url, s);
+                let target = target.split('#').next().unwrap_or(&target).to_string();
+                if !self
+                    .engine
+                    .csp_allows_external_script(self.env.page, &target, nonce.as_deref())
+                {
+                    return;
+                }
+                self.w().script_stack.push(None);
+                let r = self.run_module_script(&target, &target, None);
+                self.w().script_stack.pop();
+                r
+            }
+            None => {
+                if !self
+                    .engine
+                    .csp_allows_inline_script(self.env.page, nonce.as_deref(), &text)
+                {
+                    return;
+                }
+                let k = self.w().inline_modules;
+                self.w().inline_modules += 1;
+                self.w().script_stack.push(None);
+                let r = self.run_module_script(&format!("{doc_url}#module-{k}"), &doc_url, Some(&text));
+                self.w().script_stack.pop();
+                r
+            }
+        };
+        let failed = ran.is_err();
+        let r = ran.and_then(|()| self.drain_jobs());
+        if let Err(c) = r {
+            let m = super::failure_text(self, c);
+            self.engine.report_script_error(self.env.page, m);
+        }
+        let ev = self.make_event(if failed { "error" } else { "load" }, false, false, vec![]);
+        ev.set_own("isTrusted", V::Bool(true));
+        let _ = self.dispatch_event_world(super::world::Tgt::Element(e), &ev);
+    }
+
     /// The text of a script file, fetched now.
-    fn fetch_script_text(&mut self, src: &str) -> Option<String> {
-        let req = self.build_request(&V::str(src), &V::Undef, "Script").ok()?;
+    pub(super) fn fetch_script_text(&mut self, src: &str) -> Option<String> {
+        self.fetch_resource_text(src, "Script")
+    }
+
+    /// The text of a subresource (`Script`, `Stylesheet`), fetched now through the page's network context.
+    fn fetch_resource_text(&mut self, src: &str, resource_type: &'static str) -> Option<String> {
+        let req = self
+            .build_request(&V::str(src), &V::Undef, resource_type)
+            .ok()?;
         if !req.url.starts_with("http://") && !req.url.starts_with("https://") {
             return None;
         }

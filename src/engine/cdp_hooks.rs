@@ -1430,6 +1430,14 @@ impl Engine {
             .unwrap_or_default()
     }
 
+    /// How each of the scripts `take_pending_scripts` returned runs, in the same order.
+    pub(crate) fn take_pending_script_kinds(&mut self, page_id: u64) -> Vec<crate::engine::ScriptKind> {
+        self.pages
+            .get_mut(&page_id)
+            .map(|p| std::mem::take(&mut p.pending_script_kinds))
+            .unwrap_or_default()
+    }
+
     /// Whether the last event `dispatch_dom_event` sent was left uncancelled by its listeners.
     pub(crate) fn last_dispatch_allowed(&self, page_id: u64) -> bool {
         self.pages
@@ -1526,12 +1534,14 @@ impl Engine {
         page_id: u64,
         scripts: &[String],
         elems: &[Option<usize>],
+        kinds: &[crate::engine::ScriptKind],
     ) {
         if self.defer {
             if let Some(p) = self.pages.get_mut(&page_id) {
                 p.world = None;
                 p.pending_scripts = scripts.to_vec();
                 p.pending_script_elems = elems.to_vec();
+                p.pending_script_kinds = kinds.to_vec();
                 p.loading = true;
             }
             return;
@@ -1539,7 +1549,7 @@ impl Engine {
         if let Some(p) = self.pages.get_mut(&page_id) {
             p.loading = true;
         }
-        for script in scripts {
+        for script in scripts.iter().filter(|s| !s.is_empty()) {
             if let Err(e) = self.evaluate_once(page_id, script) {
                 self.note_script_error(page_id, e);
             }
@@ -1577,9 +1587,10 @@ impl Engine {
             let mut cursor = 0usize;
             let elems: Vec<Option<usize>> = scripts
                 .iter()
-                .map(|s| self.find_script_element(page_id, &mut cursor, s, None))
+                .map(|s| self.find_script_element(page_id, &mut cursor, s, None, false))
                 .collect();
-            self.schedule_scripts(page_id, &scripts, &elems);
+            let kinds = vec![crate::engine::ScriptKind::Classic; scripts.len()];
+            self.schedule_scripts(page_id, &scripts, &elems, &kinds);
         }
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         pump_runtime_async(page).await

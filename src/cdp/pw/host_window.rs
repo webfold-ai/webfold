@@ -125,7 +125,22 @@ impl Interp<'_> {
                 }
                 V::array(v)
             }
-            "fonts" => V::object(vec![("ready", V::Obj(Obj::new(Kind::Promise(V::Undef))))]),
+            // `document.fonts`: a FontFaceSet with nothing loading: `ready` is settled, `check` is true, `load` finds no
+            // faces, and it is an event target (the listeners never fire)
+            "fonts" => match self.get_expando(&super::world::Tgt::Window, "%fonts") {
+                Some(v) => v,
+                None => {
+                    let make = self.eval_source(
+                        "() => ({ status: 'loaded', ready: Promise.resolve(), size: 0, onloading: null, \
+                         onloadingdone: null, onloadingerror: null, add() {}, delete() { return false; }, clear() {}, \
+                         check() { return true; }, load() { return Promise.resolve([]); }, forEach() {}, \
+                         addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true; } })",
+                    )?;
+                    let v = self.call(&make, V::Undef, vec![])?;
+                    self.set_expando(super::world::Tgt::Window, "%fonts", v.clone());
+                    v
+                }
+            },
             "scrollingElement" => root.map_or(V::Null, |i| self.elem(i)),
             "nodeValue" => V::Null,
             _ => method_or_undefined(this, key, DOCUMENT_METHODS),
@@ -154,6 +169,8 @@ impl Interp<'_> {
             "scrollY" | "pageYOffset" => V::Num(self.env.scroll.1 as f64),
             "document" => V::host(Host::Document),
             "location" => V::host(Host::Location),
+            "localStorage" => V::host(Host::Storage(true)),
+            "sessionStorage" => V::host(Host::Storage(false)),
             "window" | "self" | "globalThis" => V::host(Host::Window),
             "isSecureContext" => V::Bool(self.env.url.starts_with("https://")),
             "userAgent" => V::str(&self.env.user_agent),

@@ -16,6 +16,7 @@ pub(crate) use world::DomEv;
 pub mod budget;
 mod debug;
 mod live;
+mod modules;
 mod stack;
 pub(crate) use live::LiveNote;
 mod sw;
@@ -55,7 +56,7 @@ mod objects;
 mod observers;
 mod parse;
 mod perf_timeline;
-pub(crate) use coverage::{eval_script, parse_ms, script_coverage, set_coverage, unused_bytes};
+pub(crate) use coverage::{eval_module_script, eval_script, parse_ms, script_coverage, set_coverage, unused_bytes};
 pub(crate) use perf_timeline::{clock_reads, forced_layouts, user_timeline};
 mod platform;
 mod profile;
@@ -1331,42 +1332,83 @@ pub(in crate::cdp) fn run_scripts(
     scripts: &[String],
     tags: &[u32],
     elems: &[Option<usize>],
+    kinds: &[crate::engine::ScriptKind],
 ) -> (Vec<ScriptOutcome>, Effects) {
     stack::on_big_stack(|| {
         let page = env.page;
         let mut it = Interp::new(engine, env);
         let scope = it.global.clone();
-        let mut out = Vec::new();
-        for (n, src) in scripts.iter().enumerate() {
+        let mut out: Vec<Option<ScriptOutcome>> = (0..scripts.len()).map(|_| None).collect();
+        let kind_of = |n: usize| kinds.get(n).cloned().unwrap_or(crate::engine::ScriptKind::Classic);
+        // classic scripts run as the parser reaches them; module scripts are deferred until the document is parsed, so
+        // they run after every classic one, in document order
+        let order: Vec<usize> = (0..scripts.len())
+            .filter(|&n| kind_of(n) == crate::engine::ScriptKind::Classic)
+            .chain((0..scripts.len()).filter(|&n| kind_of(n) != crate::engine::ScriptKind::Classic))
+            .collect();
+        let doc_url = it.env.url.split('#').next().unwrap_or("").to_string();
+        for n in order {
+            let src = &scripts[n];
+            let element = elems.get(n).copied().flatten();
+            if let Some(e) = element {
+                // a script that ran at parse time never runs again when page code moves it
+                it.set_expando(world::Tgt::Element(e), "%started", V::Bool(true));
+            }
+            let kind = kind_of(n);
+            if kind != crate::engine::ScriptKind::Classic {
+                it.reset_budget();
+                // `document.currentScript` is `null` for module code
+                it.w().script_stack.push(None);
+                let ran = match &kind {
+                    crate::engine::ScriptKind::ModuleExternal(url) => {
+                        it.run_module_script(url, url, None)
+                    }
+                    _ => {
+                        let k = it.w().inline_modules;
+                        it.w().inline_modules += 1;
+                        it.run_module_script(&format!("{doc_url}#module-{k}"), &doc_url, Some(src))
+                    }
+                };
+                it.w().script_stack.pop();
+                let r = ran.and_then(|()| it.drain_jobs());
+                out[n] = Some(match r {
+                    Ok(()) => ScriptOutcome::Ran,
+                    Err(c) => {
+                        let m = failure_text(&mut it, c);
+                        it.engine.report_script_error(page, m.clone());
+                        ScriptOutcome::Failed(m)
+                    }
+                });
+                continue;
+            }
             let tag = tags.get(n).copied().unwrap_or(0);
             let program = match parse::with_tag(tag, || parse::parse_program(src)) {
                 Ok(p) => p,
                 Err(_) => {
-                    out.push(ScriptOutcome::Unparsed);
+                    out[n] = Some(ScriptOutcome::Unparsed);
                     continue;
                 }
             };
             // each script of the document is an entry of its own, with its own budget
             it.reset_budget();
             // `document.currentScript` is this script's element while it runs, and `null` again for the jobs it queued
-            let element = elems.get(n).copied().flatten();
-            if let Some(e) = element {
-                // a script that ran at parse time never runs again when page code moves it
-                it.set_expando(world::Tgt::Element(e), "%started", V::Bool(true));
-            }
             it.w().script_stack.push(element);
             let ran = it.run_script(&program, &scope).map(|_| ());
             it.w().script_stack.pop();
             let r = ran.and_then(|()| it.drain_jobs());
-            match r {
-                Ok(()) => out.push(ScriptOutcome::Ran),
+            out[n] = Some(match r {
+                Ok(()) => ScriptOutcome::Ran,
                 Err(c) => {
                     let m = failure_text(&mut it, c);
                     it.engine.report_script_error(page, m.clone());
-                    out.push(ScriptOutcome::Failed(m));
+                    ScriptOutcome::Failed(m)
                 }
-            }
+            });
         }
+        let out: Vec<ScriptOutcome> = out
+            .into_iter()
+            .map(|o| o.unwrap_or(ScriptOutcome::Ran))
+            .collect();
         it.engine.set_loading(page, false);
         for (tgt, ty) in [
             (world::Tgt::Document, "readystatechange"),

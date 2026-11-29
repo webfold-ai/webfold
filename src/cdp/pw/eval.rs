@@ -28,7 +28,8 @@ impl<'a> Interp<'a> {
                     }
                     return throw(self, "ReferenceError", &format!("{n} is not defined"));
                 }
-                scope.declare(n, v);
+                // the implicit global is a property of the global object, whatever block or function the write is in
+                self.global.declare(n, v);
                 Ok(())
             }
             Pat::Target(e) => self.assign_target(e, v, scope),
@@ -149,6 +150,15 @@ impl<'a> Interp<'a> {
                 Ok(V::Undef)
             }
         }
+    }
+
+    /// Run a module's statements in its own scope (see `modules.rs`).
+    pub(super) fn run_module_body(&mut self, stmts: &[Stmt], scope: &ScopeRef) -> R<()> {
+        self.hoist(stmts, scope);
+        for s in stmts {
+            self.exec(s, scope)?;
+        }
+        Ok(())
     }
 
     pub(super) fn exec_block(&mut self, stmts: &[Stmt], scope: &ScopeRef) -> R<()> {
@@ -755,6 +765,11 @@ impl<'a> Interp<'a> {
                 self.super_get(scope, &key)
             }
             Expr::NewTarget => Ok(V::Undef),
+            Expr::ImportCall(spec) => {
+                let v = self.eval(spec, scope)?;
+                self.import_call(v, scope)
+            }
+            Expr::ImportMeta => self.import_meta(scope),
             Expr::TaggedTemplate {
                 tag,
                 cooked,
@@ -979,6 +994,15 @@ impl<'a> Interp<'a> {
                     }
                 ));
             }
+            // `list[0]()`, `table[name]()`: an element or property that holds a function, called with the object as
+            // `this` (a builtin method of that name is found by `call_method` below, as before)
+            if *computed {
+                if let Ok(f) = self.get_member(&this, &key) {
+                    if f.is_function() {
+                        return self.call(&f, this, argv);
+                    }
+                }
+            }
             return self.call_method(&this, &key, argv);
         }
         let f = self.eval(callee, scope)?;
@@ -1139,6 +1163,12 @@ impl<'a> Interp<'a> {
             V::Obj(o) => {
                 if let Some(r) = self.user_to_primitive(v, "string")? {
                     return self.to_str(&r);
+                }
+                // a `URL` converts to its `href` (`new URL(url)`, `String(url)`, `` `${url}` ``, `fetch(url)`)
+                if matches!(v.own("%url"), Some(V::Bool(true))) {
+                    if let Some(V::Str(href)) = v.own("href") {
+                        return Ok(href.to_string());
+                    }
                 }
                 enum K {
                     Arr(Vec<V>),

@@ -265,6 +265,12 @@ impl Interp<'_> {
         if let Some(r) = self.user_to_primitive(v, hint)? {
             return Ok(r);
         }
+        // a `URL` is its `href` (`url + ""`, `"" + url`)
+        if matches!(v.own("%url"), Some(V::Bool(true))) {
+            if let Some(href @ V::Str(_)) = v.own("href") {
+                return Ok(href);
+            }
+        }
         enum Tag {
             Host,
             Symbol,

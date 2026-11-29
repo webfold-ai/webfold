@@ -29,7 +29,7 @@ pub use facts::{
 
 use super::ProbeCx;
 use crate::cdp::{
-    eval_script, fire_queued_timers, listeners_on, script_coverage, set_coverage, unused_bytes,
+    eval_module_script, eval_script, fire_queued_timers, listeners_on, script_coverage, set_coverage, unused_bytes,
     ListenTarget,
 };
 use crate::dom::{ChildRef, Document, Element};

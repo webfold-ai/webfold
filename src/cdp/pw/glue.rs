@@ -1092,10 +1092,11 @@ pub(in crate::cdp) async fn run_pending_scripts(session: &mut Session, id: u64) 
         }
         return;
     }
-    let (scripts, elems) = {
+    let (scripts, elems, kinds) = {
         let mut engine = session.engine.lock().await;
         let scripts = engine.take_pending_scripts(id);
-        (scripts, engine.take_pending_script_elems(id))
+        let elems = engine.take_pending_script_elems(id);
+        (scripts, elems, engine.take_pending_script_kinds(id))
     };
     let mut tags: Vec<u32> = Vec::new();
     if session.enabled_domains.has(&"Debugger".to_string()) {
@@ -1115,7 +1116,7 @@ pub(in crate::cdp) async fn run_pending_scripts(session: &mut Session, id: u64) 
     let env = build_env(session, id).await;
     let (outcomes, fx) = {
         let mut engine = session.engine.lock().await;
-        super::run_scripts(&mut engine, env, &scripts, &tags, &elems)
+        super::run_scripts(&mut engine, env, &scripts, &tags, &elems, &kinds)
     };
     {
         let mut engine = session.engine.lock().await;
@@ -1150,7 +1151,7 @@ pub(in crate::cdp) async fn run_javascript_url(session: &mut Session, id: u64, u
     let env = build_env(session, id).await;
     let (_outcomes, fx) = {
         let mut engine = session.engine.lock().await;
-        super::run_scripts(&mut engine, env, &[code], &[0], &[None])
+        super::run_scripts(&mut engine, env, &[code], &[0], &[None], &[])
     };
     apply_effects(session, id, fx).await;
 }

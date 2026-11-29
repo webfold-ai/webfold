@@ -535,6 +535,10 @@ pub(super) enum Expr {
         computed: bool,
     },
     NewTarget,
+    /// `import(specifier)`: loads a module (see `modules.rs`) and gives a promise of its namespace.
+    ImportCall(Box<Expr>),
+    /// `import.meta` (module code only).
+    ImportMeta,
     /// ``tag`a${b}c` ``: the tag is called with the cooked strings (and their `raw`) and the values.
     TaggedTemplate {
         tag: Box<Expr>,
@@ -679,4 +683,43 @@ pub(super) enum Stmt {
     Debugger,
     /// A statement and where it is: `(script tag, 0-based line)`, only in scripts parsed for a debugger.
     At(u32, u32, Box<Stmt>),
+}
+
+/// What a module's source declares, read by the parser (see `modules.rs` for how it is linked and run). The module's
+/// statements keep only the declarations: every `import` is removed and every `export` is reduced to its declaration.
+#[derive(Debug, Default)]
+pub(super) struct ModuleInfo {
+    /// Module specifiers in source order, once each.
+    pub requests: Vec<Rc<str>>,
+    pub imports: Vec<ImportBinding>,
+    pub exports: Vec<ExportEntry>,
+}
+
+#[derive(Debug)]
+pub(super) struct ImportBinding {
+    pub spec: Rc<str>,
+    pub local: Rc<str>,
+    pub kind: ImportKind,
+}
+
+#[derive(Debug)]
+pub(super) enum ImportKind {
+    /// `import { name as local }` and (as `"default"`) `import local from`.
+    Named(Rc<str>),
+    /// `import * as local`.
+    Namespace,
+}
+
+#[derive(Debug)]
+pub(super) enum ExportEntry {
+    /// `export const a`, `export { a as b }`, `export default x` (local `*default*`).
+    Local { exported: Rc<str>, local: Rc<str> },
+    /// `export { a as b } from "m"`; `imported` is `"*"` for `export * as b from "m"`.
+    From {
+        exported: Rc<str>,
+        spec: Rc<str>,
+        imported: Rc<str>,
+    },
+    /// `export * from "m"`.
+    All { spec: Rc<str> },
 }

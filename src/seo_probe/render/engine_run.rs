@@ -190,8 +190,23 @@ fn run_engine(
         let probe_before_ms = probe_total_ms;
         let t = Instant::now();
         // the document's `<script>` element for this run, so `document.currentScript` is it while the text evaluates
-        let element = engine.find_script_element(pid, &mut script_cursor, text, None);
-        let result = eval_script(&mut engine, pid, text, index as u32 + 1, element);
+        let element =
+            engine.find_script_element(pid, &mut script_cursor, text, None, run.is_module);
+        let result = if run.is_module {
+            // a module script: strict, its own scope, its imports fetched through the audit's backend
+            let module_base = if run.url.is_empty() { base } else { run.url.as_str() };
+            eval_module_script(
+                &mut engine,
+                pid,
+                &format!("{module_base}#module-{index}"),
+                module_base,
+                text,
+                element,
+            )
+            .map(|()| serde_json::Value::Null)
+        } else {
+            eval_script(&mut engine, pid, text, index as u32 + 1, element)
+        };
         let end = Instant::now();
         let counted = Counters::read(&mut engine, pid).since(counted_before);
         run.evaluate_ms = Some(ms_between(t, end));

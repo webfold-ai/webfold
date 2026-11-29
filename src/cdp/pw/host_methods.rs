@@ -393,7 +393,18 @@ impl Interp<'_> {
             "matchMedia" => {
                 let q = self.to_str(&arg(args, 0))?;
                 let m = crate::css::MediaQueryList::parse(&q).matches(&self.env.media);
-                V::object(vec![("matches", V::Bool(m)), ("media", V::str(&q))])
+                // A MediaQueryList with the listener API pages feature-test (`"addEventListener" in mql`, then the
+                // legacy `addListener`). `matches` is the answer for this viewport and media emulation at the moment of
+                // the call; the engine's viewport does not change on its own, so listeners are kept but never fire.
+                let make = self.eval_source(
+                    "(m, q) => { const l = []; return { matches: m, media: q, onchange: null, \
+                     addEventListener(t, f) { if (t === 'change' && typeof f === 'function' && !l.includes(f)) l.push(f); }, \
+                     removeEventListener(t, f) { const i = l.indexOf(f); if (i >= 0) l.splice(i, 1); }, \
+                     addListener(f) { this.addEventListener('change', f); }, \
+                     removeListener(f) { this.removeEventListener('change', f); }, \
+                     dispatchEvent() { return true; } }; }",
+                )?;
+                self.call(&make, V::Undef, vec![V::Bool(m), V::str(&q)])?
             }
             "getSelection" => V::host(Host::Selection),
             "open" => {

@@ -32,6 +32,8 @@ pub(super) struct Parser {
     /// The page script the text is attributed to (`0`: none), and its byte offsets when it is one.
     script: u32,
     byte_at: Vec<usize>,
+    /// Parsing a module: `import` and `export` declarations are collected here instead of being statements.
+    module: Option<ModuleInfo>,
 }
 
 type P<T> = Result<T, String>;
@@ -51,6 +53,19 @@ pub(super) fn parse_program(src: &str) -> P<Vec<Stmt>> {
         out.push(p.statement()?);
     }
     Ok(out)
+}
+
+/// Parse `src` as a module: strict code whose `import` and `export` declarations come back as [`ModuleInfo`] and whose
+/// statements are the rest (an exported declaration stays, as the plain declaration).
+pub(super) fn parse_module(src: &str) -> P<(Vec<Stmt>, ModuleInfo)> {
+    let mut p = Parser::new(src)?;
+    p.module = Some(ModuleInfo::default());
+    p.strict = true;
+    let mut out = Vec::new();
+    while !p.at_eof() {
+        out.push(p.statement()?);
+    }
+    Ok((out, p.module.take().unwrap_or_default()))
 }
 
 /// Parse `src` as one expression (a function expression, an arrow, an IIFE, a literal).
@@ -116,6 +131,7 @@ impl Parser {
             in_gen: false,
             script,
             byte_at,
+            module: None,
         })
     }
 
@@ -328,6 +344,17 @@ impl Parser {
             self.pos += 2;
             let inner = self.statement()?;
             return Ok(Stmt::Labeled(Rc::from(kw.as_str()), Box::new(inner)));
+        }
+        if self.module.is_some() {
+            if kw == "import" && !matches!(self.peek_at(1), Tok::Punct("(" | ".")) {
+                self.pos += 1;
+                self.import_declaration()?;
+                return Ok(Stmt::Empty);
+            }
+            if kw == "export" {
+                self.pos += 1;
+                return self.export_declaration();
+            }
         }
         match kw.as_str() {
             "var" | "let" | "const" if !matches!(self.peek_at(1), Tok::Punct("=" | "." | "(")) => {
@@ -1207,6 +1234,24 @@ impl Parser {
                     self.pos -= 1;
                     Ok(Expr::Class(self.class_def()?))
                 }
+                "import" if self.is("(") => {
+                    self.pos += 1;
+                    let spec = self.assignment()?;
+                    // `import(spec, options)`: the options (import attributes) are read and ignored
+                    if self.eat(",") && !self.is(")") {
+                        self.assignment()?;
+                        self.eat(",");
+                    }
+                    self.expect(")")?;
+                    Ok(Expr::ImportCall(Box::new(spec)))
+                }
+                "import" if self.is(".") => {
+                    self.pos += 1;
+                    match self.ident()?.as_ref() {
+                        "meta" => Ok(Expr::ImportMeta),
+                        other => Err(format!("{SYNTAX_ERROR}unexpected `import.{other}`")),
+                    }
+                }
                 "super" => {
                     if self.is("(") {
                         let args = self.args()?;
@@ -1493,5 +1538,241 @@ fn expr_to_elem(e: Expr) -> P<(Pat, Option<Expr>)> {
             value,
         } => Ok((*target, Some(*value))),
         other => Ok((expr_to_pat(other)?, None)),
+    }
+}
+
+/// `import` and `export` declarations (module code only).
+impl Parser {
+    fn module_specifier(&mut self) -> P<Rc<str>> {
+        match self.next() {
+            Tok::Str(s) => {
+                let s: Rc<str> = s.into();
+                if let Some(m) = self.module.as_mut() {
+                    if !m.requests.contains(&s) {
+                        m.requests.push(s.clone());
+                    }
+                }
+                Ok(s)
+            }
+            other => Err(format!(
+                "{SYNTAX_ERROR}expected a module specifier string, found {other:?}"
+            )),
+        }
+    }
+
+    /// A name in `{ a as b }`: an identifier or a string.
+    fn module_name(&mut self) -> P<Rc<str>> {
+        match self.next() {
+            Tok::Ident(s) | Tok::Str(s) => Ok(s.into()),
+            other => Err(format!("{SYNTAX_ERROR}expected a name, found {other:?}")),
+        }
+    }
+
+    fn import_declaration(&mut self) -> P<()> {
+        // `import "spec";`
+        if matches!(self.peek(), Tok::Str(_)) {
+            self.module_specifier()?;
+            return self.semicolon();
+        }
+        let mut bindings: Vec<(Rc<str>, ImportKind)> = Vec::new();
+        if let Tok::Ident(local) = self.peek().clone() {
+            if local != "from" || !matches!(self.peek_at(1), Tok::Str(_)) {
+                self.pos += 1;
+                bindings.push((local.into(), ImportKind::Named("default".into())));
+                self.eat(",");
+            }
+        }
+        if self.eat("*") {
+            if !self.eat_kw("as") {
+                return Err(format!("{SYNTAX_ERROR}expected `as` after `import *`"));
+            }
+            bindings.push((self.ident()?, ImportKind::Namespace));
+        } else if self.eat("{") {
+            while !self.is("}") {
+                let imported = self.module_name()?;
+                let local = if self.eat_kw("as") {
+                    self.ident()?
+                } else {
+                    imported.clone()
+                };
+                bindings.push((local, ImportKind::Named(imported)));
+                if !self.eat(",") {
+                    break;
+                }
+            }
+            self.expect("}")?;
+        }
+        if !self.eat_kw("from") {
+            return Err(format!("{SYNTAX_ERROR}expected `from` in the import"));
+        }
+        let spec = self.module_specifier()?;
+        // import attributes (`with { type: "json" }`) are not supported: reject rather than ignore
+        self.semicolon()?;
+        if let Some(m) = self.module.as_mut() {
+            for (local, kind) in bindings {
+                m.imports.push(ImportBinding {
+                    spec: spec.clone(),
+                    local,
+                    kind,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    fn export_entry(&mut self, e: ExportEntry) {
+        if let Some(m) = self.module.as_mut() {
+            m.exports.push(e);
+        }
+    }
+
+    fn export_declaration(&mut self) -> P<Stmt> {
+        if self.eat_kw("default") {
+            return self.export_default();
+        }
+        if self.eat("*") {
+            let as_name = if self.eat_kw("as") {
+                Some(self.module_name()?)
+            } else {
+                None
+            };
+            if !self.eat_kw("from") {
+                return Err(format!("{SYNTAX_ERROR}expected `from` in the export"));
+            }
+            let spec = self.module_specifier()?;
+            self.semicolon()?;
+            self.export_entry(match as_name {
+                Some(exported) => ExportEntry::From {
+                    exported,
+                    spec,
+                    imported: "*".into(),
+                },
+                None => ExportEntry::All { spec },
+            });
+            return Ok(Stmt::Empty);
+        }
+        if self.eat("{") {
+            let mut names: Vec<(Rc<str>, Rc<str>)> = Vec::new();
+            while !self.is("}") {
+                let local = self.module_name()?;
+                let exported = if self.eat_kw("as") {
+                    self.module_name()?
+                } else {
+                    local.clone()
+                };
+                names.push((local, exported));
+                if !self.eat(",") {
+                    break;
+                }
+            }
+            self.expect("}")?;
+            if self.eat_kw("from") {
+                let spec = self.module_specifier()?;
+                for (imported, exported) in names {
+                    self.export_entry(ExportEntry::From {
+                        exported,
+                        spec: spec.clone(),
+                        imported,
+                    });
+                }
+            } else {
+                for (local, exported) in names {
+                    self.export_entry(ExportEntry::Local { exported, local });
+                }
+            }
+            self.semicolon()?;
+            return Ok(Stmt::Empty);
+        }
+        // `export <declaration>`: keep the declaration, export what it declares
+        let stmt = self.statement()?;
+        let mut names: Vec<Rc<str>> = Vec::new();
+        let mut inner = &stmt;
+        while let Stmt::At(_, _, s) = inner {
+            inner = s;
+        }
+        match inner {
+            Stmt::Var(decls, _) => {
+                for (pat, _) in decls {
+                    pat_binding_names(pat, &mut names);
+                }
+            }
+            Stmt::FuncDecl(n, _) | Stmt::ClassDecl(n, _) => names.push(n.clone()),
+            _ => return Err(format!("{SYNTAX_ERROR}unexpected token after `export`")),
+        }
+        for n in names {
+            self.export_entry(ExportEntry::Local {
+                exported: n.clone(),
+                local: n,
+            });
+        }
+        Ok(stmt)
+    }
+
+    fn export_default(&mut self) -> P<Stmt> {
+        // a named function or class declaration is exported under its own name
+        let named_decl = match self.peek() {
+            Tok::Ident(k) if k == "function" => {
+                matches!(self.peek_at(1), Tok::Ident(_))
+                    || (matches!(self.peek_at(1), Tok::Punct("*"))
+                        && matches!(self.peek_at(2), Tok::Ident(_)))
+            }
+            Tok::Ident(k) if k == "async" => {
+                matches!(self.peek_at(1), Tok::Ident(f) if f == "function")
+                    && (matches!(self.peek_at(2), Tok::Ident(_))
+                        || (matches!(self.peek_at(2), Tok::Punct("*"))
+                            && matches!(self.peek_at(3), Tok::Ident(_))))
+            }
+            Tok::Ident(k) if k == "class" => {
+                matches!(self.peek_at(1), Tok::Ident(n) if n != "extends")
+            }
+            _ => false,
+        };
+        if named_decl {
+            let stmt = self.statement()?;
+            let mut inner = &stmt;
+            while let Stmt::At(_, _, s) = inner {
+                inner = s;
+            }
+            let name = match inner {
+                Stmt::FuncDecl(n, _) | Stmt::ClassDecl(n, _) => n.clone(),
+                _ => return Err(format!("{SYNTAX_ERROR}bad `export default` declaration")),
+            };
+            self.export_entry(ExportEntry::Local {
+                exported: "default".into(),
+                local: name,
+            });
+            return Ok(stmt);
+        }
+        // anything else is an expression (an anonymous function or class included) bound to `*default*`
+        let e = self.assignment()?;
+        self.semicolon()?;
+        self.export_entry(ExportEntry::Local {
+            exported: "default".into(),
+            local: "*default*".into(),
+        });
+        Ok(Stmt::Var(vec![(Pat::Ident("*default*".into()), Some(e))], false))
+    }
+}
+
+fn pat_binding_names(p: &Pat, out: &mut Vec<Rc<str>>) {
+    match p {
+        Pat::Ident(n) => out.push(n.clone()),
+        Pat::Object(props, rest) => {
+            for prop in props {
+                pat_binding_names(&prop.pat, out);
+            }
+            if let Some(r) = rest {
+                out.push(r.clone());
+            }
+        }
+        Pat::Array(items, rest) => {
+            for (pat, _) in items.iter().flatten() {
+                pat_binding_names(pat, out);
+            }
+            if let Some(r) = rest {
+                pat_binding_names(r, out);
+            }
+        }
+        Pat::Target(_) => {}
     }
 }
