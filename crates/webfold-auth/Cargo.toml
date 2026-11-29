@@ -1,0 +1,26 @@
+[package]
+name = "webfold-auth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Sign local Webfold software in to the platform with the OAuth 2.0 Device Authorization Grant (RFC 8628): login, logout, whoami, status and bearer()."
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+# Small blocking client; the platform calls here are a handful of requests, so no async runtime is pulled in.
+ureq = { version = "2", default-features = false, features = ["tls", "json", "cookies"] }
+url = "2"
+sha2 = "0.10"
+
+# Token storage backends, best first: the OS keyring, a kleis-sealed file, and (last resort, labelled) a 0600 plain file.
+keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native", "async-secret-service", "tokio", "crypto-rust"], optional = true }
+kleis = { version = "0.1.0", git = "https://github.com/webfold-ai/iotadb", rev = "62cf42e935b44d9a50cab01828a59d44cdb47eee", package = "kleis", optional = true }
+
+[features]
+default = ["keyring"]
+keyring = ["dep:keyring"]
+# Sealed storage through the kleis credential store (WEBFOLD_KLEIS_DIR + WEBFOLD_KLEIS_SEED_FILE, as `webfold secret-put`).
+kleis = ["dep:kleis"]
