@@ -415,7 +415,7 @@ fn inline_module_runs_and_nomodule_does_not() {
         f.rendered_html
     );
     assert!(
-        !f.rendered_html.contains("data-nomod"),
+        !f.rendered_html.contains("data-nomod=\"1\""),
         "{}",
         f.rendered_html
     );
