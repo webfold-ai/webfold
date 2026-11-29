@@ -30,7 +30,7 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Authenticate private dependency fetches
         env:
@@ -49,7 +49,7 @@ jobs:
 
       - name: Setup Rust toolchain
         # rust-toolchain.toml pins 1.97.0 with rustfmt and clippy; rustup installs it on first cargo use.
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
 
       - name: Install NASM (Windows, aws-lc-sys assembly)
         if: runner.os == 'Windows'
@@ -93,7 +93,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Authenticate private dependency fetches
         env:
@@ -114,7 +114,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends musl-tools cmake perl pkg-config
 
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
 
       - name: Add musl target to the repository toolchain
         # Run inside the checkout so rustup applies rust-toolchain.toml (1.97.0). A `targets:` input
