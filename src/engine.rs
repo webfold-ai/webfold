@@ -2439,7 +2439,7 @@ pub(crate) fn append_html(doc: &mut Document, parent: usize, html: &str, base_ur
         _ => "div",
     };
     let wrapped = format!("<{wrapper} id=\"__wf_frag\">{html}</{wrapper}>");
-    let parsed = build_dom_tree(&wrapped, base_url);
+    let parsed = crate::headless::build_dom_tree_for_script_markup(&wrapped, base_url);
     let before = doc
         .elements
         .get(parent)
@@ -2460,6 +2460,8 @@ pub(crate) fn append_html(doc: &mut Document, parent: usize, html: &str, base_ur
                 if let Some(n) = parsed.nodes.get(t) {
                     let text = format!("{}{}{}", n.ws_lead, n.node_value, n.ws_trail);
                     let idx = doc.create_text_node(&text);
+                    doc.nodes[idx].node_type = n.node_type;
+                    doc.nodes[idx].node_name = n.node_name.clone();
                     doc.append_text_child(parent, idx);
                 }
             }
@@ -2478,7 +2480,7 @@ pub(crate) fn replace_with_html(
     let Some(parent) = doc.elements.get(idx).and_then(|e| e.node.parent) else {
         return false;
     };
-    let parsed = build_dom_tree(html, base_url);
+    let parsed = crate::headless::build_dom_tree_for_script_markup(html, base_url);
     let roots: Vec<usize> = parsed
         .elements
         .iter()
@@ -2537,6 +2539,8 @@ pub(crate) fn clone_fragment_element(
                         "{}{}{}",
                         text.ws_lead, text.node_value, text.ws_trail
                     ));
+                    dst.nodes[idx].node_type = text.node_type;
+                    dst.nodes[idx].node_name = text.node_name.clone();
                     dst.append_text_child(new_idx, idx);
                 }
             }

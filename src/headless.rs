@@ -1395,7 +1395,7 @@ pub(crate) fn build_document_for_scripts(html: &str, base_uri: &str) -> (Documen
 
 fn build_document_impl(html: &str, base_uri: &str, keep_scripts: bool) -> (Document, bool) {
     let (mut doc, depth_exceeded) =
-        build_dom_tree_impl(&normalize_document(html), base_uri, keep_scripts);
+        build_dom_tree_impl(&normalize_document(html), base_uri, keep_scripts, false);
     doc.has_doctype = html
         .trim_start()
         .get(..9)
@@ -1576,13 +1576,26 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
 }
 
 pub(crate) fn build_dom_tree_checked(html: &str, base_uri: &str) -> (Document, bool) {
-    build_dom_tree_impl(html, base_uri, false)
+    build_dom_tree_impl(html, base_uri, false, false)
+}
+
+/// Parse markup a script hands to the DOM (`innerHTML`, `insertAdjacentHTML`, `template.innerHTML`, `outerHTML`): as in a
+/// browser, whitespace-only text between nodes is a text node and `<!--…-->` (and `<!>`) is a comment node, because
+/// page code walks `firstChild` / `nextSibling` over exactly those nodes. The static readers keep the default, which
+/// drops both (their layout and extraction work from the whitespace flags instead).
+pub(crate) fn build_dom_tree_for_script_markup(html: &str, base_uri: &str) -> Document {
+    build_dom_tree_impl(html, base_uri, false, true).0
 }
 
 /// With `keep_scripts` (a document a script runtime will run) executable `<script>` elements stay in the tree with
 /// their attributes, text and position, because page script reads them (`document.currentScript`, `querySelector`,
 /// `parentElement` of the running script). The static readers pass `false`, which drops them.
-fn build_dom_tree_impl(html: &str, base_uri: &str, keep_scripts: bool) -> (Document, bool) {
+fn build_dom_tree_impl(
+    html: &str,
+    base_uri: &str,
+    keep_scripts: bool,
+    keep_nodes: bool,
+) -> (Document, bool) {
     let mut doc = Document::new(base_uri);
     let b = html.as_bytes();
     let n = b.len();
@@ -1602,7 +1615,21 @@ fn build_dom_tree_impl(html: &str, base_uri: &str, keep_scripts: bool) -> (Docum
         if b[i] == b'<' {
             if i + 3 < n && &b[i + 1..i + 4] == b"!--" {
                 let end = find_byte_range(b, i + 4, b"-->");
+                if keep_nodes && overflow_depth == 0 {
+                    if let Some(&parent_idx) = stack.last() {
+                        let data = &html[i + 4..end.unwrap_or(n)];
+                        append_comment(&mut doc, parent_idx, data);
+                    }
+                }
                 i = end.map_or(n, |e| e + 3);
+                continue;
+            }
+            // `<!>` is an empty comment (Svelte's template anchor)
+            if keep_nodes && overflow_depth == 0 && i + 2 < n && &b[i + 1..i + 3] == b"!>" {
+                if let Some(&parent_idx) = stack.last() {
+                    append_comment(&mut doc, parent_idx, "");
+                }
+                i += 3;
                 continue;
             }
             if i + 1 < n && (b[i + 1] == b'!' || b[i + 1] == b'?') {
@@ -1775,7 +1802,15 @@ fn build_dom_tree_impl(html: &str, base_uri: &str, keep_scripts: bool) -> (Docum
             let leading = from_core.len() != text.len();
             let trailing = core.len() != from_core.len();
             let space_before = std::mem::take(&mut pending_ws) || leading;
-            if core.is_empty() {
+            if core.is_empty() && keep_nodes && stack.last().is_some() {
+                // script markup: the whitespace is a text node of its own
+                if let Some(&parent_idx) = stack.last() {
+                    let text_idx = doc.create_text_node(text);
+                    doc.nodes[text_idx].space_before = space_before;
+                    doc.append_text_child(parent_idx, text_idx);
+                }
+                pending_ws = false;
+            } else if core.is_empty() {
                 pending_ws = true;
                 pending_text.push_str(text);
             } else {
@@ -3088,4 +3123,12 @@ mod document_encoding_tests {
         );
         assert_eq!(meta_refresh(&none, "http://a.test/"), None);
     }
+}
+
+/// A comment node (a text-arena node flagged as a comment) appended to `parent`.
+fn append_comment(doc: &mut Document, parent: usize, data: &str) {
+    let idx = doc.create_text_node(data);
+    doc.nodes[idx].node_type = crate::dom::NodeType::Comment;
+    doc.nodes[idx].node_name = "#comment".to_string();
+    doc.append_text_child(parent, idx);
 }

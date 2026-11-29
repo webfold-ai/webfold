@@ -564,7 +564,9 @@ impl Document {
                 match child_ref {
                     ChildRef::Text(idx) => {
                         if let Some(node) = self.nodes.get(*idx) {
-                            out.push_str(&node.node_value);
+                            if node.node_type != NodeType::Comment {
+                                out.push_str(&node.node_value);
+                            }
                         }
                     }
                     ChildRef::Element(idx) => out.push_str(&self.inner_text(*idx)),
@@ -617,7 +619,11 @@ impl Document {
             match child_ref {
                 ChildRef::Text(idx) => {
                     if let Some(node) = self.nodes.get(*idx) {
-                        if raw_text {
+                        if node.node_type == NodeType::Comment {
+                            out.push_str("<!--");
+                            out.push_str(&node.node_value);
+                            out.push_str("-->");
+                        } else if raw_text {
                             out.push_str(&node.node_value);
                         } else {
                             escape_html_text(&node.node_value, out);

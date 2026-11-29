@@ -197,10 +197,13 @@ pub(super) fn text_content(doc: &Document, idx: usize) -> String {
                 // own text) is text too: `textContent` has it, as the DOM does
                 ChildRef::Text(t) => {
                     if let Some(n) = doc.nodes.get(*t) {
-                        out.push_str(&n.ws_before);
-                        out.push_str(&n.ws_lead);
-                        out.push_str(&n.node_value);
-                        out.push_str(&n.ws_trail);
+                        // `textContent` leaves comments out
+                        if n.node_type != crate::dom::NodeType::Comment {
+                            out.push_str(&n.ws_before);
+                            out.push_str(&n.ws_lead);
+                            out.push_str(&n.node_value);
+                            out.push_str(&n.ws_trail);
+                        }
                     }
                 }
                 ChildRef::Element(e) => {
@@ -621,7 +624,7 @@ impl Interp<'_> {
             Host::ModelContext => Ok(V::Undef),
             Host::Style(i) if this.own("%computed").is_some() => {
                 let cs = self.computed(*i);
-                if key == "getPropertyValue" || key == "length" {
+                if matches!(key, "getPropertyValue" | "getPropertyPriority" | "item") || key == "length" {
                     return Ok(if key == "length" {
                         V::Num(crate::css::initial::complete(&cs).len() as f64)
                     } else {
@@ -643,7 +646,7 @@ impl Interp<'_> {
             }
             Host::Style(i) => {
                 // `el.style` is the element's inline declarations
-                if key == "getPropertyValue" {
+                if matches!(key, "getPropertyValue" | "getPropertyPriority" | "item") {
                     return Ok(V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(key)))));
                 }
                 if key == "length" {
@@ -886,9 +889,16 @@ impl Interp<'_> {
             .with_doc(|d| d.nodes.get(t).map(|n| (n.node_value.clone(), n.parent)))
             .flatten()
             .unwrap_or_default();
+        let comment = self
+            .with_doc(|d| {
+                d.nodes
+                    .get(t)
+                    .is_some_and(|n| n.node_type == crate::dom::NodeType::Comment)
+            })
+            .unwrap_or(false);
         Ok(match key {
-            "nodeType" => V::Num(3.0),
-            "nodeName" => V::str("#text"),
+            "nodeType" => V::Num(if comment { 8.0 } else { 3.0 }),
+            "nodeName" => V::str(if comment { "#comment" } else { "#text" }),
             "nodeValue" | "textContent" | "data" | "wholeText" => V::str(&value),
             "parentElement" | "parentNode" => parent.map_or(V::Null, |p| self.elem(p)),
             "isConnected" => V::Bool(parent.is_some_and(|p| self.is_connected(p))),
@@ -1436,6 +1446,14 @@ impl Interp<'_> {
                     }
                     d.title = t;
                 });
+                Ok(())
+            }
+            // `history.scrollRestoration = "manual"` (SvelteKit does): kept, and read back
+            Host::History if key == "scrollRestoration" => {
+                let s = self.to_str(&v)?;
+                if matches!(s.as_str(), "auto" | "manual") {
+                    self.set_expando(super::world::Tgt::Window, "%scroll_restoration", V::str(&s));
+                }
                 Ok(())
             }
             other => Err(Ctl::Unsupported(format!("setting `{key}` on {other:?}"))),

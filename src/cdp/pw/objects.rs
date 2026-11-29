@@ -352,6 +352,37 @@ impl Interp<'_> {
         let Some(Host::Proto(kind)) = proto.host_kind() else {
             return self.type_error("value is not a function");
         };
+        // an Array method run on a Proxy of an array (`state.filter(...)`, `Array.prototype.map.call(proxy, ...)`): the
+        // elements are read through the proxy (its `get` trap), the method runs on that snapshot, and a method that
+        // changes the array writes the difference back through the proxy (its `set` trap, `length` included)
+        if kind == "Array"
+            && matches!(&receiver, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Proxy(..)))
+            && receiver.is_array()
+        {
+            let len = self.get_member(&receiver, "length")?;
+            let n = self.to_num(&len)?.max(0.0) as usize;
+            let mut before = Vec::with_capacity(n);
+            for i in 0..n {
+                before.push(self.get_member(&receiver, &i.to_string())?);
+            }
+            let snap = V::array(before.clone());
+            let out = self.call_proto_method(proto, name, snap.clone(), args)?;
+            if matches!(
+                name,
+                "push" | "pop" | "shift" | "unshift" | "splice" | "sort" | "reverse" | "fill" | "copyWithin"
+            ) {
+                let after = snap.array_items().unwrap_or_default();
+                for (i, v) in after.iter().enumerate() {
+                    if before.get(i).is_none_or(|b| !strict_eq(b, v)) {
+                        self.set_member(&receiver, &i.to_string(), v.clone())?;
+                    }
+                }
+                if after.len() != before.len() {
+                    self.set_member(&receiver, "length", V::Num(after.len() as f64))?;
+                }
+            }
+            return Ok(if strict_eq(&out, &snap) { receiver } else { out });
+        }
         let receiver = if matches!(kind, "Number" | "String" | "Boolean") {
             Self::unwrap_primitive(&receiver)
         } else {
@@ -852,6 +883,27 @@ impl Interp<'_> {
 
     pub(super) fn property_descriptor(&mut self, obj: &V, key: &str) -> R {
         let V::Obj(o) = obj else { return Ok(V::Undef) };
+        // the accessors of the DOM interfaces (`Object.getOwnPropertyDescriptor(Node.prototype, "firstChild").get`):
+        // frameworks (Svelte) fetch them once and call them on nodes
+        if matches!(
+            obj.host_kind(),
+            Some(Host::Proto(
+                "Node"
+                    | "Element"
+                    | "HTMLElement"
+                    | "CharacterData"
+                    | "Text"
+                    | "Document"
+                    | "DocumentFragment"
+                    | "EventTarget"
+            ))
+        ) && DOM_ACCESSORS.contains(&key)
+        {
+            let make = self.eval_source(
+                "(k) => ({ get: function () { return this[k]; }, set: function (v) { this[k] = v; }, enumerable: true, configurable: true })",
+            )?;
+            return self.call(&make, V::Undef, vec![V::str(key)]);
+        }
         // typed-array constructors and prototypes: BYTES_PER_ELEMENT is fixed; the Array and String prototypes' length
         if key == "BYTES_PER_ELEMENT"
             && matches!(obj.host_kind(), Some(Host::Global(g) | Host::Proto(g)) if super::intrinsics::TYPED_NAMES.contains(&g))
@@ -1434,3 +1486,39 @@ impl Interp<'_> {
         self.get_expando(&tgt, key).is_some()
     }
 }
+
+/// Properties of the DOM interfaces that are accessors on their prototypes.
+const DOM_ACCESSORS: &[&str] = &[
+    "firstChild",
+    "lastChild",
+    "nextSibling",
+    "previousSibling",
+    "parentNode",
+    "parentElement",
+    "childNodes",
+    "firstElementChild",
+    "lastElementChild",
+    "nextElementSibling",
+    "previousElementSibling",
+    "children",
+    "childElementCount",
+    "textContent",
+    "nodeValue",
+    "nodeType",
+    "nodeName",
+    "isConnected",
+    "ownerDocument",
+    "innerHTML",
+    "outerHTML",
+    "className",
+    "id",
+    "classList",
+    "style",
+    "attributes",
+    "data",
+    "innerText",
+    "tagName",
+    "localName",
+    "namespaceURI",
+    "baseURI",
+];

@@ -562,9 +562,10 @@ fn error_stack_lists_the_functions_that_were_running() {
     );
     let (f, _) = render_with(&html, &[], &live());
     assert_ran(&f);
-    has(&f, "data-stack=\"Error: deep|    at c|    at b|    at a\"");
+    // (the render path evaluates each script inside one wrapper function, which is the last frame)
+    has(&f, "data-stack=\"Error: deep|    at c|    at b|    at a|");
     // a function assigned to a variable has no name of its own in this engine; the frame says so
-    has(&f, "data-anon=\"Error: anon|    at <anonymous>\"");
+    has(&f, "data-anon=\"Error: anon|    at <anonymous>|");
 }
 
 #[test]
@@ -591,6 +592,184 @@ fn a_promise_rejected_with_no_handler_is_reported_as_uncaught_in_promise() {
     for handled in ["caught-later", "awaited", "handled-in-same-turn"] {
         assert!(!errs.contains(handled), "{handled} was handled: {errs}");
     }
+}
+
+#[test]
+fn dom_accessors_can_be_fetched_from_the_prototype_and_called_on_nodes() {
+    // Svelte does `Object.getOwnPropertyDescriptor(Node.prototype, "firstChild").get` once and `.call(node)` for every
+    // node it walks; without it `get` of undefined stopped the whole GUI
+    let html = page_with(
+        r#"<script>
+        var first = Object.getOwnPropertyDescriptor(Node.prototype, "firstChild").get;
+        var next = Object.getOwnPropertyDescriptor(Node.prototype, "nextSibling").get;
+        var d = document.createElement("div");
+        d.appendChild(document.createElement("span")); d.appendChild(document.createElement("b"));
+        var set = Object.getOwnPropertyDescriptor(Element.prototype, "className").set;
+        set.call(d, "x y");
+        document.body.setAttribute("data-acc", [typeof first, first.call(d).tagName, next.call(first.call(d)).tagName, next.call(d.lastChild) === null, d.className].join());
+        </script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
+    has(&f, "data-acc=\"function,SPAN,B,true,x y\"");
+}
+
+#[test]
+fn comment_nodes_are_comments() {
+    // Svelte makes anchors with `document.createComment("")` and tests `node instanceof Comment && node.data === ""`
+    let html = page_with(
+        r#"<script>
+        var c = document.createComment("note"), t = document.createTextNode("txt"), d = document.createElement("div");
+        d.appendChild(c); d.appendChild(t);
+        document.body.setAttribute("data-cm", [c instanceof Comment, t instanceof Comment, c instanceof Text, t instanceof Text,
+          c instanceof Node, c.nodeType, c.nodeName, c.data, d.innerHTML, d.textContent, typeof CharacterData].join("|"));
+        </script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
+    has(&f, "data-cm=\"true|false|false|true|true|8|#comment|note|<!--note-->txt|txt|function\"");
+}
+
+#[test]
+fn array_methods_work_on_a_proxy_of_an_array_and_a_handler_may_omit_traps() {
+    // Svelte's `$state([])` is a Proxy over an array, with only some traps; its consumers call `filter`, `map`, `push`
+    let html = page_with(
+        r#"<script>
+        var out = [], log = [], arr = [1, 2, 3, 0];
+        var plain = new Proxy(arr, {});
+        out.push(plain.filter(function(x){ return x > 0; }).length, plain.map(function(x){ return x * 2; }).join("+"), plain.length, plain[1]);
+        var spy = new Proxy(arr, { get: function(t, k, r){ log.push(String(k)); return Reflect.get(t, k, r); },
+                                   set: function(t, k, v){ log.push("set:" + k); t[k] = v; return true; } });
+        out.push(spy.filter(function(x){ return x > 1; }).length, Array.prototype.slice.call(spy, 1).join(), Reflect.get(arr, "length", arr));
+        spy.push(9); out.push(arr.length, arr[4], log.filter(function(k){ return k.indexOf("set:") === 0; }).join());
+        var fn = new Proxy(function(a){ return a + 1; }, {}); out.push(fn(1));
+        spy.reverse(); out.push(arr.join());
+        document.body.setAttribute("data-px", out.join("|"));
+        </script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
+    has(&f, "data-px=\"3|2+4+6+0|4|2|2|2,3,0|4|5|9|set:4,set:length|2|9,0,3,2,1\"");
+}
+
+#[test]
+fn markup_given_to_the_dom_by_script_keeps_whitespace_text_and_comments() {
+    // Svelte builds a template with `innerHTML`, clones it, then walks it with `firstChild` / `nextSibling`: the walk
+    // counts the whitespace text nodes and the `<!>` anchors a browser puts there
+    let html = page_with(
+        r#"<script>
+        var tp = document.createElement("template");
+        tp.innerHTML = "<div> <span>a</span> <!----> <b>b</b><!> </div>";
+        var d = tp.content.firstChild;
+        var kinds = Array.from(d.childNodes).map(function(n){ return n.nodeType + (n.nodeType === 8 ? "c" : ""); }).join(",");
+        var clone = d.cloneNode(true);
+        var kinds2 = Array.from(clone.childNodes).map(function(n){ return n.nodeType; }).join(",");
+        var el = document.createElement("p"); el.innerHTML = "<i>x</i>\n<i>y</i>";
+        document.body.setAttribute("data-ws", [kinds, kinds2, el.childNodes.length, JSON.stringify(el.childNodes[1].data), d.innerHTML.indexOf("<!---->") > 0].join("|"));
+        </script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
+    has(&f, "data-ws=\"3,1,3,8c,3,1,8c,3|3,1,3,8,3,1,8,3|3|&quot;\\n&quot;|true\"");
+}
+
+#[test]
+fn text_and_comment_nodes_have_the_child_node_methods() {
+    // Svelte inserts before an anchor that is often a comment or text node: `anchor.before(node)`
+    let html = page_with(
+        r#"<script>
+        var host = document.createElement("div");
+        var c = document.createComment("a"), t = document.createTextNode("t");
+        host.appendChild(c); host.appendChild(t);
+        c.before(document.createElement("i"), "s");
+        t.after(document.createElement("b"));
+        var e = document.createElement("u"); c.replaceWith(e);
+        var out = [host.innerHTML, host.childNodes.length, document.createComment("k").cloneNode(false).nodeType];
+        document.body.setAttribute("data-cn", out.join("|"));
+        </script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
+    has(&f, "data-cn=\"<i></i>s<u></u>t<b></b>|5|8\"");
+}
+
+#[test]
+fn abstract_html_interfaces_exist_for_instanceof_checks() {
+    let html = page_with(
+        r#"<script>
+        var v = document.createElement("video"), d = document.createElement("div");
+        document.body.setAttribute("data-if", [typeof HTMLMediaElement, v instanceof HTMLMediaElement, d instanceof HTMLMediaElement, document.createElement("picture") instanceof HTMLPictureElement].join());
+        </script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
+    has(&f, "data-if=\"function,true,false,true\"");
+}
+
+#[test]
+fn style_declarations_report_priority_and_names() {
+    let html = page_with(
+        r#"<div id="d" style="color: red !important; margin: 1px"></div><script>
+        var s = document.getElementById("d").style;
+        document.body.setAttribute("data-sty", [s.getPropertyPriority("color"), s.getPropertyPriority("margin") === "", s.item(0), s.item(1), s.length, typeof getComputedStyle(document.body).getPropertyPriority].join());
+        </script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
+    has(&f, "data-sty=\"important,true,color,margin,2,function\"");
+}
+
+#[test]
+fn a_data_property_descriptor_has_no_get_or_set() {
+    // Svelte's state proxy does `desc?.set && desc.set.call(receiver, value)` on every assignment
+    let html = page_with(
+        r#"<script>
+        var d = Reflect.getOwnPropertyDescriptor({ a: 1 }, "a");
+        var m = new Map(); m.set("k", 1);
+        document.body.setAttribute("data-desc", [typeof d.get, typeof d.set, d.value, typeof m.set, typeof m.get, ({}).hasOwnProperty("x")].join());
+        </script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
+    has(&f, "data-desc=\"undefined,undefined,1,function,function,false\"");
+}
+
+#[test]
+fn history_scroll_restoration_can_be_set_and_read_back() {
+    let html = page_with(
+        r#"<script>
+        var before = history.scrollRestoration; history.scrollRestoration = "manual"; history.scrollRestoration = "nonsense";
+        document.body.setAttribute("data-sr", before + "," + history.scrollRestoration);
+        </script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
+    has(&f, "data-sr=\"auto,manual\"");
+}
+
+#[test]
+fn svg_interfaces_exist_and_match_svg_elements() {
+    // SvelteKit's link-click handler tests `a instanceof SVGAElement`
+    let html = page_with(
+        r#"<script>
+        var ns = "http://www.w3.org/2000/svg";
+        var sa = document.createElementNS(ns, "a"), ha = document.createElement("a"), sp = document.createElementNS(ns, "path");
+        document.body.setAttribute("data-svg", [typeof SVGAElement, sa instanceof SVGAElement, ha instanceof SVGAElement, sa instanceof SVGGraphicsElement, sp instanceof SVGPathElement, sp instanceof SVGAElement, sa instanceof SVGElement].join());
+        </script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
+    has(&f, "data-svg=\"function,true,false,true,true,false,true\"");
 }
 
 #[test]

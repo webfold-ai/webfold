@@ -608,7 +608,9 @@ impl Interp<'_> {
             "state" => self
                 .get_expando(&super::world::Tgt::Window, "%history_state")
                 .unwrap_or(V::Null),
-            "scrollRestoration" => V::str("auto"),
+            "scrollRestoration" => self
+                .get_expando(&super::world::Tgt::Window, "%scroll_restoration")
+                .unwrap_or_else(|| V::str("auto")),
             k if HISTORY_METHODS.contains(&k) => {
                 V::Obj(Obj::new(Kind::Bound(this.clone(), Rc::from(k))))
             }

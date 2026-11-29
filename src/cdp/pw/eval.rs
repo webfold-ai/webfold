@@ -444,7 +444,7 @@ impl<'a> Interp<'a> {
                 self.call_closure(&def, &cscope, cthis, (f, this), args)
             }
             Target::Proxy(t, h) => {
-                let trap = self.get_member(&h, "apply")?;
+                let trap = self.find_data(&h, "apply").unwrap_or(V::Undef);
                 if trap.is_function() {
                     return self.call(&trap, h, vec![t, this, V::array(args)]);
                 }
@@ -1353,7 +1353,7 @@ impl<'a> Interp<'a> {
                         _ => None,
                     };
                     if let Some((t, h)) = proxy {
-                        let trap = self.get_member(&h, "has")?;
+                        let trap = self.find_data(&h, "has").unwrap_or(V::Undef);
                         if trap.is_function() {
                             let k = if let Some(rest) = key.strip_prefix("@@") {
                                 self.symbol_for_key(rest)
