@@ -403,6 +403,31 @@ fn sveltekit_boot_snippet_reads_current_script_parent_element() {
 }
 
 #[test]
+fn module_script_imports_through_the_audit_backend() {
+    let html = page_with(
+        r#"<script type="module" src="/main.mjs"></script><script type="module">import { v } from "/lib.mjs"; document.body.setAttribute("data-inline-mod", v);</script>"#,
+    );
+    let (f, asked) = render_with(
+        &html,
+        &[
+            (
+                "/main.mjs",
+                route(
+                    200,
+                    r#"import { v } from "./lib.mjs"; document.body.setAttribute("data-ext-mod", v + ":" + String(document.currentScript));"#,
+                ),
+            ),
+            ("/lib.mjs", route(200, r#"export const v = "lib";"#)),
+        ],
+        &live(),
+    );
+    assert_ran(&f);
+    has(&f, "data-ext-mod=\"lib:null\"");
+    has(&f, "data-inline-mod=\"lib\"");
+    assert!(asked.contains(&format!("{SITE}/lib.mjs")), "{asked:?}");
+}
+
+#[test]
 fn inline_module_runs_and_nomodule_does_not() {
     let html = page_with(
         r#"<script type="module">document.body.setAttribute("data-mod", "1");</script><script nomodule>document.body.setAttribute("data-nomod", "1");</script>"#,

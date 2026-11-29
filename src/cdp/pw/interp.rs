@@ -11,6 +11,9 @@ pub(super) struct Scope {
     pub(super) parent: Option<ScopeRef>,
     /// A function (or global) scope: where `var` declarations land.
     pub(super) is_fn: std::cell::Cell<bool>,
+    /// Module import bindings: a name here reads the named variable of another module's scope each time (a live
+    /// binding), and cannot be assigned.
+    pub(super) aliases: RefCell<HashMap<Rc<str>, (ScopeRef, Rc<str>)>>,
 }
 
 pub(super) type ScopeRef = Rc<Scope>;
@@ -188,7 +191,15 @@ impl Scope {
             vars: RefCell::new(HashMap::new()),
             parent,
             is_fn: std::cell::Cell::new(false),
+            aliases: RefCell::new(HashMap::new()),
         })
+    }
+
+    /// Bind `name` here to the variable `target` of `scope`, read live.
+    pub(super) fn alias(&self, name: &str, scope: ScopeRef, target: &str) {
+        self.aliases
+            .borrow_mut()
+            .insert(Rc::from(name), (scope, Rc::from(target)));
     }
 
     /// The function or global scope enclosing this one.
@@ -206,7 +217,7 @@ impl Scope {
     }
 
     pub(super) fn has_own(&self, name: &str) -> bool {
-        self.vars.borrow().contains_key(name)
+        self.vars.borrow().contains_key(name) || self.aliases.borrow().contains_key(name)
     }
 
     pub(super) fn declare(&self, name: &str, v: V) {
@@ -225,6 +236,10 @@ impl Scope {
     pub(super) fn lookup(&self, name: &str) -> Option<V> {
         if let Some(v) = self.vars.borrow().get(name) {
             return Some(v.clone());
+        }
+        let alias = self.aliases.borrow().get(name).cloned();
+        if let Some((scope, target)) = alias {
+            return scope.vars.borrow().get(&*target).cloned();
         }
         self.parent.as_ref().and_then(|p| p.lookup(name))
     }

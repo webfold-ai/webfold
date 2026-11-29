@@ -138,6 +138,32 @@ pub(crate) fn eval_script(
     out
 }
 
+/// Run `source` as an inline module script of the page (its relative imports resolve against `base`), the way the
+/// document's own `<script type="module">` runs: strict, its own scope, `document.currentScript` null. `key` names the
+/// module in the page's module map. Imports it names are fetched through the page's network context.
+pub(crate) fn eval_module_script(
+    engine: &mut Engine,
+    page: u64,
+    key: &str,
+    base: &str,
+    source: &str,
+    element: Option<usize>,
+) -> Result<(), String> {
+    let env = super::page_env(engine, page);
+    super::stack::on_big_stack(|| {
+        let mut it = Interp::new(engine, env);
+        if let Some(e) = element {
+            it.set_expando(super::world::Tgt::Element(e), "%started", super::value::V::Bool(true));
+        }
+        it.reset_budget();
+        it.w().script_stack.push(None);
+        let ran = it.run_module_script(key, base, Some(source));
+        it.w().script_stack.pop();
+        let r = ran.and_then(|()| it.drain_jobs());
+        r.map_err(|c| super::failure_text(&mut it, c))
+    })
+}
+
 /// Milliseconds the runtime's parser takes on `source`, running nothing and touching no page. `None` when the text
 /// does not parse as a script.
 pub(crate) fn parse_ms(source: &str) -> Option<f64> {

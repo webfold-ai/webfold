@@ -340,6 +340,13 @@ impl Interp<'_> {
         {
             return;
         }
+        if ty
+            .as_deref()
+            .is_some_and(|t| t.trim().eq_ignore_ascii_case("module"))
+        {
+            self.run_inserted_module(e, src, nonce, text);
+            return;
+        }
         let js = match ty.as_deref().map(|t| t.trim().to_ascii_lowercase()) {
             None => true,
             Some(t) => {
@@ -403,8 +410,57 @@ impl Interp<'_> {
         let _ = self.dispatch_event_world(super::world::Tgt::Element(e), &ev);
     }
 
+    /// A `<script type="module">` that has just become part of the document: its module (and what it imports) runs, and
+    /// `load` or `error` follows on the element. Module code sees `document.currentScript === null`.
+    fn run_inserted_module(&mut self, e: usize, src: Option<String>, nonce: Option<String>, text: String) {
+        if src.is_none() && text.trim().is_empty() {
+            return;
+        }
+        self.set_expando(super::world::Tgt::Element(e), "%started", V::Bool(true));
+        let doc_url = self.env.url.split('#').next().unwrap_or("").to_string();
+        let ran = match src.as_deref().filter(|s| !s.trim().is_empty()) {
+            Some(s) => {
+                let target = crate::cdp::input::resolve_url(&self.env.url, s);
+                let target = target.split('#').next().unwrap_or(&target).to_string();
+                if !self
+                    .engine
+                    .csp_allows_external_script(self.env.page, &target, nonce.as_deref())
+                {
+                    return;
+                }
+                self.w().script_stack.push(None);
+                let r = self.run_module_script(&target, &target, None);
+                self.w().script_stack.pop();
+                r
+            }
+            None => {
+                if !self
+                    .engine
+                    .csp_allows_inline_script(self.env.page, nonce.as_deref(), &text)
+                {
+                    return;
+                }
+                let k = self.w().inline_modules;
+                self.w().inline_modules += 1;
+                self.w().script_stack.push(None);
+                let r = self.run_module_script(&format!("{doc_url}#module-{k}"), &doc_url, Some(&text));
+                self.w().script_stack.pop();
+                r
+            }
+        };
+        let failed = ran.is_err();
+        let r = ran.and_then(|()| self.drain_jobs());
+        if let Err(c) = r {
+            let m = super::failure_text(self, c);
+            self.engine.report_script_error(self.env.page, m);
+        }
+        let ev = self.make_event(if failed { "error" } else { "load" }, false, false, vec![]);
+        ev.set_own("isTrusted", V::Bool(true));
+        let _ = self.dispatch_event_world(super::world::Tgt::Element(e), &ev);
+    }
+
     /// The text of a script file, fetched now.
-    fn fetch_script_text(&mut self, src: &str) -> Option<String> {
+    pub(super) fn fetch_script_text(&mut self, src: &str) -> Option<String> {
         let req = self.build_request(&V::str(src), &V::Undef, "Script").ok()?;
         if !req.url.starts_with("http://") && !req.url.starts_with("https://") {
             return None;

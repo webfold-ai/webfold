@@ -274,6 +274,7 @@ impl Engine {
             world: None,
             pending_scripts: Vec::new(),
             pending_script_elems: Vec::new(),
+            pending_script_kinds: Vec::new(),
             held_scripts: Vec::new(),
             csp: Vec::new(),
             csp_violations: Vec::new(),
@@ -561,22 +562,71 @@ impl Engine {
         url: &str,
         items: Vec<ScriptItem>,
         enforce: bool,
-    ) -> (Vec<String>, Vec<Option<usize>>) {
+    ) -> (Vec<String>, Vec<Option<usize>>, Vec<ScriptKind>) {
         let mut texts = Vec::new();
         let mut elems = Vec::new();
+        let mut kinds = Vec::new();
         let mut cursor = 0usize;
         for item in items {
             // the `<script>` element this item came from, found before the item can be dropped, so that
             // `document.currentScript` is the right element for the scripts that do run
             let elem = match &item {
-                ScriptItem::Inline(text) => self.find_script_element(page_id, &mut cursor, text, None),
+                ScriptItem::Inline(text) => {
+                    self.find_script_element(page_id, &mut cursor, text, None, false)
+                }
+                ScriptItem::ModuleInline(text) => {
+                    self.find_script_element(page_id, &mut cursor, text, None, true)
+                }
                 ScriptItem::External(src, _) => {
-                    self.find_script_element(page_id, &mut cursor, "", Some(src))
+                    self.find_script_element(page_id, &mut cursor, "", Some(src), false)
+                }
+                ScriptItem::ModuleExternal(src, _) => {
+                    self.find_script_element(page_id, &mut cursor, "", Some(src), true)
                 }
             };
             let before = texts.len();
             match item {
-                ScriptItem::Inline(text) => texts.push(text),
+                ScriptItem::Inline(text) => {
+                    texts.push(text);
+                    kinds.push(ScriptKind::Classic);
+                }
+                ScriptItem::ModuleInline(text) => {
+                    texts.push(text);
+                    kinds.push(ScriptKind::ModuleInline);
+                }
+                ScriptItem::ModuleExternal(src, nonce) => {
+                    // the interpreter fetches the module (and what it imports) itself, through the same network
+                    // context and Content-Security-Policy as a classic external script
+                    if self.net.is_none() {
+                        continue;
+                    }
+                    let Some(target) = url::Url::parse(url)
+                        .ok()
+                        .and_then(|base| base.join(&src).ok())
+                    else {
+                        continue;
+                    };
+                    if !matches!(target.scheme(), "http" | "https") {
+                        continue;
+                    }
+                    if enforce {
+                        let refused = self.pages.get(&page_id).and_then(|p| {
+                            crate::csp::check_external(&p.csp, target.as_str(), url, nonce.as_deref())
+                        });
+                        if let Some(v) = refused {
+                            if let Some(p) = self.pages.get_mut(&page_id) {
+                                p.csp_violations.push(v);
+                            }
+                            continue;
+                        }
+                    }
+                    let mut abs = target.to_string();
+                    if let Some(i) = abs.find('#') {
+                        abs.truncate(i);
+                    }
+                    texts.push(String::new());
+                    kinds.push(ScriptKind::ModuleExternal(abs));
+                }
                 ScriptItem::External(src, nonce) => {
                     if self.net.is_none() {
                         continue;
@@ -628,6 +678,7 @@ impl Engine {
                     if let Ok(fetched) = self.net_fetch(&req) {
                         if fetched.status < 400 {
                             texts.push(String::from_utf8_lossy(&fetched.body).into_owned());
+                            kinds.push(ScriptKind::Classic);
                         }
                     }
                 }
@@ -636,7 +687,7 @@ impl Engine {
                 elems.push(elem);
             }
         }
-        (texts, elems)
+        (texts, elems, kinds)
     }
 
     /// The arena index of the next classic `<script>` element at or after `*cursor` that matches: one whose `src`
@@ -648,13 +699,16 @@ impl Engine {
         cursor: &mut usize,
         text: &str,
         src: Option<&str>,
+        module: bool,
     ) -> Option<usize> {
         let found = self.with_document(page_id, |d| {
             (*cursor..d.elements.len()).find(|&i| {
                 let el = &d.elements[i];
-                // a module or data block is not a classic script: it is never the current script
+                // the element of a classic script, or (`module`) of a module script; a data block is neither
+                let ty = el.attr("type");
                 if !el.tag_name.eq_ignore_ascii_case("script")
-                    || !classic_script_type(el.attr("type").as_deref())
+                    || (module && !module_script_type(ty.as_deref()))
+                    || (!module && !classic_script_type(ty.as_deref()))
                 {
                     return false;
                 }
@@ -726,6 +780,7 @@ impl Engine {
             page.world = None;
             page.pending_scripts.clear();
             page.pending_script_elems.clear();
+            page.pending_script_kinds.clear();
             page.held_scripts.clear();
             page.hooks.set_response_body(&html);
 
@@ -774,13 +829,13 @@ impl Engine {
             .get(&page_id)
             .is_some_and(|p| p.hooks.scripts_disabled())
         {
-            (Vec::new(), Vec::new())
+            (Vec::new(), Vec::new(), Vec::new())
         } else {
             self.run_init_scripts(page_id)?;
             self.document_script_texts(page_id, url, items, enforce)
         };
-        let (scripts, script_elems) = scripts;
-        self.schedule_scripts(page_id, &scripts, &script_elems);
+        let (scripts, script_elems, script_kinds) = scripts;
+        self.schedule_scripts(page_id, &scripts, &script_elems, &script_kinds);
         // A `<meta http-equiv=refresh>` with no delay navigates as soon as the document is in place, as Chromium does.
         let refresh = self
             .pages
@@ -3823,6 +3878,8 @@ struct Page {
     pending_scripts: Vec<String>,
     /// For each of `pending_scripts`, the arena index of its `<script>` element, or `None` for one with no element.
     pending_script_elems: Vec<Option<usize>>,
+    /// For each of `pending_scripts`, how it runs (classic or module).
+    pending_script_kinds: Vec<ScriptKind>,
     /// External scripts whose requests the client's `Fetch` patterns hold: announced once the document is installed.
     held_scripts: Vec<String>,
     /// The `Content-Security-Policy` of the loaded document, and what it refused.
@@ -4000,6 +4057,26 @@ fn script_element_text(doc: &crate::dom::Document, idx: usize) -> String {
 enum ScriptItem {
     Inline(String),
     External(String, Option<String>),
+    /// An inline `<script type="module">`.
+    ModuleInline(String),
+    /// A `<script type="module" src>`.
+    ModuleExternal(String, Option<String>),
+}
+
+/// How the interpreter runs one of a document's scripts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ScriptKind {
+    /// A classic script, run in the global scope during parsing.
+    Classic,
+    /// An inline module script (relative specifiers resolve against the document).
+    ModuleInline,
+    /// An external module script: its absolute URL (the interpreter fetches it).
+    ModuleExternal(String),
+}
+
+/// Whether a `<script type>` is the `module` type.
+fn module_script_type(ty: Option<&str>) -> bool {
+    ty.is_some_and(|t| t.trim().eq_ignore_ascii_case("module"))
 }
 
 /// Whether a `<script type>` is a classic script (no `type`, or a JavaScript MIME type).
@@ -4029,8 +4106,8 @@ fn extract_scripts_gated(
     scan_scripts_gated(html, allow)
         .into_iter()
         .filter_map(|item| match item {
-            ScriptItem::Inline(text) => Some(text),
-            ScriptItem::External(..) => None,
+            ScriptItem::Inline(text) | ScriptItem::ModuleInline(text) => Some(text),
+            ScriptItem::External(..) | ScriptItem::ModuleExternal(..) => None,
         })
         .collect()
 }
@@ -4078,6 +4155,12 @@ fn scan_scripts_gated(
                     let nonce = tag_attr(&tag_text, "nonce");
                     match tag_attr(&tag_text, "src").filter(|src| !src.trim().is_empty()) {
                         // a `src` script's own body is ignored, as in a browser
+                        Some(src) if module_script_type(tag_attr(&tag_text, "type").as_deref()) => {
+                            scripts.push(ScriptItem::ModuleExternal(
+                                src.trim().to_string(),
+                                nonce.clone(),
+                            ));
+                        }
                         Some(src) => {
                             let nomodule = tag_text.to_ascii_lowercase().contains("nomodule");
                             if classic_script_type(tag_attr(&tag_text, "type").as_deref())
@@ -4093,7 +4176,11 @@ fn scan_scripts_gated(
                             if !content.is_empty()
                                 && allow(crate::csp::Kind::Element, nonce.as_deref(), content)
                             {
-                                scripts.push(ScriptItem::Inline(content.to_string()));
+                                if module_script_type(tag_attr(&tag_text, "type").as_deref()) {
+                                    scripts.push(ScriptItem::ModuleInline(content.to_string()));
+                                } else {
+                                    scripts.push(ScriptItem::Inline(content.to_string()));
+                                }
                             }
                         }
                     }

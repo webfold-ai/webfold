@@ -312,6 +312,10 @@ pub(crate) struct World {
     /// The classic scripts executing right now, innermost last: `document.currentScript` is the top. `None` is a script
     /// with no element (an event handler, a `javascript:` URL), which reads as `null`, as does an empty stack.
     pub(super) script_stack: Vec<Option<usize>>,
+    /// The page's modules by key (see `modules.rs`), kept for the life of the document.
+    pub(super) modules: std::collections::HashMap<String, Rc<super::modules::ModRec>>,
+    /// How many inline module scripts have run, for their keys.
+    pub(super) inline_modules: u32,
     /// Function coverage, while a render has it on (see `coverage.rs`).
     pub(super) coverage: Option<super::coverage::Coverage>,
 }
@@ -361,6 +365,8 @@ impl World {
             user_timeline: Vec::new(),
             pending_script: 0,
             script_stack: Vec::new(),
+            modules: std::collections::HashMap::new(),
+            inline_modules: 0,
             coverage: None,
         }
     }

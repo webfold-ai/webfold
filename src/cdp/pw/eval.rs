@@ -151,6 +151,15 @@ impl<'a> Interp<'a> {
         }
     }
 
+    /// Run a module's statements in its own scope (see `modules.rs`).
+    pub(super) fn run_module_body(&mut self, stmts: &[Stmt], scope: &ScopeRef) -> R<()> {
+        self.hoist(stmts, scope);
+        for s in stmts {
+            self.exec(s, scope)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn exec_block(&mut self, stmts: &[Stmt], scope: &ScopeRef) -> R<()> {
         self.hoist(stmts, scope);
         for s in stmts {
@@ -755,6 +764,11 @@ impl<'a> Interp<'a> {
                 self.super_get(scope, &key)
             }
             Expr::NewTarget => Ok(V::Undef),
+            Expr::ImportCall(spec) => {
+                let v = self.eval(spec, scope)?;
+                self.import_call(v, scope)
+            }
+            Expr::ImportMeta => self.import_meta(scope),
             Expr::TaggedTemplate {
                 tag,
                 cooked,
