@@ -315,11 +315,13 @@ impl IotadbClient {
         let mut rd = BufReader::new(s);
         if self.key.is_some() {
             if let Err(e) = read_reply(&mut rd).await {
-                return Err(Failed::Sent(if e.to_string().contains("refused the command") {
-                    io_err("the store refused this client's key: check the file named by IOTADB_KEY_FILE (tenant, scope iotadb:access, not revoked)")
-                } else {
-                    e
-                }));
+                return Err(Failed::Sent(
+                    if e.to_string().contains("refused the command") {
+                        io_err("the store refused this client's key: check the file named by IOTADB_KEY_FILE (tenant, scope iotadb:access, not revoked)")
+                    } else {
+                        e
+                    },
+                ));
             }
         }
         read_reply(&mut rd).await.map_err(Failed::Sent)
@@ -484,9 +486,9 @@ fn now_ms() -> u64 {
         .map_or(0, |d| d.as_millis() as u64)
 }
 
-pub mod posting;
 #[cfg(test)]
 mod auth_tests;
+pub mod posting;
 #[cfg(test)]
 mod reconnect_tests;
 #[cfg(test)]
