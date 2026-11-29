@@ -35,7 +35,7 @@ jobs:
     name: Tag matches Cargo.toml
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Compare tag and package version
         shell: bash
         run: |
@@ -65,9 +65,7 @@ jobs:
             machine: aarch64
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
-
-      # Same credential rewrite as .github/workflows/ci.yml (CARGO_SUBSTRATE_TOKEN). The token is only
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 credential rewrite as .github/workflows/ci.yml (CARGO_SUBSTRATE_TOKEN). The token is only
       # written to the git config of this job, never printed.
       - name: Authenticate private dependency fetches
         env:
@@ -158,7 +156,7 @@ jobs:
         shell: bash
         run: ls -l dist
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-${{ matrix.target }}
           path: dist/*
@@ -186,7 +184,7 @@ jobs:
           sha256sum -c SHA256SUMS
           cat SHA256SUMS
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-SHA256SUMS
           path: dist/SHA256SUMS
