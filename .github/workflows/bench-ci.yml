@@ -20,7 +20,7 @@ jobs:
     name: dark-web absorption chain verification
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Probe for the private webfold checkout credential
         id: probe
         env:
@@ -34,7 +34,7 @@ jobs:
           fi
       - name: Check out webfold as a sibling
         if: steps.probe.outputs.have == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: Ptyktos/webfold
           path: webfold-src
@@ -52,9 +52,9 @@ jobs:
           if [ -n "${SUBSTRATE_TOKEN:-}" ]; then
             git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
           fi
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
         if: steps.probe.outputs.have == 'true'
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         if: steps.probe.outputs.have == 'true'
       # Build webfold + webfold-bench as siblings so the scanner can be
       # built without the Ptyktos substrate private network. Ptyktos
