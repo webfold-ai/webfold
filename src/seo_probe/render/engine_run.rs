@@ -171,6 +171,7 @@ fn run_engine(
     // Time the parse probes took so far: later tasks are placed as if the probes had not run.
     let mut probe_total_ms = 0.0_f64;
     let engine_time = |since: Instant| engine_elapsed(since, &waited);
+    let mut script_cursor = 0usize;
     for (index, (run, text)) in runs.iter_mut().zip(texts.iter()).enumerate() {
         let Some(text) = text else {
             continue;
@@ -188,7 +189,9 @@ fn run_engine(
         let counted_before = Counters::read(&mut engine, pid);
         let probe_before_ms = probe_total_ms;
         let t = Instant::now();
-        let result = eval_script(&mut engine, pid, text, index as u32 + 1);
+        // the document's `<script>` element for this run, so `document.currentScript` is it while the text evaluates
+        let element = engine.find_script_element(pid, &mut script_cursor, text, None);
+        let result = eval_script(&mut engine, pid, text, index as u32 + 1, element);
         let end = Instant::now();
         let counted = Counters::read(&mut engine, pid).since(counted_before);
         run.evaluate_ms = Some(ms_between(t, end));

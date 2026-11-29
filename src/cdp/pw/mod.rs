@@ -1349,7 +1349,12 @@ pub(in crate::cdp) fn run_scripts(
             // each script of the document is an entry of its own, with its own budget
             it.reset_budget();
             // `document.currentScript` is this script's element while it runs, and `null` again for the jobs it queued
-            it.w().script_stack.push(elems.get(n).copied().flatten());
+            let element = elems.get(n).copied().flatten();
+            if let Some(e) = element {
+                // a script that ran at parse time never runs again when page code moves it
+                it.set_expando(world::Tgt::Element(e), "%started", V::Bool(true));
+            }
+            it.w().script_stack.push(element);
             let ran = it.run_script(&program, &scope).map(|_| ());
             it.w().script_stack.pop();
             let r = ran.and_then(|()| it.drain_jobs());

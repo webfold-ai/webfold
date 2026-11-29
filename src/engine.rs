@@ -652,7 +652,10 @@ impl Engine {
         let found = self.with_document(page_id, |d| {
             (*cursor..d.elements.len()).find(|&i| {
                 let el = &d.elements[i];
-                if !el.tag_name.eq_ignore_ascii_case("script") {
+                // a module or data block is not a classic script: it is never the current script
+                if !el.tag_name.eq_ignore_ascii_case("script")
+                    || !classic_script_type(el.attr("type").as_deref())
+                {
                     return false;
                 }
                 match (src, el.attr("src").filter(|s| !s.trim().is_empty())) {
@@ -675,7 +678,7 @@ impl Engine {
         status: u16,
         headers: Vec<(String, String)>,
     ) -> Result<String, String> {
-        let (mut doc, depth_exceeded) = crate::headless::build_document_checked(&html, url);
+        let (mut doc, depth_exceeded) = crate::headless::build_document_for_scripts(&html, url);
         if depth_exceeded {
             return Err(format!(
                 "HTML exceeds the maximum DOM nesting depth of {}",
