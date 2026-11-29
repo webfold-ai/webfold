@@ -32,7 +32,7 @@ The decision this document recommends:
    peers are caches of it, with a stated staleness bound.
 3. **Authority is carried by short-lived, key-bound capability tokens** (AIM's `act`-chained ES256 JWTs with a
    SPIFFE subject, `webfold-ai/aim`), not by long-lived allowlists. Revocation is "stop minting", bounded by the token
-   lifetime, plus a signed revocation gossip for the emergency case.
+   lifetime; signed revocation gossip is deferred to Stage 3 (6, item 2).
 4. **The platform is a rendezvous and a relay of last resort, not a reader.** Device-to-device traffic is
    end-to-end authenticated and encrypted with the native handshake; the platform sees metadata, not content.
 5. **Four workloads, one order:** session search first (read-only, smallest blast radius, already has a resident local
@@ -101,7 +101,7 @@ from agentvfs's own `docs/local-session-wiring.md`.
   below claims to come from it; the `telos` repository's gate internals (I rely on `conduit`'s description of
   `telos-gate` and `telos-receipt`, and read only the head of `telos-agent/src/bin/telos-session.rs`); and
   `peregrine-agent` beyond a code-search listing.
-- **Settled from the diff:** Hydra's `strategies.access_token` is `opaque` in
+- **Superseded for `webfold-cli` by decision 8 in section 6** (JWT, at most 15 min, offline JWKS verify). As read at PR #63's head: Hydra's `strategies.access_token` is `opaque` in
   `webfold-webgui` `deploy/auth/hydra/hydra.yml` (PR #63's head), and the device-grant access token lifespan is `1h`.
   **The owner's brief said JWT; the shipped configuration says opaque.** An opaque token cannot be verified locally,
   so the registry must introspect it (RFC 7662) or the device exchanges it once for a key-bound capability token
@@ -377,10 +377,8 @@ The bound for a *new* stream is the **minimum of every cache that can still say 
 | DNS answer | record TTL 300 (`dialkey.rs:38`) | 300 s |
 | Edge connector | no expiry stated | **gap**: evict on revoke (`ConnectorPool::evict`, `edge_proxy.rs:260`) |
 
-**Target (PROPOSAL):** ≤ 5 minutes worst case for any online peer, ≤ 30 seconds with signed revocation gossip
-(`gossip.rs` provides epidemic broadcast with a seen-set; the revocation message is signed by the platform key and
-carries the revoked key and a timestamp). Offline peers see the revocation on reconnect, before any other traffic.
-These are targets with named mechanisms; none is measured.
+**Target:** at most 5 minutes for any online peer (decision 2); the ≤ 30 second gossip path is deferred to Stage 3. Platform API calls are immediate (registry `revoked` flag per request).
+Stage 3 gossip design (deferred): `gossip.rs` provides epidemic broadcast with a seen-set; the revocation message is signed by the platform key and carries the revoked key and a timestamp; offline peers see it on reconnect, before other traffic. None of these bounds is measured.
 
 ### 3.4 Audit log
 
@@ -484,6 +482,8 @@ Steps:
 | 12 | Negative control: disable the `cnf` check | test 8 goes red |
 | 13 | Re-register a second key on the same device grant without a new approval | refused |
 | 14 | A stream held open past the token lifetime | closed at expiry or re-authorised by a fresh token; a revoked device's open stream is closed within the bound in 3.3 |
+| 15 | Platform API request from a device whose `revoked` flag was just set (token still unexpired) | refused on that request |
+| 16 | First-device enrolment without the second factor, on an account that has one | refused |
 
 **Done means** (per the repo's rule: wired live and verified, not compiled): tests 1-12 green on the build box at a
 named commit, **and** one run of the same round trip across two real machines on the LAN against the live meshd on
@@ -493,9 +493,9 @@ LXC 5466 (this changes a production guest, so it needs the owner's go first), wi
 
 | Stage | Adds | Gate before it starts |
 |---|---|---|
-| 2 Reachability | Public edge for the relay (`cdn.webfold.ai`, key paths only), L4 SNI passthrough proven live, relay fallback for devices behind NAT, second meshd | Owner approves the DNS records (documented but not created); the passthrough gap measured, not assumed. |
-| 3 agentvfs read mounts | `MeshResource` with the read-verb allowlist; snapshot defined as a conduit Checkpoint kind | Stage 1 green; the FUSE/MCP export decision (6.5). |
-| 4 Memory replication | Log-suffix sync over the mesh; per-record keys; tombstone with crypto-erase | Handshake review or standard construction (3.2); decision 3. |
+| 2 Reachability and MCP export | agentvfs MCP export; Public edge for the relay (`cdn.webfold.ai`, key paths only), L4 SNI passthrough proven live, relay fallback for devices behind NAT, second meshd | Owner approves the DNS records (documented but not created); the passthrough gap measured, not assumed. |
+| 3 Revocation gossip and agentvfs read mounts | signed revocation gossip (<= 30 s online); `MeshResource` with the read-verb allowlist; snapshot defined as a conduit Checkpoint kind | Stage 1 green; the Stage 2 MCP export. |
+| 4 Memory replication | Log-suffix sync over the mesh; per-record keys; tombstone with crypto-erase | Handshake review or standard construction (3.2); decision 3 (end-to-end default). |
 | 5 Agent dispatch | A2A over the mesh; hcom bridge; per-agent AIM identity; remote approvals | Orca item 30 delivered on a real PR; telos receipt verification across devices. |
 | 6 NetBird retirement | Identity stack and edge move off NetBird | Stage 2 live for two weeks with SLOs met; rollback tested. |
 
@@ -510,25 +510,69 @@ LXC 5466 (this changes a production guest, so it needs the owner's go first), wi
 5. **Per-device BM25 scores do not merge.** Use rank fusion and measure.
 6. **The one shared git identity** means two agents can build the same thing and PR authorship says nothing. Item 30
    and AIM are the fix; until then every PR body names the terminal handle and the task id, as this one does.
-7. **`webfold-webgui#63` is live but unmerged**: a redeploy from `main` could remove the device grant. Merge it.
+7. **`webfold-webgui#63`**: now merged (6, item 9); the remaining risk is the unmerged registry branch.
 
-## 6. What the owner must decide
+## 6. Decisions (made under the owner mandate; the owner may override any of them)
 
-1. **Device key custody.** OS keystore only, or also a 0600 file? A file is simpler and weaker. (Recommendation:
-   keystore where present, file as an explicit fallback, labelled in the registry.)
-2. **Revocation target.** Accept ≤ 5 minutes (token lifetime) as the default, or fund the gossip path for ≤ 30 s?
-3. **Platform memory.** End-to-end privacy (platform stores ciphertext, no server-side recall) or server-side recall
-   (platform holds plaintext)? These are different products. (Recommendation: end-to-end by default, server recall as
-   an explicit per-domain opt-in.)
-4. **First-device approval.** Is a second factor required to enrol the first device of an account? (Recommendation: yes,
-   the browser approval with a passkey, since Kratos has WebAuthn enabled.)
-5. **agentvfs scope.** FUSE and MCP export are stubs: invest in them, or keep agentvfs a library plus `serve`?
-6. **Where the mesh QA program lives:** `webfold-qa`, or `bench/tests/harness`.
-8. **Opaque access tokens (settled: `strategies.access_token: opaque` in the Hydra config).** Confirm the registry
-   introspects them (RFC 7662) rather than trusting them locally; the brief assumed JWT.
-   locally. I could not establish the current answer.
-9. **Merge `webfold-webgui#63`** and decide where the `webfold auth login` client and the registry land, so the
-   enrolment contract in 1.2 can be reviewed against code.
+Each was decided by the coordinator under the standing "decide and proceed with best practice" mandate. The reason is
+given so an override can address it. The original open questions are replaced by these.
+
+1. **Key custody: OS keystore where present; a 0600 file only as an explicit, labelled fallback, and the registry
+   records which.** `POST /v1/devices` carries `key_storage: keystore | file`. Reason: a keystore resists disk theft
+   and a file does not; forcing keystore-only would exclude headless servers and CI runners that are legitimate
+   devices. Recording it lets policy treat `file` devices as lower trust (shorter capability lifetime, narrower
+   scopes) and lets an owner see them.
+2. **Revocation: at most 5 minutes for mesh capabilities, immediate for platform API calls.** Mesh capability tokens
+   live at most 300 s (3.3) and re-authorise per stream lifetime. Platform API requests check the registry's
+   `revoked` flag on every request, so a revoked device is refused at once. The signed revocation gossip path is
+   **deferred to Stage 3**. Reason: the short token already bounds mesh exposure with no new moving part, and the
+   per-request flag closes the high-value surface (the platform) without waiting for gossip.
+3. **Memory: end-to-end by default; the platform stores ciphertext.** Server-side recall exists only as an explicit,
+   per-domain opt-in with its own consent screen and its own retention setting, off otherwise. Reason: the two are
+   different products and the safe one must be the default; an opt-in per domain keeps the privacy claim true for
+   everything the user did not choose.
+4. **First device: browser approval on the device grant, plus the account's second factor or passkey when one is
+   enrolled, and a prompt to enrol one if none is. No silent enrolment.** Kratos WebAuthn is enabled
+   (`webfold-lan-topology.md`). Reason: the first device is the root of the account's mesh; a stolen password alone
+   must not be enough to add a key.
+5. **agentvfs: keep it a library plus `serve`; invest in the MCP export in Stage 2; FUSE stays a stub until a
+   consumer needs it.** Reason: MCP export is the natural conduit integration and serves every MCP client, including
+   the mesh read mounts; FUSE has no consumer today and is the costly, platform-specific piece.
+6. **QA home: `webfold-qa` (the `webfold-saas-api` binary, PR #124) orchestrates; mesh fault injection reuses
+   `webfold`'s `bench/tests/harness/net-chaos` (faultbox toxics) and does not copy it; `webfold` `crates/qa` stays
+   renderer QA.** One home per capability. The hook (section 4): `webfold-qa` invokes the net-chaos lane with a
+   scenario file naming the target (meshd, relay, edge) and the toxic, and records its exit status and check count as
+   a run result. I did not read PR #124; the orchestrating role is as decided, not verified against its code.
+7. **Session search default: pushdown only** (unchanged recommendation, now the decision). Reason: no central
+   content index means the platform never holds transcript bodies.
+8. **Token format: the device client `webfold-cli` gets per-client JWT access tokens of at most 15 minutes,
+   verified offline against the JWKS by the existing `OryVerifier`, plus the registry's `revoked` flag checked on
+   every request. Not introspection** (Hydra's public port has none). Every other client stays opaque. **This
+   supersedes the "opaque" assumption in section 0.3 for `webfold-cli` only**; that section describes the
+   configuration as I read it at PR #63's head, before this change. Reason: offline verification keeps the API off
+   the identity host's critical path, and the per-request registry flag restores the immediate revocation that a JWT
+   alone lacks.
+9. **Delivery state.** `webfold-webgui#63` is **merged** (webgui `main` f669b35f), so the device grant is delivered
+   on the default branch as well as live. The `webfold auth` login client (subcommands `login`, `logout`, `whoami`, `status`) lives in `webfold-ai/webfold` as the crate `webfold-auth`. The
+   device registry and ingest live in `webfold-saas-api`, branch `yokoszn/device-registry` (Orca item 43). I did not
+   re-read these three after the decision; sections 0.2 and 0.3 reflect what I could read when the document was
+   written, and where they say "open" or "local only" this item governs.
+
+### 6.1 Non-goal: `transport/src/control.rs` and `iroh`
+
+`transport/src/control.rs` (the overlay control plane) is gated behind the `bind-overlay` feature and imports `iroh`,
+which the crate's own `Cargo.toml` says is unreachable. It is **not part of the shipped mesh and this plan does not
+revive it**. Membership control belongs to the device registry and the `relayfold-control` pattern instead.
+
+### 6.2 What changed in the staged plan
+
+- Stage 1 gains test 15: a revoked device is refused on the very next platform API request (the `revoked` flag),
+  independent of token lifetime; and test 16: a first-device enrolment without the second factor is refused when the
+  account has one.
+- `key_storage` joins the registry row (1.2) and the audit entry.
+- Revocation gossip moves from "target ≤ 30 s" to **Stage 3**; until then the mesh bound is 5 minutes (3.3).
+- Stage 2 adds the agentvfs MCP export; Stage 3 is renamed "revocation gossip and agentvfs mounts".
+- Mesh fault-injection scenarios (section 4) run through `webfold-qa` calling net-chaos, not a new harness.
 
 ## 7. Source index
 
@@ -543,6 +587,3 @@ LXC 5466 (this changes a production guest, so it needs the owner's go first), wi
 `webfold-ai/webfold-webgui` (PR #63); `webfold-ai/webfold-saas-api` (`docs/deployment.md`);
 `webfold-ai/webfold-documentation-saas` (`docs/sre/webfold-lan-topology.md`); Orca items 30 and 34.
 
-One correction worth keeping in view: `transport/src/control.rs` (the overlay control plane) is gated behind the
-`bind-overlay` feature and imports `iroh`, which the crate's own `Cargo.toml` says is unreachable. It is **not part of
-the shipped mesh**; membership control belongs to the registry and `relayfold-control`'s pattern instead.
