@@ -1422,6 +1422,14 @@ impl Engine {
             .unwrap_or_default()
     }
 
+    /// The `<script>` elements of the scripts `take_pending_scripts` returned, in the same order.
+    pub(crate) fn take_pending_script_elems(&mut self, page_id: u64) -> Vec<Option<usize>> {
+        self.pages
+            .get_mut(&page_id)
+            .map(|p| std::mem::take(&mut p.pending_script_elems))
+            .unwrap_or_default()
+    }
+
     /// Whether the last event `dispatch_dom_event` sent was left uncancelled by its listeners.
     pub(crate) fn last_dispatch_allowed(&self, page_id: u64) -> bool {
         self.pages
@@ -1513,11 +1521,17 @@ impl Engine {
     }
 
     /// A document was installed: the CDP server's interpreter will run `scripts`; everything else runs them here.
-    pub(super) fn schedule_scripts(&mut self, page_id: u64, scripts: &[String]) {
+    pub(super) fn schedule_scripts(
+        &mut self,
+        page_id: u64,
+        scripts: &[String],
+        elems: &[Option<usize>],
+    ) {
         if self.defer {
             if let Some(p) = self.pages.get_mut(&page_id) {
                 p.world = None;
                 p.pending_scripts = scripts.to_vec();
+                p.pending_script_elems = elems.to_vec();
                 p.loading = true;
             }
             return;
@@ -1560,7 +1574,12 @@ impl Engine {
             .is_some_and(|p| p.hooks.scripts_disabled());
         if !disabled {
             self.run_init_scripts(page_id)?;
-            self.schedule_scripts(page_id, &scripts);
+            let mut cursor = 0usize;
+            let elems: Vec<Option<usize>> = scripts
+                .iter()
+                .map(|s| self.find_script_element(page_id, &mut cursor, s, None))
+                .collect();
+            self.schedule_scripts(page_id, &scripts, &elems);
         }
         let page = self.pages.get_mut(&page_id).ok_or("page not found")?;
         pump_runtime_async(page).await

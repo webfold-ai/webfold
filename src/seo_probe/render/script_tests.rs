@@ -298,7 +298,6 @@ fn ready_state_and_lifecycle_events_run_in_browser_order() {
 }
 
 #[test]
-#[ignore = "runtime gap: document.currentScript is not implemented (src/cdp/pw)"]
 fn document_current_script_is_the_running_script_element() {
     let html = page_with(
         r#"<script id="s1">document.body.setAttribute("data-cs", document.currentScript.id);</script>"#,
@@ -310,6 +309,97 @@ fn document_current_script_is_the_running_script_element() {
         "{}",
         f.rendered_html
     );
+}
+
+fn has(f: &RenderFacts, needle: &str) {
+    assert!(f.rendered_html.contains(needle), "missing {needle}: {}", f.rendered_html);
+}
+
+#[test]
+fn current_script_is_the_external_script_element_while_it_runs() {
+    let html = page_with(r#"<script id="ext1" src="/ext.js"></script>"#);
+    let (f, _) = render_with(
+        &html,
+        &[(
+            "/ext.js",
+            route(
+                200,
+                r#"document.body.setAttribute("data-ext", document.currentScript ? document.currentScript.tagName : "none");"#,
+            ),
+        )],
+        &live(),
+    );
+    assert_ran(&f);
+    has(&f, "data-ext=\"SCRIPT\"");
+}
+
+#[test]
+fn current_script_is_the_dynamic_inline_script_and_the_outer_one_is_restored() {
+    // the inner script is inserted while the outer one runs: it sees itself, and the outer script sees itself again
+    // once the inner one is done
+    let html = page_with(
+        r#"<script id="outer">
+        var inner = document.createElement("script");
+        inner.id = "inner";
+        inner.text = 'document.body.setAttribute("data-in", document.currentScript.id)';
+        document.body.setAttribute("data-before", document.currentScript.id);
+        document.body.appendChild(inner);
+        document.body.setAttribute("data-after", document.currentScript.id);
+        </script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    has(&f, "data-before=\"outer\"");
+    has(&f, "data-in=\"inner\"");
+    has(&f, "data-after=\"outer\"");
+}
+
+#[test]
+fn current_script_is_null_for_a_module_script() {
+    let html = page_with(
+        r#"<script type="module">document.body.setAttribute("data-mod", String(document.currentScript));</script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    has(&f, "data-mod=\"null\"");
+}
+
+#[test]
+fn current_script_is_null_in_callbacks_that_run_after_the_script() {
+    let html = page_with(
+        r#"<script id="s">
+        document.body.setAttribute("data-now", String(document.currentScript && document.currentScript.id));
+        setTimeout(function(){ document.body.setAttribute("data-timer", String(document.currentScript)); }, 0);
+        Promise.resolve().then(function(){ document.body.setAttribute("data-job", String(document.currentScript)); });
+        document.addEventListener("DOMContentLoaded", function(){ document.body.setAttribute("data-dcl", String(document.currentScript)); });
+        </script>
+        <script>document.body.setAttribute("data-top", String(document.currentScript === null));</script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    has(&f, "data-now=\"s\"");
+    has(&f, "data-job=\"null\"");
+    has(&f, "data-timer=\"null\"");
+    has(&f, "data-dcl=\"null\"");
+    has(&f, "data-top=\"false\"");
+}
+
+#[test]
+fn sveltekit_boot_snippet_reads_current_script_parent_element() {
+    // The shape SvelteKit writes into every page: a block that finds its mount point from the script's own position.
+    let html = page_with(
+        r#"<div id="svelte-host" style="display: contents"><script>
+        {
+          const element = document.currentScript.parentElement;
+          element.setAttribute("data-booted", element.id);
+          globalThis.__sveltekit_boot = { base: "", element };
+        }
+        </script></div>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
+    has(&f, "data-booted=\"svelte-host\"");
 }
 
 #[test]

@@ -64,7 +64,8 @@ pub struct BrowserOptions {
     pub scroll_document: bool,
     /// Shared bound for actual scroll moves and disclosure activations.
     pub max_ui_actions: usize,
-    /// Explicit integration fixture authority; private non-loopback IPs stay refused.
+    /// Whether a loopback address may be rendered. Defaults to the process-wide destination policy (set by
+    /// `--allow-loopback` / `WEBFOLD_ALLOW_LOOPBACK=1`); private non-loopback IPs stay refused.
     pub allow_loopback_for_tests: bool,
 }
 fn env_value(name: &str) -> Option<String> {
@@ -98,7 +99,9 @@ impl Default for BrowserOptions {
             max_disclosures: 16,
             scroll_document: false,
             max_ui_actions: 32,
-            allow_loopback_for_tests: false,
+            // the operator's `--allow-loopback` / `WEBFOLD_ALLOW_LOOPBACK=1` (see `main`) applies here too, so the render path
+            // and the fetch path refuse and permit the same addresses
+            allow_loopback_for_tests: crate::fetch::hop_guard::destination_policy().loopback,
         }
     }
 }

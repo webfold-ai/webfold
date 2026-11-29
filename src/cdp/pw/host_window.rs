@@ -110,6 +110,10 @@ impl Interp<'_> {
                     None => first_tag(self, "body"),
                 }
             }
+            "currentScript" => match self.w().script_stack.last().copied().flatten() {
+                Some(e) => self.elem(e),
+                None => V::Null,
+            },
             "doctype" => self.doctype_node(),
             "childNodes" => {
                 let mut v = Vec::new();

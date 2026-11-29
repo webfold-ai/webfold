@@ -309,6 +309,9 @@ pub(crate) struct World {
     pub(super) user_timeline: Vec<super::perf_timeline::PerfEntry>,
     /// The page script the next `eval` parses as (set by `eval_script`, taken by that eval); 0 for none.
     pub(super) pending_script: u32,
+    /// The classic scripts executing right now, innermost last: `document.currentScript` is the top. `None` is a script
+    /// with no element (an event handler, a `javascript:` URL), which reads as `null`, as does an empty stack.
+    pub(super) script_stack: Vec<Option<usize>>,
     /// Function coverage, while a render has it on (see `coverage.rs`).
     pub(super) coverage: Option<super::coverage::Coverage>,
 }
@@ -357,6 +360,7 @@ impl World {
             forced_layout_ms: 0.0,
             user_timeline: Vec::new(),
             pending_script: 0,
+            script_stack: Vec::new(),
             coverage: None,
         }
     }
