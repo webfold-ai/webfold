@@ -549,8 +549,16 @@ impl Interp<'_> {
             "get" => {
                 let k = self.to_prop_key(&arg(args, 1))?;
                 match args.get(2) {
-                    Some(recv) if !matches!(a0.host_kind(), Some(_)) => {
-                        self.get_chain(&a0, &k, recv)?.unwrap_or(V::Undef)
+                    Some(recv)
+                        if a0.host_kind().is_none()
+                            && matches!(&a0, V::Obj(o) if matches!(&*o.kind.borrow(), Kind::Plain)) =>
+                    {
+                        // an own accessor runs with the receiver; anything else (an array's `length` and
+                        // elements, a builtin method) is read as it is
+                        match self.get_chain(&a0, &k, recv)? {
+                            Some(v) => v,
+                            None => self.get_member(&a0, &k)?,
+                        }
                     }
                     _ => self.get_member(&a0, &k)?,
                 }

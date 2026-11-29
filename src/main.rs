@@ -108,7 +108,7 @@ Jobs & workflows:
 
 Browser & network:
   headless|browser run <url> [--stealth] [--proxy host:port]
-  headless|browser serve [port] [--stealth]
+  headless|browser serve [port] [--stealth] [--js-trace[=throw,calls,all]]
   headless|browser capabilities     (JSON: CDP methods implemented / no-op / unsupported)
   proxy [port]
 
@@ -1135,6 +1135,15 @@ fn main() {
                     let port = args.get(3).map(|s| s.to_string()).unwrap_or("9222".into());
                     let addr = format!("127.0.0.1:{port}");
                     let mut engine = webfold::engine::Engine::new();
+                    // `--js-trace` (exceptions) or `--js-trace=throw,calls,all`: `[js-trace]` lines on the page console
+                    // and stderr, see docs/js-debugging.md
+                    for a in &args {
+                        if a == "--js-trace" {
+                            engine.set_js_trace(webfold::engine::JS_TRACE_THROW);
+                        } else if let Some(v) = a.strip_prefix("--js-trace=") {
+                            engine.set_js_trace(webfold::engine::parse_js_trace(Some(v)));
+                        }
+                    }
                     if arg_present(&args, "--stealth") {
                         let mut stealth = webfold::stealth::StealthConfig::new();
                         stealth.enable_all();

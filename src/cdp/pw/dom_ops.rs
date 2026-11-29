@@ -117,14 +117,23 @@ fn index_in(d: &Document, parent: usize, c: ChildRef) -> Option<usize> {
 fn clone_deep(d: &mut Document, c: ChildRef, deep: bool) -> ChildRef {
     match c {
         ChildRef::Text(t) => {
-            let v = d
+            let (v, ty, name) = d
                 .nodes
                 .get(t)
-                .map(|n| n.node_value.clone())
-                .unwrap_or_default();
+                .map(|n| {
+                    (
+                        format!("{}{}{}", n.ws_lead, n.node_value, n.ws_trail),
+                        n.node_type,
+                        n.node_name.clone(),
+                    )
+                })
+                .unwrap_or((String::new(), crate::dom::NodeType::Text, "#text".to_string()));
             let n = d.create_text_node(&v);
             if let Some(x) = d.nodes.get_mut(n) {
                 x.connected = false;
+                // a cloned comment is a comment
+                x.node_type = ty;
+                x.node_name = name;
             }
             ChildRef::Text(n)
         }
@@ -855,8 +864,16 @@ impl Interp<'_> {
             "createDocumentFragment" => self.create_fragment(),
             "startViewTransition" => self.start_view_transition(args)?,
             "createComment" => {
+                // a comment is a text-arena node flagged as one: `nodeType` 8, `instanceof Comment`, serialised `<!--…-->`
                 let s = self.to_str(&a0)?;
-                self.create_text_node_v(&s)
+                let v = self.create_text_node_v(&s);
+                if let Some(Host::TextNode(t)) = v.host_kind() {
+                    self.mutate(|d| {
+                        d.nodes[t].node_type = crate::dom::NodeType::Comment;
+                        d.nodes[t].node_name = "#comment".to_string();
+                    });
+                }
+                v
             }
             "createEvent" => self.make_event("", false, false, vec![]),
             "createTreeWalker" => self.create_walker(args, false)?,

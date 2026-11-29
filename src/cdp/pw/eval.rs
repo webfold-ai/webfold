@@ -310,6 +310,16 @@ impl<'a> Interp<'a> {
             Stmt::Continue(l) => Err(Ctl::Continue(l.clone())),
             Stmt::Throw(e) => {
                 let v = self.eval(e, scope)?;
+                if self.trace & 1 != 0 {
+                    // an Error carries the stack of where it was made; any other value has none, so say where it is thrown
+                    let t = self.describe_thrown(&v);
+                    let here = if v.own("stack").is_some() {
+                        String::new()
+                    } else {
+                        self.stack_frames()
+                    };
+                    self.trace_event(1, &format!("throw {t}{here}"));
+                }
                 Err(Ctl::Throw(v))
             }
             Stmt::Try {
@@ -320,6 +330,10 @@ impl<'a> Interp<'a> {
             } => {
                 let mut result = self.exec_block(block, &Scope::new(Some(scope.clone())));
                 if let (Err(Ctl::Throw(exc)), Some(h)) = (&result, handler) {
+                    if self.trace & 1 != 0 {
+                        let t = self.describe_thrown(exc);
+                        self.trace_event(1, &format!("caught {t}"));
+                    }
                     let inner = Scope::new(Some(scope.clone()));
                     if let Some(p) = param {
                         self.bind_pat(p, exc.clone(), &inner, true)?;
@@ -430,7 +444,7 @@ impl<'a> Interp<'a> {
                 self.call_closure(&def, &cscope, cthis, (f, this), args)
             }
             Target::Proxy(t, h) => {
-                let trap = self.get_member(&h, "apply")?;
+                let trap = self.find_data(&h, "apply").unwrap_or(V::Undef);
                 if trap.is_function() {
                     return self.call(&trap, h, vec![t, this, V::array(args)]);
                 }
@@ -470,6 +484,13 @@ impl<'a> Interp<'a> {
             self.cover_entry(def);
         }
         let saved_strict = std::mem::replace(&mut self.strict, def.strict);
+        if self.trace & 2 != 0 {
+            let name = def.name.as_deref().filter(|n| !n.is_empty()).unwrap_or("<anonymous>");
+            let depth = self.depth;
+            let at = self.stack_frames();
+            let at = at.lines().nth(1).unwrap_or("").trim().trim_start_matches("at ").to_string();
+            self.trace_event(2, &format!("call {name} depth={depth} from {at}"));
+        }
         self.fn_stack.push(callee_this.0.clone());
         let scope_mark = self.scope_stack.len();
         self.call_pos.push(self.cur_pos);
@@ -1332,7 +1353,7 @@ impl<'a> Interp<'a> {
                         _ => None,
                     };
                     if let Some((t, h)) = proxy {
-                        let trap = self.get_member(&h, "has")?;
+                        let trap = self.find_data(&h, "has").unwrap_or(V::Undef);
                         if trap.is_function() {
                             let k = if let Some(rest) = key.strip_prefix("@@") {
                                 self.symbol_for_key(rest)

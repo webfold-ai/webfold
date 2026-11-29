@@ -1,0 +1,200 @@
+navigate: Ok(Object {"errorText": Null, "frameId": String("4"), "loaderId": String("wfl-4-1"), "responseCode": Number(200), "responseHeaders": Array [Object {"name": String("connection"), "value": String("close")}, Object {"name": String("content-type"), "value": String("text/html; charset=utf-8")}, Object {"name": String("content-length"), "value": String("3004")}]})
+setup: null
+--- events ---
+request GET http://127.0.0.1:18391/app
+response 200 http://127.0.0.1:18391/app
+console.debug [js-trace] caught SyntaxError: Unexpected token u in JSON at position 0
+    at Gt (http://127.0.0.1:18391/app/_app/immutable/chunks/IlRX70q_.js:1)
+    at <script> (http://127.0.0.1:18391/app/_app/immutable/chunks/IlRX70q_.js:1)
+console.debug [js-trace] caught SyntaxError: Unexpected token u in JSON at position 0
+    at Gt (http://127.0.0.1:18391/app/_app/immutable/chunks/IlRX70q_.js:1)
+    at <script> (http://127.0.0.1:18391/app/_app/immutable/chunks/IlRX70q_.js:1)
+request GET http://127.0.0.1:18391/app/theme-boot.js
+response 200 http://127.0.0.1:18391/app/theme-boot.js
+request GET http://127.0.0.1:18391/app/_app/immutable/entry/start.CgNzBq4j.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/entry/start.CgNzBq4j.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/IlRX70q_.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/IlRX70q_.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/Cb637Xs8.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/Cb637Xs8.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/-UyI9lYi.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/-UyI9lYi.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/BOZVDxec.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/BOZVDxec.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/9r34OjNI.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/9r34OjNI.js
+request GET http://127.0.0.1:18391/app/_app/immutable/entry/app.Bb2NyFmo.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/entry/app.Bb2NyFmo.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/D4nn9Y_6.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/D4nn9Y_6.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/Bzak7iHL.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/Bzak7iHL.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/BWA7TTAM.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/BWA7TTAM.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CiE9uNoC.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CiE9uNoC.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/OZRG45mf.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/OZRG45mf.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/Hx-ttX4R.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/Hx-ttX4R.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/Baj4O4nS.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/Baj4O4nS.js
+request GET http://127.0.0.1:18391/app/_app/immutable/assets/0.Cs3Zggcp.css
+response 200 http://127.0.0.1:18391/app/_app/immutable/assets/0.Cs3Zggcp.css
+request GET http://127.0.0.1:18391/app/_app/immutable/nodes/1.C9s8m9NQ.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/nodes/1.C9s8m9NQ.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/BdBQNlYg.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/BdBQNlYg.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/BRGOiALx.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/BRGOiALx.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/mnCdvEdH.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/mnCdvEdH.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/G-VYb-Sf.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/G-VYb-Sf.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/DbRnYDQj.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/DbRnYDQj.js
+request GET http://127.0.0.1:18391/app/_app/immutable/nodes/0.Cg4EWqJL.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/nodes/0.Cg4EWqJL.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/smh7y9_g.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/smh7y9_g.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/_yCsE7u2.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/_yCsE7u2.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CoWJ13WY.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CoWJ13WY.js
+request GET http://127.0.0.1:18391/app/_app/immutable/nodes/2.D5KjQaAC.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/nodes/2.D5KjQaAC.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/DTu8OASK.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/DTu8OASK.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/BQBmE7Tm.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/BQBmE7Tm.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/B_uTB67W.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/B_uTB67W.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/ClSY3Nh7.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/ClSY3Nh7.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/zu-s4rE7.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/zu-s4rE7.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/Cz0I7xiJ.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/Cz0I7xiJ.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CNpo4Vu8.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CNpo4Vu8.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/OaPJj2CU.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/OaPJj2CU.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/U2rFl7az.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/U2rFl7az.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/BrwciQ4E.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/BrwciQ4E.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/DRTgbI0j.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/DRTgbI0j.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/D-9U_e7Z.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/D-9U_e7Z.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/oxXvO31q.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/oxXvO31q.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/BEACyIEY.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/BEACyIEY.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CdmGwgz8.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CdmGwgz8.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/mO4XIjV4.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/mO4XIjV4.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CC7oDS9y.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CC7oDS9y.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/C9WQaGei.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/C9WQaGei.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/BJQUZZse.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/BJQUZZse.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/C8NgGJgz.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/C8NgGJgz.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CHcKf0zT.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CHcKf0zT.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/Cjq6HaC-.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/Cjq6HaC-.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/BOszovjw.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/BOszovjw.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CRtSblr7.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CRtSblr7.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CkEE6DN6.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CkEE6DN6.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/DqX5Yn5Q.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/DqX5Yn5Q.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CSH2YF3O.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CSH2YF3O.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CNHGx8om.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CNHGx8om.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CbL3OXtz.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CbL3OXtz.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/fCdJoa0B.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/fCdJoa0B.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/dKAvEVR4.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/dKAvEVR4.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CKNhqzIB.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CKNhqzIB.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/BkIvbJig.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/BkIvbJig.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CktRyvQL.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CktRyvQL.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/C15OqVuR.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/C15OqVuR.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/BpxgC7T0.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/BpxgC7T0.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CRzgkjhq.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CRzgkjhq.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/DBZvumrH.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/DBZvumrH.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/VXz7AQnv.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/VXz7AQnv.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/D7KxP-vb.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/D7KxP-vb.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/xO8FgSaF.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/xO8FgSaF.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CWRyCBwB.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CWRyCBwB.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/B7sCKzf7.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/B7sCKzf7.js
+request GET http://127.0.0.1:18391/app/_app/immutable/nodes/6.D_wLe9DX.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/nodes/6.D_wLe9DX.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/AZBehTbX.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/AZBehTbX.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CvmuU5rF.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CvmuU5rF.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/CLiYbg6o.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/CLiYbg6o.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/DxMc1nPe.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/DxMc1nPe.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/9iHWG_-O.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/9iHWG_-O.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/Dcq0UP8m.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/Dcq0UP8m.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/BeKZ2YTY.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/BeKZ2YTY.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/DbRWWWj8.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/DbRWWWj8.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/4fOYhIid.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/4fOYhIid.js
+request GET http://127.0.0.1:18391/app/_app/immutable/chunks/DpcP3jzf.js
+response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/DpcP3jzf.js
+request GET http://127.0.0.1:18391/api/gui/session
+response 404 http://127.0.0.1:18391/api/gui/session
+request POST https://posthog.tas.twn.network/i/v0/e/
+response 200 https://posthog.tas.twn.network/i/v0/e/
+request POST https://posthog.tas.twn.network/i/v0/e/
+response 200 https://posthog.tas.twn.network/i/v0/e/
+--- dom ---
+readyState: "complete"
+title: "Webfold"
+body.innerText.length: 953
+body.children: 29
+body attributes: "data-sveltekit-preload-data=hover style=pointer-events: none; overflow: hidden;"
+all elements: 552
+buttons: 13
+links: 28
+body.innerText[0..400]: "Webfold Toggle Sidebar \nNew chat \nChat \nProjects NEW \nGoals NEW \nLibrary\nSources NEW \nTopics NEW \nIndexes \nDatasets \nArtifacts \nCode \nBookmarks \nAgents\nAgents \nRuns and replay \nTimeline NEW \nSource control NEW \nConduit NEW \nOperate\nMonitor \nAutomations \nReplication NEW \nAI and tools \nUsage NEW \nObserve NEW \nConnect\nIntegrations NEW \nWebhooks \nEmail inboxes NEW \nBilling \nSettings \nReport an issue\nT"
+typeof __sveltekit_*: ""
+currentScript outside a script: "null"
+read[0] document.title: "Webfold"
+read[1] document.body.innerText.length: 953
+read[2] document.querySelectorAll('*').length: 552
+read[3] document.querySelectorAll('button').length+' buttons, '+document.querySelectorAll('a').length+' links': "13 buttons, 28 links"
+screenshot: base64 length 164236
+
+real	1m11.688s
+user	0m0.044s
+sys	0m0.024s

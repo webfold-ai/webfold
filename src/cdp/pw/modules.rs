@@ -149,7 +149,9 @@ impl Interp<'_> {
                 }
             }
         };
-        let (stmts, info) = match parse_module(&source) {
+        // statements carry positions, so an error made in this module says `at name (url:line)`
+        let tag = self.w().script_tag(key);
+        let (stmts, info) = match super::parse::with_tag(tag, || parse_module(&source)) {
             Ok(p) => p,
             Err(m) => {
                 let m = m
@@ -213,6 +215,10 @@ impl Interp<'_> {
             Err(Ctl::Throw(e)) => {
                 rec.state.set(FAILED);
                 *rec.error.borrow_mut() = Some(e.clone());
+                if self.trace & 1 != 0 {
+                    let t = self.describe_thrown(e);
+                    self.trace_event(1, &format!("module {} failed: {t}", rec.key));
+                }
             }
             Err(_) => rec.state.set(FAILED),
         }

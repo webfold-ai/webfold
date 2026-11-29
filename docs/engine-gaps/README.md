@@ -4,18 +4,15 @@ Workload: the SvelteKit single-page app of `webfold-webgui` (main `f669b35f`, bu
 `nix build .#webgui-spa`, 25 MB), served as static files under `/app/`, loaded through `webfold headless serve`
 with `examples/gui_boot_probe.rs` as the CDP client. Each gap has a minimal repro that a fixture page reproduces on its own.
 
-## How far it gets (this branch, debug build, loopback override on)
+## How far it gets (debug build, loopback override on)
 
-| Step | Before this PR | After this PR |
-|---|---|---|
-| shell HTML fetched, `theme-boot.js` fetched | yes | yes |
-| SvelteKit inline boot script | `TypeError: Cannot read properties of undefined (reading 'parentElement')` (`document.currentScript` undefined) | passes `document.currentScript.parentElement`; next failure is `import(...)` (gap 1) |
-| entry modules (`start.*.js`, `app.*.js`) fetched | no | no (gap 1) |
-| hydration / fetch calls from the app | not reached | not reached |
-| `document.body.innerText.length` | 0 | 0 |
-| screenshot (`Page.captureScreenshot`) | returns a PNG of the empty shell | same |
+| | `webfold` v0.1.0 | after #240 (`currentScript`) | after #245 (module loader) | with this PR |
+|---|---|---|---|---|
+| first failure | `Cannot read properties of undefined (reading 'parentElement')` | `import is not defined` | `Cannot read properties of undefined (reading 'getItem')`, then an empty body | none: no exception, no console error |
+| `body.innerText` | 0 | 0 | 0 | **953 chars**, 552 elements, 13 buttons, 28 links |
+| interactive | no | no | no | **yes**: a click client-routes to another view |
 
-So the GUI does not render yet. The two gaps below are, in order, what stands between the engine and a rendered GUI.
+Evidence: `evidence/`; the step-by-step table is `PROGRESS.md`.
 
 ## Loopback
 
@@ -32,10 +29,5 @@ Private non-loopback addresses stay refused in every path.
 
 ## The gaps
 
-1. [dynamic-import.md](dynamic-import.md): `import(...)` is a `ReferenceError`. SvelteKit's boot script is two of them.
-2. [module-script-src.md](module-script-src.md): `<script type="module" src>` is never fetched or run, and static
-   `import` / `export` between modules has no loader.
-3. [missing-web-apis.md](missing-web-apis.md): `ResizeObserver`, `BroadcastChannel`, `WebAssembly`, `Worker` are undefined.
-
-Reproduce: `webfold headless serve 18392`, then
-`gui_boot_probe ws://127.0.0.1:18392/ http://127.0.0.1:PORT/app/ 10000` (build: `cargo build -p webfold --example gui_boot_probe`).
+The engine now boots the GUI (see PROGRESS.md for the step-by-step table and the open gaps). `missing-web-apis.md` lists the web APIs
+that are still undefined. `docs/js-debugging.md` describes the stack, rejection and trace aids that located each gap.

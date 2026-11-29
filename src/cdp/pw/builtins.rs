@@ -105,6 +105,23 @@ pub(super) const GLOBALS: &[&str] = &[
     "HTMLAreaElement",
     "HTMLQuoteElement",
     "HTMLModElement",
+    "HTMLMediaElement",
+    "HTMLPictureElement",
+    "SVGAElement",
+    "SVGSVGElement",
+    "SVGGraphicsElement",
+    "SVGGElement",
+    "SVGPathElement",
+    "SVGCircleElement",
+    "SVGRectElement",
+    "SVGLineElement",
+    "SVGEllipseElement",
+    "SVGPolygonElement",
+    "SVGPolylineElement",
+    "SVGTextElement",
+    "SVGUseElement",
+    "SVGImageElement",
+    "SVGDefsElement",
     "HTMLTimeElement",
     "HTMLDataElement",
     "HTMLMenuElement",
@@ -112,6 +129,8 @@ pub(super) const GLOBALS: &[&str] = &[
     "HTMLTableColElement",
     "ShadowRoot",
     "Text",
+    "Comment",
+    "CharacterData",
     "DocumentFragment",
     "Window",
     "SVGElement",
@@ -491,6 +510,29 @@ pub(super) const MAX_ARRAY_LEN: usize = 1 << 22;
 /// Longest string the interpreter will build (characters).
 pub(super) const MAX_STRING_LEN: usize = 1 << 24;
 
+/// The element an SVG interface names (`SVGAElement` is `<a>` in the SVG namespace); `""` for `SVGGraphicsElement`, which
+/// any SVG element of the graphics kind (here: any SVG element) is an instance of.
+pub(super) fn svg_interface_tag(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "SVGGraphicsElement" => "",
+        "SVGAElement" => "a",
+        "SVGSVGElement" => "svg",
+        "SVGGElement" => "g",
+        "SVGPathElement" => "path",
+        "SVGCircleElement" => "circle",
+        "SVGRectElement" => "rect",
+        "SVGLineElement" => "line",
+        "SVGEllipseElement" => "ellipse",
+        "SVGPolygonElement" => "polygon",
+        "SVGPolylineElement" => "polyline",
+        "SVGTextElement" => "text",
+        "SVGUseElement" => "use",
+        "SVGImageElement" => "image",
+        "SVGDefsElement" => "defs",
+        _ => return None,
+    })
+}
+
 pub(super) fn html_interface_tags(name: &str) -> Option<&'static [&'static str]> {
     Some(match name {
         "HTMLOptGroupElement" => &["optgroup"],
@@ -514,6 +556,8 @@ pub(super) fn html_interface_tags(name: &str) -> Option<&'static [&'static str]>
         "HTMLMetaElement" => &["meta"],
         "HTMLIFrameElement" => &["iframe"],
         "HTMLCanvasElement" => &["canvas"],
+        "HTMLMediaElement" => &["audio", "video"],
+        "HTMLPictureElement" => &["picture"],
         "HTMLVideoElement" => &["video"],
         "HTMLAudioElement" => &["audio"],
         "HTMLDialogElement" => &["dialog"],
@@ -726,6 +770,16 @@ impl Interp<'_> {
                 (Host::Element(i), "HTMLAnchorElement") => self.tag_is(*i, "a"),
                 (Host::Element(i), "HTMLFormElement") => self.tag_is(*i, "form"),
                 (Host::Element(i), "HTMLImageElement") => self.tag_is(*i, "img"),
+                (Host::Element(i), n) if svg_interface_tag(n).is_some() => {
+                    let want = svg_interface_tag(n).unwrap_or("");
+                    self.with_doc(|d| {
+                        d.elements.get(*i).is_some_and(|e| {
+                            e.namespace_uri.as_deref() == Some(crate::dom::SVG_NS)
+                                && (want.is_empty() || e.tag_name.eq_ignore_ascii_case(want))
+                        })
+                    })
+                    .unwrap_or(false)
+                }
                 (Host::Element(i), "SVGElement") => self
                     .with_doc(|d| d.elements.get(*i).and_then(|e| e.namespace_uri.clone()))
                     .flatten()
@@ -735,13 +789,25 @@ impl Interp<'_> {
                     .unwrap_or(&[])
                     .iter()
                     .any(|t| self.tag_is(*i, t)),
-                (Host::TextNode(_), "Node" | "Text" | "Object") => true,
+                (Host::TextNode(t), "Text") => !self.text_is_comment(*t),
+                (Host::TextNode(t), "Comment") => self.text_is_comment(*t),
+                (Host::TextNode(_), "Node" | "CharacterData" | "Object") => true,
                 (Host::Document, "Document" | "Node" | "Object") => true,
                 (Host::Window, "Window" | "Object") => true,
                 _ => false,
             },
             _ => false,
         }
+    }
+
+    fn text_is_comment(&self, t: usize) -> bool {
+        self.engine
+            .with_document(self.env.page, |d| {
+                d.nodes
+                    .get(t)
+                    .is_some_and(|n| n.node_type == crate::dom::NodeType::Comment)
+            })
+            .unwrap_or(false)
     }
 
     fn tag_is(&self, idx: usize, tag: &str) -> bool {
@@ -773,7 +839,7 @@ impl Interp<'_> {
                     _ => None,
                 };
                 if let Some((t, h)) = proxy {
-                    let trap = self.get_member(&h, "construct")?;
+                    let trap = self.find_data(&h, "construct").unwrap_or(V::Undef);
                     if trap.is_function() {
                         return self.call(&trap, h, vec![t, V::array(args), c.clone()]);
                     }
@@ -1170,7 +1236,7 @@ impl Interp<'_> {
                 };
                 match sp {
                     Special::Proxy(t, h) => {
-                        let trap = self.get_member(&h, "get")?;
+                        let trap = self.find_data(&h, "get").unwrap_or(V::Undef);
                         if trap.is_function() {
                             let k = if let Some(rest) = key.strip_prefix("@@") {
                                 self.symbol_for_key(rest)
@@ -1315,6 +1381,14 @@ impl Interp<'_> {
                         Rc::from(format!("%poller_{key}")),
                     ))));
                 }
+                // A plain object has no `get` or `set` (they are Map and WeakMap methods): reading one is `undefined`, which
+                // is what descriptor-checking code (`desc.set && desc.set.call(...)`) relies on
+                if matches!(key, "get" | "set")
+                    && matches!(&*o.kind.borrow(), Kind::Plain)
+                    && !o.props.borrow().iter().any(|(k, _)| k.starts_with('%'))
+                {
+                    return Ok(V::Undef);
+                }
                 Ok(Self::bound_if_method(obj, key))
             }
         }
@@ -1347,7 +1421,7 @@ impl Interp<'_> {
             _ => None,
         };
         if let Some((t, h)) = proxy {
-            let trap = self.get_member(&h, "set")?;
+            let trap = self.find_data(&h, "set").unwrap_or(V::Undef);
             if trap.is_function() {
                 let k = if let Some(rest) = key.strip_prefix("@@") {
                     self.symbol_for_key(rest)

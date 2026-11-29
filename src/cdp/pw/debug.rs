@@ -54,7 +54,7 @@ struct Frame {
 /// How long a pause waits for the client before the script is let go (a client that forgot it must not hang the server).
 const PAUSE_LIMIT: std::time::Duration = std::time::Duration::from_secs(120);
 
-fn func_name(f: &V) -> String {
+pub(super) fn func_name(f: &V) -> String {
     match f {
         V::Obj(o) => match &*o.kind.borrow() {
             Kind::Func(c) => c.def.name.as_deref().unwrap_or("").to_string(),

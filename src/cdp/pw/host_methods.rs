@@ -71,6 +71,29 @@ impl Interp<'_> {
                     &crate::css::initial::value_of(&cs, &n).unwrap_or_default(),
                 )))
             }
+            // `style.getPropertyPriority("color")`: `"important"` for a declaration written with `!important`
+            Host::Style(i) if name == "getPropertyPriority" => {
+                if this.own("%computed").is_some() {
+                    return Ok(Some(V::str("")));
+                }
+                let n = self.to_str(&arg(args, 0))?.to_ascii_lowercase();
+                let important = self
+                    .inline_decls(*i)
+                    .into_iter()
+                    .find(|(k, _)| *k == n)
+                    .is_some_and(|(_, v)| v.contains("!important"));
+                Ok(Some(V::str(if important { "important" } else { "" })))
+            }
+            // `style.item(0)`: the name of the n-th declaration
+            Host::Style(i) if name == "item" => {
+                let at = self.to_num(&arg(args, 0))?;
+                let n = self
+                    .inline_decls(*i)
+                    .into_iter()
+                    .nth(at.max(0.0) as usize)
+                    .map_or(String::new(), |(k, _)| k);
+                Ok(Some(V::str(&n)))
+            }
             Host::Style(i) if name == "getPropertyValue" => {
                 let n = self.to_str(&arg(args, 0))?.to_ascii_lowercase();
                 Ok(Some(V::str(
@@ -174,7 +197,38 @@ impl Interp<'_> {
                         self.dom_remove_self(&V::host(Host::TextNode(t)));
                         Some(V::Undef)
                     }
-                    "cloneNode" => Some(self.create_text_node_v(&value)),
+                    "cloneNode" => Some(self.dom_clone(&V::host(Host::TextNode(t)), false)),
+                    // ChildNode on a text or comment node: `node.before(x)`, `node.after(x)`, `node.replaceWith(x)`
+                    "before" | "after" | "replaceWith" => {
+                        let me = V::host(Host::TextNode(t));
+                        let parent = self.with_doc(|d| d.nodes.get(t).and_then(|n| n.parent)).flatten();
+                        if let Some(p) = parent {
+                            let mut nodes = Vec::new();
+                            for a in args {
+                                if Self::child_ref_of(a).is_some() {
+                                    nodes.push(a.clone());
+                                } else {
+                                    let s = self.to_str(a)?;
+                                    nodes.push(self.create_text_node_v(&s));
+                                }
+                            }
+                            let anchor = if name == "before" {
+                                Some(me.clone())
+                            } else {
+                                match self.text_sibling(t, 1) {
+                                    V::Null => None,
+                                    sib => Some(sib),
+                                }
+                            };
+                            for n in &nodes {
+                                self.dom_insert(p, n, anchor.as_ref())?;
+                            }
+                            if name == "replaceWith" {
+                                self.dom_remove_self(&me);
+                            }
+                        }
+                        Some(V::Undef)
+                    }
                     "normalize" | "isEqualNode" | "isSameNode" => Some(V::Bool(
                         matches!(a0.host_kind(), Some(Host::TextNode(x)) if x == t),
                     )),
