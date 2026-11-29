@@ -195,6 +195,24 @@ impl Scope {
         })
     }
 
+    /// The variable `name` of this scope finally stands for: itself, or (an import binding) the variable it is an alias
+    /// of, followed through any chain of re-imports.
+    pub(super) fn resolve_alias(self: &Rc<Scope>, name: &Rc<str>) -> (ScopeRef, Rc<str>) {
+        let mut scope = self.clone();
+        let mut name = name.clone();
+        for _ in 0..64 {
+            let next = scope.aliases.borrow().get(&name).cloned();
+            match next {
+                Some((s, n)) => {
+                    scope = s;
+                    name = n;
+                }
+                None => break,
+            }
+        }
+        (scope, name)
+    }
+
     /// Bind `name` here to the variable `target` of `scope`, read live.
     pub(super) fn alias(&self, name: &str, scope: ScopeRef, target: &str) {
         self.aliases

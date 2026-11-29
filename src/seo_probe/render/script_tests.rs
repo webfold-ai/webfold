@@ -428,6 +428,73 @@ fn module_script_imports_through_the_audit_backend() {
 }
 
 #[test]
+fn an_undeclared_name_assigned_in_a_block_or_function_is_a_global() {
+    // SvelteKit's boot script writes `__sveltekit_x = {...}` as the first statement of a `{ }` block, and its modules
+    // read it back as `globalThis.__sveltekit_x`
+    let html = page_with(
+        r#"<script>{ blockGlobal = {a: 1}; } (function(){ fnGlobal = 2; })();</script>
+           <script>document.body.setAttribute("data-g", [typeof globalThis.blockGlobal, typeof window.fnGlobal, typeof blockGlobal].join());</script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    has(&f, "data-g=\"object,number,object\"");
+}
+
+#[test]
+fn storage_is_a_property_of_window_as_well_as_a_global() {
+    let html = page_with(
+        r#"<script>window.localStorage.setItem("k", "v"); document.body.setAttribute("data-st", [window.localStorage.getItem("k"), typeof globalThis.sessionStorage, localStorage === window.localStorage].join());</script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
+    has(&f, "data-st=\"v,object,true\"");
+}
+
+#[test]
+fn a_url_converts_to_its_href_so_new_url_accepts_a_url() {
+    // SvelteKit's router does `new URL(url)` on a `URL` before it matches a route
+    let html = page_with(
+        r#"<script>var u = new URL("/a/b?x=1#h", "https://site.test/base");
+        var v = new URL(u); var w = new URL("c", u);
+        document.body.setAttribute("data-u", [v.href, w.href, String(u), `${u}`, u + ""].join("|"));</script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
+    has(
+        &f,
+        "data-u=\"https://site.test/a/b?x=1#h|https://site.test/a/c|https://site.test/a/b?x=1#h|https://site.test/a/b?x=1#h|https://site.test/a/b?x=1#h\"",
+    );
+}
+
+#[test]
+fn a_stylesheet_link_inserted_by_script_fires_load_or_error() {
+    // Vite's preload helper awaits the `load` of a CSS `<link>` before it runs a route's module; without the event the
+    // promise never settles and the app never mounts
+    let html = page_with(
+        r#"<script>
+        function add(href, name) {
+          var l = document.createElement("link"); l.rel = "stylesheet"; l.href = href;
+          l.addEventListener("load", function(){ document.body.setAttribute(name, "load"); });
+          l.addEventListener("error", function(){ document.body.setAttribute(name, "error"); });
+          document.head.appendChild(l);
+        }
+        add("/ok.css", "data-ok"); add("/missing.css", "data-missing");
+        </script>"#,
+    );
+    let (f, asked) = render_with(
+        &html,
+        &[("/ok.css", route(200, "body { color: red }"))],
+        &live(),
+    );
+    assert_ran(&f);
+    has(&f, "data-ok=\"load\"");
+    has(&f, "data-missing=\"error\"");
+    assert!(asked.contains(&format!("{SITE}/ok.css")), "{asked:?}");
+}
+
+#[test]
 fn inline_module_runs_and_nomodule_does_not() {
     let html = page_with(
         r#"<script type="module">document.body.setAttribute("data-mod", "1");</script><script nomodule>document.body.setAttribute("data-nomod", "1");</script>"#,

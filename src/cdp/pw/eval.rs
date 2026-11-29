@@ -28,7 +28,8 @@ impl<'a> Interp<'a> {
                     }
                     return throw(self, "ReferenceError", &format!("{n} is not defined"));
                 }
-                scope.declare(n, v);
+                // the implicit global is a property of the global object, whatever block or function the write is in
+                self.global.declare(n, v);
                 Ok(())
             }
             Pat::Target(e) => self.assign_target(e, v, scope),
@@ -1153,6 +1154,12 @@ impl<'a> Interp<'a> {
             V::Obj(o) => {
                 if let Some(r) = self.user_to_primitive(v, "string")? {
                     return self.to_str(&r);
+                }
+                // a `URL` converts to its `href` (`new URL(url)`, `String(url)`, `` `${url}` ``, `fetch(url)`)
+                if matches!(v.own("%url"), Some(V::Bool(true))) {
+                    if let Some(V::Str(href)) = v.own("href") {
+                        return Ok(href.to_string());
+                    }
                 }
                 enum K {
                     Arr(Vec<V>),

@@ -1,6 +1,6 @@
 //! Boot a page in a running `webfold headless serve` over CDP and report how far it gets.
 //!
-//! usage: gui_boot_probe <ws-endpoint> <page-url> [settle-ms]
+//! usage: gui_boot_probe <ws-endpoint> <page-url> [settle-ms [screenshot-b64-path [setup-js [read-js ...]]]]
 //!
 //! Prints: the lifecycle events, every `Runtime.exceptionThrown` / console error, the `Network.requestWillBeSent`
 //! URLs, and DOM facts read with `Runtime.evaluate` (body text length, element count, whether the document hydrated).
@@ -108,6 +108,11 @@ async fn main() {
     println!("navigate: {nav:?}");
     c.settle(settle).await;
 
+    // optional: `setup` JS (arg 5) run after the first settle, then more settling, so a promise it starts can finish
+    if let Some(setup) = args.get(5) {
+        println!("setup: {}", c.eval(setup).await);
+        c.settle(settle.min(4000)).await;
+    }
     println!("--- events ---");
     for e in &c.events {
         let m = e["method"].as_str().unwrap_or("?");
@@ -169,6 +174,9 @@ async fn main() {
         ("currentScript outside a script", "String(document.currentScript)"),
     ] {
         println!("{name}: {}", c.eval(expr).await);
+    }
+    for (i, expr) in args.iter().skip(6).enumerate() {
+        println!("read[{i}] {expr}: {}", c.eval(expr).await);
     }
     if let Ok(s) = c.send("Page.captureScreenshot", json!({"format": "png"}), true).await {
         let n = s["data"].as_str().map(str::len).unwrap_or(0);

@@ -259,3 +259,21 @@ async fn a_module_script_inserted_by_script_runs() {
     .await;
     assert_eq!(attr(&mut c, "data-late").await, "W", "{:?}", exceptions(&c));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_imported_binding_can_be_exported_again() {
+    // `import { f } from "./leaf.js"; export { f }` (SvelteKit's entry modules do this): the namespace and further
+    // importers must see the leaf's value, not `undefined`
+    let (mut c, _fx) = open(vec![
+        page(r#"<script type="module" src="/main.js"></script>"#),
+        js(
+            "/main.js",
+            r#"import * as mid from "./mid.js"; import { f } from "./mid.js";
+               document.body.setAttribute("data-reexp", typeof mid.f + ":" + f() + ":" + mid.g());"#,
+        ),
+        js("/mid.js", r#"import { f } from "./leaf.js"; export { f }; export function g(){ return 'g' + f(); }"#),
+        js("/leaf.js", "export function f(){ return 'F'; }"),
+    ])
+    .await;
+    assert_eq!(attr(&mut c, "data-reexp").await, "function:F:gF", "{:?}", exceptions(&c));
+}

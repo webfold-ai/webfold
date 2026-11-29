@@ -276,7 +276,8 @@ impl Interp<'_> {
         for e in &rec.info.exports {
             match e {
                 ExportEntry::Local { exported, local } if &**exported == name => {
-                    return Some(Resolved::Var(rec.scope.clone(), local.clone()));
+                    let (scope, local) = rec.scope.resolve_alias(local);
+                    return Some(Resolved::Var(scope, local));
                 }
                 ExportEntry::From {
                     exported,

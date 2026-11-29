@@ -154,6 +154,8 @@ impl Interp<'_> {
             "scrollY" | "pageYOffset" => V::Num(self.env.scroll.1 as f64),
             "document" => V::host(Host::Document),
             "location" => V::host(Host::Location),
+            "localStorage" => V::host(Host::Storage(true)),
+            "sessionStorage" => V::host(Host::Storage(false)),
             "window" | "self" | "globalThis" => V::host(Host::Window),
             "isSecureContext" => V::Bool(self.env.url.starts_with("https://")),
             "userAgent" => V::str(&self.env.user_agent),
