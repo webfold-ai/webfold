@@ -60,6 +60,53 @@ impl Interp<'_> {
         }
     }
 
+    /// Write one `[js-trace]` line to the page console (and stderr), when the trace flag `bit` is on.
+    pub(super) fn trace_event(&mut self, bit: u8, text: &str) {
+        if self.trace & bit == 0 {
+            return;
+        }
+        let budget = self.w().trace_budget;
+        if budget == 0 {
+            return;
+        }
+        self.w().trace_budget = budget - 1;
+        let line = if budget == 1 {
+            format!("[js-trace] (trace limit reached: no more lines for this document) {text}")
+        } else {
+            format!("[js-trace] {text}")
+        };
+        eprintln!("{line}");
+        let _ = self.console_call("debug", &[V::str(&line)]);
+    }
+
+    /// An error's `stack` (message and frames), or the string form of any other thrown value.
+    pub(super) fn describe_thrown(&mut self, v: &V) -> String {
+        if let Some(V::Str(s)) = v.own("stack") {
+            return s.to_string();
+        }
+        self.to_str(v).unwrap_or_else(|_| "<unprintable>".to_string())
+    }
+
+    /// Report the promises rejected with no handler after a microtask drain, as a browser does
+    /// (`Uncaught (in promise) …`). Called when no script function is running, so a handler a caller is about to
+    /// attach still counts.
+    pub(super) fn report_unhandled(&mut self) {
+        if self.depth != 0 || self.w().unhandled.is_empty() {
+            return;
+        }
+        let list = std::mem::take(&mut self.w().unhandled);
+        for p in list {
+            if p.own("%handled").is_some() {
+                continue;
+            }
+            let v = Self::promise_value(&p);
+            let text = self.describe_thrown(&v);
+            let page = self.env.page;
+            self.engine
+                .report_script_error(page, format!("Uncaught (in promise) {text}"));
+        }
+    }
+
     /// Settle a pending promise and queue its reactions.
     pub(super) fn settle_promise(&mut self, p: &V, v: V, rejected: bool) {
         if Self::promise_state(p) != Some("pending") {
@@ -77,6 +124,15 @@ impl Interp<'_> {
             .and_then(|r| r.array_items())
             .unwrap_or_default();
         p.set_own("%reactions", V::Undef);
+        if rejected {
+            if self.trace & 1 != 0 {
+                let t = self.describe_thrown(&v);
+                self.trace_event(1, &format!("promise rejected: {t}"));
+            }
+            if reactions.is_empty() && p.own("%handled").is_none() {
+                self.w().unhandled.push(p.clone());
+            }
+        }
         for r in reactions {
             self.queue_reaction(&r, v.clone(), rejected);
         }
@@ -153,6 +209,7 @@ impl Interp<'_> {
     /// `p.then(on_ok, on_err)`: the derived promise.
     pub(super) fn promise_then(&mut self, p: &V, on_ok: V, on_err: V, finally: bool) -> V {
         let child = self.new_promise();
+        p.set_own("%handled", V::Bool(true));
         let reaction = V::array(vec![on_ok, on_err, child.clone(), V::Bool(finally)]);
         match Self::promise_state(p) {
             Some("pending") => {
@@ -337,6 +394,9 @@ impl Interp<'_> {
             }
         })();
         self.w().script_stack = running;
+        if out.is_ok() {
+            self.report_unhandled();
+        }
         out
     }
 
@@ -381,6 +441,7 @@ impl Interp<'_> {
                 }
             }
             Job::Adopt { p, src } => {
+                src.set_own("%handled", V::Bool(true));
                 let reaction = V::array(vec![V::Undef, V::Undef, p, V::Bool(false)]);
                 match Self::promise_state(&src) {
                     Some("pending") => {
@@ -622,7 +683,10 @@ impl Interp<'_> {
             match Self::promise_state(&v) {
                 None => return Ok(v),
                 Some("resolved") => return Ok(Self::promise_value(&v)),
-                Some("rejected") => return Err(Ctl::Throw(Self::promise_value(&v))),
+                Some("rejected") => {
+                    v.set_own("%handled", V::Bool(true));
+                    return Err(Ctl::Throw(Self::promise_value(&v)));
+                }
                 Some(_) => {
                     guard -= 1;
                     // a request held for the client cannot finish by spinning timers: hand the pending promise back

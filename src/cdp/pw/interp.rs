@@ -118,6 +118,8 @@ pub(super) struct Interp<'a> {
     pub(super) deadline: Option<std::time::Instant>,
     /// The budget of one entry, in milliseconds (`0`: no limit).
     pub(super) budget_ms: u64,
+    /// The trace flags (`Engine::js_trace`) of this run.
+    pub(super) trace: u8,
     /// The budget ran out: every further step fails at once.
     pub(super) aborted: bool,
     /// The lowest stack address recursion may reach (`0`: no guard): below it a step throws `RangeError`.
@@ -184,6 +186,11 @@ impl Drop for InterpGuard<'_> {
 pub(super) const MAX_CALL_DEPTH: usize = 10_000;
 /// How deep native recursion on page data may go (`toString` of nested arrays, a `JSON` reviver, `flat`).
 pub(super) const MAX_NEST: usize = 5000;
+/// The most frames an `Error.stack` lists (Chrome's `Error.stackTraceLimit`).
+pub(super) const STACK_LIMIT: usize = 10;
+/// Statement positions of module code (and of classic scripts while tracing) carry a tag from this base up, so they
+/// never collide with the script ids the Debugger domain hands out.
+pub(super) const SCRIPT_TAG_BASE: u32 = 1 << 30;
 
 impl Scope {
     pub(super) fn new(parent: Option<ScopeRef>) -> ScopeRef {
@@ -294,6 +301,7 @@ impl<'a> Interp<'a> {
         let dbg_active = world.dbg.enabled && !world.dbg.skip_all && engine.has_pause_hub();
         super::stack::ensure_guard();
         let budget_ms = engine.js_budget_ms();
+        let engine_trace = engine.js_trace();
         let deadline = super::budget::deadline_after(budget_ms);
         super::budget::set_thread_deadline(deadline);
         // the interpreter is built in the world's own slot, so a suspended coroutine finds it at the same address on
@@ -322,6 +330,7 @@ impl<'a> Interp<'a> {
             next_check: super::budget::CHECK_EVERY,
             deadline,
             budget_ms,
+            trace: engine_trace,
             aborted: false,
             stack_floor: super::stack::floor(),
             nest: 0,
@@ -376,8 +385,54 @@ impl<'a> Interp<'a> {
         let v = V::Obj(o);
         v.set_own("name", V::str(name));
         v.set_own("message", V::str(msg));
-        v.set_own("stack", V::str(&format!("{name}: {msg}")));
+        v.set_own(
+            "stack",
+            V::str(&format!("{name}: {msg}{}", self.stack_frames())),
+        );
         v
+    }
+
+    /// The `    at name (script:line)` lines of the calls in progress, innermost first, at most [`STACK_LIMIT`]. A
+    /// position is known for module code (and for classic scripts while tracing); other frames are `at name`.
+    pub(super) fn stack_frames(&self) -> String {
+        let n = self.fn_stack.len();
+        let mut out = String::new();
+        let mut shown = 0;
+        for d in (0..=n).rev() {
+            if shown == STACK_LIMIT {
+                break;
+            }
+            let pos = if d == n {
+                Some(self.cur_pos)
+            } else {
+                self.call_pos.get(d).copied()
+            };
+            let at = match pos {
+                Some((tag, line)) if tag != 0 => match self
+                    .world
+                    .as_ref()
+                    .and_then(|w| w.script_names.get(tag.wrapping_sub(SCRIPT_TAG_BASE) as usize))
+                {
+                    Some(name) => format!(" ({name}:{})", line + 1),
+                    None => format!(" (script {tag}:{})", line + 1),
+                },
+                _ => String::new(),
+            };
+            let name = if d == 0 {
+                if at.is_empty() {
+                    continue;
+                }
+                "<script>".to_string()
+            } else {
+                match super::debug::func_name(&self.fn_stack[d - 1]) {
+                    n if n.is_empty() => "<anonymous>".to_string(),
+                    n => n,
+                }
+            };
+            out.push_str(&format!("\n    at {name}{at}"));
+            shown += 1;
+        }
+        out
     }
 
     /// `new Error(message, { cause })`, and `new AggregateError(errors, message, { cause })`.

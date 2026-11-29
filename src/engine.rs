@@ -86,6 +86,9 @@ pub struct Engine {
     idb: crate::cdp::IdbData,
     /// The wall-clock budget of one entry into page script, in milliseconds (`0`: none). See `cdp/pw/budget.rs`.
     js_budget_ms: u64,
+    /// What the interpreter writes to the page console as `[js-trace]` lines (bit 1: exceptions thrown, caught and
+    /// rejected; bit 2: calls). Starts at `WEBFOLD_JS_TRACE` (`throw`, `calls` or `all`, comma separated), else 0.
+    js_trace: u8,
     /// The wall-clock budget of one navigation (response and body). `Duration::ZERO` means no limit.
     navigation_timeout: std::time::Duration,
 }
@@ -140,6 +143,7 @@ impl Engine {
             inbox: Vec::new(),
             idb: Default::default(),
             js_budget_ms: crate::cdp::js_budget::initial_budget_ms(),
+            js_trace: parse_js_trace(std::env::var("WEBFOLD_JS_TRACE").ok().as_deref()),
             navigation_timeout: std::time::Duration::from_secs(60),
         }
     }
@@ -166,6 +170,17 @@ impl Engine {
     /// "Script execution budget exceeded", which page code cannot catch; the page stays usable.
     pub fn set_js_budget_ms(&mut self, ms: u64) {
         self.js_budget_ms = ms;
+    }
+
+    /// The interpreter trace flags: [`JS_TRACE_THROW`] and [`JS_TRACE_CALLS`] (see `docs/js-debugging.md`).
+    pub fn js_trace(&self) -> u8 {
+        self.js_trace
+    }
+
+    /// Set the trace flags. The trace is `console.debug` lines starting `[js-trace]`, so a CDP client, the render
+    /// audit and `WEBFOLD_DEBUG_JS` all see it where they see the page's own console.
+    pub fn set_js_trace(&mut self, flags: u8) {
+        self.js_trace = flags;
     }
 
     /// `localStorage` of every origin, pages' live copies included. Opaque origins (`null`, empty) are not storage a
@@ -4585,4 +4600,24 @@ mod script_scan_tests {
         assert_eq!(find_on_event(b"td"), None);
         assert_eq!(find_on_event(b"button onclick=\"x()\""), Some(7));
     }
+}
+
+/// Trace exceptions: every `throw` of a non-Error value, every `catch` entered (the swallowed ones), every promise
+/// rejection and every module that failed to evaluate, each with the error's stack.
+pub const JS_TRACE_THROW: u8 = 1;
+/// Trace every call of a page function (name, position, depth), up to a bounded number of lines.
+pub const JS_TRACE_CALLS: u8 = 2;
+
+/// The trace flags a `WEBFOLD_JS_TRACE` / `--js-trace` value names: `throw` (or `errors`), `calls`, `all` or `1`.
+pub fn parse_js_trace(value: Option<&str>) -> u8 {
+    value.map_or(0, |v| {
+        v.split(',').fold(0, |acc, t| {
+            acc | match t.trim().to_ascii_lowercase().as_str() {
+                "throw" | "errors" => JS_TRACE_THROW,
+                "calls" | "call" => JS_TRACE_CALLS,
+                "all" | "1" | "true" => JS_TRACE_THROW | JS_TRACE_CALLS,
+                _ => 0,
+            }
+        })
+    })
 }

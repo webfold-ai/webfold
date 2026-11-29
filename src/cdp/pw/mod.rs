@@ -1314,8 +1314,14 @@ pub(in crate::cdp) enum ScriptOutcome {
 fn failure_text(it: &mut Interp<'_>, c: Ctl) -> String {
     match c {
         Ctl::Throw(e) => {
-            let t = it_to_string(it, &e);
-            format!("Uncaught {t}")
+            // an Error's stack starts with its `name: message` line and lists where it was made
+            match e.own("stack") {
+                Some(V::Str(s)) if s.contains("\n    at ") => format!("Uncaught {s}"),
+                _ => {
+                    let t = it_to_string(it, &e);
+                    format!("Uncaught {t}")
+                }
+            }
         }
         Ctl::Unsupported(m) => format!("Uncaught webfold: {m}"),
         Ctl::Abort(m) => format!("Uncaught Error: {m}"),
@@ -1381,7 +1387,11 @@ pub(in crate::cdp) fn run_scripts(
                 });
                 continue;
             }
-            let tag = tags.get(n).copied().unwrap_or(0);
+            let mut tag = tags.get(n).copied().unwrap_or(0);
+            if tag == 0 && it.trace != 0 {
+                // while tracing, classic scripts carry statement positions too (`at name (doc#script-N:line)`)
+                tag = it.w().script_tag(&format!("{doc_url}#script-{n}"));
+            }
             let program = match parse::with_tag(tag, || parse::parse_program(src)) {
                 Ok(p) => p,
                 Err(_) => {

@@ -316,11 +316,29 @@ pub(crate) struct World {
     pub(super) modules: std::collections::HashMap<String, Rc<super::modules::ModRec>>,
     /// How many inline module scripts have run, for their keys.
     pub(super) inline_modules: u32,
+    /// Names of the scripts whose statements carry positions, indexed by tag minus `SCRIPT_TAG_BASE`.
+    pub(super) script_names: Vec<String>,
+    /// Rejected promises that had no handler when they were rejected, checked after the next microtask drain.
+    pub(super) unhandled: Vec<V>,
+    /// Trace lines still allowed in this document (a call trace is bounded).
+    pub(super) trace_budget: u32,
     /// Function coverage, while a render has it on (see `coverage.rs`).
     pub(super) coverage: Option<super::coverage::Coverage>,
 }
 
 impl World {
+    /// The statement-position tag of the script called `name` (registered on first use).
+    pub(super) fn script_tag(&mut self, name: &str) -> u32 {
+        let i = match self.script_names.iter().position(|n| n == name) {
+            Some(i) => i,
+            None => {
+                self.script_names.push(name.to_string());
+                self.script_names.len() - 1
+            }
+        };
+        super::interp::SCRIPT_TAG_BASE + i as u32
+    }
+
     pub(super) fn new() -> World {
         let global = Scope::new(None);
         global.is_fn.set(true);
@@ -367,6 +385,9 @@ impl World {
             script_stack: Vec::new(),
             modules: std::collections::HashMap::new(),
             inline_modules: 0,
+            script_names: Vec::new(),
+            unhandled: Vec::new(),
+            trace_budget: 20_000,
             coverage: None,
         }
     }

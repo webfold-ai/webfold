@@ -551,6 +551,49 @@ fn match_media_and_document_fonts_have_the_listener_apis_pages_use() {
 }
 
 #[test]
+fn error_stack_lists_the_functions_that_were_running() {
+    let html = page_with(
+        r#"<script>
+        function a(){ b(); } function b(){ c(); } function c(){ throw new Error("deep"); }
+        try { a(); } catch (e) { document.body.setAttribute("data-stack", e.stack.replace(/\n/g, "|")); }
+        var anon = function(){ return new Error("anon").stack; };
+        document.body.setAttribute("data-anon", anon().replace(/\n/g, "|"));
+        </script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    has(&f, "data-stack=\"Error: deep|    at c|    at b|    at a\"");
+    // a function assigned to a variable has no name of its own in this engine; the frame says so
+    has(&f, "data-anon=\"Error: anon|    at <anonymous>\"");
+}
+
+#[test]
+fn a_promise_rejected_with_no_handler_is_reported_as_uncaught_in_promise() {
+    let html = page_with(
+        r#"<script>
+        Promise.reject(new Error("lost"));
+        Promise.reject(new Error("caught-later")).catch(function(){});
+        Promise.resolve(1).then(function(){ throw new Error("chain"); });
+        (async function(){ throw new Error("async-lost"); })();
+        (async function(){ try { await Promise.reject(new Error("awaited")); } catch (e) {} })();
+        var late = Promise.reject(new Error("handled-in-same-turn")); late.then(null, function(){});
+        </script>"#,
+    );
+    let (f, _) = render_with(&html, &[], &live());
+    assert_ran(&f);
+    let errs = f.js_errors.join("\n");
+    for expected in ["lost", "chain", "async-lost"] {
+        assert!(
+            errs.contains(&format!("Uncaught (in promise) Error: {expected}")),
+            "{expected} missing: {errs}"
+        );
+    }
+    for handled in ["caught-later", "awaited", "handled-in-same-turn"] {
+        assert!(!errs.contains(handled), "{handled} was handled: {errs}");
+    }
+}
+
+#[test]
 fn inline_module_runs_and_nomodule_does_not() {
     let html = page_with(
         r#"<script type="module">document.body.setAttribute("data-mod", "1");</script><script nomodule>document.body.setAttribute("data-nomod", "1");</script>"#,

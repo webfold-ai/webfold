@@ -261,6 +261,25 @@ async fn a_module_script_inserted_by_script_runs() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_error_made_in_a_module_names_the_module_and_line() {
+    let (mut c, fx) = open(vec![
+        page(r#"<script type="module" src="/main.js"></script>"#),
+        js(
+            "/main.js",
+            "import { boom } from \"./m.js\";\ntry { boom(); } catch (e) { document.body.setAttribute(\"data-mstack\", e.stack.replace(/\\n/g, \"|\")); }\n",
+        ),
+        js("/m.js", "export function boom() {\n  throw new Error(\"in module\");\n}\n"),
+    ])
+    .await;
+    let stack = attr(&mut c, "data-mstack").await;
+    let m = fx.url("/m.js");
+    assert!(
+        stack.starts_with(&format!("Error: in module|    at boom ({m}:2)|    at <script> ({}:", fx.url("/main.js"))),
+        "{stack}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_imported_binding_can_be_exported_again() {
     // `import { f } from "./leaf.js"; export { f }` (SvelteKit's entry modules do this): the namespace and further
     // importers must see the leaf's value, not `undefined`
