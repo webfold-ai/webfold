@@ -60,3 +60,6 @@ webfold-dag/tools/target/
 # P4's fetched build and run logs: evidence lives in the results the run wrote, not in the log.
 .p4-logs/
 .baseline-main/
+
+# bench-fetch downloads (bench/SOURCES.toml); never committed.
+/bench/.cache/
