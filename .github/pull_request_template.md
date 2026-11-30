@@ -13,7 +13,7 @@ GRADE:      <evidence grade: proved | tested | measured | anchor>
 
 ## Five-Pillar Definition of Done (DoD) Checklist
 
-Governed by `AGENTS.md` §4:
+Governed by `MAINTAINERS.md` (the former `AGENTS.md` was deleted; its standards are enforced by `tools/webfold/check.sh` and `controls.sh`):
 
 - [ ] **Pillar 1: Primary Artifact Grounding (Executable Code)**
   - Real, functional implementation on the active build/run path.
