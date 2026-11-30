@@ -3,7 +3,7 @@ RUN apk add --no-cache musl-dev pkgconfig eudev-dev
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY crates ./crates
-RUN cargo build --release -p mcp-server
+RUN cargo build --release -p atspi-mcp
 
 FROM alpine:3.20
 RUN apk add --no-cache \

@@ -76,7 +76,7 @@ struct Mutant {
     /// Path relative to the repository root.
     target: &'static str,
     /// Which package's test surface falsifies this mutant. `atspi-perception` carries the guard
-    /// chain inside `DesktopSession`; `mcp-server` carries the MCP tool layer in front of it. They
+    /// chain inside `DesktopSession`; `atspi-mcp` carries the MCP tool layer in front of it. They
     /// are separate gates with separate exit codes, and each mutant names the gate that actually
     /// carries its invariant — so a "survived" can never be excused as "the other suite would have
     /// caught it".
@@ -191,8 +191,8 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "empty_allowlist_accepted",
-        target: "src/crates/mcp-server/src/tools.rs",
-        package: "mcp-server",
+        target: "src/crates/atspi-mcp/src/tools.rs",
+        package: "atspi-mcp",
         invariant: "an absent or empty application allowlist must be refused: this adapter has no implicit whole-desktop mode",
         original: "\
     if allowlist.is_empty() {
@@ -211,8 +211,8 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "no_session_guard_removed",
-        target: "src/crates/mcp-server/src/tools.rs",
-        package: "mcp-server",
+        target: "src/crates/atspi-mcp/src/tools.rs",
+        package: "atspi-mcp",
         invariant: "an act with no observation behind it must be refused, not served from an invented session",
         original: "\
         let Some(session) = guard.as_mut() else {
@@ -299,8 +299,8 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "session_scope_replacement_removed",
-        target: "src/crates/mcp-server/src/tools.rs",
-        package: "mcp-server",
+        target: "src/crates/atspi-mcp/src/tools.rs",
+        package: "atspi-mcp",
         invariant: "observing a different application set must mint a new session, never keep the old scope alive",
         original: "\
         let replace = match guard.as_ref() {
@@ -540,11 +540,11 @@ fn require_single_fixture(root: &Path, scratch: &Path) -> Result<(), String> {
 /// `atspi-perception` is gated live *and* bus-free under one exit code:
 /// `--lib` carries the guard tests that need no bus, `--test live_desktop` carries the ones that
 /// only exist on the real thing. Four of the mutants are falsified by the live half and two by the
-/// lib half, so a mutant that survives either is a failure. `mcp-server`'s gate is its own unit
+/// lib half, so a mutant that survives either is a failure. `atspi-mcp`'s gate is its own unit
 /// suite — bus-free, no fixture window involved.
 fn gate_args(package: &str) -> Vec<&'static str> {
-    if package == "mcp-server" {
-        vec!["test", "-p", "mcp-server", "--quiet"]
+    if package == "atspi-mcp" {
+        vec!["test", "-p", "atspi-mcp", "--quiet"]
     } else {
         vec![
             "test",
@@ -560,7 +560,7 @@ fn gate_args(package: &str) -> Vec<&'static str> {
 }
 
 /// The packages whose clean gates are run before any mutant is installed.
-const PACKAGES: &[&str] = &["atspi-perception", "mcp-server"];
+const PACKAGES: &[&str] = &["atspi-perception", "atspi-mcp"];
 
 /// Runs one package's gate and returns `(exit code, tail of combined output)`.
 ///

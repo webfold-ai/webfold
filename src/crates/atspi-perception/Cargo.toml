@@ -37,7 +37,7 @@ tokio.workspace = true
 computer-session = { path = "../computer-session", features = ["a11y", "x11-action-gate"] }
 computer-takeover = { path = "../computer-takeover" }
 computer-display = { workspace = true, features = ["x11"] }
-mcp-server = { path = "../mcp-server" }
+atspi-mcp = { path = "../atspi-mcp" }
 x11rb = "0.13"
 serde_json.workspace = true
 tempfile = "3"

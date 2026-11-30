@@ -35,7 +35,7 @@ and parallel implementations of the same idea, which a text scan cannot see.
 - `proof/scan_algebra.rs` (a clean-room model that `src/scan` is tied to by name),
   `tools/webfold-view/proof/extract_*.rs`, and the Lean files (`proof/verification.json` records an axiom audit of
   78 roots with empty axiom sets).
-- `tests/apeiron-resonance/`, `CARRYOVER.md` and `apeiron-measure.log`: a recorded measurement and
+- `tests/apeiron-resonance/`, `CARRYOVER.md` (since removed) and `docs/archive/apeiron-measure.log`: a recorded measurement and
   the decision "prefer apeiron constraints; do not re-litigate".
 - `src/lift.rs`: the `UniversalEncoding.lean` ingestion (JS/WASM → Term).
 

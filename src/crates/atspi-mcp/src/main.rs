@@ -1,6 +1,6 @@
 use anyhow::Result;
-use mcp_server::protocol::Server;
-use mcp_server::tools::{BusBinding, Toolbox};
+use atspi_mcp::protocol::Server;
+use atspi_mcp::tools::{BusBinding, Toolbox};
 
 /// Set to an accessibility bus address (a sandbox Computer's `a11y_address`) to serve that bus
 /// read-only instead of the local desktop. Acting on a Computer needs the Computer's takeover

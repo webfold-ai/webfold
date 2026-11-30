@@ -53,7 +53,7 @@ install -Dpm 0755 target/release/webfold-scanner  %{buildroot}%{_bindir}/webfold
 install -Dpm 0644 deploy/packaging/man/webfold.1         %{buildroot}%{_mandir}/man1/webfold.1
 install -Dpm 0644 deploy/packaging/systemd/webfold-mcp@.service %{buildroot}%{_unitdir}/webfold-mcp@.service
 install -Dpm 0644 deploy/packaging/systemd/webfold-mcp.socket   %{buildroot}%{_unitdir}/webfold-mcp.socket
-install -Dpm 0644 deploy/packaging/licenses/LICENSE              %{buildroot}%{_licensedir}/%{name}/LICENSE
+install -Dpm 0644 LICENSE              %{buildroot}%{_licensedir}/%{name}/LICENSE
 install -Dpm 0644 deploy/packaging/rpm/90-webfold.preset %{buildroot}%{_presetdir}/90-webfold.preset
 
 %check

@@ -1,6 +1,6 @@
 [package]
 publish = false
-name = "mcp-server"
+name = "atspi-mcp"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

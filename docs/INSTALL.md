@@ -369,4 +369,4 @@ Status: **unverified** (not started on a systemd host).
 - The `.deb` control file has a placeholder Maintainer (`TODO(owner)`); it was built as-is.
 - Source builds depend on private git dependencies whose availability is reported as uncertain.
 - No gate in this repository has run the packaging recipes.
-- Licence: Apache-2.0. The packages install the standard Apache-2.0 text from `deploy/packaging/licenses/LICENSE`.
+- Licence: Apache-2.0. The packages install the standard Apache-2.0 text from `LICENSE`.
