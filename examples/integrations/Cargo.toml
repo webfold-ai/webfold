@@ -1,0 +1,31 @@
+# Examples that tie webfold to other Ptyktos crates (verdict, tcofold). They live in their own
+# workspace so their dependency trees (verdict -> modelfold -> guardfold -> ...) are resolved only
+# when someone builds these examples, never on a plain webfold build or test.
+[workspace]
+
+[package]
+name = "webfold-integrations"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[features]
+default = []
+tor = ["dep:arti-client", "dep:tor-rtcompat"]
+
+[dependencies]
+webfold = { path = "../.." }
+# This remains outside the default Webfold package graph and is activated only when the
+# integrations workspace is explicitly built with `--features tor`.
+arti-client = { version = "0.27", optional = true, features = ["tokio", "rustls"] }
+tor-rtcompat = { version = "0.27", optional = true }
+http = "1"
+tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "sync", "time"] }
+
+[dev-dependencies]
+# examples/verdict_escalation.rs — the real computer-use decision loop (verdict/VERDICT-QUICKSTART.md).
+verdict = { git = "https://github.com/Ptyktos/verdict", rev = "0317f35e171a791db3524d0d878ee484b280b9da" }
+# examples/cpu_facts.rs — real CPU spec extraction to replace tcofold's invented constants;
+# examples/watch_demo.rs, examples/ebay_au.rs — tcofold price ledger / listing extraction.
+tcofold = { git = "https://github.com/Ptyktos/ai-gateway", rev = "9c4c5cc13a72d11025198173f93279d21be8842f" }
+futures-lite = "2"

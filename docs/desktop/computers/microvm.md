@@ -8,7 +8,7 @@ gateway, noVNC and the takeover arbiter work unchanged.
 Labels used for every control, as in [README.md](README.md): **enforced+tested**, **enforced-untested**,
 **documented-only**.
 
-> **Guests boot under QEMU TCG only.** The kernel lab (`lab/`) boots guest kernels under QEMU TCG and runs
+> **Guests boot under QEMU TCG only.** The kernel lab (`deploy/lab/desktop/`) boots guest kernels under QEMU TCG and runs
 > the ladder, seccomp, compat, cgroup and in-guest suites. On kernel 5.15.0-198 all of them pass, including
 > the NIC refusal (the agent refuses, the guest powers itself off), the in-guest `hidepid` checks, clean
 > shutdown and an RFB key round trip. Kernels 5.4, 5.19, 6.2 and 6.8 through 6.17 were run before the last

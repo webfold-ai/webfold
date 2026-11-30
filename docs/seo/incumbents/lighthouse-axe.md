@@ -18,7 +18,7 @@ so no Lighthouse comparison number has ever seen them: a Lighthouse accessibilit
 nothing about them, in either direction. webfold's port (`src/lighthouse/axe/`) implements all
 **105**, and the ids, impacts and tags are committed at `src/lighthouse/axe/rule_ids.json`,
 generated from axe-core 4.14.0's own rule descriptors (`lib/rules/<file>.json` at the tag
-`v4.14.0`) by `scripts/axe_rule_list.py`.
+`v4.14.0`) by `tools/axe_rule_list.py`.
 
 The two sets are never the same number. "66 of 66" is the Lighthouse comparison; "105 of 105"
 is the port against axe-core. The 39 axe-only rules are listed at the end of this file.

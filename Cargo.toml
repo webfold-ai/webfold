@@ -124,42 +124,42 @@ residential-proxy = []
 # The OSINT faces (ip, phone, username probes, sites, calibrate) and the collection policy that gates them.
 # Formerly the separate `webfold-ee` crate; the doctrine in docs/ee/EE-SCOPE.md still governs them.
 osint = ["native"]
-# The embedded render/interaction engine (formerly the separate webfold-view crate): src/view/, benches in view-bench/.
+# The embedded render/interaction engine (formerly the separate webfold-view crate): src/view/, benches in tools/webfold-view/bench/.
 view = ["native"]
 
 [[bin]]
 name = "view_m0_footprint"
-path = "view-bench/m0_footprint.rs"
+path = "tools/webfold-view/bench/m0_footprint.rs"
 required-features = ["view"]
 
 [[bin]]
 name = "view_cdp_compat_matrix"
-path = "view-bench/cdp_compat_matrix.rs"
+path = "tools/webfold-view/bench/cdp_compat_matrix.rs"
 required-features = ["view"]
 
 [[bin]]
 name = "view_fixture_registry"
-path = "view-bench/fixture_registry.rs"
+path = "tools/webfold-view/bench/fixture_registry.rs"
 required-features = ["view"]
 
 [[bin]]
 name = "view_footprint_compare"
-path = "view-bench/footprint_compare.rs"
+path = "tools/webfold-view/bench/footprint_compare.rs"
 required-features = ["view"]
 
 [[bin]]
 name = "view_quality_parity"
-path = "view-bench/quality_parity.rs"
+path = "tools/webfold-view/bench/quality_parity.rs"
 required-features = ["view"]
 
 [[bin]]
 name = "view_provenance_record"
-path = "view-bench/provenance_record.rs"
+path = "tools/webfold-view/bench/provenance_record.rs"
 required-features = ["view"]
 
 [[bin]]
 name = "view_dom_parity"
-path = "view-bench/dom_parity.rs"
+path = "tools/webfold-view/bench/dom_parity.rs"
 required-features = ["view"]
 
 [[bin]]

@@ -12,22 +12,22 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-target="$repo_root/proof/WebfoldViewLayout.lean"
+target="$repo_root/tools/webfold-view/proof/WebfoldViewLayout.lean"
 
 if [[ ! -f "$target" ]]; then
   echo "FAIL: $target not found" >&2
   exit 1
 fi
 
-cd "$repo_root/proof"
+cd "$repo_root/tools/webfold-view/proof"
 
 if ! git diff --quiet -- WebfoldViewLayout.lean; then
-  echo "FAIL: proof/WebfoldViewLayout.lean has uncommitted changes; refusing to mutate" >&2
+  echo "FAIL: tools/webfold-view/proof/WebfoldViewLayout.lean has uncommitted changes; refusing to mutate" >&2
   exit 1
 fi
 
 axiom_grep() {
-  grep -nE '(^|[^a-zA-Z_])axiom([^a-zA-Z_]|$)' "$repo_root"/proof/*.lean
+  grep -nE '(^|[^a-zA-Z_])axiom([^a-zA-Z_]|$)' "$repo_root"/tools/webfold-view/proof/*.lean
 }
 
 echo "== BASELINE: lake build + 0-axiom grep gate (expect GREEN) =="

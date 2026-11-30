@@ -16,7 +16,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-FILE="bench/quality_parity.rs"
+FILE="tools/webfold-view/bench/quality_parity.rs"
 GATE=(cargo test --locked --bin quality_parity)
 PATTERN='\* \(chars as f64 / min_chars as f64\)'
 REPLACEMENT='* 1.0 /* mutated: ignore the char-floor ratio */'

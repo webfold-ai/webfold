@@ -16,7 +16,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-FILE="bench/cdp_compat_matrix.rs"
+FILE="tools/webfold-view/bench/cdp_compat_matrix.rs"
 GATE=(cargo test --locked --bin cdp_compat_matrix)
 NEEDLE='"FAIL" => Some(Self::Fail),'
 REPLACEMENT='"FAIL" => Some(Self::Pass),'

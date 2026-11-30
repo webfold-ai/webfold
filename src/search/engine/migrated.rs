@@ -125,7 +125,7 @@ pub struct Golden {
 
 /// Where the saved answers and the goldens live.
 pub fn fixture_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/search/engines")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/fixtures/search/engines")
 }
 
 /// The capture record of one engine.

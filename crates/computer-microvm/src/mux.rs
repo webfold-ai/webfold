@@ -3,7 +3,7 @@
 //! The production transport is `AF_VSOCK`: every role of the host-guest protocol opens its own
 //! connection (see [`crate::proto`]). Where there is no vsock device but there is a single
 //! character stream between host and guest (a virtio-serial port or a serial line, for instance
-//! a QEMU guest running under software emulation in the kernel lab, `lab/`), the same protocol
+//! a QEMU guest running under software emulation in the kernel lab, `deploy/lab/desktop/`), the same protocol
 //! runs over this multiplexer: [`Mux`] carries any number of independent connections, each
 //! appearing at both ends as an ordinary [`UnixStream`], so the agent and the host link are
 //! unchanged and nothing in the protocol or its authentication knows the difference.

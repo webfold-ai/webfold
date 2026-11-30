@@ -262,7 +262,7 @@ fn required_refuses_old_abis_with_a_typed_error_naming_the_missing_rights_and_le
     // SCRIPTED kernels ABI 1..5; the refusal path itself is real code. A scripted ABI above the real
     // kernel's is skipped: the trial restriction runs on the real kernel and rightly reports such a
     // policy as only partly enforced (`landlock_partial`), which is a different refusal. Found by
-    // running this file on a real ABI 4 kernel in the kernel lab (`lab/`).
+    // running this file on a real ABI 4 kernel in the kernel lab (`deploy/lab/desktop/`).
     let host = host_abi();
     for abi in 1..=5u32 {
         if abi > host {

@@ -481,7 +481,7 @@ mod tests {
         // `exchange.golden.warc` is `WarcWriter` output: a request record, then a 200
         // `application/http` response whose status lives in the HTTP status line.
         let records = webfold::warc::read_all(
-            &include_bytes!("../../fixtures/warc/exchange.golden.warc")[..],
+            &include_bytes!("../../examples/fixtures/warc/exchange.golden.warc")[..],
         )
         .unwrap();
         assert_eq!(records.len(), 2);

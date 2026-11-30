@@ -1,7 +1,7 @@
 # webfold CLI — copy-pasteable dev workflows
 
 Every command below is real: it was run against the binary built from this branch, against the
-fixtures checked into `fixtures/cli-examples/` (or, where noted, a live network target). Output is
+fixtures checked into `examples/fixtures/cli-examples/` (or, where noted, a live network target). Output is
 captured verbatim, trimmed only where marked `...`. For the full subcommand list, run
 `webfold --help` — that USAGE string (in `src/main.rs`) is the single source of truth this doc
 doesn't duplicate; each entry below is one worked example, not a reference.
@@ -28,7 +28,7 @@ JSON object on stdout, so this pipes straight into `jq` with nothing to filter o
 ## 2. Scrape a local file (no network)
 
 ```
-$ webfold scrape fixtures/cli-examples/article.html --json | jq -c '{bytes_markdown, blocks_content}'
+$ webfold scrape examples/fixtures/cli-examples/article.html --json | jq -c '{bytes_markdown, blocks_content}'
 ```
 ```json
 {"bytes_markdown":358,"blocks_content":3}
@@ -38,7 +38,7 @@ Covered by `tests/cli_ergonomics.rs::scrape_file_json_is_single_line_on_stdout`.
 ## 3. Convert raw HTML to markdown, no fetch (`md`)
 
 ```
-$ webfold md fixtures/cli-examples/article.html
+$ webfold md examples/fixtures/cli-examples/article.html
 ```
 ```
 [scrape] 618 bytes HTML → 3 blocks (3 content) → 358 bytes md · 0.6ms
@@ -55,11 +55,11 @@ Covered by `tests/cli_ergonomics.rs::md_reads_file_without_network`.
 
 ## 4. Crawl a directory of HTML files (chrome fold)
 
-`fixtures/cli-examples/site/` is a 2-page fixture (`index.html`, `about.html`) sharing an identical
+`examples/fixtures/cli-examples/site/` is a 2-page fixture (`index.html`, `about.html`) sharing an identical
 `<nav>`/`<footer>`.
 
 ```
-$ WEBFOLD_EMIT=1 webfold crawl fixtures/cli-examples/site
+$ WEBFOLD_EMIT=1 webfold crawl examples/fixtures/cli-examples/site
 ```
 ```
 ── crawl: 2 pages ──
@@ -112,11 +112,11 @@ a sitemap).
 
 ## 7. PDF → markdown
 
-`fixtures/cli-examples/doc.pdf` is a real PDF (rendered from `article.html` via `weasyprint`, not
+`examples/fixtures/cli-examples/doc.pdf` is a real PDF (rendered from `article.html` via `weasyprint`, not
 hand-crafted bytes).
 
 ```
-$ webfold pdf fixtures/cli-examples/doc.pdf
+$ webfold pdf examples/fixtures/cli-examples/doc.pdf
 ```
 ```
 <!-- page 1 -->
@@ -150,13 +150,13 @@ a call and print the control updates and, for a `GET` form, the URL a browser wo
 untouched controls included at their defaults. Nothing is submitted.
 
 ```
-$ webfold webmcp fixtures/cli-examples/webmcp.html
+$ webfold webmcp examples/fixtures/cli-examples/webmcp.html
 ```
 ```json
 {"tools":[{"description":"Search the catalogue","inputSchema":{"properties":{"q":{"description":"Search term","type":"string"},"sort":{"anyOf":[{"const":"price","title":"Price","type":"string"},{"const":"new","title":"Newest","type":"string"}],"enum":["price","new"],"type":"string"}},"required":["q"],"type":"object"},"name":"search_products"}]}
 ```
 ```
-$ webfold webmcp fixtures/cli-examples/webmcp.html --tool search_products --input '{"q":"red kettle"}'
+$ webfold webmcp examples/fixtures/cli-examples/webmcp.html --tool search_products --input '{"q":"red kettle"}'
 ```
 ```json
 {"action":"/search","fills":[{"control":"q","value":"red kettle"}],"method":"GET","submission_url":"/search?q=red+kettle&sort=price","tool":"search_products"}

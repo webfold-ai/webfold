@@ -40,7 +40,7 @@ deploy/k8s/
 ## Apply
 
 Image: the base references `webfold-flaresolverr:0.1.0`. Build and push the image from
-`docker/Dockerfile` first, then set the real registry in an overlay.
+`deploy/docker/Dockerfile` first, then set the real registry in an overlay.
 
 ```sh
 # Kustomize

@@ -881,7 +881,7 @@ mod tests {
     /// people-bearing fields dropped.
     #[test]
     fn parse_synthetic_fixture_round_trips() {
-        let body = include_str!("../../fixtures/au_l2/synthetic-oai-listrecords.xml");
+        let body = include_str!("../../examples/fixtures/au_l2/synthetic-oai-listrecords.xml");
         let parsed = parse_list_records_response(body).expect("fixture parses cleanly");
         assert_eq!(parsed.len(), 3, "fixture has 3 records");
         // Record 1 header.

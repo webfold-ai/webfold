@@ -5,7 +5,7 @@
 //! Unlike `landlock_ladder.rs`, nothing here is scripted (`FixedProbe`): every assertion compares the
 //! code's decision with the plan the same code computes for the kernel it actually found, and with
 //! what a workload observes. That makes the file meaningful on any kernel, and the kernel lab
-//! (`lab/`, `docs/desktop/computers/lab.md`) boots kernels of different generations under QEMU software
+//! (`deploy/lab/desktop/`, `docs/desktop/computers/lab.md`) boots kernels of different generations under QEMU software
 //! emulation and runs it, and the other hardening test files, in each.
 //!
 //! * `FACT key=value` lines on stdout are the machine-readable record the lab collects.

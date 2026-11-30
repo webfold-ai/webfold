@@ -192,7 +192,7 @@ fn dc_mapper_drops_creator_and_contributor_negative_control() {
 }
 
 /// Stage 2 negative control #2: the synthetic OAI-PMH fixture
-/// (fixtures/au_l2/synthetic-oai-listrecords.xml) is the most
+/// (examples/fixtures/au_l2/synthetic-oai-listrecords.xml) is the most
 /// important end-to-end test. The fixture's first record has a
 /// `dc:creator`, a `dc:creator.personalName`, a
 /// `dc:creator.affiliation`. The mapper MUST drop all three. If
@@ -200,7 +200,7 @@ fn dc_mapper_drops_creator_and_contributor_negative_control() {
 /// produced `DcSet` will see it and this test will fail.
 #[test]
 fn synthetic_oai_pmh_fixture_round_trips_with_drops() {
-    let body = include_str!("../fixtures/au_l2/synthetic-oai-listrecords.xml");
+    let body = include_str!("../examples/fixtures/au_l2/synthetic-oai-listrecords.xml");
     // The parser turns the synthetic ListRecords XML into a
     // Vec<ParsedRecord>; the mapper is then run via
     // `into_oai_record` to produce the runtime `OaiRecord`.

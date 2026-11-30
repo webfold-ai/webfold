@@ -23,7 +23,7 @@ in for it. transport's CI works and is green.
 - **Lighthouse rebuild** (`src/lighthouse/`): artifacts gathered from the collectors, a port of the
   Lantern simulator, 66 axe rules, 162 audits, category scoring, a Lighthouse-shaped JSON result, and
   multi-page runs. Command: `webfold lighthouse <url> [--site ...]`.
-- **Coverage table.** `python3 scripts/seo_coverage.py --require-full` maps 1158 of 1158 incumbent
+- **Coverage table.** `python3 tools/seo_coverage.py --require-full` maps 1158 of 1158 incumbent
   entries (SEOmator, squirrelscan, RustySEO, seosmith, Lighthouse, ansvisor, oneglanse, canonry) to a
   rule that the source emits or an audit that is registered. This says a rule exists. It does not say
   the rule is right; the benchmarks below are the evidence for that.
@@ -112,7 +112,7 @@ mobile, against Google Lighthouse 13.6.0 with Chromium):
    read them by hand. To recheck everything:
    ```sh
    WEBFOLD_SEO_CATALOGUE_DUMP=/tmp/seo-codes.tsv cargo test --lib -p webfold
-   python3 scripts/seo_catalogue.py /tmp/seo-codes.tsv            # exit 1 when a row is wrong
+   python3 tools/seo_catalogue.py /tmp/seo-codes.tsv            # exit 1 when a row is wrong
    cargo run --bin webfold -- seo-rules --format md > docs/seo/RULES.md
    ```
 8. **A fair browser row in the SEO benchmark.** Add SEOmator with `--render` as a fourth tool so the
@@ -143,7 +143,7 @@ mobile, against Google Lighthouse 13.6.0 with Chromium):
 ```sh
 cargo check --lib --bins -p webfold
 cargo test -p webfold --lib --bins --no-fail-fast      # 3612 library tests pass at 9212dd7
-python3 scripts/seo_coverage.py --require-full          # exit 0
+python3 tools/seo_coverage.py --require-full          # exit 0
 python3 -m unittest test_bench                          # in each benchmark directory
 ```
 

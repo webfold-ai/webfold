@@ -72,16 +72,16 @@ Zero in-source tests (verified in the counted list): src/main.rs, src/cdp/pw/* (
 Bin-level: `webfold` (src/bin/bench.rs; Firecrawl scrape-content-dataset-v1 batch benchmark, needs external CSV), `dev-search-bench` (src/bin/dev_search_bench.rs + bench/dev-search-bench/fixtures/gearhaven/*.html, offline search/map bench scored against gold.json; generator bench/scripts/gen_dev_search_bench_fixtures.py), `webfold-registry-bench` (src/bin/registry_bench.rs, R-1 egress ledger; only datacenter class runnable from sandbox).
 
 ---
-## C. bench/ , bench/benches/ , view-bench/ , view-proof/ , proof/ , paper/ , compat/
+## C. bench/ , bench/benches/ , tools/webfold-view/bench/ , tools/webfold-view/proof/ , proof/ , paper/ , compat/
 ### bench/
 - bench/dev-search-bench/fixtures/gearhaven (index, about, backpacks, boots, sleeping-bags, tents .html, sitemap.xml) - Is: committed offline fixtures only; the runner lives in src/bin/dev_search_bench.rs; gates tools/webfold/dev_search_bench_check.sh and dev_search_bench_mutants.sh. Shows: quality/latency/RSS for `search` and `map` primitives on one small synthetic site. Not covered: scrape/crawl/extract (belongs to external bench), real-web search engines.
 - bench/benches/: **does not exist**.
-### view-bench/ (feature `view`, 7 [[bin]] in Cargo.toml: view_m0_footprint, view_cdp_compat_matrix, view_fixture_registry, view_footprint_compare, view_quality_parity, view_provenance_record, view_dom_parity)
+### tools/webfold-view/bench/ (feature `view`, 7 [[bin]] in Cargo.toml: view_m0_footprint, view_cdp_compat_matrix, view_fixture_registry, view_footprint_compare, view_quality_parity, view_provenance_record, view_dom_parity)
 - m0_footprint.rs - cold-start + RSS (VmRSS delta ~4.8 MB, 17.6-30.6 ms per README) of the L3->L4 path over a ~4000-paragraph generated HTML; Linux-only; no baseline.
 - cdp_compat_matrix.rs - 27 CDP methods graded supported(4)/partial(10)/unsupported(13) from source reading; README states evidence grade is `anchor` (source reading), NOT measured; not a CDP parity claim. testdata/cdp-conformance.sample.json.
 - fixture_registry.rs (+ fixtures/registry.json, registry.sha256, html/, document/, web/, fixtures/README.md), quality_parity.rs (string-presence quality over registry), dom_parity.rs (landmark parity), footprint_compare.rs (vs a Chromium-class binary; needs one installed), provenance_record.rs (per-run provenance JSON).
 - Mutation controls: tools/webfold-view/mutants/*.sh (cdp_compat_matrix_unsupported_marked_supported, dom_parity_empty_pass, footprint_compare_self_baseline, m0_1..m0_5, m1_1 lakefile, etc.), tools/webfold-view/{check.sh,controls.sh,traceability_check.sh}.
-### view-proof/ (Lean 4, for webfold-view)
+### tools/webfold-view/proof/ (Lean 4, for webfold-view)
 WebfoldViewArena/Dom/Layout/LayoutMath/LayoutProofs/TokenizerMath/TokenizerProofs.lean, extract_layout.rs, extract_tokenizer.rs, regen.sh, TRACEABILITY.md (theorem -> SPEC § -> Rust file; row count enforced by traceability_check.sh). Shows: bounded tokenizer stack depth (D<=64), containment, layout arithmetic. Not run here. In-source mirror: src/view/*.rs (40 tests).
 ### proof/ (Lean 4 + Aeneas/Charon)
 AcquisitionAudit/Math/Proofs/StateMath, Constructive, MoliSpec/MoliProofs (HeldCdp kernels used by src/cdp/held.rs), ScanAlgebra/ScanMath/ScanProofs, WebExtractionFlow, WebfoldMath/WebfoldProofs; extract_*.rs (compiled into src), regen*.sh, audit.py, controls.py (mutation controls), verification.json (receipt), README.md, SCAN-PROOF-STATUS.md. Shows: constructive (no Classical.choice/propext) kernels of extraction freq-add/chrome-threshold, acquisition budget, scan algebra. `bench/docs/ADVERSARIAL-REVIEW.md`: 105 Lean decls selected; nine formal/source controls. Not covered: claims are about extracted kernels, not whole pipeline.
@@ -149,6 +149,6 @@ webfold.md (836 lines, working manuscript 2026-10-01; formal results, conversion
 | PDF / documents / OCR / EPUB / sandbox | cli_ergonomics (pdf fixture), document_*_review, src/pdf_out (12), cli/pdf_objstm (6), pdfcn (7), sandbox (4), proof | OCR (Tesseract fallback, src/cli/document.rs) has no test (grep of bench/tests/ for ocr: none); EPUB walk only documented (bench/docs/EPUB-WALK.md); no test grep'd for epub |
 | Sinks (jsonl/parquet/iceberg) | sink_cli, cli_ergonomics (parquet), src/sink (11), w1_sink_controls.sh | iceberg e2e unclear |
 | Browser extension | none found | no extension code located in src; unclear |
-| Formal proofs | proof/, view-proof/, tools/*controls | not executed in this survey; Lean toolchain needed |
-| webfold-view (alt engine) | view-bench/* (7 bins), src/view (40), tools/webfold-view | CDP matrix is source-graded not measured; no Chromium baseline in repo |
+| Formal proofs | proof/, tools/webfold-view/proof/, tools/*controls | not executed in this survey; Lean toolchain needed |
+| webfold-view (alt engine) | tools/webfold-view/bench/* (7 bins), src/view (40), tools/webfold-view | CDP matrix is source-graded not measured; no Chromium baseline in repo |
 | Performance vs peers | bench/docs/PERFORMANCE.md contract, README/benchmarks manifest (benchmarks/ absent), examples/content_demo_bench, seedbench | raw h2h data is in external repo; none runnable from this checkout |

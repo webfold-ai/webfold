@@ -1,6 +1,6 @@
 //! Determinism of the webfold renderer (work item 3): identical input gives byte-identical
 //! PNGs in-process, across threads, and against golden SHA-256 hashes committed in
-//! `fixtures/render/golden.txt`; the font policy keeps host fonts out; and the paint-path
+//! `examples/fixtures/render/golden.txt`; the font policy keeps host fonts out; and the paint-path
 //! sources contain nothing that could make the output host- or time-dependent.
 //!
 //! Claim scope: *stable webfold-rendered regression*. The goldens were produced on x86_64
@@ -20,7 +20,7 @@ struct Case {
 }
 
 fn root() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/render")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/fixtures/render")
 }
 
 fn cases() -> Vec<Case> {
@@ -133,7 +133,7 @@ fn golden_hashes_match() {
         assert_eq!(
             &sha256_hex(&s.bytes),
             want_hash,
-            "golden hash of {} changed; if intended run `cargo run --example render_golden > fixtures/render/golden.txt`",
+            "golden hash of {} changed; if intended run `cargo run --example render_golden > examples/fixtures/render/golden.txt`",
             c.name
         );
     }

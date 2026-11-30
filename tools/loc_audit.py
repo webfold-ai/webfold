@@ -37,7 +37,7 @@ def main():
         if not member.isfile():
             continue
         path = member.name
-        if path.endswith("Cargo.toml") and not path.startswith(("tests/", "fixtures/", "benchmarks/")):
+        if path.endswith("Cargo.toml") and not path.startswith(("tests/", "examples/fixtures/", "benchmarks/")):
             manifests.append(path)
         data = tar.extractfile(member).read().decode("utf-8", "replace")
         if path.endswith(".lean"):

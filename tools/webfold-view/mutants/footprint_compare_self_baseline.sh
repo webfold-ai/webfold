@@ -18,7 +18,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-FILE="bench/footprint_compare.rs"
+FILE="tools/webfold-view/bench/footprint_compare.rs"
 GATE=(cargo run --release --bin footprint_compare)
 
 if ! git ls-files --error-unmatch -- "$FILE" >/dev/null 2>&1; then

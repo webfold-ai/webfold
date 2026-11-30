@@ -1,5 +1,5 @@
 //! Incumbent rule ids this family covers, each paired with the finding code that checks the same
-//! thing. Read by `seo_rules::coverage` and `scripts/seo_coverage.py`.
+//! thing. Read by `seo_rules::coverage` and `tools/seo_coverage.py`.
 
 /// Pairs of (incumbent rule id, our finding code) this family covers.
 pub const COVERAGE: &[(&str, &str)] = &[

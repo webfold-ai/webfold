@@ -5171,7 +5171,7 @@
       "impact": "wait_for_selector borrows Engine immutably and sleeps; it never pumps runtime. goto runs scripts with evaluate_once and does not pump. Synchronous evaluate owns a short-lived Tokio runtime, so pending timer tasks are cancelled when it returns.",
       "counterexample": "Navigation script sets 20ms timer creating #ready; workflow wait_for_selector #ready.",
       "closure_gate": "Fixture must create element asynchronously during wait; same test with runtime pumping disabled fails.",
-      "evidence_grade": "static: the recorded digest is src/workflow.rs at d83367ca (8f53e977, 'Close workflow and full-suite verification gaps'); the current digest 077527b9 is the same path at 391c3e29 ('Pin calamine-apeiron; document where each kind of content lives'). `git diff 8f53e977 391c3e29 -- src/workflow.rs` is one hunk, the test fixture include at :403 changing from benchmarks/competitive/firecrawl_maxun/fixtures/t3_dynamic.html to fixtures/firecrawl_maxun_t3_dynamic.html inside `mod tests`, so the cited line is unmoved. Reading the current source, wait_for_selector at :251-256 takes `engine: &Engine` immutably and its poll loop at :259-270 sleeps with `thread::sleep` at :269; `rg -n \"pump|timer_rotors|set_timeout\" src/workflow.rs` returns no line, so no wait path pumps the runtime. The other two clauses stand in src/engine.rs: goto_async runs scripts through evaluate_once only at :167-169 with no pump, the pumping wrapper is evaluate_async at :223-228, and set_timeout spawns the timer task with `tokio::spawn` at :1589 onto the current runtime, which the short-lived current-thread runtime built by Engine::goto at :100-106 drops on return. The clause stands by reading. The asynchronous-creation fixture was not executed and no cargo was run.",
+      "evidence_grade": "static: the recorded digest is src/workflow.rs at d83367ca (8f53e977, 'Close workflow and full-suite verification gaps'); the current digest 077527b9 is the same path at 391c3e29 ('Pin calamine-apeiron; document where each kind of content lives'). `git diff 8f53e977 391c3e29 -- src/workflow.rs` is one hunk, the test fixture include at :403 changing from benchmarks/competitive/firecrawl_maxun/fixtures/t3_dynamic.html to examples/fixtures/firecrawl_maxun_t3_dynamic.html inside `mod tests`, so the cited line is unmoved. Reading the current source, wait_for_selector at :251-256 takes `engine: &Engine` immutably and its poll loop at :259-270 sleeps with `thread::sleep` at :269; `rg -n \"pump|timer_rotors|set_timeout\" src/workflow.rs` returns no line, so no wait path pumps the runtime. The other two clauses stand in src/engine.rs: goto_async runs scripts through evaluate_once only at :167-169 with no pump, the pumping wrapper is evaluate_async at :223-228, and set_timeout spawns the timer task with `tokio::spawn` at :1589 onto the current runtime, which the short-lived current-thread runtime built by Engine::goto at :100-106 drops on return. The clause stands by reading. The asynchronous-creation fixture was not executed and no cargo was run.",
       "source_receipt": "benchmarks/review/runtime-audit.json",
       "source_receipt_sha256": "587ba7e684350f7afc1677c508097cbb20e47abb63314844e026336b3e8ad914",
       "source_id": "RT-20",
@@ -6188,7 +6188,7 @@
       "priority": "P2",
       "status": "open_static",
       "title": "Registration detection accepts a failure diagnostic containing the server name after masking the command status. Missing-registration text can pass the registration check",
-      "path": "scripts/mcp-health-check.sh",
+      "path": "tools/mcp-health-check.sh",
       "line": 62,
       "caller": "",
       "impact": "Registration detection accepts a failure diagnostic containing the server name after masking the command status. Missing-registration text can pass the registration check.",
@@ -6230,7 +6230,7 @@
       "priority": "P2",
       "status": "open_static",
       "title": "select checks initial pipe readability, but blocking text readline can exceed the request deadline on a partial line. Undrained stderr can fill and block the child. MCP isError and envelope/schema checks are incomplete",
-      "path": "scripts/mcp-smoke.py",
+      "path": "tools/mcp-smoke.py",
       "line": 93,
       "caller": "",
       "impact": "select checks initial pipe readability, but blocking text readline can exceed the request deadline on a partial line. Undrained stderr can fill and block the child. MCP isError and envelope/schema checks are incomplete.",
@@ -6251,7 +6251,7 @@
       "priority": "P2",
       "status": "open_static",
       "title": "A caller-supplied existing index path is unlinked before checks; the default path is disposable but the override has no disposable-path guard. Fetch assertion also admits status 0 with empty Markdown",
-      "path": "scripts/mcp-smoke.py",
+      "path": "tools/mcp-smoke.py",
       "line": 162,
       "caller": "",
       "impact": "A caller-supplied existing index path is unlinked before checks; the default path is disposable but the override has no disposable-path guard. Fetch assertion also admits status 0 with empty Markdown.",
@@ -6588,7 +6588,7 @@
       "priority": "P3",
       "status": "open_static",
       "title": "Scanner timing uses one rounded sample per mutable fetched repository with no revision/hash pin and no binary identity in output. Classification labels are printed without a gold oracle",
-      "path": "scripts/bench_scanner.sh",
+      "path": "tools/bench_scanner.sh",
       "line": 37,
       "caller": "",
       "impact": "Scanner timing uses one rounded sample per mutable fetched repository with no revision/hash pin and no binary identity in output. Classification labels are printed without a gold oracle.",
@@ -6612,7 +6612,7 @@
         },
         "disposition": "all four clauses hold at the digest this row already records; status preserved as open_static; current_source_sha256 re-verified unchanged and source_hash_matches left true; line unchanged at 37",
         "not_run": "The script was not executed: no repository was fetched, no scanner binary was built or run, and neither .bench-cache nor .bench-out was read.",
-        "boundary": "Covers the timing, identity and label handling of scripts/bench_scanner.sh. Does not cover the scanner's classification logic under src/scanner/ nor the pack definitions under packs/."
+        "boundary": "Covers the timing, identity and label handling of tools/bench_scanner.sh. Does not cover the scanner's classification logic under src/scanner/ nor the pack definitions under packs/."
       }
     },
     {

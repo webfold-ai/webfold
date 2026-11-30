@@ -6,9 +6,9 @@
     "repository": "https://github.com/dequelabs/axe-core",
     "rule_descriptors": "lib/rules/<file>.json",
     "lighthouse": "Lighthouse 13.6.0 depends on axe-core 4.14.0",
-    "generated_by": "scripts/axe_rule_list.py",
+    "generated_by": "tools/axe_rule_list.py",
     "order": "the order axe's build enumerates lib/rules: the descriptor files by file name",
-    "note": "Generated file. Do not edit by hand: run scripts/axe_rule_list.py <axe-core checkout>."
+    "note": "Generated file. Do not edit by hand: run tools/axe_rule_list.py <axe-core checkout>."
   },
   "count": 105,
   "rules": [

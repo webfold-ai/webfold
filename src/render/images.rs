@@ -604,7 +604,7 @@ mod tests {
 
     macro_rules! fx {
         ($n:literal) => {
-            include_bytes!(concat!("../../fixtures/render/img/", $n))
+            include_bytes!(concat!("../../examples/fixtures/render/img/", $n))
         };
     }
 
@@ -642,22 +642,22 @@ mod tests {
         expect(
             "palette.webp",
             fx!("palette.webp"),
-            include_str!("../../fixtures/render/img/palette.webp.sha256"),
+            include_str!("../../examples/fixtures/render/img/palette.webp.sha256"),
         );
         expect(
             "gradient.webp",
             fx!("gradient.webp"),
-            include_str!("../../fixtures/render/img/gradient.webp.sha256"),
+            include_str!("../../examples/fixtures/render/img/gradient.webp.sha256"),
         );
         expect(
             "noise.webp",
             fx!("noise.webp"),
-            include_str!("../../fixtures/render/img/noise.webp.sha256"),
+            include_str!("../../examples/fixtures/render/img/noise.webp.sha256"),
         );
         expect(
             "gradient-q0.webp",
             fx!("gradient-q0.webp"),
-            include_str!("../../fixtures/render/img/gradient-q0.webp.sha256"),
+            include_str!("../../examples/fixtures/render/img/gradient-q0.webp.sha256"),
         );
     }
 
@@ -666,17 +666,17 @@ mod tests {
         expect(
             "palette.gif",
             fx!("palette.gif"),
-            include_str!("../../fixtures/render/img/palette.gif.sha256"),
+            include_str!("../../examples/fixtures/render/img/palette.gif.sha256"),
         );
         expect(
             "alpha.gif",
             fx!("alpha.gif"),
-            include_str!("../../fixtures/render/img/alpha.gif.sha256"),
+            include_str!("../../examples/fixtures/render/img/alpha.gif.sha256"),
         );
         expect(
             "interlaced.gif",
             fx!("interlaced.gif"),
-            include_str!("../../fixtures/render/img/interlaced.gif.sha256"),
+            include_str!("../../examples/fixtures/render/img/interlaced.gif.sha256"),
         );
         let Decoded::Raster(b) = decode(fx!("alpha.gif")).unwrap() else {
             panic!()
@@ -691,7 +691,7 @@ mod tests {
     fn a_corrupted_fixture_no_longer_matches_its_hash() {
         // Mutation control for the two tests above: flipping one payload bit must change the
         // decoded pixels (or fail), proving the hash comparison can go red.
-        let want = include_str!("../../fixtures/render/img/gradient.webp.sha256");
+        let want = include_str!("../../examples/fixtures/render/img/gradient.webp.sha256");
         let mut bad = fx!("gradient.webp").to_vec();
         let mid = bad.len() / 2;
         bad[mid] ^= 0x10;
@@ -706,7 +706,7 @@ mod tests {
 
     #[test]
     fn lossy_and_animated_webp_are_typed_unsupported() {
-        let lossy = include_bytes!("../../fixtures/render/img/lossy.webp");
+        let lossy = include_bytes!("../../examples/fixtures/render/img/lossy.webp");
         assert!(matches!(
             decode(lossy),
             Err(ImageError::UnsupportedFormat(m)) if m.contains("lossy")
