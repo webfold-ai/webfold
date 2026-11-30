@@ -543,3 +543,24 @@ bench/ is STAY entirely (section 5). Every non-code file in these three areas is
 * webfold-marketing had three links to `../../webfold/docs/SUPER-STACK-INVENTORY-2026-10-11.md` (a sibling checkout path); marketing#46 repoints them to the copy. Marketing prose also cites `ENGINEERING-JOURNEY.md`, `CHROMIUM-HEADLESS-GAP.md` and `webfold-dag/reports/...` by bare name; those now name files in webfold-research.
 * Merge chain: research#71 -> #72 -> #73 are stacked (shared README). Only the webfold removal #255 (B2b) is held by D3; the adds can merge on their own.
 * `webfold-research/research/webfold-dag` copies contain `Ptyktos` (10 files); no `sangdb`. Listed in the README there.
+
+## 12. Owner decisions applied (2026-11-30, second pass)
+
+State change first: webfold#251, #252, #253, #255 and #256 were merged to webfold main while their target PRs (webfold-research#70-73, webfold-marketing#46) are still open. Until those merge, the moved files exist only in webfold history and in the target PR branches.
+
+| Decision | Applied in | Result |
+|---|---|---|
+| D1 ledger | webfold#258 | `docs/REPAIR-LEDGER-RELOCATED.json` sidecar plus `check_repair_ledger.py` change; frozen ledger untouched. Gate stays red exactly where main was red (CORE-01); not made green, which would need rewriting frozen digests |
+| #251 ADVERSARIAL-REVIEW.md | webfold#258 | its post-#251 bytes are pinned in the sidecar (`edited_sources`) |
+| D2 | none | dag/planning, engine-gaps stay |
+| D3 | webfold#262 | four path strings in the manifest repointed; digests untouched |
+| D4 | webfold#261, marketing#46 | HARMONIZATION doc moved (comment in `src/cli/report.rs` fixed). SEARCH-ROADMAP stays: `tests/search_platform.rs` reads it, not a one-line change |
+| D5 | webfold#263, marketing#47 | nine `seo/incumbents/*.md` moved; `*.txt`/`*.tsv` stay (generator inputs); four src comments fixed |
+| D6 | webfold#261, marketing#46 | `INVESTOR_TECHNICAL_PRIMER.md` moved; `PERFORMANCE.md` stays (user-facing, README link) |
+| D7 | none | desktop/view/ee stay |
+| D8 | webfold-website#22 | three references repointed; COPY-SOURCES.md cites only files that stay |
+| D9 | webfold#259 | MAINTAINERS.md and the PR template no longer cite the deleted AGENTS.md/ARCHITECTURE.md |
+| D10 | webfold-research#71-73 | placed under `research/webfold-dag/` and `research/webfold-engine/` |
+| D11 | webfold#260, research#73 | SPEC restored in webfold (it had been removed by #256); dropped from the research PR |
+| D12 | n/a | accepted |
+| Still held | | `docs/bench-results/capture_bench.json`, root `RESULTS.md`: README.md links them and README is a ledger source whose edit would need an `edited_sources` row; left in place |
