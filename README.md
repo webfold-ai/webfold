@@ -1,5 +1,7 @@
 # webfold
 
+![webfold: search, crawl and convert the web](assets/webfold-banner.png)
+
 Webfold is a Rust library, command-line tool, MCP server and HTTP API that searches the web, sites, folders and documents, and turns web pages into Markdown.
 
 ## Status
