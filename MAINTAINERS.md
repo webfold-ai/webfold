@@ -26,7 +26,7 @@ Before merging any non-trivial change, verify that every row of the **Five-Pilla
 
 The review checklist verifies:
 1. **Primary Artifact Grounding:** Real implementation on active build/run paths; no disconnected code or mocks.
-2. **Non-Vacuous Contracts & Complexity Bounds:** Required spatial and temporal bounds to establish ($\mathcal{O}(N)$ lexer, $\mathcal{O}(D)$ stack, $\mathcal{O}(1)$ coordinate hash, $\mathcal{O}(1)$ monoid lookup, $\mathcal{O}(1)$ 64KB arena reduction) per `docs/SPEC-ALGEBRAIC-EXTRACTION.md`.
+2. **Non-Vacuous Contracts & Complexity Bounds:** Required spatial and temporal bounds to establish ($\mathcal{O}(N)$ lexer, $\mathcal{O}(D)$ stack, $\mathcal{O}(1)$ coordinate hash, $\mathcal{O}(1)$ monoid lookup, $\mathcal{O}(1)$ 64KB arena reduction) per https://github.com/webfold-ai/webfold-research/blob/main/research/webfold-engine/SPEC-ALGEBRAIC-EXTRACTION.md.
 3. **Formal Verification via Aeneas / Lean 4:** Run `proof/regen.sh --check` and `python3 proof/audit.py`; a successful `lake build` alone does not establish zero axioms. Preserve the model/runtime boundary in `proof/README.md`.
 4. **Falsifiable Verification Gates & Negative Controls:** Positive tests pass nominal and edge cases; negative mutation controls turn RED on injected faults and restore GREEN.
 5. **Clean System Pass & Perimeter Bounds:** Zero clippy warnings with `-D warnings`, zero format diffs, all workspace tests pass, and structural bounds ($\le 1,500$ lines/file, $\le 12$ files/dir) hold against `exempt.txt`.
