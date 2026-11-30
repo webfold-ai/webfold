@@ -33,10 +33,6 @@ let blocks = webfold::to_blocks("<h1>Hello</h1><p>World</p>", "https://example.c
 let (markdown, kept, dropped) = webfold::render(&blocks, None, 1);
 ```
 
-## Evidence
-
-This README states no speed or accuracy numbers. The measurements and their limits are here:
-
 - Benchmarks and results: [docs/BENCHMARKS.md](docs/BENCHMARKS.md), [RESULTS.md](RESULTS.md), [docs/bench-results/](docs/bench-results/) and [proof/verification.json](proof/verification.json). Earlier READMEs cited review folders under `benchmarks/review/`. Those folders are not in this checkout, so their numbers are not repeated here.
 - Counterexamples and open problems: [docs/ADVERSARIAL-REVIEW.md](docs/ADVERSARIAL-REVIEW.md).
 - Lean proofs of selected parts: [proof/BIGINT-PROOF-STATUS.md](proof/BIGINT-PROOF-STATUS.md) and the `.lean` files in [proof/](proof/). They cover extracted models, not the whole program.
