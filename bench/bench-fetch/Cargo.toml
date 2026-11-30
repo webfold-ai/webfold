@@ -1,0 +1,15 @@
+[package]
+name = "bench-fetch"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license.workspace = true
+description = "Fetch, verify and list the third-party benchmark data and tools pinned in bench/SOURCES.toml. Nothing here runs at test time unless asked."
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+sha2 = "0.10"
+ureq = { version = "2", default-features = false, features = ["tls"] }
+flate2 = "1"
+tar = "0.4"
