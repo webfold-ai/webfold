@@ -1,6 +1,6 @@
 //! Everything gathered for one page. This file owns `Artifacts` and `gather`.
 //!
-//! The names follow Lighthouse's artifacts (`docs/seo/incumbents/lighthouse-engine.md`,
+//! The names follow Lighthouse's artifacts (`webfold-marketing docs/competitors/seo-incumbents/lighthouse-engine.md`,
 //! "Artifacts") so an audit ported from Lighthouse reads the same data. The values come from
 //! webfold: `gather` is a pure function of the site audit's inputs for one page (the crawled page,
 //! and the facts of every `seo_probe` collector). It opens no socket; a fact a collector does not

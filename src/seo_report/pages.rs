@@ -1,5 +1,5 @@
 //! The per-page data table: one row per crawled page, with the fields RustySEO records per page
-//! (the reference list is `docs/seo/incumbents/rustyseo-features.md`) and the page's score.
+//! (the reference list is `webfold-marketing docs/competitors/seo-incumbents/rustyseo-features.md`) and the page's score.
 //!
 //! Every value is read from facts the audit already collected. Nothing is fetched here. Facts
 //! that need a probe the audit did not run (for example `render: false` leaves the layout and

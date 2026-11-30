@@ -123,7 +123,7 @@ compute the fact, that it says `Incomplete` with a reason instead of passing.
 | **P2** | the four name rules | `src/lighthouse/axe/names.rs`, `src/lighthouse/axe/names/**` | MiniMax-M2.7 |
 | **P3** | the 23 structure rules | `src/lighthouse/axe/structure.rs`, `src/lighthouse/axe/structure/**` | MiniMax-M3 |
 | **P4** | the nine visual rules | `src/lighthouse/axe/visual.rs`, `src/lighthouse/axe/visual/**` | MiniMax-M2.7 |
-| **P5** | the rule-count test and the coverage table | `src/lighthouse/axe/mod.rs`, `tools/seo_coverage.py`, `docs/seo/incumbents/lighthouse-axe.md` | MiniMax-M2.7 |
+| **P5** | the rule-count test and the coverage table | `src/lighthouse/axe/mod.rs`, `tools/seo_coverage.py`, `webfold-marketing docs/competitors/seo-incumbents/lighthouse-axe.md` | MiniMax-M2.7 |
 | **P6** | the axe-core rule-by-rule bench | `webfold-bench` (a new `axe-bench/`), `scripts/` | MiniMax-M3 |
 
 Order: **P0 → (P1, P2, P4 in parallel) → P3 → P5 → P6**. P3 is last of the rule groups because it
@@ -364,7 +364,7 @@ list** (the same 105 ids the bench uses) and asserts the port implements every o
 
 `tools/seo_coverage.py --require-full` maps 1,158 incumbent entries to "a rule webfold emits or an
 audit webfold registers". For axe that is **Lighthouse's 66**. It says nothing about axe's other
-39, and the document `docs/seo/incumbents/lighthouse-axe.md` does not separate the two sets.
+39, and the document `webfold-marketing docs/competitors/seo-incumbents/lighthouse-axe.md` does not separate the two sets.
 
 **How**: the doc states two sets — *the rules Lighthouse audits* (66) and *the rules axe ships*
 (105) — and the script checks both. The coverage table's claim becomes: "every axe rule is

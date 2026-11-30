@@ -1,7 +1,7 @@
 //! Lighthouse-compatible page audits on webfold's own engine: no Chrome and no Node.
 //!
 //! The audit ids, categories, weights, score modes and scoring functions follow Google Lighthouse
-//! 13.6.0 as catalogued in `docs/seo/incumbents/lighthouse.tsv` and `lighthouse-engine.md`. What
+//! 13.6.0 as catalogued in `docs/seo/incumbents/lighthouse.tsv` and `lighthouse-engine.md` (the latter in webfold-marketing, `docs/competitors/seo-incumbents/`). What
 //! differs is where the inputs come from: Lighthouse gathers artifacts from Chrome over the
 //! DevTools protocol; here [`artifacts::gather`] builds them from webfold's fetch backend, script
 //! runtime, layout engine and WCAG rule engine. Simulated metrics come from [`lantern`], a port of
