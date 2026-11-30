@@ -109,7 +109,7 @@ def verify(source: str) -> None:
 
 MONITOR_PAGE_SIZE = os.sysconf("SC_PAGE_SIZE")
 MONITOR_SOURCE_ENV = "WEBFOLD_MONITOR_SOURCE"
-DEFAULT_MONITOR_SOURCE = "benchmarks/competitive/robustness/load/monitor_process_tree.py"
+DEFAULT_MONITOR_SOURCE = "bench/webfold/benchmarks/competitive/robustness/load/monitor_process_tree.py"
 SPACELESS_TREE = ((1, "webfold-monitor", 0, 1108), (2, "webfold-child", 1, 300),
                   (3, "webfold-target", 2, 92))
 SPACED_TREE = ((1, "webfold-monitor", 0, 1108), (2, "webfold-child", 1, 300),
@@ -255,7 +255,7 @@ def resolve_monitor_source(repository: Path, flag: Path | None) -> tuple[Path, s
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     repository = Path(__file__).resolve().parents[2]
-    historical_source = repository / "benchmarks/competitive/openserp/scripts/run_perf.sh"
+    historical_source = repository / "bench/webfold/benchmarks/competitive/openserp/scripts/run_perf.sh"
     parser.add_argument("--source", type=Path, default=historical_source)
     parser.add_argument("--monitor-source", type=Path, default=None,
                         help=f"monitor under test; defaults to ${MONITOR_SOURCE_ENV} when set, "
