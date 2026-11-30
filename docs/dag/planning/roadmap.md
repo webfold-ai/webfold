@@ -2,8 +2,8 @@
 
 > Owner: Platform team. Operately task:
 > benchmarking-HQ9NZzegA79l50n3PaFzuH. Date: 2026-10-10. Pairs
-> with `docs/dag/reports/quality-roadmap.md` (the recall-gap
-> roadmap) and `docs/dag/reports/integration-end-to-end.md`
+> with `https://github.com/webfold-ai/webfold-research/blob/main/research/webfold-dag/reports/quality-roadmap.md` (the recall-gap
+> roadmap) and `https://github.com/webfold-ai/webfold-research/blob/main/research/webfold-dag/reports/integration-end-to-end.md`
 > (the platform surface).
 
 ## 1. What's done

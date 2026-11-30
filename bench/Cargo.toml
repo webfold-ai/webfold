@@ -10,6 +10,7 @@ members = [
     "scrapling-h2h",
     "xerj-h2h",
     "tests/harness/*",
+    "bench-fetch",
 ]
 
 [workspace.package]

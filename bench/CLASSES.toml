@@ -1,0 +1,178 @@
+# bench-fetch inventory rules. First matching rule wins; a file that matches no rule fails the inventory.
+#  a  third-party data/tool with a public original: replaced by a pin in SOURCES.toml (removed from the tree)
+#  b  built binary rebuilt from tracked source: replaced by a build recipe (removed from the tree)
+#  c  our own run outputs, reports, evidence and review bundles: kept
+#  d  fixtures, corpora and query sets that a harness or test reads (ours, generated, or tiny): kept
+#  e  no recoverable byte-identical original, or a stored copy still frozen by a ledger/manifest: kept, flagged
+#  h  harness code, scripts, adapters, docs: kept
+# Matchers (all that are given must hold): path, prefix, contains, ext, source (file is in that SOURCES.toml entry).
+
+[[rule]]
+class = "a"
+source = "cc-sample-warc"
+reason = "Common Crawl range, pinned"
+
+[[rule]]
+class = "a"
+source = "lexbench"
+reason = "identical to upstream lexmount/Lexbench-Headless-Browser main, pinned per file"
+
+[[rule]]
+class = "a"
+source = "olmocr-bench-vendor"
+reason = "identical to allenai/olmocr at f7cfe4c22098, pinned per file"
+
+[[rule]]
+class = "b"
+path = "competitive/firecrawl_maxun/scripts/firecrawl-current/firecrawl-current-adapter"
+reason = "Go binary rebuilt by run_firecrawl_t1.sh from tracked source"
+
+[[rule]]
+class = "b"
+path = "competitive/openserp/scripts/bench-openserp/bench-openserp"
+reason = "Go binary rebuilt from tracked source plus a pinned openserp clone (recipe verified on the build box)"
+
+[[rule]]
+class = "e"
+path = "tests/harness/cdp-coverage/data/protocol.json"
+reason = "Chrome /json/protocol dump of an unrecorded version; no public original"
+
+[[rule]]
+class = "e"
+path = "webfold/benchmarks/dataset/public_suffix_list.dat"
+reason = "header prepended, so not byte-identical to upstream; pinned by benchmarks/dataset/manifest.json"
+
+[[rule]]
+class = "e"
+prefix = "tests/lexbench/"
+reason = "lexbench files that differ from upstream main (local edits or another branch); kept"
+
+[[rule]]
+class = "c"
+prefix = "webfold/benchmarks/review-bundle"
+reason = "frozen review evidence bundle"
+
+[[rule]]
+class = "c"
+prefix = "webfold/benchmarks/review/"
+reason = "frozen review evidence"
+
+[[rule]]
+class = "c"
+prefix = "webfold/benchmarks/dataset/"
+reason = "frozen dataset manifest"
+
+[[rule]]
+class = "c"
+prefix = "demo/au-public-docs/out/"
+reason = "our converted outputs of public documents"
+
+[[rule]]
+class = "c"
+prefix = "demo/au-public-docs/screens/"
+reason = "screenshots of our demo"
+
+[[rule]]
+class = "c"
+prefix = "demo/au-public-docs/data/"
+reason = "our acquisition and process records"
+
+[[rule]]
+class = "c"
+prefix = "demo/au-public-docs/site/data/"
+reason = "derived demo data"
+
+[[rule]]
+class = "c"
+contains = "/results/"
+reason = "run results"
+
+[[rule]]
+class = "c"
+contains = "/raw/"
+reason = "raw run output"
+
+[[rule]]
+class = "c"
+contains = "/predictions/"
+reason = "our model predictions"
+
+[[rule]]
+class = "c"
+contains = "/recorded/"
+reason = "recorded run output"
+
+[[rule]]
+class = "c"
+contains = "/evidence/"
+reason = "run evidence"
+
+[[rule]]
+class = "d"
+contains = "/fixtures/"
+reason = "fixture a harness reads"
+
+[[rule]]
+class = "d"
+contains = "/corpus/"
+reason = "corpus manifest or generated corpus"
+
+[[rule]]
+class = "d"
+contains = "/queries/"
+reason = "query set"
+
+[[rule]]
+class = "d"
+contains = "/data/"
+reason = "harness input data or manifest"
+
+[[rule]]
+class = "h"
+ext = ["py", "rs", "go", "sh", "js", "mjs", "ts", "toml", "lock", "mod", "sum", "yml", "yaml", "md", "css", "gitignore", "gitattributes", "txt", "sha256", "json", "mk", "cfg", "in"]
+reason = "harness code, scripts, config, docs"
+
+[[rule]]
+class = "c"
+ext = ["jsonl", "gz", "png", "jpg", "jpeg", "html", "csv", "tsv", "log", "svg", "zip", "patch", "prom", "bin", "pdf", "docx", "pptx", "xlsx"]
+reason = "run outputs and recordings"
+
+[[rule]]
+class = "h"
+contains = "/Dockerfile"
+reason = "container recipe"
+
+[[rule]]
+class = "h"
+contains = "LICENSE"
+reason = "licence text"
+
+[[rule]]
+class = "h"
+contains = "CHECKSUMS"
+reason = "checksum list for an existing fetcher"
+
+[[rule]]
+class = "h"
+prefix = "Dockerfile"
+reason = "container recipe at the top of bench/"
+
+[[rule]]
+class = "h"
+path = "LICENSE"
+reason = "licence text"
+
+[[rule]]
+class = "h"
+path = "governance/bin/ptyktos-governance-check"
+reason = "script"
+
+[[rule]]
+class = "h"
+contains = "_REV"
+reason = "pin file naming an upstream revision"
+
+[[rule]]
+class = "h"
+contains = "OLMOCR_SHA"
+reason = "pin file naming an upstream revision"

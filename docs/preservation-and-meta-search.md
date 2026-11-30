@@ -36,7 +36,7 @@ Local grounding at Webfold `08157a921cf6b228befa4da1e9d3f5b9d1aada1c`:
   record and must not be reused as a requirement to save a WARC. Its
   rights-governed-host rule already distinguishes “map facts” from stored text.
 - [Search roadmap](SEARCH-ROADMAP.md) identifies the document/version/provenance
-  gap and the Lorelake substrate. [Search-track reconciliation](SEARCH-TRACKS-RECONCILIATION-2026-11-24.md)
+  gap and the Lorelake substrate. [Search-track reconciliation](https://github.com/webfold-ai/webfold-research/blob/main/research/webfold-engine/SEARCH-TRACKS-RECONCILIATION-2026-11-24.md)
   distinguishes local LXS3 retrieval from upstream search providers.
 - [Lake runbook](dag/sre/runbook-lake-durability.md) describes chunks, manifests,
   refs, and conditional publication. It is an integration pointer, **not current

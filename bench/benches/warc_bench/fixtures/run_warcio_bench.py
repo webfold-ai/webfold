@@ -105,7 +105,7 @@ def main() -> int:
 
     fixture = Path(args.fixture)
     if not fixture.exists():
-        print(f"FIXTURE MISSING: {fixture}", file=sys.stderr)
+        print(f"FIXTURE MISSING: {fixture}\n  not stored in the repo; fetch it from Common Crawl: cd bench && cargo run -p bench-fetch -- fetch cc-sample-warc", file=sys.stderr)
         return 2
 
     in_bytes = fixture.stat().st_size

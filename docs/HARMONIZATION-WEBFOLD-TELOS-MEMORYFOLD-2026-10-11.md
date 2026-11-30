@@ -517,7 +517,7 @@ That is the harmonization. The rest is the wiring.
 
 ## 7. Cross-references
 
-- [`SUPER-STACK-INVENTORY-2026-10-11.md`](SUPER-STACK-INVENTORY-2026-10-11.md)
+- [`SUPER-STACK-INVENTORY-2026-10-11.md`](https://github.com/webfold-ai/webfold-marketing/blob/main/docs/competitors/SUPER-STACK-INVENTORY-2026-10-11.md)
   — the strategic map; this doc is the integration map.
 - [`webfold-exad-trichotomy`](https://app.operately.com/tasks/webfold-exad-trichotomy-Ew3NpavW7CkAs44hGgh6cy)
   — the engine math.

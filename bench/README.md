@@ -14,6 +14,41 @@ reference only, never a live option. Artifact delivery (screenshots, once built)
 existing `tas-media-proxy` (imgproxy-API-compatible) rather than serving raw bytes — see
 `bench/docs/MEDIA-PROXY-INTEGRATION.md`.
 
+## Third-party data is fetched, not stored
+
+This repo keeps the harness, scripts, adapters, small fixtures, reports and receipts. It does not keep other people's datasets or tools. Those are pinned in [`SOURCES.toml`](SOURCES.toml): where the original lives, which version, its licence, its size and its sha256. A small Rust tool, `bench-fetch`, gets them back.
+
+```
+cd bench
+cargo run -p bench-fetch -- list                  # every pinned source and whether it is on disk
+cargo run -p bench-fetch -- check                 # compare what is on disk with the pins (no network)
+cargo run -p bench-fetch -- check --remote        # also ask the original: does it still serve the same bytes?
+cargo run -p bench-fetch -- fetch lexbench        # download, verify sha256, put it back where the harness expects it
+cargo run -p bench-fetch -- inventory             # every file under bench/ by class (rules in CLASSES.toml)
+```
+
+What the tool does and does not do:
+
+- Downloads go to `bench/.cache/fetch` (set `BENCH_FETCH_CACHE` to move it). A half-finished download resumes where it stopped.
+- It checks the sha256 of every file before it installs anything. If the original has moved or changed, it says so, names the entry, and installs nothing.
+- It never overwrites a file you have changed. Fetched files are ignored by git.
+- It never touches the network unless you run `fetch` or `check --remote`. Tests and benchmarks do not.
+
+Files fall into classes (see `CLASSES.toml`). Only classes a and b are removed from the tree.
+
+| Class | What | Action |
+|---|---|---|
+| a | Third-party data or source with a public original (Common Crawl sample, Lexbench, olmOCR scorer) | pinned in `SOURCES.toml`, removed from the tree |
+| b | Binary we built from tracked source (`firecrawl-current-adapter`) | build recipe in `SOURCES.toml`, removed from the tree |
+| c | Our own run outputs, reports and review bundles | kept; the review bundles are frozen evidence |
+| d | Fixtures and corpora our harnesses read (ours or generated) | kept |
+| e | No recoverable byte-identical original, or still frozen by a manifest | kept and listed in `SOURCES.toml` so nothing is hidden |
+| h | Harness code, scripts and docs | kept |
+
+Several suites already fetched their data on their own (`formats-fidelity-v1`, `pdf-extractors-v1`, `firecrawl-scrape-v1`, `public-benchmarks-v1`, `memory-h2h`). `SOURCES.toml` lists them as `external` entries so there is one place to look. Their own scripts and checksum files still do the work.
+
+Git history keeps every removed file, so a clone is still large. Shrinking `.git` would mean rewriting history. That is a separate decision for the owner and this change does not do it.
+
 ## Layout
 
 The [structured conversion harness](bench/STRUCTURED-CONVERSION.md) compares
