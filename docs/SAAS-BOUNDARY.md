@@ -17,8 +17,9 @@ build/runtime certificate. Current source facts and unrun gates are in
 - Generic authentication, ACLs, scoped indexes, audit tenant identifiers and BYO providers
   are reusable mechanisms, not private SaaS merely because they name a tenant or key.
 - A no-SaaS runtime is **not** credential-free source resolution. iotaDB is still
-  private at inspection; Cargo resolves optional Git sources too. The Nix pipeline
-  also still names the private hosting-runtime input and has stale Git input coverage.
+  private at inspection; Cargo resolves optional Git sources too. The candidate Nix pipeline
+  uses public caretaker and derives Git inputs from Cargo.lock; that source change is
+  not yet evaluated or built (see [NIX.md](NIX.md)).
 - The boundary test now inspects resolved all-feature/all-target **package** names;
   a local binary named `webfold-api` is not a forbidden control-plane dependency.
   New real-CLI/root-graph tests live in `tests/platform_auth_boundary.rs`.

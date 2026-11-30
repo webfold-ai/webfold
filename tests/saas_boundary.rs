@@ -98,6 +98,7 @@ const CONTROL_PLANE_CRATES: &[&str] = &[
     "tasmanian-cloud",
     "openmeter",
     "stripe",
+    "async-stripe",
     "meteroid",
 ];
 
@@ -131,8 +132,13 @@ fn the_engine_does_not_depend_on_the_control_plane() {
     assert!(packages.len() > 1, "empty/truncated dependency graph: {graph}");
     for name in CONTROL_PLANE_CRATES {
         assert!(
-            !packages.contains(name),
-            "resolved control-plane package `{name}` in the engine graph: {graph}"
+            !packages.iter().any(|package| {
+                package == name
+                    || package
+                        .strip_prefix(name)
+                        .is_some_and(|suffix| suffix.starts_with('-'))
+            }),
+            "resolved control-plane package family `{name}` in the engine graph: {graph}"
         );
     }
 }
