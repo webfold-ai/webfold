@@ -173,7 +173,7 @@ more than `max-unanchored` events sit behind the newest anchor. For zero window 
 ### Tamper matrix
 
 "Proven" means a test fails if the check is removed (see "Mutation checks"). Test names are in
-`crates/computer-audit/tests/{tamper,recovery,cli}.rs` unless noted.
+`src/crates/computer-audit/tests/{tamper,recovery,cli}.rs` unless noted.
 
 | case | detected as | exit | status |
 |---|---|---|---|
@@ -300,12 +300,12 @@ and a `SafeFetchTransport` adapter in `hosting-runtime` would replace `AutoHttp`
 
 ## Tests
 
-See the tables above for the tamper matrix. Beyond it: `crates/computer-audit/tests/crash.rs` runs a writer
+See the tables above for the tamper matrix. Beyond it: `src/crates/computer-audit/tests/crash.rs` runs a writer
 process and `kill -9`s it mid-append (the log reopens with every acknowledged record and a valid chain), `kill -9`s
 a process in the middle of a single multi-megabyte `write` (real torn tails; in the recorded runs 6 of 6 kills left
 one, and repair removed it), races threads and processes for the lock, and runs a writer under `RLIMIT_FSIZE` so the
 kernel itself fails the write partway (the partial record is rolled back). ENOSPC during an append or an anchor
-publish, a failed rollback and a failed `fsync` are injected in unit tests. `crates/computer-gateway/tests/audit_e2e.rs`
+publish, a failed rollback and a failed `fsync` are injected in unit tests. `src/crates/computer-gateway/tests/audit_e2e.rs`
 drives all of it through a live gateway, including the binary's start policy. `audit_backends.rs` does the same for the
 key sources (signer, live kleis), a rotation with a trust list, and `https://` shipping to the reference receiver.
 `tests/{rotation,tls,signer,kleis,receiver,powerloss}.rs` in `computer-audit` cover the pieces above.

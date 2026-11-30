@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the micro-VM guest root file system of the lab: $LAB_WORK/guest/rootfs.ext4
 #
-# It follows crates/computer-microvm/image/README.md: `/sbin/computer-guest-agent` is the init, Xvfb and
+# It follows src/crates/computer-microvm/image/README.md: `/sbin/computer-guest-agent` is the init, Xvfb and
 # xkbcomp are on the PATH, a busybox `/bin/sh` for workloads, a `computer` user (uid 1000), and the
 # mount points the agent mounts onto. Differences from the production recipe (guest.nix, not buildable
 # without Nix) are in docs/computers/lab.md: Xvfb and its libraries are the host's, not nixpkgs'.

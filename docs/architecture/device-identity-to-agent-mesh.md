@@ -539,7 +539,7 @@ given so an override can address it. The original open questions are replaced by
    consumer needs it.** Reason: MCP export is the natural conduit integration and serves every MCP client, including
    the mesh read mounts; FUSE has no consumer today and is the costly, platform-specific piece.
 6. **QA home: `webfold-qa` (the `webfold-saas-api` binary, PR #124) orchestrates; mesh fault injection reuses
-   `webfold`'s `bench/tests/harness/net-chaos` (faultbox toxics) and does not copy it; `webfold` `crates/qa` stays
+   `webfold`'s `bench/tests/harness/net-chaos` (faultbox toxics) and does not copy it; `webfold` `src/crates/qa` stays
    renderer QA.** One home per capability. The hook (section 4): `webfold-qa` invokes the net-chaos lane with a
    scenario file naming the target (meshd, relay, edge) and the toxic, and records its exit status and check count as
    a run result. I did not read PR #124; the orchestrating role is as decided, not verified against its code.
@@ -583,7 +583,7 @@ revive it**. Membership control belongs to the device registry and the `relayfol
 `docs/architecture/agent-source-control.md`, PRs #40, #41, #42, #46); `webfold-ai/iotadb` (PR #73,
 `auth/kleis/src/anchor.rs`, `auth/kleis/src/seal.rs`, `src/ontology/conflicts.rs`); `webfold-ai/agentvfs`
 (`README.md`, `docs/local-session-wiring.md`, PRs #2, #4, #6); `webfold-ai/webfold` (`src/folder_ix/serve.rs`,
-`crates/qa`, `bench/tests/harness/net-chaos`, `docs/EVENT-PLANE-UPSTREAM-REVIEW.md`);
+`src/crates/qa`, `bench/tests/harness/net-chaos`, `docs/EVENT-PLANE-UPSTREAM-REVIEW.md`);
 `webfold-ai/webfold-webgui` (PR #63); `webfold-ai/webfold-saas-api` (`docs/deployment.md`);
 `webfold-ai/webfold-documentation-saas` (`docs/sre/webfold-lan-topology.md`); Orca items 30 and 34.
 

@@ -236,7 +236,7 @@ The module creates `computer-<id>` and writes `memory.max`, `pids.max`, `cpu.max
 
 The seccomp filter is default-allow with `EPERM` for the listed syscalls. A denylist is the decision for
 arbitrary workloads: an allowlist not captured against the real binary becomes an outage or an "unconfined"
-override. The deny list lives in `crates/computer-session/src/seccomp_policy.rs`, and this repository is its only
+override. The deny list lives in `src/crates/computer-session/src/seccomp_policy.rs`, and this repository is its only
 source. The local additions (`pidfd_getfd`, `process_madvise`, `personality` with a non-default persona) are in
 `LOCAL_EXTRA` in `seccomp.rs`. Syscall numbers are cross-checked against `seccompiler`'s own table in a test.
 

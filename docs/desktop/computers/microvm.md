@@ -13,7 +13,7 @@ Labels used for every control, as in [README.md](README.md): **enforced+tested**
 > the NIC refusal (the agent refuses, the guest powers itself off), the in-guest `hidepid` checks, clean
 > shutdown and an RFB key round trip. Kernels 5.4, 5.19, 6.2 and 6.8 through 6.17 were run before the last
 > fixes; 5.4 is unconfirmed on the final code. The Firecracker path with KVM has **not run**: this host has no
-> `/dev/kvm`, so `tests/real_vmm.rs` and its CI workflow (`crates/computer-microvm/ci/real-vmm.yml`) remain
+> `/dev/kvm`, so `tests/real_vmm.rs` and its CI workflow (`src/crates/computer-microvm/ci/real-vmm.yml`) remain
 > **NOT RUN**. Each item below states what was run for it.
 
 ## Shape

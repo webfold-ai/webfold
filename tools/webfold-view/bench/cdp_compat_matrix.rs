@@ -17,7 +17,7 @@
 //!    When an unmodified CDP client (Playwright / Puppeteer / a probe)
 //!    speaks to `webfold headless serve`, how did the server answer the
 //!    method? Read from the JSON `webfold` generates under
-//!    `docs/CDP-CONFORMANCE` (`compat/gen_matrix.mjs`); its statuses are
+//!    `docs/CDP-CONFORMANCE` (`src/compat/gen_matrix.mjs`); its statuses are
 //!    `PASS | FAIL | NO-OP-ACKNOWLEDGED | UNSUPPORTED`.
 //!
 //! These answer different questions and routinely disagree: at the pinned
@@ -440,7 +440,7 @@ fn json_escape(s: &str) -> String {
 // ───────────────────────────────────────────────────────────────────────
 
 /// A wire-protocol result for one CDP method, as classified by webfold's
-/// `compat/gen_matrix.mjs`.
+/// `src/compat/gen_matrix.mjs`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WireStatus {
     Pass,

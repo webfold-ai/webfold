@@ -5,7 +5,7 @@ reproducible OCI images and the six gates, with every dependency pinned by rev a
 itself comes from the pinned `tas-nix` flake input (a private repository). The desktop-lane crates have their own
 flake in `deploy/nix/`.
 
-**Out of scope here:** `bench/computesdk-webfold/` and `compat/` (TypeScript), `proof/` and `docs/dag/proof` (Lean 4,
+**Out of scope here:** `bench/computesdk-webfold/` and `src/compat/` (TypeScript), `proof/` and `docs/dag/proof` (Lean 4,
 `lake`), `tools/` (Python and the separate `tools/corpus_review` crate), and the development binaries `bench` and
 `dev-search-bench`. AGENTS.md's own harness (`tools/webfold/check.sh`, `controls.sh`) is unchanged and still the
 acceptance gate; Nix does not replace it.

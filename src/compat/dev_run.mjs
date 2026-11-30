@@ -1,5 +1,5 @@
 // Dev helper: run ONE battery against a webfold binary with a full wire dump.
-//   node compat/dev_run.mjs <webfold-bin> <parity.mjs|puppeteer_parity.mjs> <trace.jsonl>
+//   node src/compat/dev_run.mjs <webfold-bin> <parity.mjs|puppeteer_parity.mjs> <trace.jsonl>
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createServer as netServer } from 'node:net';

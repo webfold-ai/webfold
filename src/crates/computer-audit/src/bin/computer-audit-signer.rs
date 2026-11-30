@@ -7,7 +7,7 @@
 //! computer-audit-signer print-default-config
 //! ```
 //!
-//! See `crates/computer-audit/src/signer.rs` for the protocol and what it refuses to sign, and
+//! See `src/crates/computer-audit/src/signer.rs` for the protocol and what it refuses to sign, and
 //! `docs/desktop/computers/audit.md` for the deployment.
 
 #![forbid(unsafe_code)]

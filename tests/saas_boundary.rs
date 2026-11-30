@@ -142,10 +142,6 @@ const BILLING_MARKERS: &[&str] = &[
 #[test]
 fn the_engine_knows_nothing_about_billing() {
     let sources = files_with_extension("src", "rs");
-    let sources = sources
-        .into_iter()
-        .chain(files_with_extension("crates", "rs"))
-        .collect::<Vec<_>>();
     assert!(
         !sources.is_empty(),
         "no engine sources were read; the walk did not reach src/"
@@ -165,7 +161,7 @@ fn the_engine_knows_nothing_about_billing() {
 fn the_shared_primitives_are_not_duplicated() {
     // 1. The Standard Webhooks wire contract (`webhook-id`, `webhook-timestamp`,
     //    `webhook-signature: v1,<base64 HMAC-SHA256 of "{id}.{ts}.{body}">`) is
-    //    implemented once, in `crates/computer-audit`. A second signer is a second
+    //    implemented once, in `src/crates/computer-audit`. A second signer is a second
     //    wire contract, and a customer whose receiver verifies one will fail on the
     //    other.
     let owners: Vec<String> = files_with_extension(".", "rs")
@@ -177,13 +173,13 @@ fn the_shared_primitives_are_not_duplicated() {
     assert!(
         !owners.is_empty(),
         "the Standard Webhooks wire contract is no longer implemented anywhere in the tree; \
-         `crates/computer-audit` was supposed to keep it"
+         `src/crates/computer-audit` was supposed to keep it"
     );
     for rel in &owners {
         assert!(
-            rel.starts_with("crates/computer-audit/"),
+            rel.starts_with("src/crates/computer-audit/"),
             "{rel} implements the Standard Webhooks wire contract a second time. The one \
-             implementation lives in `crates/computer-audit`; call it instead of copying it."
+             implementation lives in `src/crates/computer-audit`; call it instead of copying it."
         );
     }
 

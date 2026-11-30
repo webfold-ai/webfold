@@ -18,7 +18,7 @@ resolver — and the dependency runs **one way**: control plane → engine.
 
 The event plane (webhooks out, an inbox in) is **not** a Tasmanian Cloud export, **not**
 a new project, and **not** a Hookdeck import. This repository already contains its
-hard half, under a name nobody connected: `crates/computer-audit` implements the
+hard half, under a name nobody connected: `src/crates/computer-audit` implements the
 Standard Webhooks wire contract, a scheme-strict outbound HTTP transport, a
 tenant-scoped tamper-evident anchor chain and a signed batch receiver. Tasmanian Cloud
 contains a second, heavier implementation of the same ideas. **One of them is copied;
@@ -32,7 +32,7 @@ what we take from it, and what we rewrite in Rust — is
 
 | Repository | Role | Self-hoster gets it? |
 |---|---|---|
-| `webfold-ai/webfold` (this repo) | The engine: fetch, extract, crawl, index, workflow, headless/CDP, MCP, CLI. The destination policy (`src/net_policy.rs`). The event wire contract and audit chain (`crates/computer-audit`). | Yes — the whole thing |
+| `webfold-ai/webfold` (this repo) | The engine: fetch, extract, crawl, index, workflow, headless/CDP, MCP, CLI. The destination policy (`src/net_policy.rs`). The event wire contract and audit chain (`src/crates/computer-audit`). | Yes — the whole thing |
 | `webfold-ai/webfold-saas-api` | The HTTP API **and** the billing plane. Tenancy (the API key's tenant), Stripe, OpenMeter, entitlements, usage events, the GUI's session. | Yes, in the no-billing build (§2) |
 | `webfold-ai/webfold-gui` (currently `ptyktos-webgui`) | The SaaS console. Marketing pages, operator screens, account screens. | **No** — the console is the SaaS |
 
@@ -95,17 +95,17 @@ What is **not** yet done, and is named here so it is not rediscovered:
 
 ## 3. The event plane: what this repository already has
 
-This is the finding that changes the plan. In `crates/computer-audit` (this repo,
+This is the finding that changes the plan. In `src/crates/computer-audit` (this repo,
 `publish = false`, dependencies: `sha2`, `hmac`, `ed25519-dalek`, `rustls` — no HTTP
 framework, no database, no `reqwest`):
 
 | Primitive | Where | What it is |
 |---|---|---|
-| Standard Webhooks signing | `crates/computer-audit/src/http.rs` | `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64 HMAC-SHA256 of "{id}.{ts}.{body}">` — the same wire contract Tasmanian Cloud's `svix-wire` implements. |
-| Scheme-strict outbound HTTP | `crates/computer-audit/src/tls.rs`, `http.rs` | `PlainHttp` for `http://` (loopback/mesh only), `TlsHttp` for `https://` (rustls, private CA, optional SPKI pin). An `https://` URL is *refused* by the plain client rather than quietly downgraded, and `http://` is refused by the TLS client. |
-| Tenant-scoped tamper-evident chain | `crates/computer-audit/src/anchor.rs` | `(tenant, last_row_id, last_row_hash)`, series rules, sealing, verification. |
-| Signed batch receiver | `crates/computer-audit/src/receiver.rs` | The inbound side: authenticate first (bearer **and** signature), body not parsed before it passes, idempotent by sequence number, `409` on two histories, `425` when the sender is ahead, tenant fixed by the first batch. |
-| Backoff with jitter | `crates/computer-audit/src/replicator.rs` | `backoff_for(failures, interval, max)`, doubling up to a cap, jittered inside `[b/2, b]`. |
+| Standard Webhooks signing | `src/crates/computer-audit/src/http.rs` | `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64 HMAC-SHA256 of "{id}.{ts}.{body}">` — the same wire contract Tasmanian Cloud's `svix-wire` implements. |
+| Scheme-strict outbound HTTP | `src/crates/computer-audit/src/tls.rs`, `http.rs` | `PlainHttp` for `http://` (loopback/mesh only), `TlsHttp` for `https://` (rustls, private CA, optional SPKI pin). An `https://` URL is *refused* by the plain client rather than quietly downgraded, and `http://` is refused by the TLS client. |
+| Tenant-scoped tamper-evident chain | `src/crates/computer-audit/src/anchor.rs` | `(tenant, last_row_id, last_row_hash)`, series rules, sealing, verification. |
+| Signed batch receiver | `src/crates/computer-audit/src/receiver.rs` | The inbound side: authenticate first (bearer **and** signature), body not parsed before it passes, idempotent by sequence number, `409` on two histories, `425` when the sender is ahead, tenant fixed by the first batch. |
+| Backoff with jitter | `src/crates/computer-audit/src/replicator.rs` | `backoff_for(failures, interval, max)`, doubling up to a cap, jittered inside `[b/2, b]`. |
 
 And in the engine root:
 
@@ -133,7 +133,7 @@ source of truth for the decision is its own documentation
 | From | What | Why it is worth copying |
 |---|---|---|
 | `webhook-delivery` | **The retry ladder.** Svix cadence: immediate, 5 s, 5 min, 30 min, 2 h, 5 h, 10 h, 10 h. | A measured schedule, not code. Copying a table costs nothing and gets the behaviour right. The current `computer-audit` backoff doubles from an interval to a cap; the customer-facing ladder should be the Svix one. **Note:** MCP Events (SEP-3415) asks for 3–5 attempts over 10–15 minutes, so the two ladders are not the same ladder — see the upstream review. |
-| **MCP Events (SEP-3415)** | **The AI-inbox protocol**: the subscription model, the envelope, the client-supplied secret, the cursor watermark, the TTL grant and the endpoint-verification handshake. | This is the one thing we do not have and should. It is re-derived in Rust on top of `crates/computer-audit`'s signer — not imported. See `docs/EVENT-PLANE-UPSTREAM-REVIEW.md` §2. |
+| **MCP Events (SEP-3415)** | **The AI-inbox protocol**: the subscription model, the envelope, the client-supplied secret, the cursor watermark, the TTL grant and the endpoint-verification handshake. | This is the one thing we do not have and should. It is re-derived in Rust on top of `src/crates/computer-audit`'s signer — not imported. See `docs/EVENT-PLANE-UPSTREAM-REVIEW.md` §2. |
 | `tas-events-gateway` | **The tenant-resolution rule.** The tenant comes only from the credential — never from a path, a query string or a body field. Bodies are parsed with unknown fields denied. The request body is *rebuilt* from validated values; upstream error bodies are never forwarded. Every response carries `x-request-id`, `cache-control: no-store`, `x-content-type-options: nosniff`. | These are rules, they are cheap, and they are the difference between a multi-tenant surface and a hopeful one. `saas-api` already resolves the tenant from the API key (`src/auth.rs`), so the rule is already half-held. |
 | `tas-events-gateway` (`destination.rs`) | **The destination grammar.** https only; a DNS name, never an IP literal; port 443 or 8443; no userinfo, no fragment, no secret-looking query; not `localhost`, `*.local`, `.internal`, `.lan`, `.home.arpa`, `.corp`, `.onion`, single-label, or a platform-internal suffix. A webhook's signing secret is returned **once**. | A closed grammar is what makes "the customer named this destination" checkable. |
 | `notification-service` | **The preference matrix and the digest fold.** Per-category cadence (`instant`, `digest-daily`, `digest-weekly`, `off`), channel toggles, a digest contact address, and the rule that a failed digest submit *un-claims* its rows so the next tick retries the same batch. | The inbox is where a human or an agent reads what happened. The cadence matrix is the difference between an inbox and a firehose. |
@@ -143,14 +143,14 @@ source of truth for the decision is its own documentation
 | From | Why not |
 |---|---|
 | `safe-fetch` | **The engine already has a stronger policy.** Tasmanian Cloud's own document records the gap: *"`safe_fetch::validate_tenant_url` accepts `https://[::ffff:169.254.169.254]/` today"*. `src/net_policy.rs` canonicalises an IPv4-mapped address first and refuses it. Importing `safe-fetch` would be a **regression**, and it would be a second answer to "may this fetch reach that address". |
-| `svix-wire` | The wire contract is already implemented in `crates/computer-audit`. A second signer is a second contract; a customer's receiver verifies one and fails on the other. `tests/saas_boundary.rs` now asserts there is exactly one. |
+| `svix-wire` | The wire contract is already implemented in `src/crates/computer-audit`. A second signer is a second contract; a customer's receiver verifies one and fails on the other. `tests/saas_boundary.rs` now asserts there is exactly one. |
 | `Outpost` v1.6.0 (the patched Go fan-out) | Go, PostgreSQL, Valkey and NATS, with its own tenant model. The multi-tenant half we need is a destination table, a worker and an attempt log — a few hundred lines against a database we already have. Outpost is a different product. (It is Hookdeck's open-source engine, `hookdeck/outpost` — see `docs/EVENT-PLANE-UPSTREAM-REVIEW.md`.) |
 | `tas-events-egress` (the CONNECT proxy) | Tasmanian Cloud's own document states the limit plainly: *"per-tenant egress policy cannot be enforced at the proxy"* because Outpost presents one credential for every tenant. The engine's per-request `net_policy::authorize` → `connect_to` (connect to the *validated* addresses, no second lookup, so rebinding has no window) is strictly better and already exists. |
 | `email-actions` | It needs Stalwart (SMTP), age envelopes, RustFS and Valkey to be a *mail host*. That is the `tas-mail` hosting product. Webfold does not host mail. See §5. |
 
 ### 4.3 Copy — one thing that is not code
 
-`audit-chain-verifier` is not copied: `crates/computer-audit/src/anchor.rs` already
+`audit-chain-verifier` is not copied: `src/crates/computer-audit/src/anchor.rs` already
 implements the chain, with the same `(tenant, last_row_id, last_row_hash)` shape
 Tasmanian Cloud's verifier stores. The audit *stream* (ship it to the platform's audit
 pipeline) is a hosting concern and does not apply to a self-hosted install.
@@ -185,7 +185,7 @@ Stalwart to receive a message.
 * Their mail provider posts to it: Cloudflare Email Routing (an Email Worker), Forward
   Email, a Postfix `transport` map, anything that can POST a message.
 * The request is authenticated **before the body is parsed** — the provider's signature
-  or the tenant's shared secret — exactly the discipline `crates/computer-audit/src/receiver.rs`
+  or the tenant's shared secret — exactly the discipline `src/crates/computer-audit/src/receiver.rs`
   already implements for audit batches.
 * The message becomes an **inbox row** (and, if the tenant has destinations, an event
   like any other).
@@ -212,7 +212,7 @@ surface, so it lives in `saas-api` (and therefore in the self-host build too).
 
 | Piece | Home | Why |
 |---|---|---|
-| Wire contract, transport, anchor chain | **this repo**, `crates/computer-audit` | Already here. Re-exported for the control plane. |
+| Wire contract, transport, anchor chain | **this repo**, `src/crates/computer-audit` | Already here. Re-exported for the control plane. |
 | Destination registry, retry worker, attempt log | `saas-api`, `src/events/` | Tenancy, storage and policy live there. |
 | Inbox rows, preferences, digests | `saas-api`, `src/inbox/` | Same. |
 | Inbound HTTP endpoint | `saas-api`, `src/inbox/inbound.rs` | It is an API route. |
@@ -220,7 +220,7 @@ surface, so it lives in `saas-api` (and therefore in the self-host build too).
 
 ### 6.1 The re-export
 
-`crates/computer-audit` is `publish = false` and is a workspace member, so a git
+`src/crates/computer-audit` is `publish = false` and is a workspace member, so a git
 dependency on `webfold` does not give the control plane access to it. The engine must
 re-export the parts the control plane needs, so that there is exactly one
 implementation in the tree and the control plane cannot fork it:
@@ -241,8 +241,8 @@ That one line is the whole "share it without duplicating it" mechanism.
 | Test | Asserts | Fails when |
 |---|---|---|
 | `the_engine_does_not_depend_on_the_control_plane` | No manifest in the tree names `saas-api`, `ptyktos-api`, `hosting-runtime`, `tasmanian-cloud`, `openmeter`, `stripe` or `meteroid`. | The engine takes a dependency on the control plane. |
-| `the_engine_knows_nothing_about_billing` | No source under `src/` or `crates/` mentions `OPENMETER_*`, `STRIPE_*` or `meteroid`. | A billing concern leaks into the engine. |
-| `the_shared_primitives_are_not_duplicated` | The `webhook-signature` wire contract is implemented in `crates/computer-audit` and nowhere else; `enum DestinationClass` is defined exactly once, in `src/net_policy.rs`. | A second signer or a second destination policy appears. |
+| `the_engine_knows_nothing_about_billing` | No source under `src/` (including `src/crates/`) mentions `OPENMETER_*`, `STRIPE_*` or `meteroid`. | A billing concern leaks into the engine. |
+| `the_shared_primitives_are_not_duplicated` | The `webhook-signature` wire contract is implemented in `src/crates/computer-audit` and nowhere else; `enum DestinationClass` is defined exactly once, in `src/net_policy.rs`. | A second signer or a second destination policy appears. |
 | `the_self_host_surface_is_still_declared` | The `webfold` CLI and the `webfold-mcp` binary are still in the build. | The self-host surfaces are renamed or dropped out of the build. |
 | `the_decision_is_written_down_in_the_repository` | This document exists and says the rule. | The decision is deleted. |
 
@@ -273,7 +273,7 @@ Each is a task with a definition of done, a negative control and a named baselin
 
 | # | What | Where | Negative control |
 |---|---|---|---|
-| 1 | Re-export the signer, the transport and the receiver from `crates/computer-audit` as `webfold::events`. | this repo | Remove the re-export → the control plane cannot build against it; the module path is asserted. |
+| 1 | Re-export the signer, the transport and the receiver from `src/crates/computer-audit` as `webfold::events`. | this repo | Remove the re-export → the control plane cannot build against it; the module path is asserted. |
 | 2 | `watch → webhook`: give `ChangeWatch` a real sink that signs with the Standard Webhooks contract and delivers through the engine's own policy. | this repo | Point the destination at `127.0.0.1` → the delivery is refused before any connection. |
 | 3 | The destination registry + grammar + "secret shown once" in the control plane. | `saas-api` | Register `https://127.0.0.1/` → `422`, by the grammar. |
 | 4 | The retry worker with the Svix ladder and an attempt log. | `saas-api` | The ladder is bounded; a dead destination stops at the cap. |
@@ -290,7 +290,7 @@ talks to you" true. Steps 3–6 are the SaaS half and can land in any order afte
 
 * **Read, not assumed:** `webfold-ai/webfold` `origin/main` @ `a65edbb3` — `Cargo.toml`
   (features `native`, `bundled-fonts`, `osint`, `view`, `secrets`; no control-plane
-  dependency), `src/net_policy.rs`, `src/watch.rs`, `crates/computer-audit/src/{http,receiver,signer,anchor,replicator}.rs`,
+  dependency), `src/net_policy.rs`, `src/watch.rs`, `src/crates/computer-audit/src/{http,receiver,signer,anchor,replicator}.rs`,
   `docs/desktop/computers/audit.md`.
 * **Read:** `webfold-ai/webfold-saas-api` — `Cargo.toml` (depends on `webfold-ai/webfold`,
   `servelet`, `kleis`; **no** `hosting-runtime`, **no** `tasmanian-cloud`),

@@ -1,7 +1,7 @@
 //! The in-page helper functions that unmodified Playwright and Puppeteer send, replayed over a
 //! real WebSocket against the CDP server.
 //!
-//! `tests/fixtures/pw_wire.json` was recorded by `compat/record_wire.mjs` from playwright-core
+//! `tests/fixtures/pw_wire.json` was recorded by `src/compat/record_wire.mjs` from playwright-core
 //! and puppeteer-core running real operations (locator.textContent, fill, click, page.content,
 //! $eval, ...) through a recording proxy. Each operation's Runtime/DOM/Input requests are sent
 //! to a fresh page in order (object and node ids are remapped to the live ones) and every

@@ -18,3 +18,17 @@ file-length  src/main.rs            1600  legacy multi-command CLI surface and a
 
 # Legacy flat directory structure
 dir-fanout   src                    50    legacy flat module layout awaiting domain modularization
+
+# Desktop-lane crates moved from crates/ to src/crates/ (acknowledged structural debt carried over as-is)
+file-length  src/crates/atspi-perception/src/session.rs          1755  desktop-lane crate file, moved from crates/
+file-length  src/crates/computer-audit/src/signer.rs             1516  desktop-lane crate file, moved from crates/
+file-length  src/crates/computer-display/src/server.rs           1510  desktop-lane crate file, moved from crates/
+file-length  src/crates/computer-session/src/cgroup.rs           1605  desktop-lane crate file, moved from crates/
+file-length  src/crates/computer-session/src/settings.rs         2509  desktop-lane crate file, moved from crates/
+dir-fanout   src/crates/computer-gateway/src                     15    desktop-lane crate directory, moved from crates/
+dir-fanout   src/crates/computer-gateway/tests                   16    desktop-lane crate directory, moved from crates/
+dir-fanout   src/crates/computer-session/src                     29    desktop-lane crate directory, moved from crates/
+dir-fanout   src/crates/computer-display/src                     14    desktop-lane crate directory, moved from crates/
+dir-fanout   src/crates/computer-audit/src                       20    desktop-lane crate directory, moved from crates/
+dir-fanout   src/crates/atspi-perception/src                     13    desktop-lane crate directory, moved from crates/
+dir-fanout   src/crates/atspi-perception/tests                   16    desktop-lane crate directory, moved from crates/

@@ -9,7 +9,7 @@
 //! ```sh
 //! # once, in its own terminal; Ctrl-C or kill it when finished.
 //! # A second invocation refuses to start rather than opening a second window — see below.
-//! GTK_MODULES=atk-bridge python3 crates/atspi-perception/tests/fixture/fixture_window.py
+//! GTK_MODULES=atk-bridge python3 src/crates/atspi-perception/tests/fixture/fixture_window.py
 //!
 //! # the suite, which acts only on that window
 //! ATSPI_LIVE_FIXTURE=1 cargo test -p atspi-perception --test live_desktop -- --test-threads=1
@@ -163,7 +163,7 @@ async fn world() -> Option<(DesktopSession, Observation)> {
     assert!(
         !in_scope.is_empty(),
         "no in-scope fixture window on the bus; start it once with \
-         GTK_MODULES=atk-bridge python3 crates/atspi-perception/tests/fixture/fixture_window.py"
+         GTK_MODULES=atk-bridge python3 src/crates/atspi-perception/tests/fixture/fixture_window.py"
     );
     assert_eq!(in_scope.len(), 1, "{}", collision_message(&in_scope));
     let observation = session.observe().await.expect("observe");

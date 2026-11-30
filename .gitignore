@@ -1,6 +1,6 @@
 /target
 node_modules/
-compat/node_modules/
+src/compat/node_modules/
 __pycache__/
 scripts/__pycache__/
 .bench-cache/

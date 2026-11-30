@@ -47,7 +47,7 @@ status. Used by `tools/webfold-view/mutants/cdp_compat_matrix_unsupported_marked
 
 ### `--against-cdp-conformance <path>` flag
 
-Reads the JSON that `webfold`'s `compat/gen_matrix.mjs` writes next to `docs/CDP-CONFORMANCE`
+Reads the JSON that `webfold`'s `src/compat/gen_matrix.mjs` writes next to `docs/CDP-CONFORMANCE`
 (rows of `{method, status, notes}`, with `status` one of `PASS`, `FAIL`,
 `NO-OP-ACKNOWLEDGED`, `UNSUPPORTED`; a top-level array or an object with a `rows` array;
 `note` is accepted for `notes`) and prints each API row beside the wire-protocol result for

@@ -27,13 +27,13 @@ Copyright (c) 2026 Moli contributors. It decodes the Server-Sent Events stream (
 
 ## tapflow, portions used in the desktop and mobile lane (MIT)
 
-Parts of the mobile crates (`crates/computer-mobile`, including its `perception` module) are
+Parts of the mobile crates (`src/crates/computer-mobile`, including its `perception` module) are
 derived from tapflow (https://github.com/jo-duchan/tapflow, commit
 b701b84cf8125c64151d41ee3becb2552b306b73) under the MIT License. The notice and licence text are in
 `docs/third-party/tapflow-MIT.txt`.
 
 ## Desktop and mobile lane crates (MIT)
 
-The crates under `crates/` (formerly the AT-SPI2-cua repository) are MIT-licensed, Copyright (c) 2026
-TWN Systems; the licence text is `crates/LICENSE-MIT`. The rest of webfold is under the licence in
+The crates under `src/crates/` (formerly the AT-SPI2-cua repository) are MIT-licensed, Copyright (c) 2026
+TWN Systems; the licence text is `src/crates/LICENSE-MIT`. The rest of webfold is under the licence in
 `LICENSE`.

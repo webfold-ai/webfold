@@ -1,9 +1,9 @@
 # Desktop and mobile computer use (formerly AT-SPI2-cua)
 
 > **This was the `webfold-ai/AT-SPI2-cua` repository and is now part of webfold.** The crates live in
-> [`crates/`](../../crates), these docs in `docs/desktop/`, and the container, lab and Nix material in
+> [`src/crates/`](../../src/crates), these docs in `docs/desktop/`, and the container, lab and Nix material in
 > `deploy/docker/desktop/`, `deploy/lab/desktop/` and `deploy/nix/`. Its full history is in this repository's log
-> (`git log --follow -- crates/<crate>/...`). The code is Apache-2.0, like the rest of webfold
+> (`git log --follow -- src/crates/<crate>/...`). The code is Apache-2.0, like the rest of webfold
 > (see the root [`LICENSE`](../../LICENSE)); the pieces taken from tapflow keep their MIT notice in
 > [`docs/third-party/tapflow-MIT.txt`](../third-party/tapflow-MIT.txt).
 >
@@ -46,7 +46,7 @@ Agent  ──JSON──▶  face (mcp-server | cua-adapter | atspi-ego-lite)
 
 ### Crates
 
-- `crates/atspi-perception` — the contract and the guard chain.
+- `src/crates/atspi-perception` — the contract and the guard chain.
   - `agent.rs` — the wire types: observations, offers, the eight action kinds,
     verification levels, burst types and the error taxonomy.
   - `session.rs` — `DesktopSession`: observe, offer, act, burst. Every act runs
@@ -56,10 +56,10 @@ Agent  ──JSON──▶  face (mcp-server | cua-adapter | atspi-ego-lite)
   - `audit.rs` — the bounded audit trail and execution incidents. Pure.
   - `wire.rs` — the burst and verification JSON, parsed the same way on every face. Pure.
   - `tree.rs` / `actuate.rs` — bus reads and accessibility-interface actuation.
-- `crates/atspi-perception::uinput` — the `/dev/uinput` pointer and keyboard. `bridge.rs`
+- `src/crates/atspi-perception::uinput` — the `/dev/uinput` pointer and keyboard. `bridge.rs`
   is the one implementation of the HID actuator trait, shared by all three faces.
-- `crates/mcp-server` — the three faces (see above).
-- `crates/atspi-perception/src/bin/atspi-controls.rs` (feature `controls`) — a mutation-control gate: it breaks each critical
+- `src/crates/mcp-server` — the three faces (see above).
+- `src/crates/atspi-perception/src/bin/atspi-controls.rs` (feature `controls`) — a mutation-control gate: it breaks each critical
   guard in turn and checks that the live suite turns red.
 
 ### Crate map (after the fold)
@@ -223,7 +223,7 @@ budgets. No bus, no display, no `/dev/uinput`. Runs in any CI.
 
 ### Live (`ATSPI_LIVE_FIXTURE=1`)
 
-`crates/atspi-perception/tests/live_desktop.rs` and the MCP live tests drive the
+`src/crates/atspi-perception/tests/live_desktop.rs` and the MCP live tests drive the
 real accessibility bus against one disposable fixture window. They need a GNOME
 or AT-SPI session with the fixture running, and they refuse to run without the
 environment variable. Run them inside a container or VM: `/dev/uinput` synthesizes

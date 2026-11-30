@@ -5,7 +5,7 @@
 #   nix flake check                              all six gates (fmt clippy test doc deny audit)
 #   nix run .#repro-check -- .#webfold           build twice, compare
 # Only git-tracked files are visible to Nix: `git add` before building.
-# Out of scope: bench/computesdk-webfold/ and compat/ (TypeScript), proof/ and docs/dag/proof (Lean), tools/ (Python
+# Out of scope: bench/computesdk-webfold/ and src/compat/ (TypeScript), proof/ and docs/dag/proof (Lean), tools/ (Python
 # and the separate tools/corpus_review crate), the dev binaries `bench` and `dev-search-bench`.
 {
   description = "webfold: web extraction, document conversion and crawling engine";

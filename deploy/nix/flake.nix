@@ -1,6 +1,6 @@
 # Reproducible, sandboxed Crane builds for the desktop-lane crates (AT-SPI2-cua). See README.md.
 #
-# Use from a checkout:   nix build ./deploy/nix#cua-adapter      (`self` is the repo root, so it contains crates/ and
+# Use from a checkout:   nix build ./deploy/nix#cua-adapter      (`self` is the repo root, so it contains src/crates/ and
 # rust-toolchain.toml; only git-tracked files are visible).
 #
 # Rules this file keeps:
