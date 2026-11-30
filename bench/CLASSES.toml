@@ -28,9 +28,9 @@ path = "competitive/firecrawl_maxun/scripts/firecrawl-current/firecrawl-current-
 reason = "Go binary rebuilt by run_firecrawl_t1.sh from tracked source"
 
 [[rule]]
-class = "e"
+class = "b"
 path = "competitive/openserp/scripts/bench-openserp/bench-openserp"
-reason = "Go binary whose go.mod replace points at the author's machine; rebuild not verified; kept"
+reason = "Go binary rebuilt from tracked source plus a pinned openserp clone (recipe verified on the build box)"
 
 [[rule]]
 class = "e"
