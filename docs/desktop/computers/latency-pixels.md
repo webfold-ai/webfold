@@ -2,7 +2,7 @@
 
 This is the account of the interactive path of a Computer: an input event (a person's key at the
 viewer, or an agent's XTEST) until the viewer holds the new pixels, and the frame throughput behind
-it. Everything here was measured with the harness in `crates/computer-gateway/tests/latency.rs`;
+it. Everything here was measured with the harness in `src/crates/computer-gateway/tests/latency.rs`;
 the numbers are real runs on a shared 4 vCPU sandbox VM that other builds were using (load average
 5 to 9 during the runs). An idle machine is faster. Where a number is a guess it says so.
 

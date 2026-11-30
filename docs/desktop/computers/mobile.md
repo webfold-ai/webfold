@@ -87,7 +87,7 @@ Gateway surface (additive; the existing contracts are unchanged):
 * `GET /v1/computers/{id}/stream` with `Sec-WebSocket-Protocol: touch.v1`. Same token, Origin,
   limits and re-authentication as the pixel stream. A `view` token's frames are acknowledged
   `view_only` and never injected. Frame format and ack codes are in the module documentation of
-  `crates/computer-gateway/src/mobile.rs`.
+  `src/crates/computer-gateway/src/mobile.rs`.
 
 ## The control inventory
 
@@ -251,15 +251,15 @@ disk was left for the browser harness), `cargo deny` advisories, the gated real-
   dependency lines added for those crates.
 * `Cargo.lock`: regenerated.
 * `crates/x11-action`: `InputGate` moved to `input-gate` and re-exported; `input-gate` dependency added.
-* `crates/computer-takeover`: five device-note ops (`DeviceRotated`, `AppInstalled`, `UrlOpened`,
+* `src/crates/computer-takeover`: five device-note ops (`DeviceRotated`, `AppInstalled`, `UrlOpened`,
   `StateCleared`, `NetworkSet`), `record_device_event`, the transition table and the tests.
-* `crates/computer-session`: `ComputerSpec.kind/profile`, `Instance` defaulted methods
+* `src/crates/computer-session`: `ComputerSpec.kind/profile`, `Instance` defaulted methods
   (`touch_sink`, `device_ctl`, `perception`, `vm_guest`), `Computer` gains `kind`, `profile`,
   `vm_guest`, `human_touch`, `human_device_op`, `agent_device_op`, `ui_tree`; new `lane.rs` and
   `computer_touch.rs`. The existing settings/viewport work (`settings.rs`, `viewport.rs`) is not
   touched. Every `ComputerSpec` literal in the workspace compiles with the new fields
   (`cargo clippy --workspace --all-targets`); both default to `DeviceKind::Desktop` and `profile: None`.
-* `crates/computer-gateway`: `app.rs` (routes `tree` and `display`; `kind`/`profile` on create; `kind`,
+* `src/crates/computer-gateway`: `app.rs` (routes `tree` and `display`; `kind`/`profile` on create; `kind`,
   `profile`, `vm_guest` in status; `respond`, `authn`, `read_json` made `pub(crate)`), `stream.rs`
   (the `touch.v1` branch in `on_upgrade`; `binary` is unchanged), `lib.rs` (`pub mod mobile`), new
   `mobile.rs`, `Cargo.toml` dependencies. A gateway config that selects a backend needs one line:

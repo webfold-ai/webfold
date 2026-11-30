@@ -125,7 +125,7 @@ if [ "$FIXTURE" = "1" ] && ! pgrep -f "python3 -u .*fixture_window.py" >/dev/nul
     if [ -f "$HERE/fixture_window.py" ]; then
         cp "$HERE/fixture_window.py" "$HOME_DIR/atspi/fixture/"
     else
-        cp "$HERE/../../../../crates/atspi-perception/tests/fixture/fixture_window.py" "$HOME_DIR/atspi/fixture/"
+        cp "$HERE/../../../../src/crates/atspi-perception/tests/fixture/fixture_window.py" "$HOME_DIR/atspi/fixture/"
     fi
     chown -R "$DESK_USER:$DESK_USER" "$HOME_DIR/atspi"
     as_desk XDG_RUNTIME_DIR="$RUN" HOME="$HOME_DIR" WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland \

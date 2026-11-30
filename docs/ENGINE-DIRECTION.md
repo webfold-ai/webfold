@@ -16,7 +16,7 @@ Apply it:
 - Build on the native engine (`src/engine.rs`, `dom.rs`, `lift.rs`, `substrate.rs`, `syscall.rs`). The engine's own
   header says "No V8, no wasmtime, no interpreter loop" (checked 2026-11-22: `src/engine.rs:5`). That constraint is
   intentional; do not route around it by launching a browser or pulling in a browser-driver crate.
-- Checked 2026-11-22 at e85fdeb, over `src/` and `crates/` excluding tests (`git grep` on `origin/main`): no browser-driver
+- Checked 2026-11-22 at e85fdeb, over `src/` (including `src/crates/`) excluding tests (`git grep` on `origin/main`): no browser-driver
   crate name (`chromiumoxide`, `headless_chrome`, `fantoccini`, `thirtyfour`) and no browser launch string
   (`--remote-debugging`, `--headless=`, a browser executable name) appears. The only `chrome` or `chromium` hits in `src/`
   are cookie-import keyring labels, a keyword in `lift.rs`, and text. `Command::new` with a literal program in that scope

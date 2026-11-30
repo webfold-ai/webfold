@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Boots the micro-VM guest image (its real PID 1, `computer-guest-agent`) under QEMU software
-# emulation on the chosen kernel and runs the gated scenarios of crates/computer-microvm/tests/lab_guest.rs:
+# emulation on the chosen kernel and runs the gated scenarios of src/crates/computer-microvm/tests/lab_guest.rs:
 # boot, authenticate, serve a desktop, enforce the in-guest rules, power off; a guest with a NIC is
 # refused; an RFB session end to end.
 #

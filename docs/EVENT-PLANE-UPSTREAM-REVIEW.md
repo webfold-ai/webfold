@@ -26,7 +26,7 @@ compatibility signature, an IANA-registry-conformant destination policy, and the
 subscription-argument filter). Everything else in the organisation is either a demo, a
 fork, an archived SDK, or **something we already own and own better**: our
 `transport`/`meshd`/`dialkey` beats their tunnels, our `net_policy` beats their
-`netguard`, our `crates/computer-audit` beats their signing, our `email-actions` is an
+`netguard`, our `src/crates/computer-audit` beats their signing, our `email-actions` is an
 email implementation they do not have at all, and our `iotadb` is their PostgreSQL +
 Redis + message queue. **We take the protocol; we do not take the product.**
 
@@ -110,7 +110,7 @@ the header `X-MCP-Subscription-Id`, and the path `/.well-known/mcp-webhook-recei
 |---|---|
 | `delivery.secret` is **client-supplied**; the server never generates one. MUST be `whsec_` + base64 of 24–64 random bytes; servers MUST reject anything else with `InvalidParams`. | Our secret *minting* endpoint (Tasmanian Cloud mints today) is the wrong shape for MCP Events. The subscription path must accept the client's secret and validate it, never replace it. |
 | Subscription `id` is **server-derived**, deterministic over `(principal, delivery.url, name, arguments)`, stable across refreshes **and server restarts**; it rides in `X-MCP-Subscription-Id`. | Our `DeriveSubscriptionID` equivalent must hash the same four fields with a domain separator, and must be reproducible after a restart. |
-| Deliveries are signed with **Standard Webhooks** (`webhook-id`, `webhook-timestamp`, `webhook-signature`) — the contract `crates/computer-audit` already implements. | **Do not write a second signer.** `tests/saas_boundary.rs` enforces this. |
+| Deliveries are signed with **Standard Webhooks** (`webhook-id`, `webhook-timestamp`, `webhook-signature`) — the contract `src/crates/computer-audit` already implements. | **Do not write a second signer.** `tests/saas_boundary.rs` enforces this. |
 | The receiver MUST verify before processing; SHOULD reject a `webhook-timestamp` older than 5 minutes; SHOULD dedupe on `webhook-id` (the *message*, not the event). Each retry keeps `webhook-id` and regenerates the timestamp and signature. | Our `computer-audit` receiver already does the first two; the message-vs-event distinction is new and must be explicit in our code. |
 | `eventId` identifies the upstream event; dedupe by it MUST be scoped to the subscription — the same `eventId` on two subscriptions is two deliveries. | The subscription id must be part of the dedupe key. |
 | The body is `{eventId, name, timestamp, data, cursor}`; a body with a top-level `type` is a **control envelope**: `gap`, `terminated`, or `verification`. Control-envelope `webhook-id` is `msg_<type>_<random>`. | One envelope type with a discriminator, not three payload types. |
@@ -142,7 +142,7 @@ conformance suite is the check.
 
 | Piece | Home | Note |
 |---|---|---|
-| The protocol core: envelope, canonical JSON, secret format, subscription-id derivation, URL normalisation, the argument filter, signing and verification | **this repo**, a new module `src/events/` (sibling of `src/net_policy.rs`) | It is protocol, not policy: the server and the receiver both need it, and a self-hoster needs the receiver. It reuses `crates/computer-audit` for the Standard Webhooks signing and `src/net_policy.rs` for the destination policy. |
+| The protocol core: envelope, canonical JSON, secret format, subscription-id derivation, URL normalisation, the argument filter, signing and verification | **this repo**, a new module `src/events/` (sibling of `src/net_policy.rs`) | It is protocol, not policy: the server and the receiver both need it, and a self-hoster needs the receiver. It reuses `src/crates/computer-audit` for the Standard Webhooks signing and `src/net_policy.rs` for the destination policy. |
 | The conformance suite (ported from `mcp-dev check`, 38 pass / 2 deliberate failures) | **this repo**, `tests/mcp_events_conformance.rs` | The negative-control instrument for every step below. |
 | The subscription store, `events/list|subscribe|unsubscribe`, the publish path, the delivery worker, the verification cache, the attempt log | **`webfold-saas-api`**, `src/events/` | Tenancy and storage live there. |
 
@@ -266,7 +266,7 @@ well-specified.
 | Hookdeck | Ours | Why ours wins |
 |---|---|---|
 | `internal/netguard` (SSRF guard: check at accept time and again at dial time) | `src/net_policy.rs` | Same shape. Ours canonicalises IPv4-mapped IPv6 first, which theirs does not — and which is the exact hole in Tasmanian Cloud's `safe_fetch`. Two policies would mean two answers to "may this fetch reach that address". |
-| `internal/backoff` (exponential / constant) | `crates/computer-audit`'s capped, jittered backoff + the Svix ladder table from Tasmanian Cloud | Theirs is a two-line helper. |
+| `internal/backoff` (exponential / constant) | `src/crates/computer-audit`'s capped, jittered backoff + the Svix ladder table from Tasmanian Cloud | Theirs is a two-line helper. |
 | `internal/idempotence` (claim → process → mark, 24h TTL) | the same shape already in the Tasmanian Cloud `tas-events-gateway` dedup and in our event-id derivation | Nothing new. |
 | The Outpost runtime: Go, Redis, PostgreSQL, a message queue, a migrator, a portal | `iotadb`, our queues, our own portal work | A second datastore and a second runtime language for a plane we will implement once. |
 | `hookdeck-cli`'s forward/tunnel (an ngrok replacement), the "unlimited free permanent event URL" model | **`transport` + `meshd` + `dialkey`** | A dialkey is a shared secret that deterministically derives an Ed25519 identity; the sidecar publishes its address under it over signed DNS (BEP44), and peers resolve each other by dialkey. `meshd` is the long-lived daemon; gossip is native epidemic broadcast; the edge/bastion/ACME/quic pieces are already there. No account, no public URL, no tunnel process — and the identity is a secret, not a URL. |
@@ -360,7 +360,7 @@ self-host story true; steps 4–7 are in the control plane.
 
 | # | What | Where | Negative control |
 |---|---|---|---|
-| 1 | `src/events/`: the MCP Events protocol core — envelope, canonical JSON (hand-written, UTF-16 key order, ECMAScript numbers), secret format, subscription-id derivation, URL normalisation, argument filter — reusing `crates/computer-audit` for signing and `src/net_policy.rs` for destinations. | this repo | The ported conformance suite (`mcp-events-conformance`) must be **38 pass / 2 deliberate failures**. The two deliberate failures are the negative control: the canonical-JSON key-order case and the number-formatting case. |
+| 1 | `src/events/`: the MCP Events protocol core — envelope, canonical JSON (hand-written, UTF-16 key order, ECMAScript numbers), secret format, subscription-id derivation, URL normalisation, argument filter — reusing `src/crates/computer-audit` for signing and `src/net_policy.rs` for destinations. | this repo | The ported conformance suite (`mcp-events-conformance`) must be **38 pass / 2 deliberate failures**. The two deliberate failures are the negative control: the canonical-JSON key-order case and the number-formatting case. |
 | 2 | `net_policy` against the IANA registries: the data-driven table + the CSVs as fixtures + the row-for-row test. | this repo | Change one row in the table without changing the CSV → the conformance test goes RED. |
 | 3 | `webfold-mcp` gains an `events` namespace: `events/list`, and the receiver side (verify a delivery, dedupe on `webhook-id`, expose the cursor). | this repo | A delivery with a body altered after signing → the receiver refuses it. A delivery older than 5 minutes → refused. |
 | 4 | The destination registry + the grammar + the configurable/compat signature schemes. | `webfold-saas-api` | Register `https://127.0.0.1/` → refused by the grammar. Register a URL with a secret-looking query → refused. |
@@ -388,8 +388,8 @@ Read, not assumed:
   1229 lines, read in full.
 * The `hookdeck` organisation listing: 53 repositories, all classified in §1.
 * Ours: `webfold` `origin/main` @ `a65edbb3` — `src/net_policy.rs`, `src/watch.rs`,
-  `crates/computer-audit/src/{http,receiver,anchor,replicator}.rs`,
-  `crates/computer-audit/src/signer.rs`, `Cargo.toml`.
+  `src/crates/computer-audit/src/{http,receiver,anchor,replicator}.rs`,
+  `src/crates/computer-audit/src/signer.rs`, `Cargo.toml`.
 * Ours: `transport` v0.4.0 — `src/{dialkey,gossip,pkarr,pkarr_relay,signed_dns,edge,bastion}.rs`,
   `Cargo.toml` (the iroh removal), `src/bin/meshd.rs`.
 * Ours: `hosting-runtime` — `docs/email-actions-design.md`,

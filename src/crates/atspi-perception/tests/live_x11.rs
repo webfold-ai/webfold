@@ -1,14 +1,13 @@
-//! Live check that keys synthesized through the Wayland virtual keyboard reach the focused entry
-//! of the fixture window, through the same `DesktopSession::act` path the MCP faces use.
+//! Live check that keys synthesized through XTEST reach the focused entry of the fixture window,
+//! through the same `DesktopSession::act` path the MCP faces use.
 //!
-//! Requires a running fixture window (see `crates/atspi-perception/tests/live_desktop.rs`) on a
-//! Wayland session with the virtual keyboard attached: `deploy/docker/desktop/wayland/setup.sh` sets that up.
-//! Gated on `ATSPI_LIVE_FIXTURE=1`, the same switch as the AT-SPI live suite.
+//! Requires a running fixture window (see `src/crates/atspi-perception/tests/live_desktop.rs`) on an
+//! X11 display, with `DISPLAY` and `XAUTHORITY` set. Gated on `ATSPI_LIVE_FIXTURE=1`.
 
 use std::time::Duration;
 
 use atspi_perception::agent::{ActRequest, Action, ActionKind, ActionOffer, Observation, Verify};
-use atspi_perception::wayland::WaylandBridge;
+use atspi_perception::x11::X11Bridge;
 use atspi_perception::DesktopSession;
 use serde_json::json;
 
@@ -52,13 +51,12 @@ async fn observe_until_entry(session: &mut DesktopSession) -> Observation {
 }
 
 #[tokio::test]
-async fn keys_typed_through_the_wayland_actuator_reach_the_focused_entry() {
+async fn keys_typed_through_xtest_reach_the_focused_entry() {
     if !live_enabled() {
-        eprintln!("SKIPPED: set ATSPI_LIVE_FIXTURE=1 to run the Wayland live check");
+        eprintln!("SKIPPED: set ATSPI_LIVE_FIXTURE=1 to run the XTEST live check");
         return;
     }
-    let mut bridge = WaylandBridge::connect()
-        .expect("a Wayland session with virtual input (see deploy/docker/desktop/wayland/setup.sh)");
+    let mut bridge = X11Bridge::connect().expect("an X display with XTEST and the evdev keymap");
     let mut session = DesktopSession::connect(vec![ALLOWLIST.to_string()], 8, true)
         .await
         .expect("connect to org.a11y.Bus");
@@ -72,13 +70,13 @@ async fn keys_typed_through_the_wayland_actuator_reach_the_focused_entry() {
                 &observation,
                 &fill.handle,
                 ActionKind::Fill,
-                Some(json!({ "text": "wl-" })),
+                Some(json!({ "text": "x-" })),
             ),
             None,
         )
         .await
         .expect("fill the baseline text");
-    assert_eq!(baseline.effect.evidence["text_now"], json!("wl-"));
+    assert_eq!(baseline.effect.evidence["text_now"], json!("x-"));
 
     // Focus the entry through AT-SPI. Focus is offered on an element that is focusable, has
     // geometry, and is not focused already. If the entry already has focus, the offer is absent
@@ -136,10 +134,10 @@ async fn keys_typed_through_the_wayland_actuator_reach_the_focused_entry() {
                 Some(&mut bridge),
             )
             .await
-            .expect("the Wayland actuator carries the key");
+            .expect("the XTEST actuator carries the key");
         assert!(
-            response.effect.mechanism.starts_with("wayland:key-chord"),
-            "the key must be carried out by the Wayland actuator, got {}",
+            response.effect.mechanism.starts_with("xtest:key-chord"),
+            "the key must be carried out by the XTEST actuator, got {}",
             response.effect.mechanism
         );
     }
@@ -156,7 +154,7 @@ async fn keys_typed_through_the_wayland_actuator_reach_the_focused_entry() {
     assert!(
         texts
             .iter()
-            .any(|(_, value, _)| value.as_deref() == Some("wl-ok")),
+            .any(|(_, value, _)| value.as_deref() == Some("x-ok")),
         "the typed text must be on the entry; text offers: {texts:?}"
     );
 }

@@ -18,7 +18,7 @@ DATA_DIRS = ("fixtures/", "benchmarks/", "/bench/", "bench/", "examples/")
 
 def unit(path):
     parts = path.split("/")
-    return "crates/" + parts[1] if parts[0] == "crates" and len(parts) > 1 else parts[0]
+    return "/".join(parts[:3]) if parts[:2] == ["src", "crates"] and len(parts) > 2 else parts[0]
 
 
 def is_test(path):

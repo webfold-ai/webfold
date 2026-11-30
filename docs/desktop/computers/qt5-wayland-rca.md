@@ -10,7 +10,7 @@ Measured on this host: Qt 5.15.13 (`libqt5core5a`, `libqt5dbus5t64`), PyQt5 5.15
 
 ## 1. Reproducer
 
-`crates/atspi-perception::private_bus/tests/qt5_rca.rs` (ignored test, configured by `RCA_*` variables). Each start is a
+`src/crates/atspi-perception::private_bus/tests/qt5_rca.rs` (ignored test, configured by `RCA_*` variables). Each start is a
 fresh Computer on Sway running the Qt 5 fixture (`tests/fixture/qt_fixture.py --qt 5`). A start counts as
 registered only when a real registry query lists the application `tkapp`. No restart loop.
 
@@ -121,7 +121,7 @@ registers on the first start. The Landlock rules, uid isolation and the rest of 
   failing. The Qt 6 Wayland scenario is unchanged.
 - The restart loop (`computer_session::a11y::exec_until_registered`) and its policy were removed. It did not
   help: in the loaded run 1 of 10 Computers recovered after restarts, and the others never registered.
-- Measured: see the stress test `crates/atspi-perception::private_bus/tests/qt5_x11_openbox_stress.rs` (50 starts under CPU load,
+- Measured: see the stress test `src/crates/atspi-perception::private_bus/tests/qt5_x11_openbox_stress.rs` (50 starts under CPU load,
   each one listed by the registry).
 - Follow-up, not in this change: running Qt 5 natively in a Wayland Computer, through XWayland under Sway
   (`wip/xwayland-sway`), if a Wayland-only Computer must host Qt 5.

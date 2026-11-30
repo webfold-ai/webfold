@@ -2,7 +2,7 @@ name: CI - Cross-platform compile check
 
 # Compile-only gate for macOS, Windows and musl. It does not run tests, and it does not replace
 # ci.yml (the five-pillar Linux gate). Scope is the root `webfold` package only: the desktop-lane
-# crates under crates/ are Linux-only by design and are excluded with -p webfold.
+# crates under src/crates/ are Linux-only by design and are excluded with -p webfold.
 #
 # STATUS: this workflow has not run yet. It was written without access to the private git
 # dependencies, so the first run is the first real evidence. See docs/PLATFORMS.md.

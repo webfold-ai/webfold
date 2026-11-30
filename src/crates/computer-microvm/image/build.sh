@@ -12,7 +12,7 @@
 #   SOURCE_DATE_EPOCH  fixed timestamp for the file system (default: the last commit's time).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-root=$(cd "$here/../../.." && pwd)
+root=$(cd "$here/../../../.." && pwd)
 out=${1:?usage: build.sh OUT_DIR}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)

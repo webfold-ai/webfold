@@ -31,9 +31,9 @@ jobs:
           tar xzf fc.tgz
           echo "COMPUTERS_FC_BIN=$PWD/release-${FIRECRACKER_VERSION}-x86_64/firecracker-${FIRECRACKER_VERSION}-x86_64" >> "$GITHUB_ENV"
           echo "COMPUTERS_JAILER_BIN=$PWD/release-${FIRECRACKER_VERSION}-x86_64/jailer-${FIRECRACKER_VERSION}-x86_64" >> "$GITHUB_ENV"
-      - name: Build the guest image (see crates/computer-microvm/image/README.md)
+      - name: Build the guest image (see src/crates/computer-microvm/image/README.md)
         run: |
-          crates/computer-microvm/image/build.sh out/
+          src/crates/computer-microvm/image/build.sh out/
           echo "COMPUTERS_GUEST_KERNEL=$PWD/out/vmlinux" >> "$GITHUB_ENV"
           echo "COMPUTERS_GUEST_ROOTFS=$PWD/out/rootfs.ext4" >> "$GITHUB_ENV"
       - name: Boot a real guest, unjailed

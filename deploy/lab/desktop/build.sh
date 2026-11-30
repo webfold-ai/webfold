@@ -27,7 +27,7 @@ say "building computer-session tests for $LAB_TARGET"
 tests_cs=(landlock_ladder cgroup_real seccomp_real local_backend kernel_compat)
 args=()
 for t in "${tests_cs[@]}"; do
-  [ -f crates/computer-session/tests/$t.rs ] && args+=(--test "$t")
+  [ -f src/crates/computer-session/tests/$t.rs ] && args+=(--test "$t")
 done
 cargo test -p computer-session --target "$LAB_TARGET" --no-run "${args[@]}" 2>&1 | tee "$LAB_WORK/build-cs.log" | collect | while read -r name path; do
   [ -n "$name" ] && install -m 0755 "$path" "$out/$name"
@@ -35,7 +35,7 @@ done
 
 say "building computer-microvm pieces for $LAB_TARGET"
 mt=()
-for t in lab_host_cgroup; do [ -f crates/computer-microvm/tests/$t.rs ] && mt+=(--test "$t"); done
+for t in lab_host_cgroup; do [ -f src/crates/computer-microvm/tests/$t.rs ] && mt+=(--test "$t"); done
 if [ ${#mt[@]} -gt 0 ]; then
   cargo test -p computer-microvm --target "$LAB_TARGET" --no-run "${mt[@]}" 2>&1 | tee "$LAB_WORK/build-mv.log" | collect | while read -r name path; do
     [ -n "$name" ] && install -m 0755 "$path" "$out/$name"

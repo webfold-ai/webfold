@@ -2,8 +2,8 @@
 
 Every setting that shapes a Computer's display, streaming, input, limits or hardening is named here,
 says where it is set, who may change it and how soon the change takes effect. The typed model is
-`crates/computer-session/src/settings.rs`; the HTTP surface is `crates/computer-gateway/src/settings.rs`
-and `viewport.rs`; the live update path is `crates/computer-session/src/computer_settings.rs`.
+`src/crates/computer-session/src/settings.rs`; the HTTP surface is `src/crates/computer-gateway/src/settings.rs`
+and `viewport.rs`; the live update path is `src/crates/computer-session/src/computer_settings.rs`.
 `GET /v1/settings/schema` returns the same table as JSON (generated from the code, so the two cannot
 drift; a test fails if a field is missing from this file).
 
@@ -182,7 +182,7 @@ the default again). A viewer that has chosen its own view keeps it when the defa
 The arithmetic is one type, `computer_display::ViewTransform`, used in both directions:
 pixels go source → viewer by a box filter (the mean of each cell, rounded down); a pointer or touch
 coordinate goes viewer → source by picking the middle of the cell it shows. Property tests
-(`crates/computer-display/src/view.rs`) check that random crop, scale and rotation never produce a source
+(`src/crates/computer-display/src/view.rs`) check that random crop, scale and rotation never produce a source
 pixel outside the crop or the screen, that a click lands on the cell it was made on, that
 rectangles map to covering rectangles, and that a render from only the needed source rectangle equals a
 render from the whole screen.
@@ -255,7 +255,7 @@ Standard RFB, plus these pseudo-encodings and messages. Each is negotiated by th
 | ViewRequest | ext 1, 18 bytes | client → server | a view: flags (crop, fit present), rotation, scale, crop, fit |
 | Pointer (touch/pen) | ext 2, 14 bytes | client → server | kind (mouse, touch, pen), phase (down, move, up, cancel), contact id, x, y, pressure, buttons |
 
-The authoritative layout is `crates/computer-display/src/ext.rs`. Encoders for both sides are there too.
+The authoritative layout is `src/crates/computer-display/src/ext.rs`. Encoders for both sides are there too.
 
 ### Touch as a future input path
 

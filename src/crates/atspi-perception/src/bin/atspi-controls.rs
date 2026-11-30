@@ -89,7 +89,7 @@ struct Mutant {
 const MUTANTS: &[Mutant] = &[
     Mutant {
         name: "revision_guard_removed",
-        target: "crates/atspi-perception/src/session.rs",
+        target: "src/crates/atspi-perception/src/session.rs",
         package: "atspi-perception",
         invariant: "an act carrying a superseded observation revision must be refused before any side effect",
         original: "\
@@ -103,7 +103,7 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "cross_session_guard_removed",
-        target: "crates/atspi-perception/src/session.rs",
+        target: "src/crates/atspi-perception/src/session.rs",
         package: "atspi-perception",
         invariant: "a handle presented with another session's id must be refused before any side effect",
         original: "\
@@ -117,7 +117,7 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "unsupported_offer_guard_removed",
-        target: "crates/atspi-perception/src/session.rs",
+        target: "src/crates/atspi-perception/src/session.rs",
         package: "atspi-perception",
         invariant: "an offer this host reported unsupported must be refused, never substituted with another act",
         original: "\
@@ -139,7 +139,7 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "kind_not_offered_guard_removed",
-        target: "crates/atspi-perception/src/session.rs",
+        target: "src/crates/atspi-perception/src/session.rs",
         package: "atspi-perception",
         invariant: "an action kind the handle was never offered for must be refused, not coerced onto the element",
         original: "\
@@ -157,7 +157,7 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "out_of_scope_guard_removed",
-        target: "crates/atspi-perception/src/session.rs",
+        target: "src/crates/atspi-perception/src/session.rs",
         package: "atspi-perception",
         invariant: "a handle resolving outside the session's allowlist must be refused, so the adapter can never drive another application",
         original: "\
@@ -171,7 +171,7 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "empty_fill_guard_removed",
-        target: "crates/atspi-perception/src/agent.rs",
+        target: "src/crates/atspi-perception/src/agent.rs",
         package: "atspi-perception",
         invariant: "a fill with empty text must be refused: it would be a no-op the agent reads as an effect",
         original: "\
@@ -191,7 +191,7 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "empty_allowlist_accepted",
-        target: "crates/mcp-server/src/tools.rs",
+        target: "src/crates/mcp-server/src/tools.rs",
         package: "mcp-server",
         invariant: "an absent or empty application allowlist must be refused: this adapter has no implicit whole-desktop mode",
         original: "\
@@ -211,7 +211,7 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "no_session_guard_removed",
-        target: "crates/mcp-server/src/tools.rs",
+        target: "src/crates/mcp-server/src/tools.rs",
         package: "mcp-server",
         invariant: "an act with no observation behind it must be refused, not served from an invented session",
         original: "\
@@ -235,7 +235,7 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "live_reidentification_removed",
-        target: "crates/atspi-perception/src/tree.rs",
+        target: "src/crates/atspi-perception/src/tree.rs",
         package: "atspi-perception",
         invariant: "an element whose role/name/geometry drifted since observation must be refused, not reused",
         original: "\
@@ -252,7 +252,7 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "disabled_guard_removed",
-        target: "crates/atspi-perception/src/session.rs",
+        target: "src/crates/atspi-perception/src/session.rs",
         package: "atspi-perception",
         invariant: "an insensitive element must be refused as disabled_element, named as such rather than refused by accident",
         original: "\
@@ -266,7 +266,7 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "key_substituted_with_a_click",
-        target: "crates/atspi-perception/src/actuate.rs",
+        target: "src/crates/atspi-perception/src/actuate.rs",
         package: "atspi-perception",
         invariant: "an action needing synthesized HID input must be handed to the actuator, never answered by a different accessibility action",
         original: "\
@@ -299,7 +299,7 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "session_scope_replacement_removed",
-        target: "crates/mcp-server/src/tools.rs",
+        target: "src/crates/mcp-server/src/tools.rs",
         package: "mcp-server",
         invariant: "observing a different application set must mint a new session, never keep the old scope alive",
         original: "\
@@ -312,7 +312,7 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "showing_safety_gate_removed",
-        target: "crates/atspi-perception/src/session.rs",
+        target: "src/crates/atspi-perception/src/session.rs",
         package: "atspi-perception",
         invariant: "an element that is not showing on screen must be refused by the safety gate before any side effect; only select and expand are exempt",
         original: "\
@@ -327,7 +327,7 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "hid_window_focus_gate_removed",
-        target: "crates/atspi-perception/src/session.rs",
+        target: "src/crates/atspi-perception/src/session.rs",
         package: "atspi-perception",
         invariant: "synthesized input must be refused unless its application has an active window, since it lands in whichever window has focus",
         original: "\
@@ -339,7 +339,7 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "key_focus_gate_removed",
-        target: "crates/atspi-perception/src/session.rs",
+        target: "src/crates/atspi-perception/src/session.rs",
         package: "atspi-perception",
         invariant: "a key must be refused unless its target element has focus, since keystrokes reach the focused widget and not the one named",
         original: "\
@@ -353,7 +353,7 @@ const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         name: "deny_marking_removed",
-        target: "crates/atspi-perception/src/session.rs",
+        target: "src/crates/atspi-perception/src/session.rs",
         package: "atspi-perception",
         invariant: "an element whose name matches a session deny fragment must be offered no action, and its refusal must name the policy",
         original: "\
@@ -364,11 +364,11 @@ const MUTANTS: &[Mutant] = &[
 ];
 
 fn repo_root() -> PathBuf {
-    // crates/atspi-perception -> crates -> <repo>
+    // src/crates/atspi-perception -> src/crates -> src -> <repo>
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
-        .nth(2)
-        .expect("this crate lives at crates/atspi-controls")
+        .nth(3)
+        .expect("this crate lives at src/crates/atspi-perception")
         .to_path_buf()
 }
 
@@ -497,7 +497,7 @@ fn require_single_fixture(root: &Path, scratch: &Path) -> Result<(), String> {
         let log = fs::File::create(scratch.join("fixture.out"))
             .map_err(|e| format!("creating the fixture log: {e}"))?;
         let mut child = Command::new("python3")
-            .args(["crates/atspi-perception/tests/fixture/fixture_window.py"])
+            .args(["src/crates/atspi-perception/tests/fixture/fixture_window.py"])
             .current_dir(root)
             .env("GTK_MODULES", "atk-bridge")
             .stdout(log)
@@ -514,7 +514,7 @@ fn require_single_fixture(root: &Path, scratch: &Path) -> Result<(), String> {
         let _ = child.kill();
         return Err(
             "could not start the fixture window; start it by hand with\n  GTK_MODULES=atk-bridge \
-             python3 crates/atspi-perception/tests/fixture/fixture_window.py"
+             python3 src/crates/atspi-perception/tests/fixture/fixture_window.py"
                 .to_string(),
         );
     }

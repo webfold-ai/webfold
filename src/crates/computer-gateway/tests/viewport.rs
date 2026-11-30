@@ -342,7 +342,7 @@ async fn the_schema_lists_every_field_the_docs_name() {
     let f = Fixture::start().await;
     let r = call(&f, "GET", "/v1/settings/schema", None, None).await;
     let schema = r.json();
-    let docs = include_str!("../../../docs/desktop/computers/settings.md");
+    let docs = include_str!("../../../../docs/desktop/computers/settings.md");
     for field in schema["fields"].as_array().unwrap() {
         let name = field["name"].as_str().unwrap();
         assert!(

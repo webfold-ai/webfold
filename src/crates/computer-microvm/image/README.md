@@ -11,7 +11,7 @@ is the static guest agent, and nothing else. No binary is committed; `build.sh` 
 
 ```sh
 KERNEL_SRC=~/linux-6.1.x KERNEL_BASE_CONFIG=~/microvm-kernel-ci-x86_64-6.1.config \
-  crates/computer-microvm/image/build.sh out/
+  src/crates/computer-microvm/image/build.sh out/
 ```
 
 ## Layout the agent expects

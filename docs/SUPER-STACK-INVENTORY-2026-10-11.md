@@ -379,7 +379,7 @@ is in the `fold` monorepo) and the sibling repos. This section supersedes the 20
 `rrf` (#82, super-stack PR 12), public `Postings`/BM25 API (#83), `webfold gain` (#84, the `xerj gain`
 row), `webfold report` (#87/#88), local folder search with BM25, regex and embeddings plus MCP `osint` and
 `view` (#111), `bulk` (a sitemap or URL list in, one Markdown file per page out), `youtube` and `arxiv`
-subcommands, WebMCP form tools, and a computer-use workspace (`crates/computer-*`, headless container exec).
+subcommands, WebMCP form tools, and a computer-use workspace (`src/crates/computer-*`, headless container exec).
 
 **Not verified as landed** (no matching commit subject found): objstore target (PR 1), `citation_def` (2),
 `corpus_clone_index` (3), `agent_init` (4), `webfold_brain` (5), `webfold_feedback` (6), `webfold_label` (8),
