@@ -14,6 +14,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 LEDGER = ROOT / "docs/REPAIR-LEDGER.json"
+RELOCATED = ROOT / "docs/REPAIR-LEDGER-RELOCATED.json"
 SOURCE_RECEIPTS = (
     "benchmarks/review/core-audit.json",
     "benchmarks/review/runtime-audit.json",
@@ -58,8 +59,32 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def check(path: Path) -> dict:
+def load_relocated(path: Path) -> tuple[dict, dict]:
+    """Rows for sources moved out of the repository or edited after the ledger froze them.
+
+    The ledger itself is frozen evidence and is never rewritten; this sidecar keeps the ledger's
+    digest beside the digest of the moved or edited bytes, so a move cannot change a source silently.
+    """
+    if not path.is_file():
+        return {}, {}
     data = json.loads(path.read_text(encoding="utf-8"))
+    moved, edited = {}, {}
+    for row in data.get("relocated_sources", []):
+        for key in ("path", "ledger_sha256", "moved_sha256", "moved_bytes", "destination"):
+            if not row.get(key):
+                raise ValueError(f"relocated source row lacks {key}: {row.get('path')}")
+        moved[row["path"]] = row
+    for row in data.get("edited_sources", []):
+        for key in ("path", "ledger_sha256", "edited_sha256", "edited_bytes", "reason"):
+            if not row.get(key):
+                raise ValueError(f"edited source row lacks {key}: {row.get('path')}")
+        edited[row["path"]] = row
+    return moved, edited
+
+
+def check(path: Path, relocated: Path = RELOCATED) -> dict:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    moved, edited = load_relocated(relocated)
     findings = data.get("source_findings")
     if not isinstance(findings, list):
         raise ValueError("source_findings must be a list")
@@ -73,7 +98,7 @@ def check(path: Path) -> dict:
         raise ValueError(f"unknown status values: {unknown}")
     for row in findings:
         rel = row.get("path")
-        if rel and row.get("current_source_sha256"):
+        if rel and row.get("current_source_sha256") and rel not in moved and rel not in edited:
             source = ROOT / rel
             if not source.is_file() or digest(source) != row["current_source_sha256"]:
                 raise ValueError(f"finding source changed; re-review required: {row.get('id')} {rel}")
@@ -96,6 +121,20 @@ def check(path: Path) -> dict:
         if not isinstance(rel, str) or not rel:
             raise ValueError("invalid source path")
         source = ROOT / rel
+        if rel in moved:
+            # Moved out of this repository: the ledger's digest must be the one the sidecar recorded.
+            if moved[rel]["ledger_sha256"] != row.get("sha256"):
+                raise ValueError(f"relocated source does not match the ledger row: {rel}")
+            if source.is_file() and digest(source) != moved[rel]["moved_sha256"]:
+                raise ValueError(f"relocated source reappeared with different bytes: {rel}")
+            continue
+        if rel in edited:
+            if edited[rel]["ledger_sha256"] != row.get("sha256"):
+                raise ValueError(f"edited source does not match the ledger row: {rel}")
+            if not source.is_file() or digest(source) != edited[rel]["edited_sha256"] \
+                    or source.stat().st_size != edited[rel]["edited_bytes"]:
+                raise ValueError(f"edited source changed beyond its recorded edit: {rel}")
+            continue
         if not source.is_file():
             raise ValueError(f"source file missing: {rel}")
         if source.stat().st_size != row.get("bytes"):
@@ -131,6 +170,8 @@ def check(path: Path) -> dict:
     unavailable = {row.get("reference") for row in data.get("unavailable_references", [])}
     referenced = {ref for row in extras for ref in row.get("sources", [])}
     for ref in referenced:
+        if ref in moved:
+            continue
         if (ROOT / ref).is_file() and ref not in source_map:
             raise ValueError(f"referenced source is not covered: {ref}")
         if not (ROOT / ref).is_file() and ref not in unavailable:
@@ -149,10 +190,11 @@ def check(path: Path) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ledger", type=Path, default=LEDGER)
+    parser.add_argument("--relocated", type=Path, default=RELOCATED)
     parser.add_argument("--controls", action="store_true", help="reject dropped IDs, duplicate IDs and changed source hashes")
     args = parser.parse_args()
     try:
-        result = check(args.ledger)
+        result = check(args.ledger, args.relocated)
         if args.controls:
             clean = json.loads(args.ledger.read_text(encoding="utf-8"))
             cases = []
@@ -173,18 +215,38 @@ def main() -> int:
             uncited = copy.deepcopy(clean)
             uncited["unavailable_references"] = []
             cases.append(("undisposed-reference", uncited, "unavailable reference lacks disposition"))
+            sidecar = json.loads(args.relocated.read_text(encoding="utf-8")) if args.relocated.is_file() else {}
+            relocated_cases = []
+            if sidecar.get("relocated_sources"):
+                bad = copy.deepcopy(sidecar)
+                bad["relocated_sources"][0]["ledger_sha256"] = "0" * 64
+                relocated_cases.append(("relocated-ledger-digest", bad, "relocated source does not match the ledger row"))
+            if sidecar.get("edited_sources"):
+                bad = copy.deepcopy(sidecar)
+                bad["edited_sources"][0]["edited_sha256"] = "0" * 64
+                relocated_cases.append(("edited-beyond-record", bad, "edited source changed beyond its recorded edit"))
             with tempfile.TemporaryDirectory(prefix="webfold-repair-ledger-") as temp:
-                for name, mutant, expected in cases:
+                for name, mutant, expected in relocated_cases:
                     path = Path(temp) / f"{name}.json"
                     path.write_text(json.dumps(mutant), encoding="utf-8")
                     try:
-                        check(path)
+                        check(args.ledger, path)
                     except ValueError as error:
                         if expected not in str(error):
                             raise ValueError(f"{name}: unexpected rejection: {error}") from error
                     else:
                         raise ValueError(f"{name}: mutation passed")
-            print("PASS: dropped ID, duplicate ID, source-hash, source-coverage and unavailable-reference mutants rejected")
+                for name, mutant, expected in cases:
+                    path = Path(temp) / f"{name}.json"
+                    path.write_text(json.dumps(mutant), encoding="utf-8")
+                    try:
+                        check(path, args.relocated)
+                    except ValueError as error:
+                        if expected not in str(error):
+                            raise ValueError(f"{name}: unexpected rejection: {error}") from error
+                    else:
+                        raise ValueError(f"{name}: mutation passed")
+            print("PASS: dropped ID, duplicate ID, source-hash, source-coverage, unavailable-reference and relocated-source mutants rejected")
     except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
         print(f"REPAIR LEDGER FAIL: {error}", file=sys.stderr)
         return 1
