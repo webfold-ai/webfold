@@ -3,7 +3,7 @@
 // the recording proxy) into tests/fixtures/pw_wire.json. The Rust test tests/cdp_pw.rs replays
 // those exact requests against the real WebSocket server on a fresh page.
 //
-//   node compat/record_wire.mjs --bin <webfold> [--out tests/fixtures/pw_wire.json]
+//   node src/compat/record_wire.mjs --bin <webfold> [--out tests/fixtures/pw_wire.json]
 //
 // Only Runtime.*, DOM.* and Input.* exchanges (plus the Emulation.* the client sets up when it opens a page) are kept; the 300 KB client bundles that
 // `Runtime.evaluate` ships are dropped (the replay does not need them: the server recognises the
@@ -20,7 +20,7 @@ import { startTraceProxy } from './trace_proxy.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const BIN = resolve(arg('--bin', ''));
-const OUT = arg('--out', join(here, '..', 'tests', 'fixtures', 'pw_wire.json'));
+const OUT = arg('--out', join(here, '..', '..', 'tests', 'fixtures', 'pw_wire.json'));
 const TRACE = '/tmp/pw_wire_trace.jsonl';
 const html = readFileSync(join(here, 'test.html'));
 const pkg = (n) => JSON.parse(readFileSync(join(here, 'node_modules', n, 'package.json'), 'utf8')).version;
@@ -114,7 +114,7 @@ await record('playwright', PW, async () => { const page = await browser.newPage(
 const pb = await puppeteer.connect({ browserWSEndpoint: `ws://127.0.0.1:${proxyPort}`, protocolTimeout: 4000 });
 await record('puppeteer', PPTR, async () => { const page = await pb.newPage(); page.setDefaultTimeout(3000); return { page, close: () => page.close() }; });
 writeFileSync(OUT, JSON.stringify({
-  note: 'Recorded from unmodified clients through compat/trace_proxy.mjs by compat/record_wire.mjs. The Playwright client bundles (Runtime.evaluate bootstrap) and execution context ids are dropped; the Puppeteer bundle is stored once under `bootstrap.pptr` and referenced as {$bootstrap: pptr}.',
+  note: 'Recorded from unmodified clients through src/compat/trace_proxy.mjs by src/compat/record_wire.mjs. The Playwright client bundles (Runtime.evaluate bootstrap) and execution context ids are dropped; the Puppeteer bundle is stored once under `bootstrap.pptr` and referenced as {$bootstrap: pptr}.',
   clients: { 'playwright-core': pkg('playwright-core'), 'puppeteer-core': pkg('puppeteer-core') },
   page: readFileSync(join(here, 'test.html'), 'utf8'),
   bootstrap,

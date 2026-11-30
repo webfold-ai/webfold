@@ -6209,7 +6209,7 @@
       "priority": "P2",
       "status": "open_static",
       "title": "The compatibility matrix exits 0 after connection failure and leaves successful process status after recorded operation failures. PASS means promise resolution rather than matching an expected value. This is a recorder, not a reliable exit-code gate",
-      "path": "compat/parity.mjs",
+      "path": "src/compat/parity.mjs",
       "line": 14,
       "caller": "",
       "impact": "The compatibility matrix exits 0 after connection failure and leaves successful process status after recorded operation failures. PASS means promise resolution rather than matching an expected value. This is a recorder, not a reliable exit-code gate.",
