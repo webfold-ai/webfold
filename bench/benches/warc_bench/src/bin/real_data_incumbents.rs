@@ -330,7 +330,7 @@ fn main() {
         .join("cc-sample.warc.gz");
     if !fixture.exists() {
         eprintln!("real_data_incumbents: fixture not found: {}", fixture.display());
-        eprintln!("  run bench/scripts/setup_real_data.sh first to download");
+        eprintln!("  not stored in the repo; fetch it from Common Crawl: cd bench && cargo run -p bench-fetch -- fetch cc-sample-warc");
         std::process::exit(2);
     }
     let input_bytes = read_fixture(&fixture);

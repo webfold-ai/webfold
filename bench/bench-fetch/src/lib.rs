@@ -67,7 +67,9 @@ pub fn find_bench_dir(explicit: Option<PathBuf>) -> Res<PathBuf> {
             }
         }
         if !d.pop() {
-            return Err("SOURCES.toml not found above the current directory (use --bench-dir)".into());
+            return Err(
+                "SOURCES.toml not found above the current directory (use --bench-dir)".into(),
+            );
         }
     }
 }
@@ -86,7 +88,8 @@ pub fn load_sources(bench: &Path) -> Res<Vec<Source>> {
 }
 
 fn need<'a, T>(s: &Source, v: &'a Option<T>, name: &str) -> Res<&'a T> {
-    v.as_ref().ok_or_else(|| format!("source {}: kind {} needs `{}`", s.id, s.kind, name))
+    v.as_ref()
+        .ok_or_else(|| format!("source {}: kind {} needs `{}`", s.id, s.kind, name))
 }
 
 fn validate(s: &Source) -> Res<()> {
@@ -120,9 +123,15 @@ fn validate(s: &Source) -> Res<()> {
 
 fn range_of(s: &Source) -> Res<Option<(u64, u64)>> {
     let Some(r) = &s.range else { return Ok(None) };
-    let (a, b) = r.split_once('-').ok_or_else(|| format!("source {}: range must be a-b", s.id))?;
-    let a: u64 = a.parse().map_err(|_| format!("source {}: bad range", s.id))?;
-    let b: u64 = b.parse().map_err(|_| format!("source {}: bad range", s.id))?;
+    let (a, b) = r
+        .split_once('-')
+        .ok_or_else(|| format!("source {}: range must be a-b", s.id))?;
+    let a: u64 = a
+        .parse()
+        .map_err(|_| format!("source {}: bad range", s.id))?;
+    let b: u64 = b
+        .parse()
+        .map_err(|_| format!("source {}: bad range", s.id))?;
     if b < a {
         return Err(format!("source {}: bad range", s.id));
     }
@@ -168,9 +177,15 @@ pub fn read_manifest(bench: &Path, s: &Source) -> Res<Vec<(String, String, u64)>
         }
         let f: Vec<&str> = l.splitn(3, '\t').collect();
         if f.len() != 3 || f[0].len() != 64 {
-            return Err(format!("{}:{}: want sha256<TAB>size<TAB>path", p.display(), i + 1));
+            return Err(format!(
+                "{}:{}: want sha256<TAB>size<TAB>path",
+                p.display(),
+                i + 1
+            ));
         }
-        let size = f[1].parse().map_err(|_| format!("{}:{}: bad size", p.display(), i + 1))?;
+        let size = f[1]
+            .parse()
+            .map_err(|_| format!("{}:{}: bad size", p.display(), i + 1))?;
         out.push((f[2].to_string(), f[0].to_string(), size));
     }
     Ok(out)
@@ -189,7 +204,14 @@ fn moved(s: &Source, url: &str, why: &str) -> String {
 
 /// Download bytes `[start, end]` (end inclusive, None = to EOF) of `url` into `part`, resuming
 /// from whatever is already in `part`. `expect_len` (when known) bounds the transfer.
-pub fn download(s: &Source, url: &str, part: &Path, start: u64, end: Option<u64>, expect_len: Option<u64>) -> Res<()> {
+pub fn download(
+    s: &Source,
+    url: &str,
+    part: &Path,
+    start: u64,
+    end: Option<u64>,
+    expect_len: Option<u64>,
+) -> Res<()> {
     if let Some(d) = part.parent() {
         fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
@@ -221,13 +243,21 @@ pub fn download(s: &Source, url: &str, part: &Path, start: u64, end: Option<u64>
         Ok(r) => r,
         Err(ureq::Error::Status(416, _)) if have > 0 && expect_len.is_none() => return Ok(()),
         Err(ureq::Error::Status(c, _)) => return Err(moved(s, url, &format!("answered HTTP {c}"))),
-        Err(e) => return Err(format!("{url}: transport error: {e} (nothing was changed; rerun to resume)")),
+        Err(e) => {
+            return Err(format!(
+                "{url}: transport error: {e} (nothing was changed; rerun to resume)"
+            ))
+        }
     };
     let append = match resp.status() {
         206 => true,
         200 if ranged => {
             if end.is_some() || start > 0 {
-                return Err(moved(s, url, "ignores Range requests (answered 200 to a ranged GET)"));
+                return Err(moved(
+                    s,
+                    url,
+                    "ignores Range requests (answered 200 to a ranged GET)",
+                ));
             }
             false // asked to resume, server sent the whole body: restart
         }
@@ -245,7 +275,9 @@ pub fn download(s: &Source, url: &str, part: &Path, start: u64, end: Option<u64>
     let mut buf = vec![0u8; 1 << 20];
     let mut got = 0u64;
     loop {
-        let n = r.read(&mut buf).map_err(|e| format!("{url}: read failed: {e} (partial file kept; rerun to resume)"))?;
+        let n = r
+            .read(&mut buf)
+            .map_err(|e| format!("{url}: read failed: {e} (partial file kept; rerun to resume)"))?;
         if n == 0 {
             break;
         }
@@ -281,20 +313,32 @@ pub fn local_state(bench: &Path, s: &Source) -> Res<Report> {
         "http" | "build" => {
             let p = bench.join(s.local.as_ref().unwrap());
             if !p.is_file() {
-                return Ok(Report { state: State::Missing, line: format!("missing {}", p.display()) });
+                return Ok(Report {
+                    state: State::Missing,
+                    line: format!("missing {}", p.display()),
+                });
             }
             match &s.sha256 {
                 Some(want) => {
                     let got = sha256_file(&p)?;
                     if &got == want {
-                        Ok(Report { state: State::Ok, line: "present, sha256 matches the pin".into() })
+                        Ok(Report {
+                            state: State::Ok,
+                            line: "present, sha256 matches the pin".into(),
+                        })
                     } else if s.kind == "build" {
                         Ok(Report { state: State::Info, line: format!("present, sha256 {} differs from the stored original (a rebuild is not byte-identical)", &got[..12]) })
                     } else {
-                        Ok(Report { state: State::Mismatch, line: format!("present but sha256 {got} != pinned {want}") })
+                        Ok(Report {
+                            state: State::Mismatch,
+                            line: format!("present but sha256 {got} != pinned {want}"),
+                        })
                     }
                 }
-                None => Ok(Report { state: State::Info, line: "present (no digest pinned)".into() }),
+                None => Ok(Report {
+                    state: State::Info,
+                    line: "present (no digest pinned)".into(),
+                }),
             }
         }
         "git-files" => {
@@ -310,27 +354,57 @@ pub fn local_state(bench: &Path, s: &Source) -> Res<Report> {
                     bad += 1;
                 }
             }
-            let state = if bad > 0 { State::Mismatch } else if miss > 0 { State::Missing } else { State::Ok };
-            Ok(Report { state, line: format!("{ok} files match, {miss} missing, {bad} differ from the manifest") })
+            let state = if bad > 0 {
+                State::Mismatch
+            } else if miss > 0 {
+                State::Missing
+            } else {
+                State::Ok
+            };
+            Ok(Report {
+                state,
+                line: format!("{ok} files match, {miss} missing, {bad} differ from the manifest"),
+            })
         }
         "external" if s.local.is_some() && s.sha256.is_some() => {
             // A stored copy that is kept on purpose: its digest is still pinned.
             let p = bench.join(s.local.as_ref().unwrap());
             if !p.is_file() {
-                return Ok(Report { state: State::Missing, line: format!("missing {}", p.display()) });
+                return Ok(Report {
+                    state: State::Missing,
+                    line: format!("missing {}", p.display()),
+                });
             }
             let got = sha256_file(&p)?;
             if Some(&got) == s.sha256.as_ref() {
-                Ok(Report { state: State::Ok, line: "stored copy kept; sha256 matches the pin".into() })
+                Ok(Report {
+                    state: State::Ok,
+                    line: "stored copy kept; sha256 matches the pin".into(),
+                })
             } else {
-                Ok(Report { state: State::Mismatch, line: format!("stored copy sha256 {got} != pinned") })
+                Ok(Report {
+                    state: State::Mismatch,
+                    line: format!("stored copy sha256 {got} != pinned"),
+                })
             }
         }
         "external" => {
-            let present = s.manifest.as_ref().map(|m| bench.join(m).is_file()).unwrap_or(true);
+            let present = s
+                .manifest
+                .as_ref()
+                .map(|m| bench.join(m).is_file())
+                .unwrap_or(true);
             Ok(Report {
-                state: if present { State::Info } else { State::Mismatch },
-                line: if present { "not stored here; fetched by its own script".into() } else { "its checksum manifest is missing".into() },
+                state: if present {
+                    State::Info
+                } else {
+                    State::Mismatch
+                },
+                line: if present {
+                    "not stored here; fetched by its own script".into()
+                } else {
+                    "its checksum manifest is missing".into()
+                },
             })
         }
         _ => unreachable!(),
@@ -342,7 +416,10 @@ fn expected_len(s: &Source) -> Res<Option<u64>> {
         let n = b - a + 1;
         if let Some(sz) = s.size {
             if sz != n {
-                return Err(format!("source {}: size {sz} does not match range length {n}", s.id));
+                return Err(format!(
+                    "source {}: size {sz} does not match range length {n}",
+                    s.id
+                ));
             }
         }
         return Ok(Some(n));
@@ -366,7 +443,11 @@ pub fn fetch_source(bench: &Path, s: &Source, install: bool) -> Res<String> {
             let got = sha256_file(&part)?;
             if &got != s.sha256.as_ref().unwrap() {
                 fs::remove_file(&part).ok();
-                return Err(moved(s, url, &format!("served sha256 {got}, pinned {}", s.sha256.as_ref().unwrap())));
+                return Err(moved(
+                    s,
+                    url,
+                    &format!("served sha256 {got}, pinned {}", s.sha256.as_ref().unwrap()),
+                ));
             }
             if install {
                 if let Some(d) = dest.parent() {
@@ -374,7 +455,11 @@ pub fn fetch_source(bench: &Path, s: &Source, install: bool) -> Res<String> {
                 }
                 fs::copy(&part, &dest).map_err(|e| e.to_string())?;
                 fs::remove_file(&part).ok();
-                Ok(format!("installed {} ({} bytes, sha256 ok)", dest.display(), expected_len(s)?.unwrap_or(0)))
+                Ok(format!(
+                    "installed {} ({} bytes, sha256 ok)",
+                    dest.display(),
+                    expected_len(s)?.unwrap_or(0)
+                ))
             } else {
                 fs::remove_file(&part).ok();
                 Ok("original still serves identical bytes (sha256 ok)".into())
@@ -385,13 +470,30 @@ pub fn fetch_source(bench: &Path, s: &Source, install: bool) -> Res<String> {
             let cmd = s.command.as_ref().unwrap();
             let wd = bench.join(s.workdir.as_deref().unwrap_or("."));
             if !install {
-                return Ok(format!("build recipe only; to build: (cd {} && {})", wd.display(), cmd.join(" ")));
+                return Ok(format!(
+                    "build recipe only; to build: (cd {} && {})",
+                    wd.display(),
+                    cmd.join(" ")
+                ));
             }
-            let st = Command::new(&cmd[0]).args(&cmd[1..]).current_dir(&wd).status().map_err(|e| {
-                format!("cannot run `{}` ({e}). Build by hand: (cd {} && {})", cmd[0], wd.display(), cmd.join(" "))
-            })?;
+            let st = Command::new(&cmd[0])
+                .args(&cmd[1..])
+                .current_dir(&wd)
+                .status()
+                .map_err(|e| {
+                    format!(
+                        "cannot run `{}` ({e}). Build by hand: (cd {} && {})",
+                        cmd[0],
+                        wd.display(),
+                        cmd.join(" ")
+                    )
+                })?;
             if !st.success() {
-                return Err(format!("build failed: (cd {} && {})", wd.display(), cmd.join(" ")));
+                return Err(format!(
+                    "build failed: (cd {} && {})",
+                    wd.display(),
+                    cmd.join(" ")
+                ));
             }
             let r = local_state(bench, s)?;
             Ok(format!("built; {}", r.line))
@@ -404,8 +506,14 @@ pub fn fetch_source(bench: &Path, s: &Source, install: bool) -> Res<String> {
 fn fetch_git_files(bench: &Path, s: &Source, install: bool, cache: &Path) -> Res<String> {
     let repo = s.repo.as_ref().unwrap();
     let commit = s.commit.as_ref().unwrap();
-    let url = s.archive_url.clone().unwrap_or_else(|| format!("https://codeload.github.com/{repo}/tar.gz/{commit}"));
-    let want: BTreeMap<String, (String, u64)> = read_manifest(bench, s)?.into_iter().map(|(p, h, n)| (p, (h, n))).collect();
+    let url = s
+        .archive_url
+        .clone()
+        .unwrap_or_else(|| format!("https://codeload.github.com/{repo}/tar.gz/{commit}"));
+    let want: BTreeMap<String, (String, u64)> = read_manifest(bench, s)?
+        .into_iter()
+        .map(|(p, h, n)| (p, (h, n)))
+        .collect();
     let prefix = s.upstream_prefix.clone().unwrap_or_default();
     let dir = bench.join(s.local.as_ref().unwrap());
     // Everything already installed and matching: no network.
@@ -422,17 +530,32 @@ fn fetch_git_files(bench: &Path, s: &Source, install: bool, cache: &Path) -> Res
     let res = (|| -> Res<()> {
         let f = File::open(&part).map_err(|e| e.to_string())?;
         let mut ar = tar::Archive::new(flate2::read::GzDecoder::new(f));
-        for e in ar.entries().map_err(|e| format!("{url}: not a tar.gz ({e}); partial download kept, rerun to resume"))? {
-            let mut e = e.map_err(|e| format!("{url}: truncated archive ({e}); partial download kept, rerun to resume"))?;
+        for e in ar.entries().map_err(|e| {
+            format!("{url}: not a tar.gz ({e}); partial download kept, rerun to resume")
+        })? {
+            let mut e = e.map_err(|e| {
+                format!("{url}: truncated archive ({e}); partial download kept, rerun to resume")
+            })?;
             if !e.header().entry_type().is_file() {
                 continue;
             }
-            let full = e.path().map_err(|e| e.to_string())?.to_string_lossy().to_string();
-            let Some((_, rel)) = full.split_once('/') else { continue };
-            let Some(rel) = rel.strip_prefix(prefix.as_str()) else { continue };
-            let Some((h, _)) = want.get(rel) else { continue };
+            let full = e
+                .path()
+                .map_err(|e| e.to_string())?
+                .to_string_lossy()
+                .to_string();
+            let Some((_, rel)) = full.split_once('/') else {
+                continue;
+            };
+            let Some(rel) = rel.strip_prefix(prefix.as_str()) else {
+                continue;
+            };
+            let Some((h, _)) = want.get(rel) else {
+                continue;
+            };
             let mut bytes = vec![];
-            e.read_to_end(&mut bytes).map_err(|e| format!("{url}: truncated archive ({e})"))?;
+            e.read_to_end(&mut bytes)
+                .map_err(|e| format!("{url}: truncated archive ({e})"))?;
             seen.insert(rel.to_string());
             if &sha256_bytes(&bytes) != h {
                 bad.push(rel.to_string());
@@ -476,7 +599,10 @@ fn fetch_git_files(bench: &Path, s: &Source, install: bool, cache: &Path) -> Res
     Ok(if install {
         format!("{} files verified; wrote {wrote}, already identical {same}, kept {kept} differing local file(s) untouched", want.len())
     } else {
-        format!("original still serves identical bytes for all {} pinned files", want.len())
+        format!(
+            "original still serves identical bytes for all {} pinned files",
+            want.len()
+        )
     })
 }
 
@@ -484,7 +610,10 @@ fn fetch_git_files(bench: &Path, s: &Source, install: bool, cache: &Path) -> Res
 
 pub fn cmd_list(bench: &Path) -> Res<bool> {
     let src = load_sources(bench)?;
-    println!("{:<26} {:<10} {:>12}  {:<9} {}", "id", "kind", "bytes", "state", "local / how");
+    println!(
+        "{:<26} {:<10} {:>12}  {:<9} local / how",
+        "id", "kind", "bytes", "state"
+    );
     for s in &src {
         let bytes = if s.kind == "git-files" {
             read_manifest(bench, s)?.iter().map(|x| x.2).sum()
@@ -498,7 +627,17 @@ pub fn cmd_list(bench: &Path) -> Res<bool> {
             State::Mismatch => "DIFFERS",
             State::Info => "-",
         };
-        println!("{:<26} {:<10} {:>12}  {:<9} {}", s.id, s.kind, bytes, st, s.local.clone().or(s.fetch_command.clone()).unwrap_or_default());
+        println!(
+            "{:<26} {:<10} {:>12}  {:<9} {}",
+            s.id,
+            s.kind,
+            bytes,
+            st,
+            s.local
+                .clone()
+                .or(s.fetch_command.clone())
+                .unwrap_or_default()
+        );
     }
     Ok(true)
 }
@@ -507,7 +646,13 @@ fn pick<'a>(src: &'a [Source], ids: &[String]) -> Res<Vec<&'a Source>> {
     if ids.is_empty() {
         return Ok(src.iter().collect());
     }
-    ids.iter().map(|i| src.iter().find(|s| &s.id == i).ok_or_else(|| format!("unknown id {i} (try `bench-fetch list`)"))).collect()
+    ids.iter()
+        .map(|i| {
+            src.iter()
+                .find(|s| &s.id == i)
+                .ok_or_else(|| format!("unknown id {i} (try `bench-fetch list`)"))
+        })
+        .collect()
 }
 
 pub fn cmd_check(bench: &Path, ids: &[String], remote: bool) -> Res<bool> {
@@ -516,7 +661,16 @@ pub fn cmd_check(bench: &Path, ids: &[String], remote: bool) -> Res<bool> {
     for s in pick(&src, ids)? {
         let r = local_state(bench, s)?;
         let bad = matches!(r.state, State::Mismatch | State::Missing);
-        println!("{:<26} local : {}{}", s.id, r.line, if bad { "   <-- run: bench-fetch fetch" } else { "" });
+        println!(
+            "{:<26} local : {}{}",
+            s.id,
+            r.line,
+            if bad {
+                "   <-- run: bench-fetch fetch"
+            } else {
+                ""
+            }
+        );
         if r.state == State::Mismatch {
             all = false;
         }
@@ -573,7 +727,8 @@ struct Classes {
 
 pub fn cmd_inventory(bench: &Path, rev: &str, files: bool) -> Res<bool> {
     let src = load_sources(bench)?;
-    let text = fs::read_to_string(bench.join("CLASSES.toml")).map_err(|e| format!("CLASSES.toml: {e}"))?;
+    let text =
+        fs::read_to_string(bench.join("CLASSES.toml")).map_err(|e| format!("CLASSES.toml: {e}"))?;
     let classes: Classes = toml::from_str(&text).map_err(|e| format!("CLASSES.toml: {e}"))?;
     // manifest membership: path (relative to bench/) -> source id
     let mut member: BTreeMap<String, String> = BTreeMap::new();
@@ -595,23 +750,38 @@ pub fn cmd_inventory(bench: &Path, rev: &str, files: bool) -> Res<bool> {
         .output()
         .map_err(|e| format!("git: {e}"))?;
     if !out.status.success() {
-        return Err(format!("git ls-tree {rev}: {}", String::from_utf8_lossy(&out.stderr)));
+        return Err(format!(
+            "git ls-tree {rev}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        ));
     }
     let mut tot: BTreeMap<String, (u64, u64)> = BTreeMap::new();
     let mut unmatched = vec![];
     let mut rows = vec![];
     let mut present: BTreeSet<String> = BTreeSet::new();
     for l in String::from_utf8_lossy(&out.stdout).lines() {
-        let Some((meta, path)) = l.split_once('\t') else { continue };
-        let size: u64 = meta.split_whitespace().nth(3).and_then(|x| x.parse().ok()).unwrap_or(0);
+        let Some((meta, path)) = l.split_once('\t') else {
+            continue;
+        };
+        let size: u64 = meta
+            .split_whitespace()
+            .nth(3)
+            .and_then(|x| x.parse().ok())
+            .unwrap_or(0);
         let src_id = member.get(path);
         present.insert(path.to_string());
         let hit = classes.rules.iter().find(|r| {
-            r.path.as_ref().map_or(true, |p| p == path)
-                && r.prefix.as_ref().map_or(true, |p| path.starts_with(p.as_str()))
-                && r.contains.as_ref().map_or(true, |p| path.contains(p.as_str()))
-                && r.ext.as_ref().map_or(true, |e| e.iter().any(|x| path.ends_with(&format!(".{x}"))))
-                && r.source.as_ref().map_or(true, |sid| src_id == Some(sid))
+            r.path.as_ref().is_none_or(|p| p == path)
+                && r.prefix
+                    .as_ref()
+                    .is_none_or(|p| path.starts_with(p.as_str()))
+                && r.contains
+                    .as_ref()
+                    .is_none_or(|p| path.contains(p.as_str()))
+                && r.ext
+                    .as_ref()
+                    .is_none_or(|e| e.iter().any(|x| path.ends_with(&format!(".{x}"))))
+                && r.source.as_ref().is_none_or(|sid| src_id == Some(sid))
         });
         match hit {
             Some(r) => {
@@ -626,7 +796,11 @@ pub fn cmd_inventory(bench: &Path, rev: &str, files: bool) -> Res<bool> {
         }
     }
     if !unmatched.is_empty() {
-        eprintln!("{} file(s) match no rule in CLASSES.toml (first: {})", unmatched.len(), unmatched[0]);
+        eprintln!(
+            "{} file(s) match no rule in CLASSES.toml (first: {})",
+            unmatched.len(),
+            unmatched[0]
+        );
         return Ok(false);
     }
     if files {

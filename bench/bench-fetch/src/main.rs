@@ -44,7 +44,11 @@ fn main() -> ExitCode {
         "fetch" => cmd_fetch(&bench, rest),
         "inventory" => {
             let files = rest.iter().any(|a| a == "--files");
-            let rev = rest.iter().position(|a| a == "--rev").and_then(|i| rest.get(i + 1)).cloned();
+            let rev = rest
+                .iter()
+                .position(|a| a == "--rev")
+                .and_then(|i| rest.get(i + 1))
+                .cloned();
             cmd_inventory(&bench, rev.as_deref().unwrap_or("HEAD"), files)
         }
         _ => {

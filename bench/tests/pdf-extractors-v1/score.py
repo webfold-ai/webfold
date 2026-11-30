@@ -28,6 +28,9 @@ a = ap.parse_args()
 
 # Runtime copy of the vendored scorer so katex files can sit next to render.py without touching the repo.
 rt = pathlib.Path(tempfile.mkdtemp(prefix="olmocr-rt-"))
+if not (here / "vendor" / "olmocr" / "bench").is_dir():
+    sys.exit("vendor/olmocr is not stored in this repository; fetch it from allenai/olmocr (pinned in bench/SOURCES.toml):\n"
+             "  cd bench && cargo run -p bench-fetch -- fetch olmocr-bench-vendor")
 shutil.copytree(here / "vendor" / "olmocr", rt / "olmocr")
 (rt / "olmocr" / "bench" / "report.py").write_text("def generate_html_report(*a, **k):\n    pass\n")
 kdir = pathlib.Path(a.katex_dir) if a.katex_dir else None
