@@ -47,6 +47,11 @@ webfold-dag/tools/target/
 /.webfold-bench/
 /benchmarks
 /bench/*
+# bench-fetch and the pins that replace stored third-party data (bench/README.md).
+!/bench/SOURCES.toml
+!/bench/CLASSES.toml
+!/bench/bench-fetch/
+!/bench/sources/
 # Test fixtures read by src/crawl_index.rs tests (copied from webfold-bench).
 !/bench/dev-search-bench/
 /bench/dev-search-bench/*

@@ -1,0 +1,193 @@
+# Third-party benchmark data and tools: where they come from and how to get them back.
+# bench-fetch reads this file:  cargo run -p bench-fetch -- list | check [--remote] | fetch [id...]
+# `local` is relative to bench/. Digests are sha256 of the bytes the repo held on 2026-11-30.
+# Kinds: http (one URL, optional byte range), git-files (files of one git commit, per-file digests in `manifest`),
+#        build (rebuilt from tracked source), external (an existing script fetches it and owns its own checksums).
+
+[[source]]
+id = "cc-sample-warc"
+kind = "http"
+summary = "First 7 MiB of one Common Crawl WARC file (CC-MAIN-2024-10, segment 1707947473347.0, file 00000). Not a whole gzip member: it is cut mid-record."
+url = "https://data.commoncrawl.org/crawl-data/CC-MAIN-2024-10/segments/1707947473347.0/warc/CC-MAIN-20240220211055-20240221001055-00000.warc.gz"
+range = "0-7340031"
+version = "CC-MAIN-2024-10 (crawled 2024-02-20)"
+license = "Common Crawl Terms of Use (https://commoncrawl.org/terms-of-use); the pages inside are third-party content"
+sha256 = "d65b2ebe0aa805cec606c017ccc9f02f6ae3be57872e09e7b7a2dacb1e933ef5"
+size = 7340032
+local = "benches/warc_bench/fixtures/cc-sample.warc.gz"
+used_by = ["benches/warc_bench (real_data_incumbents)", "benches/warc_bench/fixtures/run_warcio_bench.py", "competitive/devdex_voidaccess"]
+verified = "2026-11-30: a Range GET of bytes 0-7340031 from data.commoncrawl.org returned identical bytes (sha256 equal), run on the build box"
+
+[[source]]
+id = "lexbench"
+kind = "git-files"
+summary = "Lexmount Lexbench-Headless-Browser: tasks, fixtures, runner and docs. 2,405 of the 2,452 stored files are byte-identical to upstream main; the other 47 differ and stay in the tree."
+repo = "lexmount/Lexbench-Headless-Browser"
+commit = "9641d4f1abd8334f1a80f537c098baeaa638809c"
+version = "main at 2026-11-26 (9641d4f1ab)"
+license = "Apache-2.0"
+size = 12611714
+local = "tests/lexbench"
+manifest = "sources/lexbench.sha256"
+stored = "47 files that differ from upstream stay in the tree (local edits, our webfold report, a Moli-branch snapshot); fetch never overwrites them"
+used_by = ["tests/harness/js-expr-parity", "tests/harness/kernel-contract", "scripts/check-links.py"]
+verified = "2026-11-30: git blob ids of the 2,405 files equal upstream main's tree (GitHub API); bench-fetch check --remote re-verifies sha256 from the commit archive"
+note = "The stored copy was never an upstream commit: it matches the closed, unmerged PR #25 branch (609ece906c) for 2,430 files. The files that differ from main are kept, so nothing is lost if that branch disappears."
+
+[[source]]
+id = "olmocr-bench-vendor"
+kind = "git-files"
+summary = "Eight Python files of allenai/olmocr bench/ plus repeatdetect.py, vendored for the pdf-extractors scorer."
+repo = "allenai/olmocr"
+commit = "f7cfe4c22098b154c76b6ec950d1c0a464eecf8d"
+version = "f7cfe4c22098 (2026-03-25)"
+license = "Apache-2.0"
+size = 106642
+local = "tests/pdf-extractors-v1/vendor"
+manifest = "sources/olmocr.sha256"
+used_by = ["tests/pdf-extractors-v1/score.py", "tests/pdf-extractors-v1/OLMOCR_SHA"]
+verified = "2026-11-30: git blob ids of all 8 files equal allenai/olmocr at that commit (GitHub API), which is an ancestor of main"
+
+[[source]]
+id = "firecrawl-current-adapter"
+kind = "build"
+summary = "Go adapter around Firecrawl's HTML-to-Markdown converter. Source, go.mod and go.sum are tracked; run_firecrawl_t1.sh already rebuilds it every run."
+repo = "firecrawl/firecrawl"
+commit = "51bdd34f1ae5983dde2fedb66a867e048d0886d5"
+version = "converter.go copied from firecrawl/firecrawl@51bdd34f1a"
+license = "AGPL-3.0 (firecrawl/firecrawl); the adapter main.go is ours"
+sha256 = "97406041a38bea783d922a7e43bf0dd133626683a41e2b8c4c905d62c61481d6"
+size = 6503419
+local = "competitive/firecrawl_maxun/scripts/firecrawl-current/firecrawl-current-adapter"
+workdir = "competitive/firecrawl_maxun/scripts/firecrawl-current"
+command = ["go", "build", "-o", "firecrawl-current-adapter", "."]
+used_by = ["competitive/firecrawl_maxun/scripts/run_firecrawl_t1.sh"]
+note = "Needs Go 1.23+ (the script sets GOTOOLCHAIN=local). A rebuild is not claimed to be byte-identical (the stored file carries debug info and a build path). Not rebuilt on the build box: it has no Go toolchain."
+
+[[source]]
+id = "bench-openserp"
+kind = "external"
+summary = "Go driver that calls karust/openserp's ParseHTML in process. STORED COPY KEPT (20 MB): its go.mod replaces openserp with a path on the original author's machine, so the tree alone cannot rebuild it."
+repo = "karust/openserp"
+commit = "29c7b0fbe09640160efcfc1f1e04e60e0fbe60e9"
+version = "go1.24.4, openserp 29c7b0fbe0"
+license = "MIT (karust/openserp); the driver main.go is ours"
+sha256 = "145c08016c34a9b577625609805fdbef504d4bdf5e49e794bad235388a61867b"
+size = 20250657
+local = "competitive/openserp/scripts/bench-openserp/bench-openserp"
+stored = "kept: not rebuilt, so not replaced"
+fetch_command = "git clone https://github.com/karust/openserp .cache/openserp && git -C .cache/openserp checkout 29c7b0fbe09640160efcfc1f1e04e60e0fbe60e9 && cd competitive/openserp/scripts/bench-openserp && go mod edit -replace github.com/karust/openserp=../../../../.cache/openserp && go build -o bench-openserp .   # UNVERIFIED recipe"
+used_by = ["serp-vs-openserp", "competitive/openserp/REPORT.md"]
+
+[[source]]
+id = "chrome-devtools-protocol-json"
+kind = "external"
+summary = "Chrome's own /json/protocol dump (640 commands) used by cdp-coverage. STORED COPY KEPT: no byte-identical public file exists and the Chrome version is not recorded."
+license = "BSD-3-Clause (Chromium)"
+sha256 = "a55c8d9bde9d088a3beeb4f4abd0a85499157e325653deda297c586bc5c5eb5d"
+size = 1509919
+local = "tests/harness/cdp-coverage/data/protocol.json"
+stored = "kept: no recoverable original"
+fetch_command = "curl -s http://127.0.0.1:9222/json/protocol   # from any Chrome with --remote-debugging-port; will differ by version"
+used_by = ["tests/harness/cdp-coverage"]
+
+[[source]]
+id = "public-suffix-list"
+kind = "external"
+summary = "Mozilla Public Suffix List rules. STORED COPY KEPT: three header lines were prepended, so the bytes differ from upstream, and benchmarks/dataset/manifest.json pins this file for tools/webfold/check_dataset.py."
+repo = "publicsuffix/list"
+commit = "a179a48c465e818cfd8d626691cb317985da87fb"
+license = "MPL-2.0"
+sha256 = "1b640832cadf2566a80c1846984f763e66045cbfb396989fb40ceb284f09bc6e"
+size = 144898
+local = "webfold/benchmarks/dataset/public_suffix_list.dat"
+stored = "kept: frozen by benchmarks/dataset/manifest.json"
+fetch_command = "curl -sSL https://raw.githubusercontent.com/publicsuffix/list/a179a48c465e818cfd8d626691cb317985da87fb/public_suffix_list.dat   # then compare after the 3 header lines"
+used_by = ["tools/webfold/check_dataset.py"]
+
+# ---- Already not stored: each of these has its own fetch script and checksums. Indexed here so there is one list. ----
+
+[[source]]
+id = "formats-fidelity-corpus"
+kind = "external"
+summary = "668 public Office/ODF/EPUB/RTF/CSV files from 16 upstream repos plus Project Gutenberg, each pinned by commit and sha256."
+license = "per file; see tests/formats-fidelity-v1/SOURCES.md"
+manifest = "tests/formats-fidelity-v1/corpus/manifest.json"
+fetch_command = "python3 tests/formats-fidelity-v1/harness/fetch_corpus.py   # or ./reproduce.sh"
+stored = "only the 34 files generated here (corpus/generated)"
+used_by = ["tests/formats-fidelity-v1"]
+
+[[source]]
+id = "olmocr-bench-pdfs"
+kind = "external"
+summary = "Sampled PDFs and test jsonl of allenai/olmOCR-bench (HF dataset, pinned revision) plus the Federal Register PDFs in frl-manifest.json."
+version = "allenai/olmOCR-bench @ 54a96a6fb6a2bd3b297e59869491db4d3625b711"
+license = "per dataset card (olmOCR-bench); Federal Register of Legislation terms for the FRL files"
+manifest = "tests/pdf-extractors-v1/corpus-manifest.json"
+fetch_command = "python3 tests/pdf-extractors-v1/fetch_corpus.py WORKDIR && python3 tests/pdf-extractors-v1/fetch_frl.py WORKDIR"
+stored = "nothing third-party; fixtures/ are generated here"
+used_by = ["tests/pdf-extractors-v1"]
+
+[[source]]
+id = "firecrawl-scrape-content-dataset"
+kind = "external"
+summary = "firecrawl/scrape-content-dataset-v1 on Hugging Face (README + 1-0-0.csv)."
+version = "HF main (dataset sha aad2b002cd74 on 2026-11-30)"
+license = "MIT (dataset card)"
+manifest = "tests/firecrawl-scrape-v1/CHECKSUMS"
+fetch_command = "sh tests/firecrawl-scrape-v1/fetch_dataset.sh"
+stored = "nothing"
+used_by = ["tests/firecrawl-scrape-v1"]
+
+[[source]]
+id = "devdex-docs-public"
+kind = "external"
+summary = "firecrawl/benchmark-devdex docs_public.jsonl at a pinned commit."
+repo = "firecrawl/benchmark-devdex"
+commit = "2118595750c971b6460f0674ecf6ca9390f1fc8c"
+license = "MIT"
+manifest = "tests/public-benchmarks-v1/devdex-docs/CHECKSUMS"
+fetch_command = "sh tests/public-benchmarks-v1/devdex-docs/fetch_dataset.sh"
+stored = "nothing"
+used_by = ["tests/public-benchmarks-v1/devdex-docs"]
+
+[[source]]
+id = "ob-code-websearch"
+kind = "external"
+summary = "openbenchmarks/OB-Code-Websearch rows and the runner files of openbenchmarks-labs/web-search-for-coding-agents, at pinned revisions."
+version = "HF aeab6af7ccde640c0540bcd36d50d9115f777093; runner a4fc6411013b504385d035fa74f57fab9fd83940"
+license = "see tests/public-benchmarks-v1/obcode/LICENCE-NOTE.md (not re-verified here)"
+manifest = "tests/public-benchmarks-v1/obcode/CHECKSUMS"
+fetch_command = "sh tests/public-benchmarks-v1/obcode/fetch_dataset.sh"
+stored = "nothing"
+used_by = ["tests/public-benchmarks-v1/obcode"]
+
+[[source]]
+id = "memory-h2h-corpora"
+kind = "external"
+summary = "Rust by Example, the Rust blog and rust-lang/rfcs (rfcs pinned to f43d5789b838). Live sites, so drift is possible; MANIFEST.sha256 detects it."
+license = "MIT/Apache-2.0"
+manifest = "memory-h2h/data/MANIFEST.sha256"
+fetch_command = "bash memory-h2h/scripts/fetch.sh"
+stored = "nothing (raw snapshots are gitignored)"
+used_by = ["memory-h2h"]
+
+[[source]]
+id = "au-public-docs-raw"
+kind = "external"
+summary = "Federal Register of Legislation titles and two ABS CPI releases. Raw downloads are not committed; URLs and hashes are in data/documents-meta.json."
+license = "CC BY 4.0 / per source in demo/au-public-docs/data/sources.json"
+manifest = "demo/au-public-docs/data/documents-meta.json"
+fetch_command = "python3 demo/au-public-docs/pipeline/download.py"
+stored = "derived outputs (out/, site/) are our run results and stay"
+used_by = ["demo/au-public-docs"]
+
+[[source]]
+id = "competitive-upstream-clones"
+kind = "external"
+summary = "Peer repos the competitive benches read, cloned detached at pinned commits (maxun, openserp, crawl4ai, firecrawl, steel-browser)."
+license = "AGPL-3.0 (maxun, firecrawl), MIT (openserp), Apache-2.0 (crawl4ai, steel-browser)"
+manifest = "competitive/upstreams.json"
+fetch_command = "git clone <repo> && git checkout <revision>   # repos and revisions are in competitive/upstreams.json"
+stored = "nothing"
+used_by = ["competitive/*"]
