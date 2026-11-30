@@ -265,7 +265,7 @@ disk was left for the browser harness), `cargo deny` advisories, the gated real-
   `mobile.rs`, `Cargo.toml` dependencies. A gateway config that selects a backend needs one line:
   `RouteByKind::new(<desktop backend>, AndroidBackend::new(driver))` wherever the gateway builds its
   `ComputerManager` (not done: `main.rs` belongs to the audit/backend builder).
-* `mcp-server`: **not changed** (owned by the AT-SPI builder). The four mobile tools in
+* `atspi-mcp`: **not changed** (owned by the AT-SPI builder). The four mobile tools in
   `crates/mobile-tools` are ready to be offered from it: `Toolbox::for_device` would hold a
   `Device` and dispatch `mobile_tools::call` for the four names in `mobile_tools::TOOLS`.
 * `docs/desktop/computers/README.md`: a crate row and threat-model rows `MOB-n` (see the README).

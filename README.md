@@ -33,7 +33,7 @@ let blocks = webfold::to_blocks("<h1>Hello</h1><p>World</p>", "https://example.c
 let (markdown, kept, dropped) = webfold::render(&blocks, None, 1);
 ```
 
-- Benchmarks and results: [docs/BENCHMARKS.md](docs/BENCHMARKS.md), [RESULTS.md](RESULTS.md), [docs/bench-results/](docs/bench-results/) and [proof/verification.json](proof/verification.json). Earlier READMEs cited review folders under `benchmarks/review/`. Those folders are not in this checkout, so their numbers are not repeated here.
+- Benchmarks and results: [docs/BENCHMARKS.md](docs/BENCHMARKS.md), [RESULTS.md](docs/archive/RESULTS.md), [docs/bench-results/](docs/bench-results/) and [proof/verification.json](proof/verification.json). Earlier READMEs cited review folders under `benchmarks/review/`. Those folders are not in this checkout, so their numbers are not repeated here.
 - Counterexamples and open problems: [docs/ADVERSARIAL-REVIEW.md](docs/ADVERSARIAL-REVIEW.md).
 - Lean proofs of selected parts: [proof/BIGINT-PROOF-STATUS.md](proof/BIGINT-PROOF-STATUS.md) and the `.lean` files in [proof/](proof/). They cover extracted models, not the whole program.
 - Check commands: `./tools/webfold/check.sh` and `./tools/webfold/controls.sh`. They were not re-run on the current `main`.

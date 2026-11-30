@@ -22,7 +22,7 @@ members = [
     "src/crates/computer-mobile",
     "src/crates/computer-android",
     "src/crates/atspi-perception",
-    "src/crates/mcp-server",
+    "src/crates/atspi-mcp",
     # `webfold login` (RFC 8628 device grant) and `webfold_auth::bearer()`: the one home of platform sign-in.
     "src/crates/webfold-auth",
     "src/crates/computer-takeover",
@@ -34,7 +34,7 @@ members = [
     "src/crates/computer-microvm",
     "src/crates/computer-exec",
     # Visual regression and QA on the renderer below.
-    "src/crates/qa",
+    "src/crates/webfold-qa",
 ]
 
 # Defaults the desktop-lane crates inherit with `field.workspace = true`. The root package sets
@@ -375,7 +375,7 @@ assets = [
     ["deploy/packaging/man/webfold.1", "usr/share/man/man1/", "644"],
     ["deploy/packaging/systemd/webfold-mcp@.service", "lib/systemd/system/", "644"],
     ["deploy/packaging/systemd/webfold-mcp.socket", "lib/systemd/system/", "644"],
-    ["deploy/packaging/licenses/LICENSE", "usr/share/doc/webfold/", "644"],
+    ["LICENSE", "usr/share/doc/webfold/", "644"],
     ["NOTICE", "usr/share/doc/webfold/", "644"],
     ["THIRD-PARTY-NOTICES.md", "usr/share/doc/webfold/", "644"],
     ["README.md", "usr/share/doc/webfold/", "644"],
@@ -394,7 +394,7 @@ assets = [
     { source = "deploy/packaging/systemd/webfold-mcp@.service", dest = "/usr/lib/systemd/system/webfold-mcp@.service", mode = "644" },
     { source = "deploy/packaging/systemd/webfold-mcp.socket", dest = "/usr/lib/systemd/system/webfold-mcp.socket", mode = "644" },
     { source = "deploy/packaging/rpm/90-webfold.preset", dest = "/usr/lib/systemd/system-preset/90-webfold.preset", mode = "644" },
-    { source = "deploy/packaging/licenses/LICENSE", dest = "/usr/share/licenses/webfold/LICENSE", mode = "644", doc = false },
+    { source = "LICENSE", dest = "/usr/share/licenses/webfold/LICENSE", mode = "644", doc = false },
     { source = "NOTICE", dest = "/usr/share/licenses/webfold/NOTICE", mode = "644", doc = false },
     { source = "THIRD-PARTY-NOTICES.md", dest = "/usr/share/licenses/webfold/THIRD-PARTY-NOTICES.md", mode = "644", doc = false },
     { source = "README.md", dest = "/usr/share/doc/webfold/README.md", mode = "644", doc = true },

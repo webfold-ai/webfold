@@ -6,7 +6,7 @@ mod common;
 use common::*;
 use computer_session::a11y::{authorize, AccessError};
 use computer_session::{Computer, Scope};
-use mcp_server::tools::{BusBinding, Toolbox};
+use atspi_mcp::tools::{BusBinding, Toolbox};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -251,7 +251,7 @@ async fn the_stdio_binary_serves_one_computer_read_only() {
         .join("atspi-kbm-mcp");
     if !exe.is_file() {
         eprintln!(
-            "SKIPPED: {} is not built (cargo build -p mcp-server)",
+            "SKIPPED: {} is not built (cargo build -p atspi-mcp)",
             exe.display()
         );
         return;

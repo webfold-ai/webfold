@@ -33,7 +33,7 @@ the same observations, offers, refusals and audit trail whichever door it used:
 ## Architecture
 
 ```
-Agent  ──JSON──▶  face (mcp-server | cua-adapter | atspi-ego-lite)
+Agent  ──JSON──▶  face (atspi-mcp | cua-adapter | atspi-ego-lite)
                      │
           ┌──────────┴──────────┐
           ▼                     ▼
@@ -58,7 +58,7 @@ Agent  ──JSON──▶  face (mcp-server | cua-adapter | atspi-ego-lite)
   - `tree.rs` / `actuate.rs` — bus reads and accessibility-interface actuation.
 - `src/crates/atspi-perception::uinput` — the `/dev/uinput` pointer and keyboard. `bridge.rs`
   is the one implementation of the HID actuator trait, shared by all three faces.
-- `src/crates/mcp-server` — the three faces (see above).
+- `src/crates/atspi-mcp` — the three faces (see above).
 - `src/crates/atspi-perception/src/bin/atspi-controls.rs` (feature `controls`) — a mutation-control gate: it breaks each critical
   guard in turn and checks that the live suite turns red.
 
@@ -79,7 +79,7 @@ make sense together. Where each went (git history follows through `git log --fol
 
 Unchanged: `atspi-perception`, `computer-takeover`, `computer-session`, `computer-audit`,
 `computer-gateway`, `computer-oci`, `computer-microvm`, `computer-exec`, `computer-android`,
-`mcp-server`. `computer-android` stays out of `computer-mobile`: it uses `computer-session`, which
+`atspi-mcp`. `computer-android` stays out of `computer-mobile`: it uses `computer-session`, which
 uses the mobile core, so folding it in would be a cycle. Older documents in this directory (for
 example `computers/mobile.md`) and commit messages use the names in the left column.
 
@@ -188,7 +188,7 @@ keeps the newest 256 entries.
 ## Building
 
 ```sh
-cargo build --release -p mcp-server
+cargo build --release -p atspi-mcp
 ```
 
 Binaries land in `target/release/`: `atspi-kbm-mcp`, `cua-adapter` and `atspi-ego-lite`.
