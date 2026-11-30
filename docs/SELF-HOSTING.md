@@ -8,6 +8,11 @@ the response reports those outcomes. This is not a claim of parity with every ho
 
 ## Build
 
+The source-release boundary checkpoint is [PUBLIC-SOURCE-RELEASE.md](PUBLIC-SOURCE-RELEASE.md).
+Its candidate gates are **unrun**; the older verification report is historical evidence,
+not acceptance of current dependencies or binaries. Source access is still gated by the
+private Webfold/iotaDB repositories. No SaaS account is required by the runtime.
+
 ```sh
 cargo build --locked --release --no-default-features --features native,secrets,osint --bin webfold-api
 ```
@@ -25,20 +30,29 @@ Build the authoritative store separately:
 ```sh
 git clone https://github.com/webfold-ai/iotadb.git
 cd iotadb
-git checkout d3b8214895e55d2e802be27a9a1aabf293271fb7
-cargo build --release -p iotadb-server
+git checkout e43484fc8d61b5b208fc1081e2b70c3e4d39ab57
+cargo build --locked --release -p iotadb-server
 ```
 
-That includes the durable HTTP posting/BM25 face and the event log. The binary is
-`iotadb-server`; its environment variables are `IOTADB_DATA_DIR`, `IOTADB_EPHEMERAL` and
-`IOTADB_BIND`. Do not substitute an older RESP-only server: search and crawl require the
-posting face too.
+This source declares the HTTP posting/BM25 face, RESP journal and local key authentication.
+The commands in this section have not been re-run at this pin. The package builds
+`iotadb-server` and `iotadb-mint-key`. Do not substitute an older RESP-only server:
+search and crawl require the posting face too. Do not infer durability of every iotaDB
+face from the posting/RESP verification report.
 
 ## Start on one host
 
 ```sh
-mkdir -p "$HOME/.local/share/iotadb-webfold"
+umask 077
+mkdir -p "$HOME/.local/share/iotadb-webfold" "$HOME/.config/iotadb-webfold"
+# Before the first server start; Kleis holds an exclusive lock while the server runs.
+# Creates a new 0600 key file, never overwrites it, and never prints the key.
+/path/to/iotadb/target/release/iotadb-mint-key \
+  "$HOME/.local/share/iotadb-webfold/kleis" selfhost webfold \
+  "$HOME/.config/iotadb-webfold/client.key"
 IOTADB_DATA_DIR="$HOME/.local/share/iotadb-webfold" \
+IOTADB_KLEIS_DIR="$HOME/.local/share/iotadb-webfold/kleis" \
+IOTADB_AUTH_TENANT=selfhost IOTADB_BIND=127.0.0.1 \
   /path/to/iotadb/target/release/iotadb-server 8081 6379 5433
 ```
 
@@ -47,6 +61,7 @@ In another terminal, using the binary built from this repository:
 ```sh
 export IOTADB_HTTP_ADDR=127.0.0.1:8081
 export IOTADB_RESP_ADDR=127.0.0.1:6379
+export IOTADB_KEY_FILE="$HOME/.config/iotadb-webfold/client.key"
 export WEBFOLD_API_TOKEN="$(openssl rand -hex 32)"
 export WEBFOLD_SCOPE=selfhost
 export WEBFOLD_LISTEN=127.0.0.1:8080
@@ -57,8 +72,11 @@ Save the token securely before restarting. Startup refuses missing store address
 unavailable storage, or a bearer token shorter than 32 bytes. `/health` is liveness;
 `/ready` checks both store faces. Neither returns configuration or credentials.
 
-The store has no application authentication: firewall **all its ports**, including RESP,
-HTTP and PG, to trusted clients. Do not publish them on the Internet. Put the webfold
+Current iotaDB requires local Kleis keys with `iotadb:access` scope on HTTP, RESP and
+PG; these are operator-minted credentials, not SaaS accounts. Both Webfold clients read
+`IOTADB_KEY_FILE`, refuse unreadable configured files and send the key on each connection.
+Keep authentication enabled and firewall **all store ports** to trusted clients; do not
+publish them on the Internet. Put the webfold
 listener behind TLS and an ingress/body/rate-limit policy when exposing it remotely.
 The built-in HTTP/1.1 server caps requests at 8 MiB, headers at 32 KiB, connections at 64,
 request reads at 10 seconds and handlers at 125 seconds; it does not accept chunked bodies.
@@ -108,6 +126,22 @@ for six hours in RESP with an explicit expiry envelope; query, count, scope, eng
 configuration and weights participate in the cache key. Crawls are searchable immediately
 because the live corpus is consulted even on a native-cache hit. Cache failures are
 reported as warnings; posting-store failures refuse the search.
+
+## Optional platform integration
+
+Default Webfold builds do not link `webfold-auth`. Local key files, browser credentials,
+Kleis secrets/TOTP, native search, CLI, MCP and the standalone API remain available.
+To retain the existing platform device login and explicitly opted-in usage/session push:
+
+```sh
+cargo build --locked --release --features platform-auth --bin webfold
+./target/release/webfold auth status --json
+```
+
+Only this opt-in enables `auth`, `sync` and `push`; other commands never require login.
+Sync is still off until explicitly enabled, and `push` is still dry-run without `--send`.
+`--workspace` builds the auth workspace member too; a feature flag does **not** remove
+optional Git sources from dependency resolution or make a private source anonymous.
 
 ## Ownership boundary
 
