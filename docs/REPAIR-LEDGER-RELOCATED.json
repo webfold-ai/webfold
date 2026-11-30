@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "purpose": "Records ledger source files that were moved out of this repository or edited after the ledger froze them. docs/REPAIR-LEDGER.json is not rewritten: each row below keeps the ledger's own digest next to the digest of the moved or edited bytes. tools/webfold/check_repair_ledger.py reads this file.",
+  "relocated_sources": [
+    {
+      "path": "paper/webfold.md",
+      "ledger_sha256": "03cefbd355f699f7daab9dc42ec7afe7794ab6b9cc278f01b4fc689777bf80e6",
+      "ledger_bytes": 52772,
+      "moved_sha256": "9336ef471e64acc9b6e69d8234818331a239bc7a689082f52df24384af31cb48",
+      "moved_bytes": 52775,
+      "destination": "https://github.com/webfold-ai/webfold-research/blob/main/paper/webfold.md",
+      "moved_in": "webfold-ai/webfold#251 (removal), webfold-ai/webfold-research#70 (add)"
+    },
+    {
+      "path": "paper/DATASET-TASKS.md",
+      "ledger_sha256": "0ddd1c06f0c5282d37f7f8f7a98dcda4ddc09a9d39483f264e33ea374960a22a",
+      "ledger_bytes": 7553,
+      "moved_sha256": "0ddd1c06f0c5282d37f7f8f7a98dcda4ddc09a9d39483f264e33ea374960a22a",
+      "moved_bytes": 7553,
+      "destination": "https://github.com/webfold-ai/webfold-research/blob/main/paper/DATASET-TASKS.md",
+      "moved_in": "webfold-ai/webfold#251 (removal), webfold-ai/webfold-research#70 (add)"
+    }
+  ],
+  "edited_sources": [
+    {
+      "path": "docs/ADVERSARIAL-REVIEW.md",
+      "ledger_sha256": "458aa905f81f1a3f512d42914046513095624bae7fb1540feb21f68d70b9ba00",
+      "ledger_bytes": 18383,
+      "edited_sha256": "74ad9f7ed68baae0fef465c9742a5f2c543cf0018ebee74e86905320df310ad9",
+      "edited_bytes": 18548,
+      "reason": "four links to ../paper/webfold.md and ../paper/DATASET-TASKS.md repointed to webfold-research by webfold#251; no other change"
+    }
+  ]
+}
