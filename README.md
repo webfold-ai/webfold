@@ -50,8 +50,6 @@ This README states no speed or accuracy numbers. The measurements and their limi
 - The in-process DOM and CDP engine implements a subset of CDP. `Page.printToPDF` is not supported.
 - The Tor adapter under `integrations/` is not part of the build and is untested.
 
-More reading: [ARCHITECTURE.md](ARCHITECTURE.md), [docs/EXTRACTION-PIPELINE.md](docs/EXTRACTION-PIPELINE.md), [docs/BROWSER.md](docs/BROWSER.md), [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
-
 ## Licence
 
 Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party licences are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
