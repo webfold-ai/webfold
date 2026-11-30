@@ -627,7 +627,7 @@ mod tests {
 
     #[test]
     fn ref_counts_match_the_engine_doc() {
-        // docs/seo/incumbents/lighthouse-engine.md and default-config.js agree on these counts.
+        // webfold-marketing docs/competitors/seo-incumbents/lighthouse-engine.md and default-config.js agree on these counts.
         assert_eq!(audit_refs("performance").len(), 50);
         assert_eq!(audit_refs("accessibility").len(), 76);
         assert_eq!(audit_refs("best-practices").len(), 21);

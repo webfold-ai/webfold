@@ -3,9 +3,9 @@
 Rule-by-rule coverage is in `docs/SEO-COVERAGE.md`. This file covers what the two tools do that
 is not a pass or fail rule, whether webfold has it, and what is planned.
 
-Sources: `docs/seo/incumbents/rustyseo-features.md` (RustySEO, read from a copy at
+Sources: `webfold-marketing docs/competitors/seo-incumbents/rustyseo-features.md` (RustySEO, read from a copy at
 `dinoea/RustySEO` 2b56d45 and `mascanho/RustySEO-Headless` a28cf6a) and
-`docs/seo/incumbents/seosmith-features.md` (`hatchertechnology/seosmith` a5e4918).
+`webfold-marketing docs/competitors/seo-incumbents/seosmith-features.md` (`hatchertechnology/seosmith` a5e4918).
 "In webfold" was first checked by searching `src/` on 2026-11-23. Rows marked "Built" were built after that and have unit tests; none has been run against a production site.
 
 ## Capabilities compared
