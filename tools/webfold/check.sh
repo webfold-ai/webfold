@@ -8,8 +8,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${ROOT_DIR}"
 
 # Restore exact frozen artifacts before any gate consumes their descriptors.
-python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle --root .
-python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle-pr6-merge-ready --root .
+python3 tools/webfold/review_bundle.py --materialize bench/webfold/benchmarks/review-bundle --root .
+python3 tools/webfold/review_bundle.py --materialize bench/webfold/benchmarks/review-bundle-pr6-merge-ready --root .
 
 echo "=== [1/5] Formatting Gate (cargo fmt) ==="
 cargo fmt --all -- --check
@@ -152,6 +152,6 @@ python3 tools/corpus_review/check_repair_provenance.py --provenance benchmarks/r
 python3 tools/corpus_review/check_empty_cases.py --current benchmarks/review/repairs/pr6-merge-ready/replay/manifest.json
 python3 -m unittest discover -s tests -p test_recovery_cases.py
 python3 tools/corpus_review/check_recovery_cases.py --contracts benchmarks/review/repairs/recovery-native-trace/contracts.json --results benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/results.json
-python3 benchmarks/competitive/openserp/scripts/verify_perf_units.py
+python3 tools/webfold/verify_perf_units.py
 echo "PASS: implemented verification checks completed; broader DoD obligations remain separately assessed."
 echo "========================================="

@@ -9,7 +9,7 @@
 #
 # Four steps, in this order, each a precondition of the next:
 #
-#   1. Materialise `benchmarks/review-bundle` -- 73,746 files, 1,300,583,348 original bytes behind a
+#   1. Materialise `bench/webfold/benchmarks/review-bundle` -- 73,746 files, 1,300,583,348 original bytes behind a
 #      234 MB archive, one fsync per published file. Skipped only when a stamp pins this bundle's
 #      `index.json` digest and every published file under `benchmarks/review/corpus/` still hashes
 #      to its manifest row. That prefix is the whole read population of steps 3 and 4: the frozen
@@ -33,7 +33,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${ROOT_DIR}"
 
-BUNDLE="benchmarks/review-bundle"
+BUNDLE="bench/webfold/benchmarks/review-bundle"
 CAPTURE="benchmarks/review/corpus/final/manifest.json"
 CONTRACTS="benchmarks/review/corpus/contracts-v2.json"
 CORPUS_PREFIX="benchmarks/review/corpus/"
