@@ -6,11 +6,11 @@
 
 ## Governance & Working Agreement
 
-All contributions, reviews, and pull requests are strictly governed by **`AGENTS.md`**:
+`AGENTS.md` and `ARCHITECTURE.md` were deleted from this repository (commits `acbc9d19` and `ffd41d8a`). The working agreement below is what remains in force, enforced by `tools/webfold/check.sh`, `tools/webfold/controls.sh` and the pull request template:
 - **Engineering Lifecycle:** `intent -> spec -> plan -> implementation -> verification`.
 - **Arc Block:** Required in the commit body and PR description for any code or proof modification.
 - **Evidence Grading:** Results must be explicitly graded as `proved`, `tested`, `measured`, or `anchor`.
-- **Five-Pillar Definition of Done (DoD):** Non-negotiable completion standard (§4 of `AGENTS.md`).
+- **Five-Pillar Definition of Done (DoD):** Non-negotiable completion standard (the checklist in `.github/pull_request_template.md`).
 
 ## Review Checklist
 
@@ -58,7 +58,7 @@ See [the audit](docs/ADVERSARIAL-REVIEW.md) for reproducibility and gate gaps.
 3. Confirm zero unacknowledged entries in `exempt.txt`.
 4. Run relevant smoke commands for changed surfaces.
 5. Re-run benchmark commands if README numbers changed; record scope and machine.
-6. Confirm `ARCHITECTURE.md`, `SECURITY.md`, and `AGENTS.md` still match the code.
+6. Confirm `SECURITY.md` and `README.md` still match the code.
 7. Tag and publish.
 
 ## Maintainer Handoff
