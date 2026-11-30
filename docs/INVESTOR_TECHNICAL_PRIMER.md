@@ -42,6 +42,6 @@ and general challenge-solving success are not established.
 - Hosting cost, energy use, gross margin and production capacity need deployment
   measurements. Conversion microbenchmarks do not supply those figures.
 
-The [paper draft](../paper/webfold.md) develops the mechanisms, formal results
+The [paper draft](https://github.com/webfold-ai/webfold-research/blob/main/paper/webfold.md) develops the mechanisms, formal results
 and experimental method. Historical peer runs remain in the
 [competitive evidence](../benchmarks/competitive/RESULTS.md) under their own contracts.
