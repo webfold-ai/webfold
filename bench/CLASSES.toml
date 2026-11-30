@@ -134,7 +134,7 @@ reason = "harness code, scripts, config, docs"
 
 [[rule]]
 class = "c"
-ext = ["jsonl", "gz", "png", "jpg", "jpeg", "html", "csv", "tsv", "log", "svg", "zip"]
+ext = ["jsonl", "gz", "png", "jpg", "jpeg", "html", "csv", "tsv", "log", "svg", "zip", "patch", "prom", "bin", "pdf", "docx", "pptx", "xlsx"]
 reason = "run outputs and recordings"
 
 [[rule]]
@@ -151,3 +151,28 @@ reason = "licence text"
 class = "h"
 contains = "CHECKSUMS"
 reason = "checksum list for an existing fetcher"
+
+[[rule]]
+class = "h"
+prefix = "Dockerfile"
+reason = "container recipe at the top of bench/"
+
+[[rule]]
+class = "h"
+path = "LICENSE"
+reason = "licence text"
+
+[[rule]]
+class = "h"
+path = "governance/bin/ptyktos-governance-check"
+reason = "script"
+
+[[rule]]
+class = "h"
+contains = "_REV"
+reason = "pin file naming an upstream revision"
+
+[[rule]]
+class = "h"
+contains = "OLMOCR_SHA"
+reason = "pin file naming an upstream revision"
