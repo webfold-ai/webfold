@@ -30,6 +30,13 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
+if not (pathlib.Path(__file__).resolve().parents[1] / "tasks" / "L1").is_dir():
+    sys.exit(
+        "ERROR: the lexbench tasks, fixtures and most runner modules are not stored in this repository.\n"
+        "  Fetch them from the original source (pinned in bench/SOURCES.toml):\n"
+        "    cd bench && cargo run -p bench-fetch -- fetch lexbench"
+    )
+
 if __package__:
     from runner import bindings as binding_catalog
     from runner import layout
@@ -8634,14 +8641,6 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if not (BENCH_ROOT / "tasks" / "L1").is_dir():
-        print(
-            "ERROR: the lexbench tasks and fixtures are not stored in this repository.\n"
-            "  Fetch them from the original source (pinned in bench/SOURCES.toml):\n"
-            "    cd bench && cargo run -p bench-fetch -- fetch lexbench",
-            file=sys.stderr,
-        )
-        return 1
     if getattr(args, "k", None) is None:
         try:
             suite = load_suite(resolve_path(getattr(args, "manifest", None), DEFAULT_MANIFEST))
