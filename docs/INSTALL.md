@@ -20,7 +20,7 @@
 - The build depends on private git dependencies pinned in `Cargo.toml` (`github.com/Ptyktos/*`). The repository
   owner reports that some of them no longer exist upstream. This was not re-checked here. Any method that builds
   from source depends on them.
-- The packaging recipes in `packaging/` were written but not run. The status of each method is stated below.
+- The packaging recipes in `deploy/packaging/` were written but not run. The status of each method is stated below.
 
 Status labels used on this page:
 
@@ -148,15 +148,15 @@ cargo deb --no-build
 sudo apt install ./target/debian/webfold_*.deb
 ```
 
-### Build a `.deb` with debhelper (`packaging/debian/`)
+### Build a `.deb` with debhelper (`deploy/packaging/debian/`)
 
-Status: **unverified**. The debhelper layout is in `packaging/debian/`. It must sit at the root of a source tree
+Status: **unverified**. The debhelper layout is in `deploy/packaging/debian/`. It must sit at the root of a source tree
 as `debian/`. Its `rules` file runs `cargo build --locked` and does not vendor the git dependencies, so an
 archive-style build without network access will fail until vendored sources are added.
 
 ```sh
 sudo apt install -y debhelper devscripts build-essential cmake pkg-config git
-cp -r packaging/debian ./debian          # from the repository root
+cp -r deploy/packaging/debian ./debian          # from the repository root
 chmod +x debian/rules
 dpkg-buildpackage -us -uc -b
 sudo apt install ../webfold_0.1.0-1_*.deb
@@ -181,14 +181,14 @@ webfold --version
 
 ### Build an `.rpm` with rpmbuild
 
-Status: **unverified**. `packaging/rpm/webfold.spec` needs two sources: the tagged source tarball (Source0) and a
+Status: **unverified**. `deploy/packaging/rpm/webfold.spec` needs two sources: the tagged source tarball (Source0) and a
 vendored-dependency tarball (Source1). Source1 is not produced by any script in this repository yet. Create it
 with `cargo vendor --locked` (see the comment at the top of the spec).
 
 ```sh
 sudo dnf install -y rpm-build cargo rust gcc gcc-c++ make cmake pkgconf-pkg-config
 rpmdev-setuptree                          # from rpmdevtools
-cp packaging/rpm/webfold.spec ~/rpmbuild/SPECS/
+cp deploy/packaging/rpm/webfold.spec ~/rpmbuild/SPECS/
 # Put webfold-0.1.0.tar.gz and webfold-0.1.0-vendor.tar.xz into ~/rpmbuild/SOURCES/
 rpmbuild -ba ~/rpmbuild/SPECS/webfold.spec
 ```
@@ -213,7 +213,7 @@ latest release changes, the PKGBUILD must be updated to match. That is an open q
 
 ```sh
 mkdir -p ~/build/webfold-bin
-cp packaging/arch/PKGBUILD-bin ~/build/webfold-bin/PKGBUILD
+cp deploy/packaging/arch/PKGBUILD-bin ~/build/webfold-bin/PKGBUILD
 cd ~/build/webfold-bin
 makepkg -si
 ```
@@ -228,19 +228,19 @@ source archive needs GitHub credentials for makepkg to download it.
 
 ```sh
 mkdir -p ~/build/webfold
-cp packaging/arch/PKGBUILD ~/build/webfold/PKGBUILD
+cp deploy/packaging/arch/PKGBUILD ~/build/webfold/PKGBUILD
 cd ~/build/webfold
 makepkg -si
 ```
 
-`packaging/arch/.SRCINFO` and `.SRCINFO-bin` were written by hand, not by `makepkg --printsrcinfo`. Regenerate them
+`deploy/packaging/arch/.SRCINFO` and `.SRCINFO-bin` were written by hand, not by `makepkg --printsrcinfo`. Regenerate them
 with `makepkg --printsrcinfo > .SRCINFO` before publishing.
 
 ## Nix
 
-Status: **unverified**. `flake.nix` builds on `x86_64-linux` only. It pins private inputs: the build layer
-`Tasmanian-Cloud/hosting-runtime` (private) and the `Ptyktos/*` git inputs. The flake header notes that the pinned
-build-layer revision may be unreachable after its merge. The repository's Nix notes are in `docs/NIX.md`.
+Status: **unverified**. `flake.nix` builds on `x86_64-linux` only. It pins private inputs: the Crane pipeline
+library (`Tasmanian-Cloud/hosting-runtime`, private) and the `Ptyktos/*` git inputs. The repository's Nix notes are in
+`docs/NIX.md`; the desktop-lane crates have their own flake in `deploy/nix/`.
 
 Access: `nix` fetches `git+https` URLs with your git credentials. Use an SSH-capable or token-backed setup for
 `github.com`, for example `gh auth setup-git`.
@@ -369,4 +369,4 @@ Status: **unverified** (not started on a systemd host).
 - The `.deb` control file has a placeholder Maintainer (`TODO(owner)`); it was built as-is.
 - Source builds depend on private git dependencies whose availability is reported as uncertain.
 - No gate in this repository has run the packaging recipes.
-- Licence: Apache-2.0. The packages install the standard Apache-2.0 text from `packaging/licenses/LICENSE`.
+- Licence: Apache-2.0. The packages install the standard Apache-2.0 text from `deploy/packaging/licenses/LICENSE`.

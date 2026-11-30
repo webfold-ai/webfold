@@ -123,10 +123,10 @@ jobs:
           for bin in webfold webfold-mcp flaresolverr webfold-scanner; do
             install -m 0755 "target/release/${bin}" "$stage/${bin}"
           done
-          install -m 0644 packaging/man/webfold.1 "$stage/webfold.1"
-          install -m 0644 packaging/systemd/webfold-mcp@.service "$stage/webfold-mcp@.service"
-          install -m 0644 packaging/systemd/webfold-mcp.socket "$stage/webfold-mcp.socket"
-          install -m 0644 packaging/licenses/LICENSE "$stage/LICENSE"
+          install -m 0644 deploy/packaging/man/webfold.1 "$stage/webfold.1"
+          install -m 0644 deploy/packaging/systemd/webfold-mcp@.service "$stage/webfold-mcp@.service"
+          install -m 0644 deploy/packaging/systemd/webfold-mcp.socket "$stage/webfold-mcp.socket"
+          install -m 0644 deploy/packaging/licenses/LICENSE "$stage/LICENSE"
           install -m 0644 NOTICE THIRD-PARTY-NOTICES.md README.md "$stage/"
           tar -C dist --sort=name --owner=0 --group=0 --numeric-owner \
             -czf "dist/webfold-${TAG}-${TARGET}.tar.gz" "webfold-${TARGET}"

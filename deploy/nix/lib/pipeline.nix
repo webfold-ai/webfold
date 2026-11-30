@@ -1,5 +1,3 @@
-# Derived from Tasmanian-Cloud/hosting-runtime nix/lib/pipeline.nix @ c6bda8ebff2bffb6e72791e5616d8db6816355a4, minus its
-# `slice` function (hosting-runtime workspace slicing; unused here, and the only code naming a retired sibling crate).
 # The Crane pipeline: one deps derivation, one package per binary, and one derivation per gate.
 #
 #   pipeline { name; src; lockFile; denyConfig; bins }   a self-contained workspace
@@ -43,11 +41,11 @@ let
       g = parseGitSource p.source;
       input =
         gitInputs.${g.url}
-          or (throw "tas-nix-build: Cargo.lock names git source ${p.source} but flake.nix has no input for ${g.url}; add one (scripts/pin-input.sh) and review it like a dependency");
+          or (throw "pipeline: Cargo.lock names git source ${p.source} but flake.nix has no input for ${g.url}; add one (pinned by rev, equal to the lock) and review it like a dependency");
     in
     assert
       (input.rev or null) == g.rev
-      || throw "tas-nix-build: ${g.url} is locked to ${g.rev} in Cargo.lock but the flake input is at ${input.rev or "?"}";
+      || throw "pipeline: ${g.url} is locked to ${g.rev} in Cargo.lock but the flake input is at ${input.rev or "?"}";
     drv.overrideAttrs (_: {
       src = input;
     });

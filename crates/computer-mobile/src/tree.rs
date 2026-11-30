@@ -9,7 +9,7 @@ use crate::kind::DisplayInfo;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// The closed role vocabulary (tapflow's `UIElementRole`; MIT, see `THIRD_PARTY/tapflow-MIT.txt`).
+/// The closed role vocabulary (tapflow's `UIElementRole`; MIT, see `docs/third-party/tapflow-MIT.txt`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {

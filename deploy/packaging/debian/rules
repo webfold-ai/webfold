@@ -1,7 +1,7 @@
 #!/usr/bin/make -f
 #
 # Build from a source tree with this directory copied or linked to ./debian:
-#   cp -r packaging/debian ./debian && dpkg-buildpackage -us -uc -b
+#   cp -r deploy/packaging/debian ./debian && dpkg-buildpackage -us -uc -b
 #
 # UNVERIFIED: this rules file has not been run. Two things are not handled here:
 #  - Cargo needs its git dependencies (Ptyktos/*, see Cargo.toml). Debian buildds have no network, so an

@@ -1,6 +1,6 @@
 //! webfold-seo-bench: benchmark-only. It audits a local fixture site with the same pipeline as
 //! `webfold seo-audit`, and it permits loopback destinations so a site on 127.0.0.1 can be audited.
-//! It is never shipped in release packaging: it is not listed in packaging/, the Nix flake, or
+//! It is never shipped in release packaging: it is not listed in deploy/packaging/, the Nix flake, or
 //! the deb/rpm asset lists. The shipped `webfold` binary keeps refusing loopback.
 //!
 //! Arguments are the same as `webfold seo-audit`, minus the loopback flag (which is implicit):

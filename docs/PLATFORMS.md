@@ -210,5 +210,5 @@ Hits that were **not** changed, and why:
 - **Duplicate apeiron.** Resolved: `Cargo.lock` now holds one `apeiron` package and no second substrate crate is in
   the graph, so `webfold doctor` reports `OK — 1 apeiron SourceId`.
 - **`examples/seedbench.rs`** (section 7). Decide how to gate or remove it.
-- **Private dependencies in packaging.** The Homebrew formula and winget manifests in `packaging/`
+- **Private dependencies in packaging.** The Homebrew formula and winget manifests in `deploy/packaging/`
   are templates. A public build needs the Ptyktos git dependencies to be public, or vendored.

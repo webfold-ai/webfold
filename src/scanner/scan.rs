@@ -884,8 +884,8 @@ mod tests {
 
     fn packs() -> Vec<Pack> {
         vec![
-            load_pack(Path::new("packs/i18n.yaml")).unwrap(),
-            load_pack(Path::new("packs/datainfra.yaml")).unwrap(),
+            load_pack(Path::new("assets/packs/i18n.yaml")).unwrap(),
+            load_pack(Path::new("assets/packs/datainfra.yaml")).unwrap(),
         ]
     }
 

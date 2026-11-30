@@ -193,7 +193,7 @@ contributors". Taken, with provenance headers in the files:
 * `scripts/build-uidump.sh` → adapted in `mobile-perception/scripts/`
 * the scrcpy control layouts were cross-checked against `ScrcpyControl.ts`; no code was copied
 
-The MIT text is in `THIRD_PARTY/tapflow-MIT.txt`, with the list above.
+The MIT text is in `docs/third-party/tapflow-MIT.txt`, with the list above.
 
 Not taken: scrcpy-server (Apache-2.0), `emulator_controller.proto` (Apache-2.0), anything from
 baguette (Apache-2.0) or simslim (MIT, other owner), and everything under `packages/ios-agent`. The
