@@ -4,8 +4,8 @@
 > **Operately:** `benchmarking-HQ9NZzegA79l50n3PaFzuH`
 > **Date:** 2026-10-10
 > **Pairs with:**
-> `docs/dag/reports/quality-roadmap-closed-form.md` (the closed-form theorem),
-> `docs/dag/reports/integration-end-to-end.md` (the substrate),
+> `https://github.com/webfold-ai/webfold-research/blob/main/research/webfold-dag/reports/quality-roadmap-closed-form.md` (the closed-form theorem),
+> `https://github.com/webfold-ai/webfold-research/blob/main/research/webfold-dag/reports/integration-end-to-end.md` (the substrate),
 > `docs/dag/blog/01-trichotomy-collapse.md` (the per-cell math),
 > `docs/dag/docs/diagrams-engine.md` §6 (the vector face architecture).
 
@@ -365,7 +365,7 @@ boundary" rule).
   `score_factors_through_projector`, `selection_invariant`).
 - **Vector face architecture:** `docs/dag/docs/diagrams-engine.md` §6.
 - **Trichotomy blog:** `docs/dag/blog/01-trichotomy-collapse.md`.
-- **Integration report:** `docs/dag/reports/integration-end-to-end.md`
+- **Integration report:** `https://github.com/webfold-ai/webfold-research/blob/main/research/webfold-dag/reports/integration-end-to-end.md`
   (the substrate: webfold + memoryfold + intent + kleis + iotaDB).
 - **Australian open data inventory:**
   `/home/ctown/projects/.agent-work/au-corpus-inventory-standalone/docs/corpus-inventory/australian-sources.md`.
