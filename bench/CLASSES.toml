@@ -43,6 +43,26 @@ path = "webfold/benchmarks/dataset/public_suffix_list.dat"
 reason = "header prepended, so not byte-identical to upstream; pinned by benchmarks/dataset/manifest.json"
 
 [[rule]]
+class = "h"
+path = "tests/lexbench/LICENSE"
+reason = "upstream licence text, kept beside the retained upstream-derived files"
+
+[[rule]]
+class = "h"
+path = "tests/lexbench/THIRD_PARTY_NOTICES.md"
+reason = "upstream attribution, kept beside the retained upstream-derived files"
+
+[[rule]]
+class = "e"
+path = "competitive/firecrawl_maxun/scripts/firecrawl-current/converter.go"
+reason = "678-byte copy of Firecrawl's converter.go (AGPL-3.0) at 51bdd34f1a, needed to rebuild the adapter; stored third-party source, kept"
+
+[[rule]]
+class = "c"
+prefix = "results/"
+reason = "run results at the top of bench/"
+
+[[rule]]
 class = "e"
 prefix = "tests/lexbench/"
 reason = "lexbench files that differ from upstream main (local edits or another branch); kept"

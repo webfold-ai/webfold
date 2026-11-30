@@ -21,17 +21,17 @@ verified = "2026-11-30: a Range GET of bytes 0-7340031 from data.commoncrawl.org
 [[source]]
 id = "lexbench"
 kind = "git-files"
-summary = "Lexmount Lexbench-Headless-Browser: tasks, fixtures, runner and docs. 2,405 of the 2,452 stored files are byte-identical to upstream main; the other 47 differ and stay in the tree."
+summary = "Lexmount Lexbench-Headless-Browser: tasks, fixtures, runner and docs. 2,403 of the 2,452 stored files are byte-identical to upstream main and are pinned; the other 49 stay in the tree (47 differ from upstream; LICENSE and THIRD_PARTY_NOTICES.md are kept beside them for the licence text)."
 repo = "lexmount/Lexbench-Headless-Browser"
 commit = "9641d4f1abd8334f1a80f537c098baeaa638809c"
 version = "main at 2026-11-26 (9641d4f1ab)"
 license = "Apache-2.0"
-size = 12611714
+size = 12587971
 local = "tests/lexbench"
 manifest = "sources/lexbench.sha256"
-stored = "47 files that differ from upstream stay in the tree (local edits, our webfold report, a Moli-branch snapshot); fetch never overwrites them"
+stored = "49 files stay in the tree: 47 differ from upstream (local edits, our webfold report, a Moli-branch snapshot) plus LICENSE and THIRD_PARTY_NOTICES.md; fetch never overwrites them"
 used_by = ["tests/harness/js-expr-parity", "tests/harness/kernel-contract", "scripts/check-links.py"]
-verified = "2026-11-30: git blob ids of the 2,405 files equal upstream main's tree (GitHub API); bench-fetch check --remote re-verifies sha256 from the commit archive"
+verified = "2026-11-30: git blob ids of the 2,403 files equal upstream main's tree (GitHub API); bench-fetch check --remote re-verifies sha256 from the commit archive (run on 2,405 files before LICENSE and THIRD_PARTY_NOTICES.md were kept)"
 note = "The stored copy was never an upstream commit: it matches the closed, unmerged PR #25 branch (609ece906c) for 2,430 files. The files that differ from main are kept, so nothing is lost if that branch disappears."
 
 [[source]]
