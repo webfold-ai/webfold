@@ -7,8 +7,8 @@ use super::http::{base32_nopad, redact_userinfo, render_exchange, RecordIds};
 use super::*;
 use chrono::TimeZone;
 
-const GOLDEN: &[u8] = include_bytes!("../../fixtures/warc/exchange.golden.warc");
-const LEGACY: &[u8] = include_bytes!("../../fixtures/warc/legacy_body_only.warc");
+const GOLDEN: &[u8] = include_bytes!("../../examples/fixtures/warc/exchange.golden.warc");
+const LEGACY: &[u8] = include_bytes!("../../examples/fixtures/warc/legacy_body_only.warc");
 const GOLDEN_URI: &str = "http://example.com/a?b=1";
 const GOLDEN_BODY: &[u8] = b"hello world";
 

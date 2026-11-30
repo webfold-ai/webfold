@@ -468,7 +468,7 @@ mod tests {
     use std::pin::Pin;
 
     const FEED: &[u8] = include_bytes!("../../tests/fixtures/arxiv/search_multi.xml");
-    const FIXTURE_PDF: &[u8] = include_bytes!("../../fixtures/cli-examples/doc.pdf");
+    const FIXTURE_PDF: &[u8] = include_bytes!("../../examples/fixtures/cli-examples/doc.pdf");
 
     /// Canned responses by URL substring, in order; records every URL asked for.
     struct Mock {

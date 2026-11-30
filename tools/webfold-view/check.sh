@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # webfold-view: authoritative verification harness — AGENTS.md §6, Pillar 5
 # (Clean System Pass + Bounded Perimeter). Mirrors webfold's check.sh exactly,
-# adapted to this repo's additional proof/ directory.
+# adapted to this repo's additional tools/webfold-view/proof/ directory.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -21,10 +21,10 @@ echo "PASS: All workspace test suites passed cleanly."
 
 echo "=== [4/5] Formal Verification Gate (Lean 4 proofs) ==="
 if command -v lake >/dev/null 2>&1; then
-    (cd proof && lake build)
-    # Pillar 3: 0 axioms, 0 sorries across proof/*.lean.
-    if grep -RnE '(^|\s)(sorry|axiom) ' proof/*.lean; then
-        echo "FAIL: proof/ contains 'sorry' or 'axiom' declarations" >&2
+    (cd tools/webfold-view/proof && lake build)
+    # Pillar 3: 0 axioms, 0 sorries across tools/webfold-view/proof/*.lean.
+    if grep -RnE '(^|\s)(sorry|axiom) ' tools/webfold-view/proof/*.lean; then
+        echo "FAIL: tools/webfold-view/proof/ contains 'sorry' or 'axiom' declarations" >&2
         exit 1
     fi
     # M1.5 traceability: theorem count vs row count must match.

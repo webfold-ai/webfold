@@ -30,7 +30,7 @@
     };
 
     # ---- git dependencies named in Cargo.lock (revs must equal the locked revs).
-    # One apeiron and one wirefold for the whole graph; transport is a path member (vendor/transport), not an input.
+    # One apeiron and one wirefold for the whole graph; transport is a git dependency (webfold-ai/transport), not a vendored copy.
     wirefold = {
       url = "git+https://github.com/webfold-ai/wirefold?rev=ba9a71284844cd1a7f14ae3b7105ad972aaa9e07&shallow=1";
       flake = false;

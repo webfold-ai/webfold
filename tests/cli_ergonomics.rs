@@ -250,12 +250,12 @@ fn scrape_json_emits_exactly_one_json_object_on_stdout() {
 }
 
 // ── docs/cli-examples.md backing proofs: everything below drives the real binary against the
-// checked-in fixtures/cli-examples/ corpus, matching a worked example in that doc verbatim. ────
+// checked-in examples/fixtures/cli-examples/ corpus, matching a worked example in that doc verbatim. ────
 
 #[test]
 fn scrape_file_json_is_single_line_on_stdout() {
     let out = webfold()
-        .args(["scrape", "fixtures/cli-examples/article.html", "--json"])
+        .args(["scrape", "examples/fixtures/cli-examples/article.html", "--json"])
         .output()
         .unwrap();
     assert!(
@@ -272,7 +272,7 @@ fn scrape_file_json_is_single_line_on_stdout() {
 
 #[test]
 fn webmcp_lists_and_plans_declarative_form_tools() {
-    let fixture = "fixtures/cli-examples/webmcp.html";
+    let fixture = "examples/fixtures/cli-examples/webmcp.html";
     let out = webfold().args(["webmcp", fixture]).output().unwrap();
     assert!(out.status.success());
     let listed: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -312,7 +312,7 @@ fn webmcp_lists_and_plans_declarative_form_tools() {
 #[test]
 fn md_reads_file_without_network() {
     let out = webfold()
-        .args(["md", "fixtures/cli-examples/article.html"])
+        .args(["md", "examples/fixtures/cli-examples/article.html"])
         .output()
         .unwrap();
     assert!(out.status.success());
@@ -347,7 +347,7 @@ fn html_conversion_uses_public_webfold_extraction() {
 #[test]
 fn crawl_directory_runs_against_local_fixture() {
     let out = webfold()
-        .args(["crawl", "fixtures/cli-examples/site"])
+        .args(["crawl", "examples/fixtures/cli-examples/site"])
         .output()
         .unwrap();
     assert!(
@@ -363,7 +363,7 @@ fn crawl_directory_runs_against_local_fixture() {
 fn pdf_extracts_text_from_real_pdf_fixture() {
     for command in ["pdf", "convert"] {
         let out = webfold()
-            .args([command, "fixtures/cli-examples/doc.pdf"])
+            .args([command, "examples/fixtures/cli-examples/doc.pdf"])
             .output()
             .unwrap();
         assert!(

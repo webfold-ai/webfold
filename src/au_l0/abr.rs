@@ -3,7 +3,7 @@
 //! ## Why a streaming reader
 //!
 //! The live sizes the brief asked for are recorded in
-//! `fixtures/au_l0/portal_summary.md` and reproduced in the
+//! `examples/fixtures/au_l0/portal_summary.md` and reproduced in the
 //! [`super::abr::size_note`] module constant below:
 //!
 //! | File                                  | Size             |
@@ -811,7 +811,7 @@ mod tests {
     #[test]
     fn size_constants_match_live_head_probe() {
         // The numbers below were recorded from the live HEAD probes on
-        // 2026-10-10 (see `fixtures/au_l0/portal_summary.md`); the
+        // 2026-10-10 (see `examples/fixtures/au_l0/portal_summary.md`); the
         // gate would fail the build if anyone has bumped the schema
         // without re-running the probe.
         assert_eq!(size_note::PART1_BYTES, 499_218_459);

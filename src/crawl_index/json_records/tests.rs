@@ -1,11 +1,11 @@
 //! Tests over the real DevEx Compass dataset, fetched 2026-11-15 and frozen under
-//! `fixtures/devex/` (the live source is `https://devexcompass.com/data/`).
+//! `examples/fixtures/devex/` (the live source is `https://devexcompass.com/data/`).
 
 use super::*;
 
-const DATA: &str = include_str!("../../../fixtures/devex/data.json");
-const IDS: &str = include_str!("../../../fixtures/devex/source_ids.json");
-const SITEMAP: &str = include_str!("../../../fixtures/devex/sitemap.xml");
+const DATA: &str = include_str!("../../../examples/fixtures/devex/data.json");
+const IDS: &str = include_str!("../../../examples/fixtures/devex/source_ids.json");
+const SITEMAP: &str = include_str!("../../../examples/fixtures/devex/sitemap.xml");
 
 fn records() -> (Parsed, Vec<Value>) {
     let p = parse_devex(DATA, IDS, SITEMAP).expect("parse");

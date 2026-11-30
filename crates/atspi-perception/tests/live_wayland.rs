@@ -2,7 +2,7 @@
 //! of the fixture window, through the same `DesktopSession::act` path the MCP faces use.
 //!
 //! Requires a running fixture window (see `crates/atspi-perception/tests/live_desktop.rs`) on a
-//! Wayland session with the virtual keyboard attached: `docker/wayland/setup.sh` sets that up.
+//! Wayland session with the virtual keyboard attached: `deploy/docker/desktop/wayland/setup.sh` sets that up.
 //! Gated on `ATSPI_LIVE_FIXTURE=1`, the same switch as the AT-SPI live suite.
 
 use std::time::Duration;
@@ -58,7 +58,7 @@ async fn keys_typed_through_the_wayland_actuator_reach_the_focused_entry() {
         return;
     }
     let mut bridge = WaylandBridge::connect()
-        .expect("a Wayland session with virtual input (see docker/wayland/setup.sh)");
+        .expect("a Wayland session with virtual input (see deploy/docker/desktop/wayland/setup.sh)");
     let mut session = DesktopSession::connect(vec![ALLOWLIST.to_string()], 8, true)
         .await
         .expect("connect to org.a11y.Bus");

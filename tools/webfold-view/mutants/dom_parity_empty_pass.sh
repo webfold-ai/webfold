@@ -22,7 +22,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-FILE="bench/dom_parity.rs"
+FILE="tools/webfold-view/bench/dom_parity.rs"
 GATE=(cargo test --locked --bin dom_parity)
 
 if ! git ls-files --error-unmatch -- "$FILE" >/dev/null 2>&1; then

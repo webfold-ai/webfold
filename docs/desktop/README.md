@@ -2,12 +2,12 @@
 
 > **This was the `webfold-ai/AT-SPI2-cua` repository and is now part of webfold.** The crates live in
 > [`crates/`](../../crates), these docs in `docs/desktop/`, and the container, lab and Nix material in
-> `docker/desktop/`, `lab/desktop/` and `nix/desktop/`. Its full history is in this repository's log
+> `deploy/docker/desktop/`, `deploy/lab/desktop/` and `nix/desktop/`. Its full history is in this repository's log
 > (`git log --follow -- crates/<crate>/...`). The code is Apache-2.0, like the rest of webfold
 > (see the root [`LICENSE`](../../LICENSE)); the pieces taken from tapflow keep their MIT notice in
 > [`THIRD_PARTY/tapflow-MIT.txt`](../../THIRD_PARTY/tapflow-MIT.txt).
 >
-> **Not yet wired into the merged tree:** the container smoke targets (`docker/desktop/`) and the
+> **Not yet wired into the merged tree:** the container smoke targets (`deploy/docker/desktop/`) and the
 > standalone Nix flake (`nix/desktop/`) were written for a self-contained workspace. A container
 > build now needs the whole webfold workspace and its git dependencies, and the Nix packaging
 > belongs in the root `flake.nix`. Both are unverified here and listed as follow-up work. Build and

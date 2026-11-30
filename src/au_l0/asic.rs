@@ -4,7 +4,7 @@
 //! ## What they read
 //!
 //! Both datasets publish a current CSV (≈ 382 MB companies, ≈ 236 MB
-//! business names — see `fixtures/au_l0/portal_summary.md` for the live
+//! business names — see `examples/fixtures/au_l0/portal_summary.md` for the live
 //! HEAD numbers) plus a gzip wrapper. The reader parses the **plain
 //! CSV** path; the gzip wrapper is unzipped upstream by the launch
 //! corpus's existing `webfold fmtx` lane (the W3 plan in

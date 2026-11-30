@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! The guest image booted for real, under QEMU software emulation (TCG, no KVM), in the kernel lab.
 //! **Gated twice**: `#[ignore]` and `COMPUTERS_LAB=1` (it needs QEMU, a guest kernel and the root
-//! file system `lab/mkrootfs.sh` builds, and takes minutes). Run it through `lab/guest.sh`.
+//! file system `deploy/lab/desktop/mkrootfs.sh` builds, and takes minutes). Run it through `deploy/lab/desktop/guest.sh`.
 //!
 //! What it proves, and what it does not, is stated in `docs/desktop/computers/lab.md`: this is the real
 //! PID 1 (`computer-guest-agent`), the real in-guest init (mounts, uid drop, no-NIC check, Xvfb,
@@ -52,7 +52,7 @@ fn lab(nic: bool) -> Lab {
     let (kernel, rootfs) = kernel_and_rootfs();
     let dir = tempfile::tempdir().unwrap();
     let mut image = GuestImage::new(kernel, rootfs);
-    // Kernels whose virtio-blk is a module boot through a small initrd that loads it (lab/mkkmodinit.sh).
+    // Kernels whose virtio-blk is a module boot through a small initrd that loads it (deploy/lab/desktop/mkkmodinit.sh).
     image.initrd = std::env::var("COMPUTERS_LAB_INITRD").ok().map(Into::into);
     let mut cfg = MicroVmConfig::new(dir.path().join("computers"), image, JailMode::Unjailed);
     let f = slow();

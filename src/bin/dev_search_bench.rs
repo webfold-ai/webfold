@@ -416,7 +416,7 @@ fn main() {
     let fixtures = fixtures_root();
     let gold_path = fixtures.join("gold.json");
     let gold_text = std::fs::read_to_string(&gold_path)
-        .unwrap_or_else(|e| panic!("could not read {gold_path:?}: {e} — run `python3 scripts/gen_dev_search_bench_fixtures.py` first"));
+        .unwrap_or_else(|e| panic!("could not read {gold_path:?}: {e} — run `python3 tools/gen_dev_search_bench_fixtures.py` first"));
     let gold: Value = serde_json::from_str(&gold_text)
         .unwrap_or_else(|e| panic!("could not parse {gold_path:?}: {e}"));
 

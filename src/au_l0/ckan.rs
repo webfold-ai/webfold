@@ -638,7 +638,7 @@ fn field_u64(term: &[(String, Json)], key: &str) -> Option<u64> {
 mod tests {
     use super::*;
 
-    const FIXTURE: &str = include_str!("../../fixtures/au_l0/ckan_package_search.json");
+    const FIXTURE: &str = include_str!("../../examples/fixtures/au_l0/ckan_package_search.json");
 
     /// Look up the registry handle `data_gov_au` for tests; the
     /// registry is `const`, so this is just a borrow.

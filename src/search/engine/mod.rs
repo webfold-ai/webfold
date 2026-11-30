@@ -22,7 +22,7 @@
 //! named by the engine and read from the environment by the caller.
 //!
 //! The scope of the table, and the order it is built in, is fixed in
-//! `webfold-dag/planning/search-engine-scope.md`.
+//! `docs/dag/planning/search-engine-scope.md`.
 
 pub mod code;
 pub mod general;

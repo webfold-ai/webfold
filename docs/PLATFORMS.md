@@ -23,7 +23,7 @@ reading the source, `Cargo.toml` and `Cargo.lock`. Grade: `anchor` (structural r
 | Target | Build status | CI coverage | Notes |
 |---|---|---|---|
 | `x86_64-unknown-linux-gnu` | Primary. The only target with tests. | `ci.yml` (fmt, check, clippy, test, Lean proofs) on `ubuntu-latest`; `cross-platform.yml` native job (check, test compile) | `ci.yml` also runs the full workspace, including the desktop-lane crates. |
-| `x86_64-unknown-linux-musl` | Target for the Alpine image. Unverified. | `cross-platform.yml` `musl` job (`cargo check`, lib and bins only); `docker/Dockerfile` (not run in CI) | See section 6 for musl risks. |
+| `x86_64-unknown-linux-musl` | Target for the Alpine image. Unverified. | `cross-platform.yml` `musl` job (`cargo check`, lib and bins only); `deploy/docker/Dockerfile` (not run in CI) | See section 6 for musl risks. |
 | `x86_64-apple-darwin` | Unverified. | `cross-platform.yml` native job (`macos-latest` is arm64, so this target is not run in CI) | |
 | `aarch64-apple-darwin` | Unverified. | `cross-platform.yml` native job, `macos-latest` | |
 | `x86_64-pc-windows-msvc` | Unverified. | `cross-platform.yml` native job, `windows-latest` | |
@@ -153,7 +153,7 @@ Checked by reading `Cargo.lock` and grepping `src/`:
 
 ## 7. Source changes made for this work
 
-Audit method: grep `src/` (and `build.rs`, `examples/`, `tests/`, `view-bench/`) for `std::os::unix`,
+Audit method: grep `src/` (and `build.rs`, `examples/`, `tests/`, `tools/webfold-view/bench/`) for `std::os::unix`,
 `os::windows`, `libc::`, `/proc`, `/dev`, `/etc`, `/usr`, `/tmp`, `signal`, `AsRawFd`, `PermissionsExt`,
 `symlink`, `Command::new` and `cfg(target_os)`, then read each hit for its `cfg` context.
 

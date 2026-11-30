@@ -1,6 +1,6 @@
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! A [`VmmDriver`] that boots the guest image under QEMU with software emulation (TCG, no KVM), for
-//! the kernel lab (`lab/`, `docs/desktop/computers/lab.md`). It is test code: nothing here ships.
+//! the kernel lab (`deploy/lab/desktop/`, `docs/desktop/computers/lab.md`). It is test code: nothing here ships.
 //!
 //! Faithful to the production boot: the kernel command line is the real [`kernel_cmdline`] for a PCI
 //! VMM (root `/dev/vda` read-only, `init=/sbin/computer-guest-agent`, configuration on `/dev/vdb`),

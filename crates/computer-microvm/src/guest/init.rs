@@ -132,7 +132,7 @@ fn apply_mounts(plan: &[MountSpec]) -> Result<(), String> {
 ///
 /// Production images use `AF_VSOCK` (the default). `char:<device>` and `virtio:<port name>` run the
 /// same protocol, multiplexed by [`crate::mux`], over one character device or one virtio-serial port:
-/// for a VMM without a usable vsock device (QEMU under software emulation in the kernel lab, `lab/`). The `computer.` prefix is reserved: the operator's
+/// for a VMM without a usable vsock device (QEMU under software emulation in the kernel lab, `deploy/lab/desktop/`). The `computer.` prefix is reserved: the operator's
 /// extra boot arguments cannot set it, and a workload cannot change the command line, so only the
 /// host's own launch code can select it.
 #[derive(Clone, Debug, PartialEq, Eq)]

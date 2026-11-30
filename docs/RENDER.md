@@ -138,10 +138,10 @@ inserted at every element/text boundary because the DOM builder trims text nodes
 |---|---|---|
 | Identical bytes on repeat renders, 9 fixture cases | tested | `tests/render_determinism.rs` |
 | 1 thread == 8 concurrent threads | tested | same |
-| Golden SHA-256 per fixture (x86_64 Linux) | tested | `fixtures/render/golden.txt` |
+| Golden SHA-256 per fixture (x86_64 Linux) | tested | `examples/fixtures/render/golden.txt` |
 | No host fonts / clock / libm in the paint path | tested (source scan + behavioural) | same |
 | Same bytes on other hosts/architectures | anchor (not run) | design above |
 | WebP lossless / GIF decode bit-exact vs libwebp / Pillow | tested | `src/render/images.rs` tests |
 
 Regenerate goldens after an intentional change:
-`cargo run --example render_golden > fixtures/render/golden.txt` (add `-- --png DIR` to eyeball).
+`cargo run --example render_golden > examples/fixtures/render/golden.txt` (add `-- --png DIR` to eyeball).

@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-FILE="bench/m0_footprint.rs"
+FILE="tools/webfold-view/bench/m0_footprint.rs"
 GATE=(cargo test -p webfold-view --bin m0_footprint)
 
 if ! git diff --quiet -- "$FILE" || ! git diff --cached --quiet -- "$FILE"; then

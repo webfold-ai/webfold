@@ -194,13 +194,13 @@ impl Site {
                         "/doc.pdf" => (
                             "200 OK",
                             "application/pdf",
-                            include_bytes!("../fixtures/cli-examples/doc.pdf").to_vec(),
+                            include_bytes!("../examples/fixtures/cli-examples/doc.pdf").to_vec(),
                         ),
                         // A PDF served with a generic type and no .pdf in the path.
                         "/octet-doc" => (
                             "200 OK",
                             "application/octet-stream",
-                            include_bytes!("../fixtures/cli-examples/doc.pdf").to_vec(),
+                            include_bytes!("../examples/fixtures/cli-examples/doc.pdf").to_vec(),
                         ),
                         "/sjis" => {
                             let text = "<html><head><title>t</title></head><body><main><p>".to_string()

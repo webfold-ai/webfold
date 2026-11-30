@@ -29,7 +29,7 @@ No source file, `Cargo.toml` or `Cargo.lock` was edited. `flake.nix`, `flake.loc
 
 - The git sources of `Cargo.lock` are flake inputs pinned by rev and narHash (`wirefold`, `apeiron`, `relayfold`, `ruler`,
   `superdocuments`, `transcode` and `iotadb`; wirefold and apeiron are the webfold-ai repositories). `transport` is a
-  path member (`vendor/transport`), not an input. `rustChannel = "1.99.0"` (no
+  git dependency (webfold-ai/transport), not a vendored copy. `rustChannel = "1.99.0"` (no
   `rust-toolchain.toml`; CI uses `stable`). `cleanSource = false`: the tests read `fixtures/`, `tests/**`, `assets/`
   at run time. Policy `deny.toml` is the repository's own (valid TOML; its `[sources.allow-org]` covers the inputs).
 - Three pipelines are composed because of tas-nix defect 06 (a `--workspace` in `cargoExtraArgs` breaks the doc
@@ -74,11 +74,11 @@ No gate was weakened and no product file was edited.
 - **F4** (fixed) `tests/fetch_metadata_review.rs` asserted the proxy route's old synthetic 200; the route now reports the
   origin's status (201, and 404 for the failure case).
 - **F5** `tests/render_determinism.rs golden_hashes_match`: the golden hash of the rendered text differs from
-  `fixtures/render/golden.txt` (the failure message says to regenerate if intended).
+  `examples/fixtures/render/golden.txt` (the failure message says to regenerate if intended).
 
 ## What was run
 
-`webfold md` on a three-block fixture page and on `fixtures/firecrawl_maxun_t3_dynamic.html` (navigation and footer
+`webfold md` on a three-block fixture page and on `examples/fixtures/firecrawl_maxun_t3_dynamic.html` (navigation and footer
 dropped, headings and list kept; JSON mode too); `webfold-mcp` over stdio (`initialize`, `tools/list`: answers with
 the `fetch` tool schema); `flaresolverr` on 127.0.0.1:8191 (`request.get` for a page served by a throwaway
 `python3 -m http.server` on loopback: `{"status":"ok", ... "status":200 ...}`; an unknown `cmd` answers an error);

@@ -1,8 +1,7 @@
 *
 !.gitignore
 !README.md
-# G1 seed-boot commit 2026-10-06: report and per-step logs (small; regen via scripts/run_g1.sh).
-!g1-seed-boot-RESULTS.md
+# G1 seed-boot commit 2026-10-06: report and per-step logs (small; regen via tools/run_g1.sh).
 !g1-seed-boot-logs
 !g1-seed-boot-logs/
 # AU-L2 verified-source JSON (Hipo mirror snapshot + OAI-PMH probe results from 2026-10-10)

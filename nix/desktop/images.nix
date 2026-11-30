@@ -46,7 +46,7 @@ let
   atspi = pkgs.at-spi2-core.override { systemdSupport = false; };
 
   # vinput keeps a virtual keyboard and pointer on the seat; vtype types through the same protocol.
-  # Built from the protocol XML vendored under docker/wayland/protocols (no network).
+  # Built from the protocol XML vendored under deploy/docker/desktop/wayland/protocols (no network).
   wayland-input = pkgs.stdenv.mkDerivation {
     pname = "wayland-input";
     version = "0.1.0";
@@ -75,7 +75,7 @@ let
   swayConfig = pkgs.writeText "sway-config" "output HEADLESS-1 resolution 1024x768\n";
 
   # The session: bus, AT-SPI, compositor, virtual input. Same order and checks as
-  # docker/wayland/setup.sh, which this replaces inside the image. Anything after `--` is run once the
+  # deploy/docker/desktop/wayland/setup.sh, which this replaces inside the image. Anything after `--` is run once the
   # session is up; with no command the container stays up.
   session = pkgs.writeShellScriptBin "cua-desktop-up" ''
     set -eu

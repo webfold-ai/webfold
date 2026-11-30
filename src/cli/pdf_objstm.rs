@@ -272,7 +272,7 @@ mod tests {
 
     #[test]
     fn expands_the_cli_fixture_catalog_and_rejects_inconsistent_member_count() {
-        let fixture = include_bytes!("../../fixtures/cli-examples/doc.pdf");
+        let fixture = include_bytes!("../../examples/fixtures/cli-examples/doc.pdf");
         let expanded = expand_object_streams(fixture).unwrap();
         let document = Document::parse(&expanded).unwrap();
         assert_ne!(document.root(), 0);

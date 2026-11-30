@@ -4,24 +4,24 @@
 # BASELINE GREEN -> MUTANT RED -> RESTORE GREEN.
 #
 # Mutation: replace the proof body of `depth_never_exceeds_bound` with
-# `sorry`. Because proof/lakefile.lean sets `warningAsError := true`, the
+# `sorry`. Because tools/webfold-view/proof/lakefile.lean sets `warningAsError := true`, the
 # "declaration uses sorry" warning `lake build` emits becomes a hard build
 # failure — RED. The independent 0-sorry grep gate MUST also go RED.
 # Restoring the clean source MUST return both to GREEN.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-target="$repo_root/proof/WebfoldViewArena.lean"
+target="$repo_root/tools/webfold-view/proof/WebfoldViewArena.lean"
 
 if [[ ! -f "$target" ]]; then
   echo "FAIL: $target not found" >&2
   exit 1
 fi
 
-cd "$repo_root/proof"
+cd "$repo_root/tools/webfold-view/proof"
 
 if ! git diff --quiet -- WebfoldViewArena.lean; then
-  echo "FAIL: proof/WebfoldViewArena.lean has uncommitted changes; refusing to mutate" >&2
+  echo "FAIL: tools/webfold-view/proof/WebfoldViewArena.lean has uncommitted changes; refusing to mutate" >&2
   exit 1
 fi
 

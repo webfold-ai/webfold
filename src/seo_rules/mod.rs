@@ -234,7 +234,7 @@ pub fn finding(
 /// Test-only record of what the rules emit, for checking the finding catalogue against the code.
 ///
 /// With `WEBFOLD_SEO_CATALOGUE_DUMP` set to a file path, every finding a test builds is recorded and the file is
-/// rewritten as `code<TAB>categories<TAB>highest severity<TAB>scored`, one line per code. `scripts/seo_catalogue.py`
+/// rewritten as `code<TAB>categories<TAB>highest severity<TAB>scored`, one line per code. `tools/seo_catalogue.py`
 /// reads it and corrects `seo_report/catalogue.rs`. Without the variable nothing is recorded.
 #[cfg(test)]
 pub(crate) mod catalogue_probe {

@@ -2,8 +2,8 @@
 //!
 //! Each entry below was probed live (GET `/api/3/action/status_show` + a
 //! follow-up `package_search` or `data.json` probe) on 2026-10-10; the raw
-//! transcript is `fixtures/au_l0/portal_probe.tsv` and the human summary is
-//! `fixtures/au_l0/portal_summary.md`. **Stale entries are a bug** — when
+//! transcript is `examples/fixtures/au_l0/portal_probe.tsv` and the human summary is
+//! `examples/fixtures/au_l0/portal_summary.md`. **Stale entries are a bug** — when
 //! a portal's `ckan_version` moves, the [`Platform::Ckan`] enum variant is
 //! kept; the registry constant is updated and the probe re-run under a new
 //! `updated_at`.
@@ -245,7 +245,7 @@ mod tests {
     #[test]
     fn registry_has_one_row_per_verified_portal() {
         // 13 rows expected — one per row of the live-probe summary
-        // (`fixtures/au_l0/portal_summary.md`): federal + QLD + SA +
+        // (`examples/fixtures/au_l0/portal_summary.md`): federal + QLD + SA +
         // ACT + NT (1 each), two NSW + two VIC + two WA + two TAS
         // handles (CKAN hosts + their Drupal/SIF/Apache siblings).
         assert_eq!(PORTALS.len(), 13, "PORTALS must list every probed portal");

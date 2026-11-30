@@ -41,7 +41,7 @@ fn b64(d: &[u8]) -> String {
 
 macro_rules! fx {
     ($n:literal) => {
-        &include_bytes!(concat!("../fixtures/render/img/", $n))[..]
+        &include_bytes!(concat!("../examples/fixtures/render/img/", $n))[..]
     };
 }
 

@@ -33,7 +33,7 @@ fn audit_and_ax_tree_survive_every_shipped_html_page() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut pages = Vec::new();
     for d in [
-        "fixtures",
+        "examples/fixtures",
         "bench",
         "compat",
         "benchmarks/review/live-pages/static",

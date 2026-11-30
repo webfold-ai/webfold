@@ -20,7 +20,7 @@
     tas-nix.url = "git+https://github.com/Tasmanian-Cloud/hosting-runtime?dir=nix&rev=b55ee121bef91ab494841349173268819e052543&shallow=1";
 
     # Git dependencies named by Cargo.lock (flake = false, pinned by the same rev as the lock). One apeiron and one
-    # wirefold for the whole graph; transport is a path member (vendor/transport), not an input.
+    # wirefold for the whole graph; transport is a git dependency (webfold-ai/transport), not a vendored copy.
     apeiron = {
       url = "git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c&shallow=1";
       flake = false;

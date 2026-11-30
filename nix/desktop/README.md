@@ -53,5 +53,5 @@ libinput Python tools.
 
 Sizes are the extracted size Docker reports, not the tarball: Nix store hardlinks make the tarball
 look about half as large. Verified in the test image: the session boots as uid 65534 and
-`docker/wayland/adapter_check.py --wayland` types `ok` into the fixture and reads it back.
+`deploy/docker/desktop/wayland/adapter_check.py --wayland` types `ok` into the fixture and reads it back.
 `lib/oci.nix` is not used because it cannot set env, writable runtime dirs or a passwd entry.

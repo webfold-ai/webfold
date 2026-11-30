@@ -2,7 +2,7 @@
 
 Date: 2026-09-19 · binary: `webfold-scanner` (release) · packs: `i18n@1` + `datainfra@1`
 Method: 7 public repos fetched via codeload HEAD tarballs, scanned end-to-end
-(`scripts/bench_scanner.sh`). The figures below are the historical report. This checkout does not retain
+(`tools/bench_scanner.sh`). The figures below are the historical report. This checkout does not retain
 its complete raw output, immutable tarball revisions, machine identity or a
 cache-reset record; the current review has not reproduced these measurements.
 

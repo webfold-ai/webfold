@@ -1587,7 +1587,7 @@ mod tests {
     #[test]
     fn click_runs_each_braced_arrow_mutation_once() {
         let url = serve(
-            include_str!("../fixtures/firecrawl_maxun_t3_dynamic.html"),
+            include_str!("../examples/fixtures/firecrawl_maxun_t3_dynamic.html"),
             1,
         );
         let result = run(&json!({

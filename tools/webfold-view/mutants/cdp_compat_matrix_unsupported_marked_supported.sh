@@ -15,7 +15,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-FILE="bench/cdp_compat_matrix.rs"
+FILE="tools/webfold-view/bench/cdp_compat_matrix.rs"
 GATE=(cargo run --release --bin cdp_compat_matrix -- --check)
 
 if ! git diff --quiet -- "$FILE" || ! git diff --cached --quiet -- "$FILE"; then

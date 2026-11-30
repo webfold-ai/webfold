@@ -1,8 +1,8 @@
-//! Regenerate `fixtures/render/golden.txt`: render every case in `fixtures/render/cases.txt`
+//! Regenerate `examples/fixtures/render/golden.txt`: render every case in `examples/fixtures/render/cases.txt`
 //! and print `name sha256 WxH`. Used when the renderer changes on purpose:
 //!
 //! ```text
-//! cargo run --example render_golden > fixtures/render/golden.txt
+//! cargo run --example render_golden > examples/fixtures/render/golden.txt
 //! ```
 //!
 //! Pass `--png <dir>` to also write each screenshot for eyeballing.
@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use webfold::render::{render_page, RenderOptions};
 
 fn main() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/render");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/fixtures/render");
     let args: Vec<String> = std::env::args().collect();
     let png_dir = args
         .iter()

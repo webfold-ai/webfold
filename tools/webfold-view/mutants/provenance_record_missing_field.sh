@@ -16,7 +16,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-FILE="bench/provenance_record.rs"
+FILE="tools/webfold-view/bench/provenance_record.rs"
 GATE=(cargo run --release --bin provenance_record -- --verify)
 
 if ! git ls-files --error-unmatch -- "$FILE" >/dev/null 2>&1; then

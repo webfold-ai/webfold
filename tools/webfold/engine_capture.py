@@ -17,7 +17,7 @@ What it guarantees:
   block, a rate limit) is written as `refused` with the reason, never as an
   empty answer, and it never becomes a fixture.
 
-The URLs come from the registry table (`fixtures/search/engines/registry.json`),
+The URLs come from the registry table (`examples/fixtures/search/engines/registry.json`),
 which the Rust side generates from the registry itself, so the tool asks for
 exactly what webfold asks for. Regenerate it with:
 
@@ -48,8 +48,8 @@ import urllib.error
 import urllib.request
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-DEFAULT_TABLE = REPO / "fixtures" / "search" / "engines" / "registry.json"
-DEFAULT_OUT = REPO / "fixtures" / "search" / "engines"
+DEFAULT_TABLE = REPO / "examples" / "fixtures" / "search" / "engines" / "registry.json"
+DEFAULT_OUT = REPO / "examples" / "fixtures" / "search" / "engines"
 
 #: The shared slot between requests, in seconds.
 SLOT_SECONDS = 3.2

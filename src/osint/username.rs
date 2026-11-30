@@ -800,7 +800,7 @@ pub async fn explore(
     (results, edges)
 }
 
-/// Names listed as `unreliable` in a saved self-check summary (`data/username-selfcheck-*.json`):
+/// Names listed as `unreliable` in a saved self-check summary (`username-selfcheck-*.json`, kept in webfold-ai/webfold-marketing under `data/`):
 /// entries that failed to tell their claimed from their unclaimed username. Excluding them trades
 /// coverage for fewer false negatives and positives.
 pub fn parse_quarantine(json: &str) -> Result<std::collections::BTreeSet<String>, String> {

@@ -13,7 +13,7 @@
 //! on — and every rule's `impact` and `tags` are axe-core 4.14.0's, in axe's order. The rule
 //! ids, impacts and tags are not written here by hand: `rule_ids.json` is the committed list,
 //! generated from axe-core's own rule descriptors (`lib/rules/<file>.json` at the tag `v4.14.0`)
-//! by `scripts/axe_rule_list.py`, and the tests at the bottom of this file hold the port to it —
+//! by `tools/axe_rule_list.py`, and the tests at the bottom of this file hold the port to it —
 //! the count, the id set, and every rule's impact and tags.
 
 use super::artifacts::{Accessibility, AxeNode, AxeRuleResult};
@@ -100,7 +100,7 @@ mod rule_list_tests {
     //! The port against the committed list of axe-core's rules.
     //!
     //! `rule_ids.json` is generated from axe-core 4.14.0's own rule descriptors by
-    //! `scripts/axe_rule_list.py`; the tests here hold the port to it. Three things are checked:
+    //! `tools/axe_rule_list.py`; the tests here hold the port to it. Three things are checked:
     //! the rule count, the id set in both directions (a rule axe-core does not ship is as much a
     //! bug as a rule the port forgot), and every rule's impact and tags.
 
