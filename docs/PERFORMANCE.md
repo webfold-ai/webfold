@@ -61,7 +61,7 @@ from these repeats.
 For RSS and cost, measure the full declared process/service boundary. A combined
 runner's `/usr/bin/time` peak is not a per-arm memory comparison. Wall time,
 CPU time, resident memory, transferred bytes and monetary charges are distinct
-quantities. The [paper draft](../paper/webfold.md) specifies the next experiments.
+quantities. The [paper draft](https://github.com/webfold-ai/webfold-research/blob/main/paper/webfold.md) specifies the next experiments.
 
 ## Diagnostic CLI boundaries
 

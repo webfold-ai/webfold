@@ -171,10 +171,10 @@ says “Coming soon.” Anonymous GitLab research-project discovery returned no
 visible projects and the configured authenticated API returned 401. GitLab
 coverage is incomplete. No external publication was modified.
 
-The [working manuscript](../paper/webfold.md) now states the implemented model,
+The [working manuscript](https://github.com/webfold-ai/webfold-research/blob/main/paper/webfold.md) now states the implemented model,
 checked results, experimental method, counterexamples and submission obligations.
 
-The [dataset and research tasks](../paper/DATASET-TASKS.md) define a 1,200-page
+The [dataset and research tasks](https://github.com/webfold-ai/webfold-research/blob/main/paper/DATASET-TASKS.md) define a 1,200-page
 collection target, domain-separated splits and role-based deliverables. The
 manifest currently contains zero collected pages.
 
