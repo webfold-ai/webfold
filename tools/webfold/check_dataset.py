@@ -185,7 +185,7 @@ def controls():
         def write(name, value):
             data = value.encode(); (root / name).write_bytes(data)
             return {'path': name, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)}
-        suffix_file = Path(__file__).resolve().parents[2] / 'benchmarks/dataset/public_suffix_list.dat'
+        suffix_file = Path(__file__).resolve().parents[2] / 'bench/webfold/benchmarks/dataset/public_suffix_list.dat'
         (root / 'suffix.dat').write_bytes(suffix_file.read_bytes())
         rules = suffix_rules(suffix_file.read_text())
         for host, domain in [('a.b.example.co.uk', 'example.co.uk'), ('a.www.ck', 'www.ck'), ('a.b.ck', 'a.b.ck'), ('xn--85x722f.xn--55qx5d.cn', 'xn--85x722f.xn--55qx5d.cn')]:
@@ -240,7 +240,7 @@ def controls():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('manifest', nargs='?', type=Path, default=Path('benchmarks/dataset/manifest.json'))
+    parser.add_argument('manifest', nargs='?', type=Path, default=Path('bench/webfold/benchmarks/dataset/manifest.json'))
     parser.add_argument('--release', action='store_true')
     parser.add_argument('--controls', action='store_true')
     args = parser.parse_args()
