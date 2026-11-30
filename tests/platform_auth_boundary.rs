@@ -88,29 +88,19 @@ fn platform_commands_follow_the_build_boundary() {
 #[test]
 fn resolved_root_graph_keeps_local_secrets_without_platform_auth() {
     for (features, expected_platform) in [
+        ("", false), // The actual default graph, independent of this test binary's features.
         ("native,secrets,osint", false),
         ("native,secrets,osint,platform-auth", true),
     ] {
-        let output = Command::new(env!("CARGO"))
-            .current_dir(env!("CARGO_MANIFEST_DIR"))
-            .args([
-                "tree",
-                "--offline",
-                "--locked",
-                "-p",
-                "webfold",
-                "--no-default-features",
-                "--features",
-                features,
-                "--edges",
-                "normal",
-                "--prefix",
-                "none",
-                "--format",
-                "{p}",
-            ])
-            .output()
-            .unwrap();
+        let mut command = Command::new(env!("CARGO"));
+        command.current_dir(env!("CARGO_MANIFEST_DIR")).args([
+            "tree", "--offline", "--locked", "-p", "webfold", "--edges", "normal", "--prefix",
+            "none", "--format", "{p}",
+        ]);
+        if !features.is_empty() {
+            command.args(["--no-default-features", "--features", features]);
+        }
+        let output = command.output().unwrap();
         assert!(output.status.success(), "{output:?}");
         let graph = String::from_utf8(output.stdout).unwrap();
         let has = |name: &str| graph.lines().any(|line| line.starts_with(name));
