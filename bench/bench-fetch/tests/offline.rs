@@ -56,6 +56,8 @@ fn tmp(name: &str) -> PathBuf {
     let p = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     fs::remove_dir_all(&p).ok();
     fs::create_dir_all(&p).unwrap();
+    // Each test uses its own bench/.cache/fetch; an inherited override would make them share one.
+    std::env::remove_var("BENCH_FETCH_CACHE");
     p
 }
 
