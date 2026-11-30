@@ -10,67 +10,32 @@
 {
   description = "webfold: web extraction, document conversion and crawling engine";
 
-  inputs = {
-    # The Crane build library, pinned by revision (flake.lock carries the narHash). Private repository: locked from a
-    # trusted checkout; builders get the tree from the signed cache by narHash. See docs/NIX.md, "Re-pinning".
-    tas-nix.url = "git+https://github.com/Tasmanian-Cloud/hosting-runtime?dir=nix&rev=b55ee121bef91ab494841349173268819e052543&shallow=1";
-
-    # Git dependencies named by Cargo.lock (flake = false, pinned by the same rev as the lock). One apeiron and one
-    # wirefold for the whole graph; transport is a git dependency (webfold-ai/transport), not a vendored copy.
-    apeiron = {
-      url = "git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c&shallow=1";
-      flake = false;
-    };
-    wirefold = {
-      url = "git+https://github.com/webfold-ai/wirefold?rev=98df8bfb8051fb24ca43ce3ddc446641684ef8f9&shallow=1";
-      flake = false;
-    };
-    relayfold = {
-      url = "git+https://github.com/Ptyktos/relayfold?rev=afed0355a5b51777b085473a29720d35ecdf671d&shallow=1";
-      flake = false;
-    };
-    ruler = {
-      url = "git+https://github.com/webfold-ai/ruler?rev=6994c74203641fecf16b0d7b147a950f0e1fae06&shallow=1";
-      flake = false;
-    };
-    # Cargo.lock names iotadb at two revs: one input per rev ("<url>#<rev>" keys in gitInputs below).
-    glossa = {
-      url = "git+https://github.com/webfold-ai/glossa?rev=5ea0ad1d986be6d6818b70aa63885a444817aded&shallow=1";
-      flake = false;
-    };
-    superdocuments = {
-      url = "git+https://github.com/webfold-ai/superdocuments?rev=ea1dbe5714a3923136c1dd61e3e4ae4051e13147&shallow=1";
-      flake = false;
-    };
-    # The lock names a second apeiron rev (a different crate graph), a second wirefold rev, the
-    # current iotadb rev, and transport as a git source (it used to be a path member).
-    apeiron-85b404b8 = {
-      url = "git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc&shallow=1";
-      flake = false;
-    };
-    wirefold-28d87579 = {
-      url = "git+https://github.com/webfold-ai/wirefold?rev=28d875794d4541eb952d23984be411348dc3f1c0&shallow=1";
-      flake = false;
-    };
-    iotadb-62cf42e9 = {
-      url = "git+https://github.com/webfold-ai/iotadb?rev=62cf42e935b44d9a50cab01828a59d44cdb47eee&shallow=1";
-      flake = false;
-    };
-    transport-8371c4bc = {
-      url = "git+https://github.com/webfold-ai/transport?rev=8371c4bc0b7399a2838e231f697668207f0e43ae&shallow=1";
-      flake = false;
-    };
-    transcode = {
-      url = "git+https://github.com/webfold-ai/transcode?rev=8e65c5afeb8adb9663511760b80e19156970207e&shallow=1";
-      flake = false;
-    };
-  };
+  # Public reusable Crane pipeline, not the private hosting control plane. The exact
+  # input closure/narHashes are carried unchanged from iotadb e43484fc's flake.lock.
+  inputs.tas-nix.url = "git+https://github.com/Ptyktos/caretaker?dir=nix&rev=b8cda7e4590c8aa6576d834c6363a6266ae5b9d8&shallow=1";
 
   outputs =
-    { self, tas-nix, ... }@inputs:
+    { self, tas-nix, ... }:
     let
       pkgs = tas-nix.inputs.nixpkgs.legacyPackages.x86_64-linux;
-
+      lib = pkgs.lib;
+      # Same mapping as current iotadb: every locked Git SourceID, including
+      # optional/workspace dependencies and multiple revisions of one repository.
+      lock = builtins.fromTOML (builtins.readFile ./Cargo.lock);
+      gitSources = lib.unique (map (p: p.source)
+        (builtins.filter (p: lib.hasPrefix "git+" (p.source or "")) lock.package));
+      parseSource = source:
+        let frag = lib.splitString "#" (lib.removePrefix "git+" source);
+        in {
+          url = lib.removeSuffix ".git" (lib.head (lib.splitString "?" (lib.head frag)));
+          rev = lib.last frag;
+        };
+      gitInputs = builtins.listToAttrs (map (source:
+        let g = parseSource source;
+        in {
+          name = "${g.url}#${g.rev}";
+          value = builtins.fetchGit { inherit (g) url rev; shallow = true; };
+        }) gitSources);
       licence = "Apache-2.0";
     in
     let
@@ -79,36 +44,21 @@
       common = {
         inherit system name;
         src = ./.;
-        # No rust-toolchain.toml in this repository (CI uses `stable`); an exact release keeps the
-        # build reproducible.
+        # Keep the existing house build compiler; rust-toolchain.toml separately pins 1.97.0.
         rustChannel = "1.99.0";
         bins = {
           webfold = { };
           webfold-mcp = { };
+          webfold-api = { };
           flaresolverr = { };
           webfold-scanner = { };
         };
         # The tests read fixtures/, tests/**, assets/ and docs from CARGO_MANIFEST_DIR at run time and
         # include_str! files from several directories: keep the whole tracked tree.
         cleanSource = false;
-        # The repository's own policy (valid TOML; sources.allow-org covers the Ptyktos git inputs).
+        # Preserve the repository's policy, including its separately tracked open obligations.
         denyConfig = ./deny.toml;
-        gitInputs = {
-          # One key per git source Cargo.lock names, at the lock's rev. The lib looks up
-          # "<url>#<rev>" first and falls back to "<url>"; where one workspace locks the same
-          # repository at two revisions the rev-qualified key is the one that matches, and the
-          # input's own rev is asserted against the lock's.
-          "https://github.com/webfold-ai/apeiron#1c3d4a1da565cde409f6f3cb343086aa6853eb9c" = inputs.apeiron;
-          "https://github.com/webfold-ai/apeiron#85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc" = inputs.apeiron-85b404b8;
-          "https://github.com/webfold-ai/wirefold#98df8bfb8051fb24ca43ce3ddc446641684ef8f9" = inputs.wirefold;
-          "https://github.com/webfold-ai/wirefold#28d875794d4541eb952d23984be411348dc3f1c0" = inputs.wirefold-28d87579;
-          "https://github.com/webfold-ai/iotadb#62cf42e935b44d9a50cab01828a59d44cdb47eee" = inputs.iotadb-62cf42e9;
-          "https://github.com/webfold-ai/glossa#5ea0ad1d986be6d6818b70aa63885a444817aded" = inputs.glossa;
-          "https://github.com/webfold-ai/ruler#6994c74203641fecf16b0d7b147a950f0e1fae06" = inputs.ruler;
-          "https://github.com/webfold-ai/superdocuments#ea1dbe5714a3923136c1dd61e3e4ae4051e13147" = inputs.superdocuments;
-          "https://github.com/webfold-ai/transcode#8e65c5afeb8adb9663511760b80e19156970207e" = inputs.transcode;
-          "https://github.com/webfold-ai/transport#8371c4bc0b7399a2838e231f697668207f0e43ae" = inputs.transport-8371c4bc;
-        };
+        inherit gitInputs;
         # The lib's default licence label is the platform's AGPL; webfold's LICENSE is Apache-2.0.
         # The images carry curl (src/headless.rs and the proxy path shell out to it) and the system CA
         # bundle (the native TLS client reads it).
