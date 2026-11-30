@@ -56,15 +56,6 @@ More reading: [ARCHITECTURE.md](ARCHITECTURE.md), [docs/EXTRACTION-PIPELINE.md](
 
 Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party licences are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-## Attribution
-
-There is no ATTRIBUTION.md. Credit is in [NOTICE](NOTICE) and [LICENSE](LICENSE):
-
-- Lucas "Paperboy" Rose-Winters created the framework that the algebra and kernels here come from.
-- Clay Townsend and Liam Lloyd wrote the pre-print and the benchmark narrative.
-- Webfold AI (Launceston, Tasmania, Australia) did integration, services and release work.
-
-Third-party data, models and upstream code keep their own terms.
 
 ## Security contact
 
