@@ -1,0 +1,332 @@
+{
+  "task": "edition-split-provider-3CXBtJ5JsiP8iAL8Abc4I",
+  "orca_item": 101,
+  "webfold_baseline": "c7031ddba5727eab315bc4c7503f0429f9b0f162",
+  "source_checkpoint": "3f9db260446295a989e407f580e16d561a8f8727",
+  "local_document_targets": {"checked": 31, "missing": 0},
+  "main_structural_bound": {"baseline_lines": 2625, "candidate_lines": 2639, "existing_exemption_ceiling": 1600, "new_exemption_added": false},
+  "read_only_refs": {
+    "iotadb": "e43484fc8d61b5b208fc1081e2b70c3e4d39ab57",
+    "webfold-saas-api": "d89e8168a76ccf4c0a8366b0cdf011380ba80a98",
+    "webfold-webgui": "fc8d73a4b5b5e7ff160119140806a4256886dbdc",
+    "webfold-marketing": "427e40ee58b9cdec3aeb33c74eeab724cd93edf8"
+  },
+  "model": {
+    "provider": "openai-codex",
+    "model": "gpt-6.1-sol"
+  },
+  "source_access_scope": "Anonymous GitHub commit API only; no clone, Cargo resolution, dependency installation or build. hosting-runtime probe is the removed baseline helper, not a candidate input.",
+  "anonymous_pin_observations": [
+    {
+      "repo": "Ptyktos/caretaker",
+      "sha": "d993c1e657241e90e1f5df8a873cd6545b4e77f0",
+      "scope": [
+        "iotadb"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "Ptyktos/modelfold",
+      "sha": "6f07ff837d6c639991cc2e38250c7434e701c495",
+      "scope": [
+        "iotadb"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "Ptyktos/verdict",
+      "sha": "e37dee4843c4feebfbfb89712f6212b1b0bf5e5f",
+      "scope": [
+        "iotadb"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "Tasmanian-Cloud/hosting-runtime",
+      "sha": "b55ee121bef91ab494841349173268819e052543",
+      "scope": [
+        "webfold Nix"
+      ],
+      "anonymous_http": 404
+    },
+    {
+      "repo": "lakekeeper/iceberg-rust",
+      "sha": "42cab5d673f796fd4888fd1fec1fc89dccfbb2db",
+      "scope": [
+        "iotadb"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "lakekeeper/lakekeeper",
+      "sha": "d1cffa24c7de33ea757e0bd03329689408236f82",
+      "scope": [
+        "iotadb"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/aim",
+      "sha": "db1826fc0986f0f6f7dac582674ce631dcc3934b",
+      "scope": [
+        "iotadb"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/apeiron",
+      "sha": "1c3d4a1da565cde409f6f3cb343086aa6853eb9c",
+      "scope": [
+        "webfold"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/apeiron",
+      "sha": "85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc",
+      "scope": [
+        "iotadb",
+        "webfold"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/apeiron",
+      "sha": "d0eda3226193542949306f767d7280404921546f",
+      "scope": [
+        "iotadb"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/conduit",
+      "sha": "07bd7130b01a331fb72ccc35046506a373425686",
+      "scope": [
+        "webfold"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/glossa",
+      "sha": "5ea0ad1d986be6d6818b70aa63885a444817aded",
+      "scope": [
+        "webfold"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/guardfold",
+      "sha": "1c40b98fd1cceae7b94696feb56eda70c29ee365",
+      "scope": [
+        "iotadb"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/iotadb",
+      "sha": "62cf42e935b44d9a50cab01828a59d44cdb47eee",
+      "scope": [
+        "webfold"
+      ],
+      "anonymous_http": 404
+    },
+    {
+      "repo": "webfold-ai/modelfold",
+      "sha": "1c19cc8c98b48834e72b325c8a172543190d6ad6",
+      "scope": [
+        "iotadb"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/ruler",
+      "sha": "6994c74203641fecf16b0d7b147a950f0e1fae06",
+      "scope": [
+        "webfold"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/sangsec",
+      "sha": "05fec3b239f228ff450f2a6ab43afd66511dbe5c",
+      "scope": [
+        "iotadb"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/servelet",
+      "sha": "098a59421f3351866c1057a7e469cdd36076be8c",
+      "scope": [
+        "iotadb"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/superdocuments",
+      "sha": "ea1dbe5714a3923136c1dd61e3e4ae4051e13147",
+      "scope": [
+        "webfold"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/terredactal",
+      "sha": "b9ec6403f0b2a8a18a170f82af8bee12bfb35b55",
+      "scope": [
+        "iotadb"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/transcode",
+      "sha": "8e65c5afeb8adb9663511760b80e19156970207e",
+      "scope": [
+        "webfold"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/transcode",
+      "sha": "f855e4217105863354f58c1d1c840685fff6e44b",
+      "scope": [
+        "iotadb"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/transport",
+      "sha": "52d413a66305ca17d81061c67e8acb85e87df059",
+      "scope": [
+        "iotadb"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/transport",
+      "sha": "da83e13b408629393bd38e467fd49dba11da037d",
+      "scope": [
+        "webfold"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/wirefold",
+      "sha": "28d875794d4541eb952d23984be411348dc3f1c0",
+      "scope": [
+        "iotadb",
+        "webfold"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/wirefold",
+      "sha": "98df8bfb8051fb24ca43ce3ddc446641684ef8f9",
+      "scope": [
+        "webfold"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "webfold-ai/wirefold",
+      "sha": "ba9a71284844cd1a7f14ae3b7105ad972aaa9e07",
+      "scope": [
+        "iotadb"
+      ],
+      "anonymous_http": 200
+    },
+    {
+      "repo": "Ptyktos/caretaker",
+      "sha": "b8cda7e4590c8aa6576d834c6363a6266ae5b9d8",
+      "scope": [
+        "candidate webfold Nix"
+      ],
+      "anonymous_http": 200
+    }
+  ],
+  "compiler_free_perf_controls": [
+    {
+      "mutant": "wrong_units",
+      "exit": 1,
+      "assertion": "AssertionError: throughput units: {'engine': 'baidu', 'fixture': 'search_unit.html', 'bytes': 1000, 'wall_secs': [0.5, 0.5, 0.5], 'min_secs': 0.5, 'bytes_per_sec_min': 2000000}"
+    },
+    {
+      "mutant": "decimal_kib_divisor",
+      "exit": 1,
+      "assertion": "AssertionError: aggregate KiB units: {'engine': 'baidu', 'fixtures': 1, 'wall_secs_per_fixture': {'min_of_mins': 0.5, 'max_of_mins': 0.5, 'mean_of_min': 0.5, 'mean_median': 0.5}, 'total_bytes': 1000, 'total_wall_secs_if_sequential': 0.5, 'aggregate_kib_per_sec': 2.0}"
+    },
+    {
+      "mutant": "ignored_cli_status",
+      "exit": 1,
+      "assertion": "AssertionError: command status lost: CLI=17, Go=0, observed=0, expected=17: CLI fixture"
+    },
+    {
+      "mutant": "ignored_go_status",
+      "exit": 1,
+      "assertion": "AssertionError: command status lost: CLI=0, Go=19, observed=0, expected=19: CLI fixture"
+    },
+    {
+      "mutant": "rss_pages_labelled_kib",
+      "exit": 1,
+      "assertion": "AssertionError: rss unit conversion: rss_kib=1 for 1500 resident pages at page_size=4096, expected 6000"
+    },
+    {
+      "mutant": "whitespace_stat_split",
+      "exit": 1,
+      "assertion": "AssertionError: comm with a space: {'processes': (3, 2), 'rss_pages': (1500, 1408), 'rss_kib': (6000, 5632)} differ from the spaceless comm read"
+    },
+    {
+      "clean_after_mutants_exit": 0,
+      "source_sha256": "01f38a92e4052fd10c12542706e304a8f0041341cfcd042b3dbb1db967c6b98f",
+      "monitor_source_sha256": "4c417d32eba84ca9b9d60a82a5a6dc0e17269da19bda32c63a7f4ac916ebc14a",
+      "page_size": 4096,
+      "verification_sha256": "7c621e8880b6ed07db5f689ec0bd1ec66940d0b1206345743b0e1592db21f5a8",
+      "scope": "Synthetic arithmetic and status unit verification; no peer speed measurement."
+    }
+  ],
+  "dataset_controls": {
+    "initial_exit": 1,
+    "initial_reason": "missing old benchmarks/dataset/public_suffix_list.dat",
+    "after_fix_exit": 0,
+    "negative_receipt_mutants": 11,
+    "synthetic_complete_release_passed": true,
+    "synthetic_incomplete_release_rejected": true,
+    "default_manifest": {
+      "exit": 0,
+      "pages": 0,
+      "domains": 0,
+      "release": false
+    }
+  },
+  "repair_ledger": {
+    "exit": 1,
+    "finding": "CORE-01",
+    "path": "src/html_extract.rs",
+    "modified_by_this_work": false
+  },
+  "nix_lock_source": {
+    "repo": "webfold-ai/iotadb",
+    "ref": "e43484fc8d61b5b208fc1081e2b70c3e4d39ab57",
+    "path": "flake.lock",
+    "byte_identical": true,
+    "sha256": "26d4c8b17953be15d251632aef4187bec06aa555e9ea0f738c2990c94a9f8530",
+    "fresh_nar_hash_verification": false
+  },
+  "rust_test_count_executed": 0,
+  "unrun": [
+    "Cargo resolution/build/check/fmt/clippy/test",
+    "Nix evaluation/build/flake check/repro",
+    "product behavior mutation controls",
+    "selfhost real binary smoke",
+    "full aggregate gate and control suite",
+    "full dependency licence/SBOM/advisory audit",
+    "candidate tree and reachable-history private-information scan",
+    "anonymous clone/build",
+    "hosted beta acceptance"
+  ],
+  "governance_block": {
+    "path": ".github/workflows/ci.yml:56",
+    "requested_change": "benchmarks/review-bundle -> bench/webfold/benchmarks/review-bundle",
+    "result": "edit tool rejected path containing .git; no workaround or file edit"
+  }
+}
