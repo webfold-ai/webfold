@@ -130,9 +130,9 @@ fn the_engine_does_not_depend_on_the_control_plane() {
         .filter_map(|line| line.split_whitespace().next())
         .collect();
     assert!(packages.len() > 1, "empty/truncated dependency graph: {graph}");
-    for name in CONTROL_PLANE_CRATES {
+    for &name in CONTROL_PLANE_CRATES {
         assert!(
-            !packages.iter().any(|package| {
+            !packages.iter().any(|&package| {
                 package == name
                     || package
                         .strip_prefix(name)
