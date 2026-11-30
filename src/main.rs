@@ -13,6 +13,7 @@ use webfold::{chunk_markdown, links, render, to_blocks, Template};
 mod acquisition_cli;
 #[path = "cli/arxiv/mod.rs"]
 mod cli_arxiv;
+#[cfg(feature = "platform-auth")]
 #[path = "cli/auth.rs"]
 mod cli_auth;
 #[path = "cli/ask.rs"]
@@ -163,6 +164,11 @@ Reachability:
                                    (slurps a previous run for diffing).
   verify --diff <new> <old>        Compare two JSONL files and print rows
                                    whose status changed.
+
+Optional platform integration (requires build feature `platform-auth`; never needed for local use):
+  auth login|logout|whoami|status [--no-browser] [--json] [--issuer URL]
+  sync on|off|status
+  push usage|sessions --from FILE [--since YYYY-MM-DD] [--send]
 
 Diagnostics:
   doctor [--json]   build profile, pinned dep revisions, git HEAD, environment check (no I/O)
@@ -964,9 +970,17 @@ fn main() {
             }
         }
         "replay" => cli_replay::run_replay(&args),
+        #[cfg(feature = "platform-auth")]
         "auth" => std::process::exit(cli_auth::run_auth(&args)),
+        #[cfg(feature = "platform-auth")]
         "sync" => std::process::exit(cli_auth::run_sync(&args)),
+        #[cfg(feature = "platform-auth")]
         "push" => std::process::exit(cli_auth::run_push(&args)),
+        #[cfg(not(feature = "platform-auth"))]
+        "auth" | "sync" | "push" => {
+            eprintln!("platform_auth_disabled: rebuild with --features platform-auth for platform login/sync/push; local commands need no account");
+            std::process::exit(2);
+        }
         "gain" => std::process::exit(cli_gain::run_gain(&args)),
         "report" => std::process::exit(cli_report::run_report(&args)),
         "seo-audit" => std::process::exit(cli_seo_audit::run_seo_audit(&args)),

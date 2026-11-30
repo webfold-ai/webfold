@@ -82,8 +82,11 @@ default = ["native", "bundled-fonts", "osint", "view", "secrets"]
 # feature `render_page` returns `RenderError::FontsUnavailable`; the legacy bitmap-font
 # `ops_to_screenshot` path is unaffected.
 bundled-fonts = []
+# Platform device login and opt-in usage/session push. Not needed for any local engine surface.
+platform-auth = ["native", "dep:webfold-auth"]
 # Sealed secrets (kleis) + TOTP: `webfold totp` / `webfold secret-put`, MCP `webfold_totp`.
-secrets = ["native", "dep:kleis", "webfold-auth/kleis"]
+# Weak forwarding preserves sealed platform-token storage only when platform-auth is also enabled.
+secrets = ["native", "dep:kleis", "webfold-auth?/kleis"]
 # Internet-scan target planning + SYN packet build (pure, network-free). See src/scan.rs.
 scan = []
 # Real raw-socket send/recv path (needs CAP_NET_RAW at runtime; authorization-gated). Implies `scan`.
@@ -238,8 +241,9 @@ quick-xml = { version = "0.42", optional = true }
 # lockfile as a transitive dep of `reqwest`; pinning it here so the
 # `fetch` subcommand can call `url::Url::parse` directly.
 url = "2"
-# Platform sign-in (webfold auth ...): the one home, shared with telos-hook, conduit and peregrine via `webfold_auth::bearer()`.
-webfold-auth = { path = "src/crates/webfold-auth" }
+# Explicit opt-in platform sign-in; reusable/local authentication does not depend on this crate.
+# Other workspace consumers of webfold_auth::bearer() retain its existing API and defaults.
+webfold-auth = { path = "src/crates/webfold-auth", optional = true }
 libc = { version = "0.2", optional = true }
 # calamine (with apeiron workbook maps) is the `calamine/` workspace member of superdocuments.
 calamine = { version = "0.36.1",  git = "https://github.com/webfold-ai/superdocuments", rev = "ea1dbe5714a3923136c1dd61e3e4ae4051e13147", optional = true }
