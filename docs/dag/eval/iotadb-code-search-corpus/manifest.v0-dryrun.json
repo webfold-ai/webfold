@@ -8,7 +8,7 @@
   "task_id": "webfold-code-search-h2h-DO7CaNntxYtEQ22rfJyid4",
   "legal_review_task_id": "legal-review-data-sa-cc-4-CIiuQWqSZL0bGSjaCRiQXT",
   "rights_record": {
-    "path": "docs/dag/reports/iotadb-code-search-corpus-rights.md",
+    "path": "https://github.com/webfold-ai/webfold-research/blob/main/research/webfold-dag/reports/iotadb-code-search-corpus-rights.md",
     "sha256": "de523ff5ff275b005984015557729a215d230e2c2fec1095c2a1307554ef2538",
     "commit": "71242b5"
   },
@@ -20,7 +20,7 @@
     "output": "repos/<n>/licenses.csv (one row per file: path, license_id, sha256)"
   },
   "binding_chain": [
-    "docs/dag/reports/iotadb-code-search-corpus-rights.md (this rights record, SHA-256 above)",
+    "https://github.com/webfold-ai/webfold-research/blob/main/research/webfold-dag/reports/iotadb-code-search-corpus-rights.md (this rights record, SHA-256 above)",
     "docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json (this manifest)",
     "docs/dag/eval/iotadb-code-search-corpus/repos/<n>/HEAD.tar.gz.sha256 (per-repo working-tree SHA-256; produced by the freeze commit, not by v0-dryrun)",
     "docs/dag/eval/iotadb-code-search-corpus/repos/<n>/licenses.csv.sha256 (per-repo license-scan SHA-256; produced by the freeze commit)",
@@ -121,10 +121,10 @@
     "The legal-review task's verdict is required to advance v0-dryrun to v1; until then, the h2h harness is not run on the freeze."
   ],
   "evidence_pointers": {
-    "rights_record": "docs/dag/reports/iotadb-code-search-corpus-rights.md (commit 71242b5, SHA-256 de523ff5ff275b005984015557729a215d230e2c2fec1095c2a1307554ef2538)",
-    "corpus_dod_memo": "docs/dag/reports/iotadb-code-search-corpus-dod-memo.md (commit 3a9f93d)",
-    "harness_skeleton_memo": "docs/dag/reports/iotadb-h2h-harness-skeleton-memo.md (commit 129d4d5)",
-    "cross_task_alignment": "docs/dag/reports/au-and-code-search-shared-substrate-memo.md (commit 9724715)",
+    "rights_record": "https://github.com/webfold-ai/webfold-research/blob/main/research/webfold-dag/reports/iotadb-code-search-corpus-rights.md (commit 71242b5, SHA-256 de523ff5ff275b005984015557729a215d230e2c2fec1095c2a1307554ef2538)",
+    "corpus_dod_memo": "https://github.com/webfold-ai/webfold-research/blob/main/research/webfold-dag/reports/iotadb-code-search-corpus-dod-memo.md (commit 3a9f93d)",
+    "harness_skeleton_memo": "https://github.com/webfold-ai/webfold-research/blob/main/research/webfold-dag/reports/iotadb-h2h-harness-skeleton-memo.md (commit 129d4d5)",
+    "cross_task_alignment": "https://github.com/webfold-ai/webfold-research/blob/main/research/webfold-dag/reports/au-and-code-search-shared-substrate-memo.md (commit 9724715)",
     "swh_graph_license": "SoftwareHeritage/swh-graph LICENSE (35,147 bytes, GPL-3.0); pyproject.toml OSI classifier GPL-3.0",
     "swh_graph_example_dataset_counts": "swh/graph/example_dataset/compressed/example.{nodes,edges}.count.txt and example.{nodes,edges}.stats.txt"
   },
