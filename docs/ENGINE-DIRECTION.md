@@ -43,9 +43,9 @@ gate it behind an opt-in feature or remove it.
 - Sizes in the original note (headless 1,891 lines, cdp 1,130 lines) are stale: at 2026-11-22 `src/headless.rs` is 2,809
   lines and `src/cdp.rs` 505 lines with a `src/cdp/` directory (`wc -l`). The capability authority is now the `match` in
   `dispatch.rs`, queryable at runtime (`webfold.getCapabilities`), measured per client in `docs/CDP-CONFORMANCE.md`, and
-  compared with headless Chromium in `docs/CHROMIUM-HEADLESS-GAP.md` (measured 2026-10-29).
+  compared with headless Chromium in https://github.com/webfold-ai/webfold-research/blob/main/research/webfold-engine/CHROMIUM-HEADLESS-GAP.md (measured 2026-10-29).
 - Known product gap (as of 2026-10-06): screenshot fidelity lacked images, gradients and border-radius. Re-check against
-  `docs/CHROMIUM-HEADLESS-GAP.md` before stating the current gap.
+  https://github.com/webfold-ai/webfold-research/blob/main/research/webfold-engine/CHROMIUM-HEADLESS-GAP.md before stating the current gap.
 
 ## 3. Anti-bot: fingerprint detection and challenge computation are different problems
 
