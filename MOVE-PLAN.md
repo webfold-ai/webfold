@@ -116,6 +116,9 @@ Counts are computed from the table in section 8 by its class column. `PERFORMANC
 * **D5 `docs/seo/incumbents/`** competitor inventories (marketing in kind). Moving needs `tools/seo_coverage.py` changed and `SEO-COVERAGE.md` regenerated, plus src comments repointed. Deferred; separate batch if wanted.
 * **D6 `docs/INVESTOR_TECHNICAL_PRIMER.md`, `docs/PERFORMANCE.md`.** After #251.
 * **D7 `docs/desktop/`, `docs/view/`, `docs/ee/`.** Crate documentation cited by about 40 source comments; stays unless the crates' docs should live elsewhere.
+* **D10 Placement.** `research/` in webfold-research is described as the unreviewed AI/ML drafts area. I put the reports in `research/webfold-dag/` and `research/webfold-engine/` with their own README and a clearly marked section in `research/README.md`. Say if they belong under `docs/` or `benchmarks/` instead.
+* **D11 `SPEC-ALGEBRAIC-EXTRACTION.md` is normative.** `MAINTAINERS.md:29` cites it as the spec for the contract bounds. B3 (#256) repoints that to the research copy. If the spec should stay next to the proofs, drop it from B3.
+* **D12 Visibility.** webfold-research and webfold-marketing describe themselves as private. Links repointed from webfold into them 404 for anyone without access to those repositories.
 * **D8 Website follow-up PR** for the four prose references (section 2).
 * **D9 Stale working agreement.** The `AGENTS.md` handed to this task (five-pillar gates, Arc Block) is not on main; main has no `AGENTS.md`. Ask whether the Arc Block is still required in commit messages.
 
@@ -136,7 +139,7 @@ Counts are computed from the table in section 8 by its class column. `PERFORMANC
 | `docs/DATASETS.md` | STAY (user-facing) | - | src/dataset/mod.rs, src/cli/dataset.rs, src/main.rs, src/bin/webfold_mcp*.rs |
 | `docs/DESKTOP-PERCEPTION-LANE.md` | STAY (user-facing pointer) | - | - |
 | `docs/DISCONNECTED-CODE.md` | STAY (engineering) | - | cited from ~15 src comments (src/cdp/*, src/engine.rs, src/fetch.rs, ...) |
-| `docs/DOD-REGISTER.md` | STAY (engineering plan) | - | src/compat/gen_matrix.mjs references it; engineering DoD register for open gaps |
+| `docs/DOD-REGISTER.md` | STAY (engineering plan) | - | `src/compat/gen_matrix.mjs:168` only mentions it inside a string literal (not read); engineering DoD register for open gaps, cited from `bench/` prose |
 | `docs/ENGINE-DIRECTION.md` | STAY (binding engineering decisions) | - | read-first doc for engine changes |
 | `docs/ENGINE-RECONCILE.md` | STAY (engineering) | - | README.md |
 | `docs/ENGINEERING-JOURNEY.md` | research -> webfold-research | `research/webfold-engine/ENGINEERING-JOURNEY.md` | LEXBENCH-RESULTS/CHROMIUM-HEADLESS-GAP (move together) |
@@ -202,24 +205,24 @@ Counts are computed from the table in section 8 by its class column. `PERFORMANC
 | `docs/dag/proof/lake-manifest.json` | STAY (pinned) | - | .github/workflows/ci.yml:161 (lake build), tools/webfold/check.sh:56, tools/webfold/controls.sh:298, docs/dag/proof/controls.sh; Lean proofs wired into the gate |
 | `docs/dag/proof/lakefile.lean` | STAY (pinned) | - | .github/workflows/ci.yml:161 (lake build), tools/webfold/check.sh:56, tools/webfold/controls.sh:298, docs/dag/proof/controls.sh; Lean proofs wired into the gate |
 | `docs/dag/proof/lean-toolchain` | STAY (pinned) | - | .github/workflows/ci.yml:161 (lake build), tools/webfold/check.sh:56, tools/webfold/controls.sh:298, docs/dag/proof/controls.sh; Lean proofs wired into the gate |
-| `docs/dag/reports/au-and-code-search-shared-substrate-memo.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/au-comparison-readiness-blocker.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/github-scale-code-search-research-memo.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/h2h-webfold-dag-vs-lucene.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/h2h-webfold-dag-vs-quickwit.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/h2h-webfold-dag-vs-tantivy.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/h2h-webfold-dag-vs-vector-dbs.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/h2h-webfold-dag-vs-vespa.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/integration-end-to-end.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/iotadb-code-search-corpus-dod-memo.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/iotadb-code-search-corpus-rights.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/iotadb-code-search-ontology-generation-memo.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/iotadb-code-search-table-schema-memo.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/iotadb-github-code-search-architecture-memo.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/iotadb-h2h-harness-skeleton-memo.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/quality-roadmap-closed-form.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/quality-roadmap.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
-| `docs/dag/reports/storage-comparator-reading-memo.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; drift-baseline.json lists 7 of them |
+| `docs/dag/reports/au-and-code-search-shared-substrate-memo.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/au-comparison-readiness-blocker.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/github-scale-code-search-research-memo.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/h2h-webfold-dag-vs-lucene.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/h2h-webfold-dag-vs-quickwit.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/h2h-webfold-dag-vs-tantivy.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/h2h-webfold-dag-vs-vector-dbs.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/h2h-webfold-dag-vs-vespa.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/integration-end-to-end.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/iotadb-code-search-corpus-dod-memo.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/iotadb-code-search-corpus-rights.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/iotadb-code-search-ontology-generation-memo.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/iotadb-code-search-table-schema-memo.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/iotadb-github-code-search-architecture-memo.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/iotadb-h2h-harness-skeleton-memo.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/quality-roadmap-closed-form.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/quality-roadmap.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
+| `docs/dag/reports/storage-comparator-reading-memo.md` | research -> webfold-research | `research/webfold-dag/reports/` | see batch table; docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json records path+SHA-256 for 4 of them (rights, dod-memo, harness-skeleton, shared-substrate); planning/roadmap.md, arxiv-corpus-pipeline.md, capacity-per-tenant-per-tier.md link to integration-end-to-end/quality-roadmap*; `drift-baseline.json` names several of them under an older path form (`webfold-dag/...`), not `docs/dag/reports` |
 | `docs/dag/sre/runbook-hashtrinity-fold.md` | STAY (engineering runbooks) | - | operational runbooks |
 | `docs/dag/sre/runbook-intent-retry.md` | STAY (engineering runbooks) | - | operational runbooks |
 | `docs/dag/sre/runbook-kleis-rotation.md` | STAY (engineering runbooks) | - | operational runbooks |
@@ -302,3 +305,241 @@ Counts are computed from the table in section 8 by its class column. `PERFORMANC
 | B1 | webfold-marketing#46 | webfold#253 | 2 | marketing's "no number without a result link" rule conflicts with byte-identical copies; flagged in the PR |
 
 All eight are drafts, byte-identity checked by sha256 on both sides. Checks: local `check_repair_ledger.py` gives an identical FAIL at base and at every head; no PR touches a ledger-frozen source, test input, generator input or CI-built proof; the relative-link scan is unchanged (82 broken at base and at each head). Box: one cargo run completed (B2a head, `saas_boundary` 4 pass / 2 fail, unrelated to the changed files); every later run was refused by `box-run` for disk (1,677 MB free, floor 6,000 MB) and the floor was not overridden, so there is no BASE cargo column.
+
+## 10. Per-path tables: root (23), proof/ (66), tools/ (132)
+
+bench/ is STAY entirely (section 5). Every non-code file in these three areas is classified individually below; the code files carry the class of their directory.
+
+| Path | Class | Target path | Pinned by / referenced from |
+|---|---|---|---|
+| `.gitignore` | STAY (pinned) | - | ledger-frozen source |
+| `.gitlab-ci.yml` | STAY (pinned) | - | ledger-frozen source; build/CI |
+| `Cargo.lock` | STAY (pinned) | - | ledger-frozen source; build/CI |
+| `Cargo.toml` | STAY (pinned) | - | ledger-frozen source; build/CI |
+| `LICENSE` | STAY | - | build/legal/user-facing file |
+| `MAINTAINERS.md` | STAY | - | governance; one link repointed in B3 (#256) |
+| `MOVE-PLAN.md` | STAY | - | build/legal/user-facing file |
+| `NOTICE` | STAY | - | build/legal/user-facing file |
+| `README.md` | STAY | - | user-facing; links docs/BENCHMARKS.md, RESULTS.md, docs/bench-results/, proof/*; ledger-frozen source (already differs) |
+| `RESULTS.md` | research -> webfold-research (HELD) | - | README.md:40 links it; README is a ledger-frozen file; D1 |
+| `SECURITY.md` | STAY (pinned) | - | ledger-frozen source; build/CI |
+| `THIRD-PARTY-NOTICES.md` | STAY | - | build/legal/user-facing file |
+| `apeiron-measure.log` | STAY (owner decision) | - | 723-byte log; docs/REDUCTION-AUDIT.md:38 mentions it; bench/docs/REPRODUCIBILITY.md:39 says the real one is bench/webfold/apeiron-measure.log |
+| `build.rs` | STAY | - | build/legal/user-facing file |
+| `cliff.toml` | STAY | - | build/legal/user-facing file |
+| `deny.toml` | STAY | - | build/legal/user-facing file |
+| `drift-allow.txt` | STAY (pinned) | - | external caretaker-drift inputs; baseline keys on paths and lines, 35 docs/ entries |
+| `drift-baseline.json` | STAY (pinned) | - | external caretaker-drift inputs; baseline keys on paths and lines, 35 docs/ entries |
+| `exempt.txt` | STAY (pinned) | - | read by tools/webfold/check.sh step 5; ledger source |
+| `flake.lock` | STAY | - | build/legal/user-facing file |
+| `flake.nix` | STAY | - | build/legal/user-facing file |
+| `release-plz.toml` | STAY | - | build/legal/user-facing file |
+| `rust-toolchain.toml` | STAY | - | build/legal/user-facing file |
+| `proof/.gitignore` | STAY | - | ignore file of the gated proof dir |
+| `proof/AcquisitionAudit.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/AcquisitionMath.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/AcquisitionProofs.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/AcquisitionStateMath.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/BIGINT-PROOF-STATUS.md` | STAY (owner decision, research in kind) | - | status/result doc of a gated proof; README.md:42 links BIGINT-PROOF-STATUS.md (README is ledger-frozen); move only with the proofs |
+| `proof/Constructive.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/MoliProofs.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/MoliSpec.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/README.md` | STAY (pinned) | - | ledger source_files entry; CI-adjacent; README.md links proof/ |
+| `proof/SCAN-PROOF-STATUS.md` | STAY (owner decision, research in kind) | - | status/result doc of a gated proof; README.md:42 links BIGINT-PROOF-STATUS.md (README is ledger-frozen); move only with the proofs |
+| `proof/ScanAlgebra.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/ScanMath.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/ScanProofs.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/WebExtractionFlow.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/WebfoldMath.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/WebfoldProofs.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/audit.py` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/.gitignore` | STAY | - | ignore file of the gated proof dir |
+| `proof/bigint/AXIOMS.txt` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntAddSub.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntBasic.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntDivMag.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntDivSmall.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntDivrem.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntFormat.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntGen.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntKaratsuba.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntKnuth.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntMul.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntParse.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntParseMag.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntQhat.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntShift.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntSign.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntSignCmp.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/BigIntVal.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/CONTROLS-RESULT.md` | STAY (owner decision, research in kind) | - | status/result doc of a gated proof; README.md:42 links BIGINT-PROOF-STATUS.md (README is ledger-frozen); move only with the proofs |
+| `proof/bigint/README.md` | STAY (owner decision, research in kind) | - | status/result doc of a gated proof; README.md:42 links BIGINT-PROOF-STATUS.md (README is ledger-frozen); move only with the proofs |
+| `proof/bigint/TOOLCHAIN.pins` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/audit.py` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/controls.py` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/lake-manifest.json` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/lakefile.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/lean-toolchain` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/regen.sh` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/bigint/setup.sh` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/controls.py` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/extract_acquisition.rs` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/extract_algebra.rs` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/extract_algebra_parts/cdp.rs` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/extract_algebra_parts/core.rs` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/extract_algebra_parts/float.rs` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/extract_algebra_parts/font.rs` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/extract_algebra_parts/grid.rs` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/extract_bigint/Cargo.lock` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/extract_bigint/Cargo.toml` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/extract_bigint/lib.rs` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/lake-manifest.json` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/lakefile.lean` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/lean-toolchain` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/regen.sh` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/regen_acquisition.sh` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/regen_extraction_state.sh` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/scan_algebra.rs` | STAY (pinned) | - | proof gate: .github/workflows/ci.yml:156-160, tools/webfold/check.sh step 4, proof/controls.py |
+| `proof/verification.json` | STAY (pinned) | - | linked from README.md and docs/PERFORMANCE.md (receipt); docs/REDUCTION-AUDIT.md:36 |
+| `tools/axe_rule_list.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/bench_scanner.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/.cargo/audit.toml` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/Cargo.lock` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/Cargo.toml` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/adapter_policy_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/analyse_live.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/audit_recapture.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/browser_capture_atomic.mjs` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/capture.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/check_empty_cases.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/check_recovery_cases.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/check_repair_provenance.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/check_review.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/deny.toml` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/live_pages.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/main.rs` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/present_live.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/replay_repairs.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/corpus_review/table_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/gen_dev_search_bench_fixtures.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/loc_audit.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/main_select/README` | STAY (README of code) | - | documents the adjacent tool |
+| `tools/main_select/ablate.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/main_select/blocks.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/main_select/export.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/main_select/gen_model.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/main_select/stack.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/main_select/train.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/mcp-health-check.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/mcp-smoke.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/run_g1.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/seo_catalogue.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/seo_coverage.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/README.md` | STAY (README of code) | - | documents the adjacent tool |
+| `tools/webfold-view/bench/cdp_compat_matrix.rs` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/dom_parity.rs` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixture_registry.rs` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/README.md` | STAY (README of code) | - | documents the adjacent tool |
+| `tools/webfold-view/bench/fixtures/document/simple.csv` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/document/simple.csv.provenance.json` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/fixture_registry_pin_mismatch.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/html/minimal.html` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/html/minimal.html.provenance.json` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/html/structured_article.html` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/html/structured_article.html.provenance.json` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/registry.json` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/registry.sha256` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/web/bench/page_37.html` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/web/bench/page_37.html.provenance.json` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/web/bench/page_8.html` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/web/bench/page_8.html.provenance.json` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/web/bench/t1_article.html` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/web/bench/t1_article.html.provenance.json` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/web/bench/t3_dynamic.html` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/fixtures/web/bench/t3_dynamic.html.provenance.json` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/footprint_compare.rs` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/m0_footprint.rs` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/provenance_record.rs` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/quality_parity.rs` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/bench/testdata/cdp-conformance.sample.json` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/check.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/controls.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/cdp_compat_matrix_unsupported_marked_supported.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/cdp_conformance_status_parse.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/dom_parity_empty_pass.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/footprint_compare_self_baseline.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/m0_1_open_validates_handle.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/m0_2_pin_check_rejects_bad_rev.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/m0_3_provenance_labels_survive.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/m0_4_selector_narrows_results.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/m0_5_rss_sampled_after_load.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/m1_1_lakefile_target.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/m1_2_arena_sorry.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/m1_3_layout_axiom.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/m1_4_dom_containment_hypothesis.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/m1_5_traceability_row_delete.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/m2_1_collision_detection_uses_get_exact.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/m2_2_tokenizer_depth_bound.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/m2_3_arena_bounds_overflow.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/m2_5_ut_seam_error_propagation.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/provenance_record_missing_field.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/mutants/quality_parity_empty_pass.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold-view/proof/.gitignore` | STAY (pinned) | - | Lean proof package gated by tools/webfold-view/check.sh and controls.sh |
+| `tools/webfold-view/proof/TRACEABILITY.md` | STAY (pinned) | - | read and mutated by tools/webfold-view/mutants/m1_5_traceability_row_delete.sh and traceability_check.sh |
+| `tools/webfold-view/proof/WebfoldViewArena.lean` | STAY (pinned) | - | Lean proof package gated by tools/webfold-view/check.sh and controls.sh |
+| `tools/webfold-view/proof/WebfoldViewDom.lean` | STAY (pinned) | - | Lean proof package gated by tools/webfold-view/check.sh and controls.sh |
+| `tools/webfold-view/proof/WebfoldViewLayout.lean` | STAY (pinned) | - | Lean proof package gated by tools/webfold-view/check.sh and controls.sh |
+| `tools/webfold-view/proof/WebfoldViewLayoutMath.lean` | STAY (pinned) | - | Lean proof package gated by tools/webfold-view/check.sh and controls.sh |
+| `tools/webfold-view/proof/WebfoldViewLayoutProofs.lean` | STAY (pinned) | - | Lean proof package gated by tools/webfold-view/check.sh and controls.sh |
+| `tools/webfold-view/proof/WebfoldViewTokenizerMath.lean` | STAY (pinned) | - | Lean proof package gated by tools/webfold-view/check.sh and controls.sh |
+| `tools/webfold-view/proof/WebfoldViewTokenizerProofs.lean` | STAY (pinned) | - | Lean proof package gated by tools/webfold-view/check.sh and controls.sh |
+| `tools/webfold-view/proof/extract_layout.rs` | STAY (pinned) | - | Lean proof package gated by tools/webfold-view/check.sh and controls.sh |
+| `tools/webfold-view/proof/extract_tokenizer.rs` | STAY (pinned) | - | Lean proof package gated by tools/webfold-view/check.sh and controls.sh |
+| `tools/webfold-view/proof/lake-manifest.json` | STAY (pinned) | - | Lean proof package gated by tools/webfold-view/check.sh and controls.sh |
+| `tools/webfold-view/proof/lakefile.lean` | STAY (pinned) | - | Lean proof package gated by tools/webfold-view/check.sh and controls.sh |
+| `tools/webfold-view/proof/lean-toolchain` | STAY (pinned) | - | Lean proof package gated by tools/webfold-view/check.sh and controls.sh |
+| `tools/webfold-view/proof/regen.sh` | STAY (pinned) | - | Lean proof package gated by tools/webfold-view/check.sh and controls.sh |
+| `tools/webfold-view/traceability_check.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/a11y_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/a11y_controls_rules.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/acquisition_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/bench_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/browser_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/cdp_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/check.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/check_dataset.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/check_evidence.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/check_repair_ledger.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/cli_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/controls.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/dev_search_bench_check.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/dev_search_bench_mutants.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/empty_forms_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/engine_capture.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/fetch_transport_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/link_bench.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/mcp_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/native_response_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/native_trace_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/net_policy_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/parser_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/rendered_cli_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/repaired_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/review_bundle.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/review_corpus_gate.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/review_parser.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/runtime_parser_controls.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/selfhost_smoke.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/verify_perf_units.py` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+| `tools/webfold/w1_sink_controls.sh` | STAY (code) | - | script, checker, control, fixture or Rust/Lean source wired into check.sh / controls.sh |
+
+## 11. Evidence notes added after review
+
+* `tools/webfold/check_repair_ledger.py` was never run on the box. `box-run` joins its arguments into one string and wraps it in `sh -c '...'`, so my own `sh -c '...'` argument broke the quoting and the box ran bare `python3` (exit 0, no output). Only the local run counts.
+* The two `tests/saas_boundary.rs` failures are base state, found by reading the tests and the tree on `origin/main`: `the_engine_does_not_vendor_a_third_party_event_plane` fails because six `.go` files are tracked (under `bench/competitive/...`), and `the_engine_does_not_depend_on_the_control_plane` fails because the root `Cargo.toml:181` has `name = "webfold-api"`. Neither depends on any PR here.
+* webfold CI is not a column: on `origin/main` and on all four PR heads every job fails with "recent account payments have failed or your spending limit needs to be increased" (jobs not started). The box gates are the substitute and were refused for disk after the first run.
+* Link scan inside the copies (research clone): 25 relative links, 23 resolve, 2 are dead (`SPEC-ALGEBRAIC-EXTRACTION.md` -> `../proof/README.md`, `../proof/WebfoldProofs.lean`). Links between the moved reports all resolve.
+* webfold-marketing had three links to `../../webfold/docs/SUPER-STACK-INVENTORY-2026-10-11.md` (a sibling checkout path); marketing#46 repoints them to the copy. Marketing prose also cites `ENGINEERING-JOURNEY.md`, `CHROMIUM-HEADLESS-GAP.md` and `webfold-dag/reports/...` by bare name; those now name files in webfold-research.
+* Merge chain: research#71 -> #72 -> #73 are stacked (shared README). Only the webfold removal #255 (B2b) is held by D3; the adds can merge on their own.
+* `webfold-research/research/webfold-dag` copies contain `Ptyktos` (10 files); no `sangdb`. Listed in the README there.
