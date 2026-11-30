@@ -4,7 +4,7 @@
 //! (or a path to one on disk) and produce a self-describing JSON
 //! report that the buyer's audit store can verify without trust.
 //!
-//! The report shape (defined in `docs/HARMONIZATION-WEBFOLD-TELOS-MEMORYFOLD-2026-10-11.md`
+//! The report shape (defined in `HARMONIZATION-WEBFOLD-TELOS-MEMORYFOLD-2026-10-11.md` in webfold-marketing (`docs/competitors/`)
 //! §4):
 //!
 //! ```json
