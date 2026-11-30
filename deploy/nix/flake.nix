@@ -1,16 +1,15 @@
-# Reproducible, sandboxed Crane builds for AT-SPI2-cua, reusing the tas-nix-build library from
-# Tasmanian-Cloud/hosting-runtime (nix/lib is vendored unchanged; see README.md).
+# Reproducible, sandboxed Crane builds for the desktop-lane crates (AT-SPI2-cua). See README.md.
 #
-# Use from a checkout:   nix build ./nix#cua-adapter      (flake root = repo root via `dir=nix`,
-# so `self` contains crates/ and rust-toolchain.toml; only git-tracked files are visible).
+# Use from a checkout:   nix build ./deploy/nix#cua-adapter      (`self` is the repo root, so it contains crates/ and
+# rust-toolchain.toml; only git-tracked files are visible).
 #
-# Rules this file keeps (same as hosting-runtime/nix/flake.nix):
+# Rules this file keeps:
 #  * No `nixConfig`: a flake must never be able to add substituters or trusted keys.
 #  * Every input is locked by narHash in flake.lock; review flake.lock changes like Cargo.lock.
 #  * This workspace has no git dependencies, so `gitInputs` is empty. A git source appearing in
 #    Cargo.lock is an evaluation error in lib/pipeline.nix (fail closed), not a silent fetch.
 {
-  description = "AT-SPI2-cua: reproducible, sandboxed Crane builds (tas-nix-build pattern)";
+  description = "AT-SPI2-cua: reproducible, sandboxed Crane builds";
 
   inputs = {
     nixpkgs.url = "https://channels.nixos.org/nixos-26.05/nixexprs.tar.xz";

@@ -1,21 +1,20 @@
-# nix/: reproducible Crane builds for AT-SPI2-cua
+# deploy/nix: reproducible Crane builds for the desktop-lane crates (AT-SPI2-cua)
 
-This reuses the `tas-nix-build` layer from Tasmanian-Cloud/hosting-runtime (`nix/`, Crane flake).
-`lib/toolchain.nix`, `lib/pipeline.nix` and `scripts/repro-check.sh` are vendored (`lib/pipeline.nix` minus its unused `slice` function), each
-with its source commit in the header. Change behaviour in hosting-runtime and re-vendor; do not fork it here.
-This workspace is self-contained (no git dependencies), so only the `pipeline` builder is used.
+A Crane flake (`lib/toolchain.nix`, `lib/pipeline.nix`, `scripts/repro-check.sh`) that builds the desktop-lane crates with
+the sandbox on and one derivation per gate. This workspace is self-contained (no git dependencies), so only the
+`pipeline` builder is used. `rust-toolchain.toml` pins the compiler (1.97.0); the flake reads it, so rustup and Nix
+cannot disagree. The main webfold flake is `flake.nix` at the repository root (docs/NIX.md).
 
 ```sh
-nix build ./nix#cua-adapter ./nix#atspi-ego-lite ./nix#atspi-kbm-mcp   # the three faces
-nix build ./nix#sbom                                                    # CycloneDX 1.5
-nix build ./nix#checks.x86_64-linux.atspi2-cua-{fmt,clippy,test,doc,deny,audit}   # one derivation per gate
-nix develop ./nix                                                       # pinned toolchain + cargo-deny/audit
-nix/scripts/repro-check.sh ./nix#cua-adapter                            # rebuild twice, compare bytes
+nix build ./deploy/nix#cua-adapter ./deploy/nix#atspi-ego-lite ./deploy/nix#atspi-kbm-mcp   # the three faces
+nix build ./deploy/nix#sbom                                                    # CycloneDX 1.5
+nix build ./deploy/nix#checks.x86_64-linux.atspi2-cua-{fmt,clippy,test,doc,deny,audit}   # one derivation per gate
+nix develop ./deploy/nix                                                       # pinned toolchain + cargo-deny/audit
+deploy/nix/scripts/repro-check.sh ./deploy/nix#cua-adapter                            # rebuild twice, compare bytes
 ```
 
-Only git-tracked files are visible to `./nix`. The Nix settings the builders must enforce are listed in
-hosting-runtime's `nix/README.md` (sandbox, no `accept-flake-config`, signed substitutes).
-`rust-toolchain.toml` pins the compiler (1.97.0); the flake reads it, so rustup and Nix cannot disagree.
+Only git-tracked files are visible to `./deploy/nix`. Builders should run with the sandbox on and without
+`accept-flake-config`.
 
 ## Results (x86_64-linux)
 
@@ -37,13 +36,13 @@ All six gates pass; the three binaries and the SBOM rebuild bit-identically. Run
 
 ## Desktop images
 
-`nix/images.nix` builds the container images the live tests run in, replacing the 24 GB third-party
+`deploy/nix/images.nix` builds the container images the live tests run in, replacing the 24 GB third-party
 `cua-xfce` image. Headless sway (wlroots, pixman renderer), a session D-Bus, AT-SPI, a virtual
 keyboard and pointer (`vinput`), and the three faces. No Xwayland, no swaybg, no systemd-aware sway/seatd/dbus/AT-SPI, no
 libinput Python tools.
 
-    nix build ./nix#cua-desktop-oci        # runtime
-    nix build ./nix#cua-desktop-test-oci   # runtime + GTK3 fixture window
+    nix build ./deploy/nix#cua-desktop-oci        # runtime
+    nix build ./deploy/nix#cua-desktop-test-oci   # runtime + GTK3 fixture window
     docker load -i result && docker run --rm cua-desktop:nix
 
 | image | size on disk (`docker image inspect`) |
@@ -54,4 +53,4 @@ libinput Python tools.
 Sizes are the extracted size Docker reports, not the tarball: Nix store hardlinks make the tarball
 look about half as large. Verified in the test image: the session boots as uid 65534 and
 `deploy/docker/desktop/wayland/adapter_check.py --wayland` types `ok` into the fixture and reads it back.
-`lib/oci.nix` is not used because it cannot set env, writable runtime dirs or a passwd entry.
+A generic OCI helper is not used because it cannot set env, writable runtime dirs or a passwd entry.

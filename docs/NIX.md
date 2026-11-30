@@ -1,8 +1,9 @@
-# Building webfold with Nix (tas-nix-build)
+# Building webfold with Nix
 
-`flake.nix` builds the Rust parts of this repository on the Tasmanian Cloud build layer
-(`Tasmanian-Cloud/hosting-runtime`, `nix/`; design `docs/tas-nix-build.md` there): the four product binaries, an SBOM,
-reproducible OCI images and the six gates, with every dependency pinned by rev and narHash.
+`flake.nix` builds the Rust parts of this repository with Crane: the four product binaries, an SBOM,
+reproducible OCI images and the six gates, with every dependency pinned by rev and narHash. The Crane pipeline
+itself comes from the pinned `tas-nix` flake input (a private repository). The desktop-lane crates have their own
+flake in `deploy/nix/`.
 
 **Out of scope here:** `bench/computesdk-webfold/` and `compat/` (TypeScript), `proof/` and `docs/dag/proof` (Lean 4,
 `lake`), `tools/` (Python and the separate `tools/corpus_review` crate), and the development binaries `bench` and
@@ -32,12 +33,9 @@ No source file, `Cargo.toml` or `Cargo.lock` was edited. `flake.nix`, `flake.loc
   git dependency (webfold-ai/transport), not a vendored copy. `rustChannel = "1.99.0"` (no
   `rust-toolchain.toml`; CI uses `stable`). `cleanSource = false`: the tests read `fixtures/`, `tests/**`, `assets/`
   at run time. Policy `deny.toml` is the repository's own (valid TOML; its `[sources.allow-org]` covers the inputs).
-- Three pipelines are composed because of tas-nix defect 06 (a `--workspace` in `cargoExtraArgs` breaks the doc
-  gate): binaries/SBOM/images/clippy/fmt/deny/audit with `--locked --workspace` (AGENTS.md section 6), `doc` with
+- Three pipelines are composed because a `--workspace` in `cargoExtraArgs` breaks the doc gate: binaries/SBOM/images/clippy/fmt/deny/audit with `--locked --workspace` (AGENTS.md section 6), `doc` with
   the defaults, `test` with `--locked --workspace` and the sandbox skips.
-- No input wrapper is needed: every git dependency in the lock is vendorable as is. (An earlier wrapper, for a dependency
-  crate that reached outside its own directory, went away with that dependency; the defect-07 wrapper is gone too:
-  superdocuments@3eaa826 has no path dependency.)
+- No input wrapper is needed: every git dependency in the lock is vendorable as is.
 - `crateNativeBuildInputs = [ curl ]`: `src/headless.rs` shells out to `curl`; its test blocks forever on a loopback
   listener when `curl` is missing. The two OCI images carry `curl` and the CA bundle for the same reason.
 - `testSkip` (28 tests, reasons at the call site): no Chromium (22 in `tests/browser_acquisition_review.rs`), no
@@ -85,33 +83,19 @@ the `fetch` tool schema); `flaresolverr` on 127.0.0.1:8191 (`request.get` for a 
 `webfold-scanner --help` answers `unknown subcommand` (it has no help). The raw-socket scan path needs
 `CAP_NET_RAW` and was not run. Inputs and outputs are reproducible with the commands above and a fixture of your own.
 
-## Known limits (tas-nix defects found while doing this; patches are in the lead's report)
+## Known limits
 
-- 02 (no longer hit): a git dependency whose crate reaches outside its own directory cannot be vendored by Crane; the
-  graph no longer contains one.
-- 06: `--workspace` in `cargoExtraArgs` breaks the doc gate (hence the three pipelines).
-- 07 (no longer hit): `superdocuments@786e8bd` declared a developer-machine path dependency that Crane's vendoring
-  could not load; superdocuments@3eaa826 takes apeiron from git, so the wrapper was removed.
-- 08 (fixed in hosting-runtime#73, same key as #72): `gitInputs` took one input per URL, so a lock naming one repository at two
-  revs could not be vendored. The `"<url>#<rev>"` key remains available; the current lock needs none.
 - `relayfold` and `ruler` have no `rev` in `Cargo.toml` (they track the default branch; `Cargo.lock` records
   `39538da` and `bb42d5e`). `39538da` is not an ancestor of relayfold's default branch in the local checkout; whether
   `bb42d5e` is on ruler's was not checked (shallow clone). The library wants default-branch revs: pin both in
   `Cargo.toml` when re-locking.
 
-## Pinning and re-pinning the build layer
+## Re-pinning
 
-`inputs.tas-nix.url` names `hosting-runtime` rev `b55ee121bef91ab494841349173268819e052543` (head of branch
-`claude/tas-nix-git-inputs-per-rev`, hosting-runtime#73, stacked on #71). **Neither is merged**; after the squash merge the rev may become
-unreachable and every consumer must move to the merge commit:
+`inputs.tas-nix.url` names the pipeline library by rev. To move it: edit `rev=` in `flake.nix`, re-lock `tas-nix` from a
+trusted checkout at the new rev (the library's own `pin-input.sh`; it refuses a checkout at another rev or with local
+changes), review the `flake.lock` diff like a `Cargo.lock` diff, and run `nix flake check`.
 
-1. Edit `rev=` in `flake.nix`.
-2. Re-lock `tas-nix` from a trusted checkout at the new rev
-   (`FLAKE_DIR=. <hosting-runtime>/nix/scripts/pin-input.sh tas-nix <checkout>`; it refuses a checkout at another
-   rev or with local changes) and review the `flake.lock` diff like a `Cargo.lock` diff.
-3. `nix flake check`. If the new tas-nix carries the fixes for defects 02/06/07, delete the wrappers and the
-   extra pipelines.
-
-Git dependencies move the same way: the rev in `Cargo.toml`/`Cargo.lock` and in `flake.nix` together (the library
+Git dependencies move the same way: the rev in `Cargo.toml`/`Cargo.lock` and in `flake.nix` together (the pipeline
 refuses a flake input at another rev than the lock). Private repositories cannot be fetched by a builder: lock them
 from a checkout at the pinned rev; builders substitute the tree from the signed cache by narHash.

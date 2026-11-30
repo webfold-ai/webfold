@@ -1,7 +1,7 @@
 //! `webfold::au_l2::seed` — typed `const` table of AU institutions.
 //!
 //! The table is built ONLY from what was verified live on 2026-10-10
-//! (see `seeds/au-l2-verified-sources/hipo-au.json` and the OAI-PMH probe
+//! (see `examples/seeds/au-l2-verified-sources/hipo-au.json` and the OAI-PMH probe
 //! JSON). Each row carries:
 //!
 //! * `name`: institution name (display form).

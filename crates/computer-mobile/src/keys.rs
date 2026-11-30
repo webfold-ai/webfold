@@ -2,7 +2,7 @@
 //!
 //! The navigation-key table follows the button map of tapflow's `AndroidTouchHelper.ts`
 //! (`BUTTON_KEY_MAP`; MIT, Copyright (c) 2026 tapflow contributors, commit b701b84; see
-//! `THIRD_PARTY/tapflow-MIT.txt`): `home`, `back`, `recent_apps`, `power`, `lock` (an alias of
+//! `docs/third-party/tapflow-MIT.txt`): `home`, `back`, `recent_apps`, `power`, `lock` (an alias of
 //! power), `volume_up`, `volume_down`, with the same Android key codes. The RFB keysym side
 //! (which X11 keysym the viewer sends for them) is ours.
 //!

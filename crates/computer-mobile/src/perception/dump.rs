@@ -1,7 +1,7 @@
 //! The uiautomator XML parser.
 //!
 //! Ported from tapflow's `packages/android-agent/src/uiTree.ts` (MIT, Copyright (c) 2026 tapflow
-//! contributors, commit b701b84; see `THIRD_PARTY/tapflow-MIT.txt`). The behaviour that matters is
+//! contributors, commit b701b84; see `docs/third-party/tapflow-MIT.txt`). The behaviour that matters is
 //! kept rule for rule; the implementation (a real XML reader instead of regular expressions, bounds,
 //! the richer node) is ours.
 

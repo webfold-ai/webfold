@@ -30,7 +30,7 @@ Copyright (c) 2026 Moli contributors. It decodes the Server-Sent Events stream (
 Parts of the mobile crates (`crates/computer-mobile`, including its `perception` module) are
 derived from tapflow (https://github.com/jo-duchan/tapflow, commit
 b701b84cf8125c64151d41ee3becb2552b306b73) under the MIT License. The notice and licence text are in
-`THIRD_PARTY/tapflow-MIT.txt`.
+`docs/third-party/tapflow-MIT.txt`.
 
 ## Desktop and mobile lane crates (MIT)
 

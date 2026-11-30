@@ -7,7 +7,7 @@ Status: **measurements + plan, 2026-11-17.** Operately task
 `docs/EVENT-PLANE-UPSTREAM-REVIEW.md` (the upstream list).
 
 Measurements: the capture lane from this repository
-(`examples/capture_bench.rs`, `bench-results/capture_bench.json`); the index lanes from
+(`examples/capture_bench.rs`, `docs/bench-results/capture_bench.json`); the index lanes from
 `webfold-ai/iotadb` (`examples/lanes_bench.rs`, `LANES_REPORT.md`, PR #30). Both on the
 build box (8 cores / 72 GB, cargo 1.97.0).
 
@@ -167,7 +167,7 @@ range request, not an archive.
 
 ### 4.1 The corpus we actually want
 
-We already have part of it: the repo's `seeds/au-l2-verified-sources` and the
+We already have part of it: the repo's `examples/seeds/au-l2-verified-sources` and the
 `docs/dag` AU corpus work (the code-search corpus manifest is at
 `PENDING_RIGHTS_REVIEW_AND_FREEZE` — a *proposal*, not a corpus).
 
@@ -255,11 +255,11 @@ in the pipeline's first stage, and it is not measured yet.
 
 ## 7. Evidence
 
-* **Measured here:** `examples/capture_bench.rs` → `bench-results/capture_bench.json` —
+* **Measured here:** `examples/capture_bench.rs` → `docs/bench-results/capture_bench.json` —
   200 pages × 40 KB, box 10.0.63.10, cargo 1.97.0. The roundtrip (write → read →
   byte-compare) is asserted in the bench: all 200 response records byte-identical.
 * **Measured there:** `webfold-ai/iotadb` PR #30 — `examples/lanes_bench.rs`,
-  `bench-results/lanes_bench.json`, `LANES_REPORT.md`; plus the earlier
+  `docs/bench-results/lanes_bench.json`, `LANES_REPORT.md`; plus the earlier
   `G2B1_REPORT.md` (100k Wikipedia vs Tantivy) and `EMBED_PLANE_NOTES.md` (the MRL
   bench and its negative control).
 * **Read:** `src/warc/{mod,http,reader,random,index,records}.rs`, `src/fetch.rs`

@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# VENDORED UNCHANGED from Tasmanian-Cloud/hosting-runtime nix/scripts/repro-check.sh @ c6bda8ebff2bffb6e72791e5616d8db6816355a4.
 # Reproducibility gate: build each installable, then build it AGAIN from scratch in a second
 # sandbox and compare the result byte for byte with the first (`nix build --rebuild`).
 # A mismatch is a hard failure: a non-reproducible artifact must never be signed, cached or
-# published (docs/tas-nix-build.md, "Reproducibility gate").
+# published.
 #
 #   scripts/repro-check.sh <installable> [<installable>...]
 #

@@ -3,7 +3,7 @@
 //! The reader is built against the **unreliable reality** of AU
 //! university repositories, not the brief's assumption. The five AU
 //! OAI-PMH endpoints that respond today (verified live 2026-10-10, see
-//! `seeds/au-l2-verified-sources/oai-pmh-probe.json`) cover five of the
+//! `examples/seeds/au-l2-verified-sources/oai-pmh-probe.json`) cover five of the
 //! 8 Group of Eight research-intensive universities. The other 16
 //! return 000 / 202 / 403 / 404 / 500 / 503 and must be ingested via
 //! Figshare / EPrints / hand-curl, NOT via OAI-PMH.

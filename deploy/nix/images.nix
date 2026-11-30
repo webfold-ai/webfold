@@ -5,9 +5,8 @@
 #   cua-desktop       runtime: compositor + AT-SPI + faces              (no GTK, no Python)
 #   cua-desktop-test  runtime + the GTK fixture window the live tests drive
 #
-# Why this does not use lib/oci.nix: that file is vendored unchanged from hosting-runtime and has no
-# way to set env, a writable runtime directory or a non-root user with a passwd entry, all of which a
-# desktop session needs. The reproducibility rules are kept: fixed `created` (nixpkgs default is the
+# Why this does not use a generic OCI helper: those cannot set env, a writable runtime directory or a
+# non-root user with a passwd entry, all of which a desktop session needs. The reproducibility rules are kept: fixed `created` (nixpkgs default is the
 # epoch, never "now"), sorted layers, no package manager, non-root user.
 {
   pkgs,
@@ -50,7 +49,7 @@ let
   wayland-input = pkgs.stdenv.mkDerivation {
     pname = "wayland-input";
     version = "0.1.0";
-    src = repo + "/docker/wayland";
+    src = repo + "/deploy/docker/desktop/wayland";
     nativeBuildInputs = [
       pkgs.wayland-scanner
       pkgs.pkg-config
@@ -188,7 +187,6 @@ let
           ];
           Labels = {
             "org.opencontainers.image.title" = name;
-            "cloud.tasmanian.build" = "tas-nix-build";
           };
         };
       };

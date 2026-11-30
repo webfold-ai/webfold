@@ -141,7 +141,7 @@ mod tests {
 
     #[test]
     fn pack_loads() {
-        let p = load_pack(Path::new("packs/i18n.yaml")).expect("pack loads");
+        let p = load_pack(Path::new("assets/packs/i18n.yaml")).expect("pack loads");
         assert_eq!(p.id, "i18n");
         assert!(p.tools.iter().any(|t| t.id == "crowdin"));
     }

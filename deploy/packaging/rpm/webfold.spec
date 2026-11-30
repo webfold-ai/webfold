@@ -50,11 +50,11 @@ install -Dpm 0755 target/release/webfold          %{buildroot}%{_bindir}/webfold
 install -Dpm 0755 target/release/webfold-mcp      %{buildroot}%{_bindir}/webfold-mcp
 install -Dpm 0755 target/release/flaresolverr     %{buildroot}%{_bindir}/flaresolverr
 install -Dpm 0755 target/release/webfold-scanner  %{buildroot}%{_bindir}/webfold-scanner
-install -Dpm 0644 packaging/man/webfold.1         %{buildroot}%{_mandir}/man1/webfold.1
-install -Dpm 0644 packaging/systemd/webfold-mcp@.service %{buildroot}%{_unitdir}/webfold-mcp@.service
-install -Dpm 0644 packaging/systemd/webfold-mcp.socket   %{buildroot}%{_unitdir}/webfold-mcp.socket
-install -Dpm 0644 packaging/licenses/LICENSE              %{buildroot}%{_licensedir}/%{name}/LICENSE
-install -Dpm 0644 packaging/rpm/90-webfold.preset %{buildroot}%{_presetdir}/90-webfold.preset
+install -Dpm 0644 deploy/packaging/man/webfold.1         %{buildroot}%{_mandir}/man1/webfold.1
+install -Dpm 0644 deploy/packaging/systemd/webfold-mcp@.service %{buildroot}%{_unitdir}/webfold-mcp@.service
+install -Dpm 0644 deploy/packaging/systemd/webfold-mcp.socket   %{buildroot}%{_unitdir}/webfold-mcp.socket
+install -Dpm 0644 deploy/packaging/licenses/LICENSE              %{buildroot}%{_licensedir}/%{name}/LICENSE
+install -Dpm 0644 deploy/packaging/rpm/90-webfold.preset %{buildroot}%{_presetdir}/90-webfold.preset
 
 %check
 # Not run: the tests need network, a Chromium endpoint and IPv6 loopback (see flake.nix testSkip).
@@ -71,7 +71,7 @@ install -Dpm 0644 packaging/rpm/90-webfold.preset %{buildroot}%{_presetdir}/90-w
 %files
 %license %{_licensedir}/%{name}/LICENSE
 %license NOTICE THIRD-PARTY-NOTICES.md
-%license THIRD_PARTY/tapflow-MIT.txt
+%license docs/third-party/tapflow-MIT.txt
 %doc README.md
 %{_bindir}/webfold
 %{_bindir}/webfold-mcp

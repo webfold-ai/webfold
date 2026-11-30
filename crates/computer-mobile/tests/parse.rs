@@ -1,6 +1,6 @@
 //! Parser tests. Cases marked "tapflow" are ported from tapflow's
 //! `packages/android-agent/src/__tests__/uiTree.test.ts` (MIT, Copyright (c) 2026 tapflow
-//! contributors, commit b701b84; see THIRD_PARTY/tapflow-MIT.txt), re-expressed against our schema.
+//! contributors, commit b701b84; see docs/third-party/tapflow-MIT.txt), re-expressed against our schema.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use computer_mobile::perception::{extract_hierarchy, parse_uiautomator, Extracted, MAX_NODES};

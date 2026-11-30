@@ -1,4 +1,4 @@
-# webfold on the Tasmanian Cloud build layer (tas-nix-build). See docs/NIX.md.
+# Reproducible, sandboxed Crane builds of webfold. See docs/NIX.md.
 #   nix build .#webfold                          the CLI (also .#webfold-mcp .#flaresolverr .#webfold-scanner)
 #   nix build .#webfold-sbom                     CycloneDX 1.5 SBOM (webfold)
 #   nix build .#webfold-mcp-oci-layout           OCI image layout (manifest digest = index.json)
@@ -8,15 +8,11 @@
 # Out of scope: bench/computesdk-webfold/ and compat/ (TypeScript), proof/ and docs/dag/proof (Lean), tools/ (Python
 # and the separate tools/corpus_review crate), the dev binaries `bench` and `dev-search-bench`.
 {
-  description = "webfold: web extraction, document conversion and crawling engine on tas-nix-build";
+  description = "webfold: web extraction, document conversion and crawling engine";
 
   inputs = {
-    # The build layer, pinned by revision (flake.lock carries the narHash; Nix refuses any other
-    # tree). This is the head of hosting-runtime branch claude/tas-nix-git-inputs-per-rev
-    # (hosting-runtime#73, stacked on #71: a "<url>#<rev>" gitInputs key). NOT merged: after the squash merge this rev
-    # may be unreachable. Re-pin to the merge commit
-    # (docs/NIX.md, "Re-pinning"). Private repository: locked from a trusted checkout, builders get
-    # the tree from the signed cache by narHash.
+    # The Crane build library, pinned by revision (flake.lock carries the narHash). Private repository: locked from a
+    # trusted checkout; builders get the tree from the signed cache by narHash. See docs/NIX.md, "Re-pinning".
     tas-nix.url = "git+https://github.com/Tasmanian-Cloud/hosting-runtime?dir=nix&rev=b55ee121bef91ab494841349173268819e052543&shallow=1";
 
     # Git dependencies named by Cargo.lock (flake = false, pinned by the same rev as the lock). One apeiron and one
@@ -84,7 +80,7 @@
         inherit system name;
         src = ./.;
         # No rust-toolchain.toml in this repository (CI uses `stable`); an exact release keeps the
-        # build reproducible. Same release as hosting-runtime.
+        # build reproducible.
         rustChannel = "1.99.0";
         bins = {
           webfold = { };
@@ -136,7 +132,7 @@
       # --locked` (webfold).
       p = tas-nix.lib.mkRustPipeline (common // { cargoExtraArgs = "--locked --workspace"; });
       # doc: the library's doc gate appends `--workspace` itself and cargo rejects it twice, so it cannot
-      # share the pipeline above (tas-nix defect 06). Its dependency build is therefore a second one.
+      # share the pipeline above (a `--workspace` in `cargoExtraArgs` breaks the doc gate). Its dependency build is therefore a second one.
       pdoc = tas-nix.lib.mkRustPipeline (common // { bins = { }; oci = { }; });
       # test: the whole workspace's tests, with the names below skipped for what the sandbox lacks. A
       # separate pipeline only because testSkip applies to it alone.
