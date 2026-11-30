@@ -46,7 +46,7 @@ Other pins that are not files in a target set but matter:
 * **`drift-baseline.json`** (114 KB, 35 entries under `docs/`, keyed by path and line): nothing in the repo consumes it; it is an external caretaker-drift baseline. NOT edited. Several entries name files this plan moves (listed per batch). They go stale, not red.
 * **`tests/fixtures/text/shaping-corpus-100k.txt`** mentions many doc names (e.g. line 1233 `docs/MOLI-COMPARISON.md`). It is fixture text. Never edited.
 * **`bench/docs/catalog/*.md`** mentions `bench/docs/<NAME>.md`, a different (older) path from `docs/<NAME>.md`; prose only. No bench file is edited in this plan.
-* **`docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json`** records path + SHA-256 for four reports (rights, dod-memo, harness-skeleton, shared-substrate). Moving them byte-identically keeps the digests verifiable in the research copy, but the `path` strings dangle. It is a data record, so I do not rewrite it. Decision D3.
+* **`docs/dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json`** records path + SHA-256 for four reports (rights, dod-memo, harness-skeleton, shared-substrate); its recorded rights-record digest `de523ff5...` already differs from the file on main (`9152c03f...`), so that pin was stale before this. Moving them byte-identically keeps the digests verifiable in the research copy, but the `path` strings dangle. It is a data record, so I do not rewrite it. Decision D3.
 * **Website** (`webfold-ai/webfold-website`): `src/lib/marketing/benchmarks.ts:608` cites `docs/LEXBENCH-RESULTS.md`; `blog-drafts/06`, `07`, `09` cite `docs/SEARCH-ROADMAP.md` (stays), `docs/SEARCH-TRACKS-RECONCILIATION-2026-11-24.md`, `bench-results/capture_bench.json`. `docs/COPY-SOURCES.md` cites only files that STAY (CDP-CONFORMANCE, BROWSER, desktop/*). A website follow-up PR is needed after the batches merge; none is made here.
 * No `build.rs` reads docs. `.gitlab-ci.yml` has no docs paths. No workflow other than `ci.yml:161` reads `docs/` or `paper/`.
 
@@ -70,10 +70,10 @@ Until decided: #251 stays DO NOT MERGE; my PRs that touch no ledger file need no
 
 | Batch | Target | Files | Webfold edits besides the deletion | Status |
 |---|---|---|---|---|
-| B1 competitor docs | webfold-marketing `docs/competitors/` | `docs/MOLI-COMPARISON.md`, `docs/SUPER-STACK-INVENTORY-2026-10-11.md` | link repoints in `docs/DOD-REGISTER.md` (2), `docs/HARMONIZATION-...md` (1) | see PR list |
-| B2a h2h reports | webfold-research `research/webfold-dag/reports/` | `h2h-webfold-dag-vs-{lucene,quickwit,tantivy,vector-dbs,vespa}.md`, `storage-comparator-reading-memo.md` (6) | none (no inbound refs; `drift-baseline.json` lists 3, untouched) | see PR list |
-| B2b memos and roadmaps | same | the other 12 files under `docs/dag/reports/` | repoints in `docs/dag/planning/{roadmap,arxiv-corpus-pipeline,capacity-per-tenant-per-tier}.md`; `manifest.v0-dryrun.json` NOT edited (D3). DO NOT MERGE before D3 | see PR list |
-| B3 engine evaluation reports | webfold-research `research/webfold-engine/` | `LEXBENCH-RESULTS.md`, `ENGINEERING-JOURNEY.md`, `CHROMIUM-HEADLESS-GAP.md`, `SPEC-ALGEBRAIC-EXTRACTION.md`, `SEARCH-TRACKS-RECONCILIATION-2026-11-24.md` | repoints in `docs/ENGINE-DIRECTION.md` (2), `MAINTAINERS.md` (1), `docs/preservation-and-meta-search.md` (1) | see PR list |
+| B1 competitor docs | webfold-marketing `docs/competitors/` | `docs/MOLI-COMPARISON.md`, `docs/SUPER-STACK-INVENTORY-2026-10-11.md` | link repoints in `docs/DOD-REGISTER.md` (2), `docs/HARMONIZATION-...md` (1) | marketing#46 + webfold#253 (draft) |
+| B2a h2h reports | webfold-research `research/webfold-dag/reports/` | `h2h-webfold-dag-vs-{lucene,quickwit,tantivy,vector-dbs,vespa}.md`, `storage-comparator-reading-memo.md` (6) | none (no live inbound links) | research#71 + webfold#252 (draft) |
+| B2b memos and roadmaps | same | the other 12 files under `docs/dag/reports/` | repoints in `docs/dag/planning/{roadmap,arxiv-corpus-pipeline,capacity-per-tenant-per-tier}.md`; `manifest.v0-dryrun.json` NOT edited (D3). DO NOT MERGE before D3 | research#72 (stacked on #71) + webfold#255 (draft) |
+| B3 engine evaluation reports | webfold-research `research/webfold-engine/` | `LEXBENCH-RESULTS.md`, `ENGINEERING-JOURNEY.md`, `CHROMIUM-HEADLESS-GAP.md`, `SPEC-ALGEBRAIC-EXTRACTION.md`, `SEARCH-TRACKS-RECONCILIATION-2026-11-24.md` | repoints in `docs/ENGINE-DIRECTION.md` (2), `MAINTAINERS.md` (1), `docs/preservation-and-meta-search.md` (1) | research#73 (stacked on #72) + webfold#256 (draft) |
 | HELD | marketing | `docs/INVESTOR_TECHNICAL_PRIMER.md` | wait for #251 (it edits the file). Marketing already has a different `docs/INVESTOR-PRIMER-WEBFOLD.md`; this is the engine's technical brief | owner/#251 |
 | HELD | research | `docs/bench-results/capture_bench.json`, root `RESULTS.md` | `README.md:40` links both and `README.md` is a ledger-frozen file (already differing); hold with the ledger decision | D1 |
 
@@ -291,3 +291,14 @@ Counts are computed from the table in section 8 by its class column. `PERFORMANC
 | `docs/view/README.md` | STAY (engineering plan) | - | src/crates/qa/CLAIMS.md, src/view/*, tools/webfold-view/bench/README.md, .harness/*, .github/pull_request_template.md reference it |
 | `docs/view/SPEC.md` | STAY (engineering plan) | - | src/crates/qa/CLAIMS.md, src/view/*, tools/webfold-view/bench/README.md, .harness/*, .github/pull_request_template.md reference it |
 | `docs/view/TEST-PLAN.md` | STAY (engineering plan) | - | src/crates/qa/CLAIMS.md, src/view/*, tools/webfold-view/bench/README.md, .harness/*, .github/pull_request_template.md reference it |
+
+## 9. Status at hand-off (2026-11-30)
+
+| Batch | Research/marketing PR | webfold removal PR | Files | Notes |
+|---|---|---|---|---|
+| B2a | webfold-research#71 | webfold#252 | 6 | no inbound links |
+| B2b | webfold-research#72 (stacked on #71) | webfold#255 | 12 | DO NOT MERGE before D3 |
+| B3 | webfold-research#73 (stacked on #72) | webfold#256 | 5 | spec for the Lean proofs moves; proofs stay |
+| B1 | webfold-marketing#46 | webfold#253 | 2 | marketing's "no number without a result link" rule conflicts with byte-identical copies; flagged in the PR |
+
+All eight are drafts, byte-identity checked by sha256 on both sides. Checks: local `check_repair_ledger.py` gives an identical FAIL at base and at every head; no PR touches a ledger-frozen source, test input, generator input or CI-built proof; the relative-link scan is unchanged (82 broken at base and at each head). Box: one cargo run completed (B2a head, `saas_boundary` 4 pass / 2 fail, unrelated to the changed files); every later run was refused by `box-run` for disk (1,677 MB free, floor 6,000 MB) and the floor was not overridden, so there is no BASE cargo column.
