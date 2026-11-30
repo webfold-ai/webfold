@@ -255,6 +255,18 @@ def main(argv):
     if BUNDLE_MANIFEST in tracked:
         with open(os.path.join(ROOT, BUNDLE_MANIFEST), encoding="utf-8") as f:
             bundle = {BUNDLE_ROOT + e["path"] for e in json.load(f)["files"]}
+    # Files pinned in bench/SOURCES.toml are fetched, not stored: a link to one is counted as FETCHED, not broken.
+    fetched, fetched_links = set(), []
+    if "bench/SOURCES.toml" in tracked:
+        import tomllib
+
+        with open(os.path.join(ROOT, "bench/SOURCES.toml"), "rb") as f:
+            for s in tomllib.load(f).get("source", []):
+                if s["kind"] == "git-files":
+                    with open(os.path.join(ROOT, "bench", s["manifest"]), encoding="utf-8") as m:
+                        fetched |= {"bench/" + s["local"].rstrip("/") + "/" + ln.rstrip("\n").split("\t", 2)[2] for ln in m if ln.strip()}
+                elif s["kind"] == "http":
+                    fetched.add("bench/" + s["local"])
     for rel in targets:
         with open(os.path.join(ROOT, rel), encoding="utf-8", errors="replace") as f:
             text = f.read()
@@ -289,12 +301,20 @@ def main(argv):
                 if dest in bundle or any(b.startswith(dest.rstrip("/") + "/") for b in bundle):
                     bundled.append((rel, line, tgt))
                     continue
+                if dest in fetched or any(b.startswith(dest.rstrip("/") + "/") for b in fetched):
+                    fetched_links.append((rel, line, tgt))
+                    continue
             if why:
                 problems.append((rel, line, why, tgt))
     if bundled:
         print(f"BUNDLED {len(bundled):5d} links to raw review artifacts pinned in {os.path.dirname(BUNDLE_MANIFEST)} (exist only after materialization)")
         if list_skipped:
             for rel, line, tgt in bundled:
+                print(f"    {rel}:{line}: {tgt}")
+    if fetched_links:
+        print(f"FETCHED {len(fetched_links):5d} links to third-party files pinned in bench/SOURCES.toml (exist after `bench-fetch fetch`)")
+        if list_skipped:
+            for rel, line, tgt in fetched_links:
                 print(f"    {rel}:{line}: {tgt}")
     for (rel, why), n in sorted(evidence.items()):
         print(f"EVIDENCE {n:4d} file:// strings in {rel}: {why}")

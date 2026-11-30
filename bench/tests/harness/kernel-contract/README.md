@@ -10,7 +10,7 @@ WEBFOLD_BIN=.../webfold CHROME_BIN=.../chrome target/release/kernel-contract [we
 ```
 
 Defaults (as `run.sh` had): `bench/tests/lexbench/build_artifacts/{bench/webfold/bin/webfold,chrome-for-testing/bin/chrome}` and
-`bench/tests/lexbench/node_modules/.bin/agent-browser` (`npm ci` in `bench/tests/lexbench`; override with `AGENT_BROWSER_BIN`). With no
+`bench/tests/lexbench/node_modules/.bin/agent-browser` (first `cd bench && cargo run -p bench-fetch -- fetch lexbench` to restore `package.json` and the lockfile, then `npm ci` in `bench/tests/lexbench`; override with `AGENT_BROWSER_BIN`). With no
 argument both engines run, webfold first. Chrome is started with `--headless=new --no-sandbox`. Exit 1 if any check fails.
 
 14 checks per engine: `/json` and `/json/list` are non-empty arrays whose `webSocketDebuggerUrl` is on the port the client used;
