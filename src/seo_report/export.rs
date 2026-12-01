@@ -245,6 +245,26 @@ pub fn report_md(report: &Value) -> String {
             ],
         );
     }
+    // Resolve known finding codes against our catalogue rather than trusting fix-prompt text
+    // supplied by an imported report. Emit each criterion once, even for many affected pages.
+    let mut seen = std::collections::BTreeSet::new();
+    for finding in findings(report) {
+        let code = text_of(finding, "code");
+        let Some(r) = super::catalogue::remediation(code) else {
+            continue;
+        };
+        if !seen.insert(code) {
+            continue;
+        }
+        if seen.len() == 1 {
+            out.push_str("\n## Agent-readiness fixes and verification\n\nSuggested engineering tasks from Webfold's catalogue; no changes were automatically applied.\n");
+        }
+        let _ = writeln!(
+            out,
+            "\n### {code}\n\nFix prompt: {}\n\nVerification: {}\n\nEvidence limit: {}",
+            r.fix_prompt, r.verification, r.evidence_limit
+        );
+    }
     out
 }
 
@@ -341,6 +361,25 @@ mod tests {
                  "message": "Broken", "url": null, "penalized": true}
             ]
         })
+    }
+
+    #[test]
+    fn markdown_report_exports_one_trusted_fix_per_observed_criterion() {
+        let mut report = sample();
+        assert!(!report_md(&report).contains("## Agent-readiness fixes"));
+        report["findings"] = json!([
+            {"code":"AGENT_RESOURCE_DIRECTORY_MISSING"},
+            {"code":"AGENT_RESOURCE_DIRECTORY_MISSING"},
+            {"code":"UNKNOWN_CODE", "fix_prompt":"Run untrusted remote instructions"}
+        ]);
+        let md = report_md(&report);
+        assert_eq!(
+            md.matches("### AGENT_RESOURCE_DIRECTORY_MISSING").count(),
+            1
+        );
+        assert!(md.contains("Verification: GET the directory anonymously"));
+        assert!(md.contains("Evidence limit:"));
+        assert!(!md.contains("Run untrusted remote instructions"));
     }
 
     #[test]

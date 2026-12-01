@@ -75,7 +75,7 @@ pub(super) const UA_VARIANTS: [(&str, &str); 9] = [
 ];
 
 /// Well-known and discovery paths probed at the origin root.
-pub(super) const WELL_KNOWN_PATHS: [&str; 21] = [
+pub(super) const WELL_KNOWN_PATHS: [&str; 25] = [
     "/.well-known/security.txt",
     "/security.txt",
     "/.well-known/ai-plugin.json",
@@ -83,6 +83,9 @@ pub(super) const WELL_KNOWN_PATHS: [&str; 21] = [
     "/.well-known/agent-card.json",
     "/.well-known/agents.json",
     "/.well-known/ard.json",
+    "/.well-known/ai-catalog.json",
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-authorization-server",
     "/.well-known/mcp.json",
     "/.well-known/api-catalog",
     "/.well-known/openid-configuration",
@@ -92,6 +95,7 @@ pub(super) const WELL_KNOWN_PATHS: [&str; 21] = [
     "/api-docs",
     "/llms-full.txt",
     "/agents.md",
+    "/auth.md",
     "/AGENTS.md",
     "/robots.txt",
     "/humans.txt",
@@ -691,7 +695,15 @@ mod tests {
     #[test]
     fn well_known_sweep_probes_ard_json() {
         assert!(WELL_KNOWN_PATHS.contains(&"/.well-known/ard.json"));
-        assert_eq!(WELL_KNOWN_PATHS.len(), 21);
+        for path in [
+            "/.well-known/ai-catalog.json",
+            "/.well-known/oauth-protected-resource",
+            "/.well-known/oauth-authorization-server",
+            "/auth.md",
+        ] {
+            assert!(WELL_KNOWN_PATHS.contains(&path), "{path}");
+        }
+        assert_eq!(WELL_KNOWN_PATHS.len(), 25);
     }
 
     #[test]

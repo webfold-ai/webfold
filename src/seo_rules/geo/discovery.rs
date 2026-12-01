@@ -4,17 +4,19 @@
 //! when the fact it reads was not collected. The blocking and pay-per-crawl rules are policy
 //! observations, so they are not penalised.
 
-use super::scan::{meta_contents, sniff_html, warn};
+use super::scan::{attr, meta_contents, sniff_html, start_tags, warn};
 use crate::seo_audit::{Finding, SiteInputs};
 use crate::seo_probe::net::{UaVariantFact, WellKnownFact};
 use crate::seo_rules::header_of;
 
 /// Agent descriptors that must be JSON when they exist.
-const AGENT_FILES: [&str; 4] = [
+const AGENT_FILES: [&str; 6] = [
     "/.well-known/ai-plugin.json",
     "/.well-known/agent.json",
     "/.well-known/agent-card.json",
     "/.well-known/mcp.json",
+    "/.well-known/ard.json",
+    "/.well-known/ai-catalog.json",
 ];
 /// API descriptors that must be JSON when they exist. `/api-docs` is left out: it is often a page.
 const API_DESCRIPTORS: [&str; 3] = ["/.well-known/api-catalog", "/openapi.json", "/swagger.json"];
@@ -34,6 +36,8 @@ const CONTENT_WORDS: usize = 50;
 /// Site-wide discovery and access checks.
 pub(super) fn site(inputs: &SiteInputs, out: &mut Vec<Finding>) {
     agent_files(inputs, out);
+    resource_directory(inputs, out);
+    auth_metadata(inputs, out);
     api_discovery(inputs, out);
     rsl_licence(inputs, out);
     user_agents(inputs, out);
@@ -92,6 +96,95 @@ fn agent_files(inputs: &SiteInputs, out: &mut Vec<Finding>) {
             None,
             false,
         ));
+    }
+}
+
+/// A missing root directory is advisory, not a failure of the API or of linked discovery.
+/// Only explicit absence of both conventional paths is judged. A same-origin rel=ard link
+/// suppresses that finding even when its custom target was not fetched; it is not a pass signal.
+fn resource_directory(inputs: &SiteInputs, out: &mut Vec<Finding>) {
+    let absent = ["/.well-known/ard.json", "/.well-known/ai-catalog.json"]
+        .into_iter()
+        .all(|path| {
+            well_known(inputs, path)
+                .is_some_and(|f| f.error.is_none() && matches!(f.status, 404 | 410))
+        });
+    if !absent {
+        return;
+    }
+    let linked = inputs.pages.first().is_some_and(|page| {
+        let Ok(base) = url::Url::parse(&page.url) else {
+            return false;
+        };
+        start_tags(&page.html, "link").iter().any(|(_, tag)| {
+            attr(tag, "rel").is_some_and(|rel| {
+                rel.split_whitespace()
+                    .any(|r| r.eq_ignore_ascii_case("ard"))
+            }) && attr(tag, "href")
+                .and_then(|href| base.join(&href).ok())
+                .is_some_and(|target| {
+                    matches!(target.scheme(), "http" | "https")
+                        && target.origin() == base.origin()
+                        && target.username().is_empty()
+                        && target.password().is_none()
+                })
+        })
+    });
+    if !linked {
+        out.push(warn("AGENT_RESOURCE_DIRECTORY_MISSING",
+            "Both /.well-known/ard.json and /.well-known/ai-catalog.json return 404/410, and the start page has no same-origin rel=ard link; publish a directory of actual developer resources",
+            None, false));
+    }
+}
+
+/// Validate only documents that the origin actually publishes. Missing OAuth metadata on a
+/// public or API-key-only service is not a failure. No issuer endpoints are followed here.
+fn auth_metadata(inputs: &SiteInputs, out: &mut Vec<Finding>) {
+    for path in [
+        "/.well-known/oauth-protected-resource",
+        "/.well-known/oauth-authorization-server",
+    ] {
+        let Some(fact) = well_known(inputs, path)
+            .filter(|f| f.error.is_none() && (200..300).contains(&f.status))
+        else {
+            continue;
+        };
+        let mut invalid = broken_json(fact);
+        // Prefix-only parsing must never classify a truncated, otherwise valid document.
+        #[cfg(feature = "native")]
+        if fact.parses_as_json && fact.bytes <= fact.body_prefix.len() {
+            let key = if path.ends_with("oauth-protected-resource") {
+                "resource"
+            } else {
+                "issuer"
+            };
+            invalid |= serde_json::from_str::<serde_json::Value>(&fact.body_prefix)
+                .ok()
+                .and_then(|value| value.get(key)?.as_str().map(str::to_owned))
+                .and_then(|value| url::Url::parse(&value).ok())
+                .is_none_or(|uri| {
+                    uri.scheme() != "https"
+                        || uri.host_str().is_none()
+                        || !uri.username().is_empty()
+                        || uri.password().is_some()
+                        || uri.fragment().is_some()
+                });
+        }
+        if invalid {
+            out.push(warn("AGENT_AUTH_METADATA_INVALID",
+                format!("{path} answers 2xx but is not usable JSON metadata with an HTTPS resource/issuer identity; this check does not verify token acceptance or the issuer deployment"),
+                None, false));
+        }
+    }
+    let published_resource = well_known(inputs, "/.well-known/oauth-protected-resource")
+        .is_some_and(|f| served(f) && f.parses_as_json);
+    if published_resource
+        && well_known(inputs, "/auth.md")
+            .is_some_and(|f| f.error.is_none() && matches!(f.status, 404 | 410))
+    {
+        out.push(warn("AGENT_AUTH_DOC_MISSING",
+            "The origin publishes OAuth resource metadata but /auth.md returns 404/410; document its actual credential, scope, error and revocation paths without inventing registration endpoints",
+            None, false));
     }
 }
 
@@ -403,9 +496,72 @@ mod tests {
             "AGENT_PAY_PER_CRAWL",
             "AGENT_UA_BLOCKED",
             "AGENT_ARCHIVE_NOT_INDEXED",
+            "AGENT_RESOURCE_DIRECTORY_MISSING",
+            "AGENT_AUTH_METADATA_INVALID",
+            "AGENT_AUTH_DOC_MISSING",
         ] {
             assert!(!c.contains(&code), "{code}");
         }
+    }
+
+    #[test]
+    fn resource_directory_requires_observed_absence_and_respects_linked_discovery() {
+        let mut net = NetFacts::default();
+        for path in ["/.well-known/ard.json", "/.well-known/ai-catalog.json"] {
+            net.well_known.push(wk(path, 404, "text/plain", "missing"));
+        }
+        let mut input = with_net(net);
+        assert!(codes(&input).contains(&"AGENT_RESOURCE_DIRECTORY_MISSING"));
+        input.pages[0].html = "<link rel=\"alternate ARD\" href=\"/resources.json\">".into();
+        assert!(!codes(&input).contains(&"AGENT_RESOURCE_DIRECTORY_MISSING"));
+        input.pages[0].html =
+            "<link rel=\"ard\" href=\"https://other.test/resources.json\">".into();
+        assert!(codes(&input).contains(&"AGENT_RESOURCE_DIRECTORY_MISSING"));
+        input.probes.net.well_known[0].error = Some("timeout".into());
+        assert!(!codes(&input).contains(&"AGENT_RESOURCE_DIRECTORY_MISSING"));
+        input.probes.net.well_known[0] = wk(
+            "/.well-known/ard.json",
+            200,
+            "text/html",
+            "<html>fallback</html>",
+        );
+        assert!(codes(&input).contains(&"AGENT_WELL_KNOWN_INVALID"));
+    }
+
+    #[test]
+    fn published_auth_metadata_and_missing_walkthrough_are_distinct() {
+        let mut net = NetFacts::default();
+        net.well_known.push(wk(
+            "/.well-known/oauth-protected-resource",
+            200,
+            "application/json",
+            "{}",
+        ));
+        net.well_known
+            .push(wk("/auth.md", 404, "text/plain", "missing"));
+        let mut input = with_net(net);
+        assert!(codes(&input).contains(&"AGENT_AUTH_METADATA_INVALID"));
+        assert!(codes(&input).contains(&"AGENT_AUTH_DOC_MISSING"));
+        input.probes.net.well_known[0] = wk(
+            "/.well-known/oauth-protected-resource",
+            200,
+            "application/json",
+            r#"{"resource":"https://api.x.test/mcp"}"#,
+        );
+        input.probes.net.well_known[1] = wk(
+            "/auth.md",
+            200,
+            "text/markdown",
+            "# Authentication\nUse the existing credentials.",
+        );
+        assert!(!codes(&input).contains(&"AGENT_AUTH_METADATA_INVALID"));
+        assert!(!codes(&input).contains(&"AGENT_AUTH_DOC_MISSING"));
+        input.probes.net.well_known[0].bytes = 30_000;
+        input.probes.net.well_known[0].body_prefix = "{\"resource\":".into();
+        assert!(
+            !codes(&input).contains(&"AGENT_AUTH_METADATA_INVALID"),
+            "truncated prefix is not an invalid document"
+        );
     }
 
     #[test]

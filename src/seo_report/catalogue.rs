@@ -12,7 +12,7 @@
 //! `seo_report::tests` fail when a code in `coverage()` or one emitted by an audit is missing here.
 
 /// Version of this table. Bump it when a code is added, removed, or changes severity or scoring.
-pub const CATALOGUE_VERSION: &str = "1.3.0";
+pub const CATALOGUE_VERSION: &str = "1.4.0";
 
 /// One catalogue row as stored in the table, with the incumbents resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -167,16 +167,20 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("AGENT_API_DESCRIPTOR_INVALID", "ai_readiness", "warn", false, "A published API descriptor does not parse or lacks required fields"),
     ("AGENT_API_UNDESCRIBED", "ai_readiness", "warn", false, "The site exposes an API without a machine-readable descriptor"),
     ("AGENT_ARCHIVE_NOT_INDEXED", "ai_readiness", "warn", false, "The page is not reachable for web archive crawlers"),
+    ("AGENT_AUTH_DOC_MISSING", "ai_readiness", "warn", false, "Published OAuth resource metadata has no root auth.md walkthrough"),
+    ("AGENT_AUTH_METADATA_INVALID", "ai_readiness", "warn", false, "Published OAuth metadata is not JSON with an HTTPS resource or issuer identity"),
     ("AGENT_COMMERCE_OFFER_INCOMPLETE", "ai_readiness", "warn", true, "A commerce offer is missing fields that agents need to compare it"),
     ("AGENT_CONTENT_SIGNAL_CONFLICT", "ai_readiness", "warn", false, "Content-usage signals in robots.txt and headers disagree"),
     ("AGENT_CONTENT_SIGNAL_INVALID", "ai_readiness", "warn", false, "A content-usage signal value is not a recognised term"),
     ("AGENT_PAY_PER_CRAWL", "ai_readiness", "warn", false, "The site declares a pay-per-crawl or licence term for agents"),
     ("AGENT_RSL_LICENCE_INVALID", "ai_readiness", "warn", false, "A Really Simple Licensing document is invalid"),
+    ("AGENT_RESOURCE_DIRECTORY_MISSING", "ai_readiness", "warn", false, "Both conventional resource directories are absent and no same-origin rel=ard link is advertised"),
     ("AGENT_TABLE_SOURCE_MISSING", "ai_readiness", "warn", false, "A data table has no source or attribution"),
     ("AGENT_TEXT_RATIO_LOW", "ai_readiness", "warn", false, "Visible text is a small share of the HTML an agent must read"),
     ("AGENT_TOKEN_BUDGET", "ai_readiness", "warn", false, "The page is larger than an agent token budget"),
     ("AGENT_UA_BLOCKED", "ai_readiness", "warn", false, "The site blocks an agent user agent that the audit requested"),
     ("AGENT_WEBMCP_INVALID", "ai_readiness", "warn", false, "A WebMCP tool declaration is invalid"),
+    ("AGENT_WEBMCP_UNVERIFIED", "ai_readiness", "warn", false, "HTML claims WebMCP but no successful renderer observation records imperative tool registration"),
     ("AGENT_WELL_KNOWN_INVALID", "ai_readiness", "warn", false, "A well-known agent discovery document is invalid"),
     ("AI_CRAWLER_BLOCKED", "ai_readiness", "warn", false, "robots.txt disallows … from the site root"),
     ("AI_LLMS_TXT_MISSING", "ai_readiness", "warn", true, "No /llms.txt is served at the site root"),
@@ -814,6 +818,62 @@ pub fn filter(entries: Vec<Entry>, category: Option<&str>, code: Option<&str>) -
         .collect()
 }
 
+/// Webfold-owned remediation for a finding. This is a suggested engineering task, never an
+/// instruction executed by the scanner. A static hint cannot turn an observation into a pass.
+#[derive(Debug, Clone, Copy)]
+pub struct Remediation {
+    pub fix_prompt: &'static str,
+    pub verification: &'static str,
+    pub evidence_limit: &'static str,
+}
+
+/// Criteria shared by the native audit report and `seo-rules`; no external scorer is called.
+pub fn remediation(code: &str) -> Option<Remediation> {
+    let (fix_prompt, verification, evidence_limit) = match code {
+        "AGENT_RESOURCE_DIRECTORY_MISSING" | "AGENT_WELL_KNOWN_INVALID" => (
+            "Inspect existing developer resources. Publish a valid resource directory at /.well-known/ard.json or a same-origin rel=ard target. Link only implemented docs, schemas, authentication instructions and MCP surfaces; preserve real 404s for absent resources.",
+            "GET the directory anonymously; retain status, content type, parsed entries and resolved same-origin discovery link. Check each advertised URL and compare its identity with the intended deployment.",
+            "A JSON response or an advertised link does not prove the listed integration works. Unfetched and failed probes are unknown.",
+        ),
+        "AGENT_API_UNDESCRIBED" | "AGENT_API_DESCRIPTOR_INVALID" => (
+            "Reuse the API's authoritative schema and publish a discoverable OpenAPI document. Check unique operationIds, descriptions, typed parameters, response schemas and actual security schemes against the implemented routes; do not invent endpoints or scopes.",
+            "Parse the complete deployed schema, resolve references, check operationId uniqueness and exercise representative authorised and unauthorised requests in an isolated test service.",
+            "Schema discovery and parsing do not prove runtime conformance or function-calling compatibility. Large truncated bodies require a separate full-schema gate.",
+        ),
+        "AGENT_AUTH_METADATA_INVALID" | "AGENT_AUTH_DOC_MISSING" => (
+            "Identify the actual API resource and issuer. Repair published RFC9728/RFC8414 metadata and document supported credentials, scopes, errors and revocation in /auth.md. Retain API-key-only or public access where that is the implemented model; do not fabricate OAuth registration, claim or exchange services.",
+            "Fetch metadata and auth.md from their deployment origins, validate HTTPS resource/issuer identities and issuer binding, then test least-privilege success, denial and revocation using an isolated fixture. For OAuth, inspect the 401 WWW-Authenticate resource_metadata hint.",
+            "The native probe checks published JSON identity fields, not token acceptance, issuer ownership or authorisation. Missing optional OAuth services are not failures.",
+        ),
+        "AGENT_WEBMCP_INVALID" | "AGENT_WEBMCP_UNVERIFIED" => (
+            "Review existing interactive actions and the current WebMCP proposal. Expose real bounded actions using the browser-supported registration API with typed schemas and accurate side-effect hints. Keep ordinary controls and server authorisation authoritative; documentation mentions and legacy form attributes are insufficient execution evidence.",
+            "In a browser that actually supports WebMCP, observe registered tools and invoke an allowed read action plus malformed input; verify returned data, cancellation and denial. Record unsupported runtime as unavailable, not failed registration.",
+            "Static HTML checks cannot establish native tool registration, schema conformance or successful execution. A shim or source-string match is not native-browser acceptance.",
+        ),
+        "GEO_MARKDOWN_UNAVAILABLE" | "GEO_MARKDOWN_NEGOTIATION_ERROR" | "GEO_MARKDOWN_PAGE_NOT_ADVERTISED" => (
+            "Serve a faithful Markdown twin of the existing content, advertise it with rel=alternate type=text/markdown, and implement Accept negotiation with Vary: Accept where supported. Preserve HTML responses and correct 404 status with useful Markdown recovery links.",
+            "Fetch HTML and Markdown variants and an unknown path; retain final statuses, Content-Type, Vary and representative bodies. Check canonical links and cache separation rather than status alone.",
+            "A Markdown URL or content-type header alone does not prove content parity, cache correctness or an agent-friendly 404 body.",
+        ),
+        "GEO_LLMS_TXT_HTML_FALLBACK" | "GEO_LLMS_TXT_FORMAT" | "AI_LLMS_TXT_MISSING" => (
+            "Repair /llms.txt as a concise index of actual public product, developer and authentication resources. Remove stale sandbox, SDK or hosted endpoint claims and retain links to relevant policies and limits.",
+            "GET /llms.txt, reject HTML fallbacks, inspect its heading and links, then verify advertised resources on the intended deployment.",
+            "An index helps discovery; it does not establish search rank, crawler access, integration execution or public availability of private source.",
+        ),
+        "AGENT_UA_BLOCKED" | "AGENT_AI_CRAWLER_CLASS_BLOCKED" | "AI_CRAWLER_BLOCKED" => (
+            "Compare the observed crawler class and route with the site's intended usage policy. Correct accidental search/user-action bot blocks in robots or the edge while preserving deliberate training restrictions, authentication and abuse controls.",
+            "Re-evaluate robots by crawler class and path, then compare bounded anonymous response samples for desktop and declared agent user agents. Retain challenge, status and retry evidence.",
+            "A declared Allow is not proof of live bot access, indexing, model training or an authenticated session. Deliberate restrictions are policy decisions.",
+        ),
+        _ => return None,
+    };
+    Some(Remediation {
+        fix_prompt,
+        verification,
+        evidence_limit,
+    })
+}
+
 fn md_escape(text: &str) -> String {
     text.replace('|', "\\|")
 }
@@ -847,6 +907,19 @@ pub fn to_markdown(entries: &[Entry]) -> String {
             incumbents
         ));
     }
+    let guided: Vec<_> = entries
+        .iter()
+        .filter_map(|e| remediation(e.code).map(|r| (e, r)))
+        .collect();
+    if !guided.is_empty() {
+        out.push_str("\n## Agent-readiness fix prompts and verification\n\nSuggestions require review and execution evidence; the audit never applies them automatically.\n");
+        for (entry, r) in guided {
+            out.push_str(&format!(
+                "\n### {}\n\nFix prompt: {}\n\nVerification: {}\n\nEvidence limit: {}\n",
+                entry.code, r.fix_prompt, r.verification, r.evidence_limit
+            ));
+        }
+    }
     out
 }
 
@@ -868,6 +941,12 @@ pub fn to_text(entries: &[Entry]) -> String {
         if !e.incumbents.is_empty() {
             out.push_str(&format!("    incumbents: {}\n", e.incumbents.join(", ")));
         }
+        if let Some(r) = remediation(e.code) {
+            out.push_str(&format!(
+                "    fix_prompt: {}\n    verification: {}\n    evidence_limit: {}\n",
+                r.fix_prompt, r.verification, r.evidence_limit
+            ));
+        }
     }
     out
 }
@@ -884,6 +963,11 @@ pub fn to_json(entries: &[Entry]) -> serde_json::Value {
             "scored": e.scored,
             "description": e.description,
             "incumbents": e.incumbents,
+            "remediation": remediation(e.code).map(|r| serde_json::json!({
+                "fix_prompt": r.fix_prompt,
+                "verification": r.verification,
+                "evidence_limit": r.evidence_limit,
+            })),
         })).collect::<Vec<_>>(),
     })
 }

@@ -30,7 +30,40 @@ Sources: `webfold-marketing docs/competitors/seo-incumbents/rustyseo-features.md
 | Full-page screenshot | RustySEO Headless (through Chrome) | Yes: webfold's own renderer (`capture_screenshot`) | None needed |
 | JavaScript rendering | RustySEO (through headless Chrome, off by default); seosmith has none | Yes: webfold's own engine (`seo_probe::render`) | None needed |
 
-## Engine follow-ups found while building the collectors
+## Agent-readiness criteria and remediation (2026-12-01 source checkpoint)
+
+The existing SEO/AEO audit and Lighthouse surfaces are the implementation homes. There is no
+external Ora service dependency or second audit controller. Catalogue1.4.0 has743 codes, including
+four new advisory observations;17 existing/new finding codes have shared remediation. These are
+source counts, not a measured accuracy or production-readiness score.
+
+| Concern | Existing path and added behaviour | Evidence required before accepting a repair |
+| --- | --- | --- |
+| Resource discovery | `seo_probe::net` already requests ARD; `geo::discovery` now reports explicit404/410 on both conventional directories with no same-origin `rel=ard` link. Existing Lighthouse `ard-schema` retains structural validation. | Actual directory response and checked advertised resources on the intended deployment; no pass from an unfetched link. |
+| API schema | Existing JSON API/descriptor rules, now with source-grounded fix prompts. | Full schema parse, operation/parameter/security contract and isolated request conformance; discovery alone is insufficient. |
+| Authentication | Four added root probes (legacy resource catalogue, OAuth resource metadata, OAuth server metadata, auth.md); published metadata is checked conservatively. | Actual resource/issuer binding, least-privilege denial and revocation. Public or API-key-only sites need no invented OAuth services. |
+| WebMCP | Existing engine registry, render facts and Lighthouse audits; SEO/AEO now warns when HTML claims have no observed imperative registration. | Registry plus successful bounded tool invocation in a supported runtime; a prose mention, form hint or source-string match is insufficient. |
+| Markdown and errors | Existing negotiation/advertised-twin rules now include explicit repair/verification guidance. | HTML/Markdown body parity, final status, MIME, cache separation and useful404 body. A full404 probe is still a separate acceptance check. |
+| Agent feedback and replay | Platform journey item127 reuses authorised sessions and retained events; it is separate from core audit rules. | Tenant isolation, real run/replay, partial-or-unavailable accounting and evidence references; no inferred ratings or source-support percentages. |
+
+`seo_report::report_fields` adds `remediations` for observed finding indexes. `webfold seo-rules`
+and generated `docs/seo/RULES.md` expose the same fix prompt, verification procedure and evidence
+limit. `seo-audit --export-dir` includes those tasks in `report.md`, deduplicated by known code.
+Prompts are suggestions; exporting a saved report never executes them or trusts an imported prompt.
+Severity, policy choices, scores, request budget and guarded-fetch authority are unchanged.
+
+Rust tests, mutation controls, the catalogue staleness check and the complete repository harness
+remain unrun at this checkpoint. Existing operator0e owns managed native-closure preflight;
+the API's Rust1.97 reduced-feature dependency cache is not a verified match for this repository's
+Rust1.99 default-feature Crane pipeline. Do not convert source counts or a parsed descriptor into
+a compiled, browser-tested or deployed claim. Website preview verification remains distinct from
+production publishing and the optional SDK, payment, bot-signing and sandbox surfaces.
+
+The metadata identity contract follows [RFC9728](https://www.rfc-editor.org/rfc/rfc9728.html) and
+[RFC8414](https://www.rfc-editor.org/rfc/rfc8414.html). Neither a root probe nor this bounded check
+claims complete protocol conformance or follows untrusted issuer URLs.
+
+## Previously recorded engine follow-ups
 
 | Problem | Where | State |
 |---|---|---|
