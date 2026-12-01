@@ -10,8 +10,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${ROOT_DIR}"
 
 # Restore exact frozen artifacts before any gate consumes their descriptors.
-python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle --root .
-python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle-pr6-merge-ready --root .
+python3 tools/webfold/review_bundle.py --materialize bench/webfold/benchmarks/review-bundle --root .
+python3 tools/webfold/review_bundle.py --materialize bench/webfold/benchmarks/review-bundle-pr6-merge-ready --root .
 
 mkdir -p "${ROOT_DIR}/.bench-out"
 CONTROL_OUT="${WEBFOLD_CONTROL_OUT:-$(mktemp -d "${ROOT_DIR}/.bench-out/controls.XXXXXX")}"

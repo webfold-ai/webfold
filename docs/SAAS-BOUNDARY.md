@@ -1,6 +1,36 @@
 # The self-host / SaaS boundary
 
-Status: **decision, 2026-11-17.** Operately task
+## Current release boundary checkpoint
+
+Operately `edition-split-provider-3CXBtJ5JsiP8iAL8Abc4I`, Orca item101.
+The original decision below is retained as a **historical design**, not a current
+build/runtime certificate. Current source facts and unrun gates are in
+[PUBLIC-SOURCE-RELEASE.md](PUBLIC-SOURCE-RELEASE.md); the runnable configuration is
+[SELF-HOSTING.md](SELF-HOSTING.md).
+
+- `webfold-api` in **this repo**, not `webfold-saas-api`, is the standalone search/crawl
+  HTTP surface (`src/bin/webfold_api.rs`). It uses operator-configured iotaDB endpoints,
+  a local API bearer and optional local store key file. No hosted entitlement is required.
+- Platform device login/sync/push is **default-off**, enabled by `platform-auth`.
+  `secrets` retains local Kleis support without implicitly enabling platform login.
+  Explicit opt-in preserves the existing auth crate API and its sealed token backend.
+- Generic authentication, ACLs, scoped indexes, audit tenant identifiers and BYO providers
+  are reusable mechanisms, not private SaaS merely because they name a tenant or key.
+- A no-SaaS runtime is **not** credential-free source resolution. iotaDB is still
+  private at inspection; Cargo resolves optional Git sources too. The candidate Nix pipeline
+  uses public caretaker and derives Git inputs from Cargo.lock; that source change is
+  not yet evaluated or built (see [NIX.md](NIX.md)).
+- The boundary test now inspects resolved all-feature/all-target **package** names;
+  a local binary named `webfold-api` is not a forbidden control-plane dependency.
+  New real-CLI/root-graph tests live in `tests/platform_auth_boundary.rs`.
+  Rust tests are written but **unrun** under the source-only lease.
+- Event/audit wire primitives remain reusable in `computer-audit`. The proposed re-export,
+  watch webhook sink and service inbox below are not certified as shipped by this work.
+  Hosted API no-billing builds and routes need their own owners' acceptance.
+
+---
+
+Historical status: **decision, 2026-11-17.** Operately task
 `webfold-saas-split-self-DQW2lqiXYrSj5zkFsja4hV` (Webfold space, project *webfold-gui and
 webfold-api*).
 
@@ -11,8 +41,8 @@ the machine check are the same decision; if they drift, the test is what fails.
 
 ## 0. The decision in one paragraph
 
-`webfold` is the product and it stays **self-hostable**: no tenancy, no billing, no
-portal, no required account, no dependency on Tasmanian Cloud. The SaaS is a *deployment*
+`webfold` is the product and it stays **self-hostable**: no mandatory platform tenancy,
+no hosted billing, no portal, no required SaaS account, no runtime dependency on Tasmanian Cloud. The SaaS is a *deployment*
 of the product — a console, a control plane that prices and meters, and a tenant
 resolver — and the dependency runs **one way**: control plane → engine.
 

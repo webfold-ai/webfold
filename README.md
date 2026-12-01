@@ -26,6 +26,12 @@ cargo build --release
 ./target/release/webfold folder-search . "rotate wal segment" -n 5
 ```
 
+No Webfold SaaS account is needed for local use. Platform `auth`, `sync` and `push`
+are optional: build with `--features platform-auth` to enable the existing device-login
+integration. Local credentials and Kleis secrets remain separate from platform login.
+Source installation still requires access to private Webfold/iotaDB until publication;
+see the [source-release checkpoint and unrun gates](docs/PUBLIC-SOURCE-RELEASE.md).
+
 Use `--help` for the full list of commands. More examples: [docs/cli-examples.md](docs/cli-examples.md), [docs/INSTALL.md](docs/INSTALL.md). As a library:
 
 ```rust

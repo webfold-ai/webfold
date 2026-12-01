@@ -86,11 +86,9 @@ fn is_test_path(rel: &str) -> bool {
         || rel.ends_with("_tests.rs")
 }
 
-/// The names that would mean the engine has taken a dependency on the control plane.
-///
-/// The dependency runs one way only: the control plane depends on the engine. A
-/// `webfold -> saas-api` edge is not a cycle today, but it is the edge that makes
-/// "self-host this" false.
+/// Package names forbidden in the resolved dependency graph. Binary names and
+/// comments are not dependencies: the local `webfold-api` binary is allowed.
+/// Resolve all features so optional or renamed dependencies cannot hide an edge.
 const CONTROL_PLANE_CRATES: &[&str] = &[
     "webfold-saas-api",
     "saas-api",
@@ -100,28 +98,49 @@ const CONTROL_PLANE_CRATES: &[&str] = &[
     "tasmanian-cloud",
     "openmeter",
     "stripe",
+    "async-stripe",
     "meteroid",
 ];
 
 #[test]
 fn the_engine_does_not_depend_on_the_control_plane() {
-    let mut checked = 0usize;
-    for (rel, text) in files_with_extension(".", "toml") {
-        let lower = text.to_lowercase();
-        for needle in CONTROL_PLANE_CRATES {
-            assert!(
-                !lower.contains(needle),
-                "{rel} names `{needle}`. The engine must not depend on the SaaS control \
-                 plane (tenancy, billing, portal, hosting runtime): a self-hosted webfold \
-                 has none of those. The edge runs the other way."
-            );
-        }
-        checked += 1;
+    let output = std::process::Command::new(env!("CARGO"))
+        .current_dir(repo_root())
+        .args([
+            "tree",
+            "--offline",
+            "--locked",
+            "--workspace",
+            "--all-features",
+            "--target",
+            "all",
+            "--edges",
+            "normal,build,dev",
+            "--prefix",
+            "none",
+            "--format",
+            "{p}",
+        ])
+        .output()
+        .expect("cargo tree must be available after building the workspace");
+    assert!(output.status.success(), "{output:?}");
+    let graph = String::from_utf8(output.stdout).unwrap();
+    let packages: Vec<&str> = graph
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .collect();
+    assert!(packages.len() > 1, "empty/truncated dependency graph: {graph}");
+    for &name in CONTROL_PLANE_CRATES {
+        assert!(
+            !packages.iter().any(|&package| {
+                package == name
+                    || package
+                        .strip_prefix(name)
+                        .is_some_and(|suffix| suffix.starts_with('-'))
+            }),
+            "resolved control-plane package family `{name}` in the engine graph: {graph}"
+        );
     }
-    assert!(
-        checked > 1,
-        "only {checked} manifest(s) were read; the walk did not reach the workspace"
-    );
 }
 
 /// The markers that would mean a billing concern leaked into the engine.
