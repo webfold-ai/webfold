@@ -89,6 +89,34 @@ pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Findi
     llms_txt(inputs, out);
     agents_md(inputs, out);
     markdown(inputs, facts, out);
+    webmcp_evidence(inputs, out);
+}
+
+/// A claim in HTML is not registration or execution evidence. Reuse the existing renderer's
+/// tool registry instead of introducing a script-string detector or another browser runtime.
+fn webmcp_evidence(inputs: &SiteInputs, out: &mut Vec<Finding>) {
+    for (index, page) in inputs.pages.iter().enumerate() {
+        if !is_ok(page) {
+            continue;
+        }
+        let html = capped(&page.html).to_ascii_lowercase();
+        if !html.contains("webmcp") && !html.contains("toolname") && !html.contains("modelcontext")
+        {
+            continue;
+        }
+        let render = inputs.probes.render.get(index);
+        if render.is_some_and(|r| r.ran && r.error.is_none() && !r.webmcp_tools.is_empty()) {
+            continue;
+        }
+        let observation = if render.is_some_and(|r| r.ran && r.error.is_none()) {
+            "Webfold's engine observed no imperative tool registrations during this load"
+        } else {
+            "no successful renderer observation is available"
+        };
+        out.push(warn("AGENT_WEBMCP_UNVERIFIED",
+            format!("HTML mentions WebMCP, modelContext or a toolname attribute, but {observation}; inspect the existing WebMCP registry and invoke a real tool in a supported runtime before claiming usable browser integration"),
+            Some(&page.url), false));
+    }
 }
 
 /// A JSON-LD headline that the page's own title, h1 or text does not contain.
@@ -286,7 +314,8 @@ fn tables(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
     }
 }
 
-/// WebMCP declarations: `toolname` on a form only, a 1-to-64 character name of letters, digits,
+/// Legacy declarative hints only (not registration/execution proof): `toolname` on a form,
+/// a 1-to-64 character name of letters, digits,
 /// `_`, `.` or `-`, a non-empty `tooldescription`, and no name used twice on the page.
 fn webmcp(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
     let mut problems: Vec<String> = Vec::new();
@@ -324,7 +353,7 @@ fn webmcp(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
     if !problems.is_empty() {
         out.push(warn(
             "AGENT_WEBMCP_INVALID",
-            format!("WebMCP declarations are invalid: {}", problems.join("; ")),
+            format!("Legacy WebMCP form hints are invalid: {}; these attributes do not establish imperative registration or successful tool execution", problems.join("; ")),
             url,
             false,
         ));
@@ -785,6 +814,27 @@ mod tests {
         let full = "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"sku\": \"1\", \"offers\": {\"price\": \"9\", \"priceCurrency\": \"USD\", \"availability\": \"InStock\", \"shippingDetails\": {}, \"hasMerchantReturnPolicy\": {}}}</script><main>Mug</main>";
         assert!(!codes(&site(vec![page("https://x.test/p", full)]))
             .contains(&"AGENT_COMMERCE_OFFER_INCOMPLETE"));
+    }
+
+    #[test]
+    fn webmcp_claim_needs_an_observed_registry_not_just_prose_or_forms() {
+        use crate::seo_probe::render::{RenderFacts, WebMcpToolFact};
+        let mut input = site(vec![page("https://x.test/", "<main>WebMCP support</main>")]);
+        assert!(codes(&input).contains(&"AGENT_WEBMCP_UNVERIFIED"));
+        input.probes.render.push(RenderFacts {
+            ran: true,
+            ..Default::default()
+        });
+        assert!(codes(&input).contains(&"AGENT_WEBMCP_UNVERIFIED"));
+        input.probes.render[0].webmcp_tools.push(WebMcpToolFact {
+            name: "read_docs".into(),
+            ..Default::default()
+        });
+        assert!(!codes(&input).contains(&"AGENT_WEBMCP_UNVERIFIED"));
+        input.probes.render[0].error = Some("runtime failed".into());
+        assert!(codes(&input).contains(&"AGENT_WEBMCP_UNVERIFIED"));
+        input.pages[0].html = "<main>Ordinary page</main>".into();
+        assert!(!codes(&input).contains(&"AGENT_WEBMCP_UNVERIFIED"));
     }
 
     #[test]
