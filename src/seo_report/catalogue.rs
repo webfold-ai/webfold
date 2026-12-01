@@ -12,7 +12,7 @@
 //! `seo_report::tests` fail when a code in `coverage()` or one emitted by an audit is missing here.
 
 /// Version of this table. Bump it when a code is added, removed, or changes severity or scoring.
-pub const CATALOGUE_VERSION: &str = "1.3.0";
+pub const CATALOGUE_VERSION: &str = "1.4.0";
 
 /// One catalogue row as stored in the table, with the incumbents resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -167,11 +167,14 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("AGENT_API_DESCRIPTOR_INVALID", "ai_readiness", "warn", false, "A published API descriptor does not parse or lacks required fields"),
     ("AGENT_API_UNDESCRIBED", "ai_readiness", "warn", false, "The site exposes an API without a machine-readable descriptor"),
     ("AGENT_ARCHIVE_NOT_INDEXED", "ai_readiness", "warn", false, "The page is not reachable for web archive crawlers"),
+    ("AGENT_AUTH_DOC_MISSING", "ai_readiness", "warn", false, "Published OAuth resource metadata has no root auth.md walkthrough"),
+    ("AGENT_AUTH_METADATA_INVALID", "ai_readiness", "warn", false, "Published OAuth metadata is not JSON with an HTTPS resource or issuer identity"),
     ("AGENT_COMMERCE_OFFER_INCOMPLETE", "ai_readiness", "warn", true, "A commerce offer is missing fields that agents need to compare it"),
     ("AGENT_CONTENT_SIGNAL_CONFLICT", "ai_readiness", "warn", false, "Content-usage signals in robots.txt and headers disagree"),
     ("AGENT_CONTENT_SIGNAL_INVALID", "ai_readiness", "warn", false, "A content-usage signal value is not a recognised term"),
     ("AGENT_PAY_PER_CRAWL", "ai_readiness", "warn", false, "The site declares a pay-per-crawl or licence term for agents"),
     ("AGENT_RSL_LICENCE_INVALID", "ai_readiness", "warn", false, "A Really Simple Licensing document is invalid"),
+    ("AGENT_RESOURCE_DIRECTORY_MISSING", "ai_readiness", "warn", false, "Both conventional resource directories are absent and no same-origin rel=ard link is advertised"),
     ("AGENT_TABLE_SOURCE_MISSING", "ai_readiness", "warn", false, "A data table has no source or attribution"),
     ("AGENT_TEXT_RATIO_LOW", "ai_readiness", "warn", false, "Visible text is a small share of the HTML an agent must read"),
     ("AGENT_TOKEN_BUDGET", "ai_readiness", "warn", false, "The page is larger than an agent token budget"),
