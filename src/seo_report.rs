@@ -66,6 +66,37 @@ pub fn report_fields(
         ),
         ("policy".into(), opts.policy.to_json()),
         (
+            "remediations".into(),
+            JsonValue::Array(
+                report
+                    .findings
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, finding)| {
+                        let r = catalogue::remediation(finding.code)?;
+                        Some(JsonValue::Object(vec![
+                            ("finding_index".into(), JsonValue::Number(index as f64)),
+                            ("code".into(), JsonValue::String(finding.code.into())),
+                            (
+                                "catalogue_version".into(),
+                                JsonValue::String(catalogue::CATALOGUE_VERSION.into()),
+                            ),
+                            ("fix_prompt".into(), JsonValue::String(r.fix_prompt.into())),
+                            (
+                                "verification".into(),
+                                JsonValue::String(r.verification.into()),
+                            ),
+                            (
+                                "evidence_limit".into(),
+                                JsonValue::String(r.evidence_limit.into()),
+                            ),
+                            ("automatic_execution".into(), JsonValue::Bool(false)),
+                        ]))
+                    })
+                    .collect(),
+            ),
+        ),
+        (
             "policy_warnings".into(),
             JsonValue::Array(
                 opts.policy

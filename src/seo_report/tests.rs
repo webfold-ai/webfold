@@ -282,6 +282,63 @@ fn catalogue_entries_are_unique_and_well_formed() {
 }
 
 #[test]
+fn readiness_fix_prompts_are_attached_to_observed_findings_only() {
+    let inp = inputs(vec![page("https://ex.test/", 200, HOME)]);
+    let mut report = seo_audit::audit(&inp);
+    report.findings.clear();
+    let fields = super::report_fields(&inp, &report, &ReportOptions::default());
+    assert!(fields.iter().any(|(key, value)| key == "remediations"
+        && matches!(value, JsonValue::Array(items) if items.is_empty())));
+    report.findings.push(
+        crate::seo_rules::geo::page_checks(
+            &inp,
+            &page(
+                "https://ex.test/",
+                200,
+                "<form toolname=\"bad name!\"></form>",
+            ),
+            true,
+        )
+        .into_iter()
+        .find(|f| f.code == "AGENT_WEBMCP_INVALID")
+        .expect("invalid legacy declaration is observed"),
+    );
+    let fields = super::report_fields(&inp, &report, &ReportOptions::default());
+    let JsonValue::Array(rows) = &fields
+        .iter()
+        .find(|(key, _)| key == "remediations")
+        .unwrap()
+        .1
+    else {
+        panic!("remediations must be an array")
+    };
+    assert_eq!(rows.len(), 1);
+    let JsonValue::Object(row) = &rows[0] else {
+        panic!("remediation must be an object")
+    };
+    assert!(row.iter().any(
+        |(key, value)| key == "automatic_execution" && matches!(value, JsonValue::Bool(false))
+    ));
+    assert!(row
+        .iter()
+        .any(|(key, value)| key == "finding_index" && matches!(value, JsonValue::Number(0.0))));
+    assert!(row.iter().any(|(key, value)| key == "verification"
+        && matches!(value, JsonValue::String(text) if text.contains("invoke"))));
+    assert!(catalogue::remediation("NOT_A_REAL_CODE").is_none());
+    let json = catalogue::to_json(&catalogue::entries());
+    let rule = json["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["code"] == "AGENT_WEBMCP_INVALID")
+        .unwrap();
+    assert!(rule["remediation"]["evidence_limit"]
+        .as_str()
+        .unwrap()
+        .contains("Static HTML"));
+}
+
+#[test]
 fn rules_markdown_file_matches_the_catalogue() {
     let expected = catalogue::to_markdown(&catalogue::entries());
     let on_disk = include_str!("../../docs/seo/RULES.md");
