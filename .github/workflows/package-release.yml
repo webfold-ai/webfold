@@ -17,6 +17,10 @@ on:
     tags: ['v*']
   workflow_dispatch:
     inputs:
+      computers_gateway_only:
+        description: 'Build only the Linux x86-64 Computers gateway as a private workflow artifact.'
+        type: boolean
+        default: false
       publish_to_webfold_ai:
         description: 'DISABLED. Publishing to webfold.ai is not implemented: the host is undecided.'
         type: boolean
@@ -51,6 +55,7 @@ jobs:
           echo "package version: ${manifest_version}"
 
   build:
+    if: ${{ !inputs.computers_gateway_only }}
     name: Build ${{ matrix.target }}
     needs: check-version
     strategy:
@@ -162,6 +167,44 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
+
+  computer-gateway:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.computers_gateway_only }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Authenticate private dependency fetches
+        env:
+          SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SUBSTRATE_TOKEN:-}" ]; then
+            echo "CARGO_SUBSTRATE_TOKEN is not configured; private dependency fetches cannot authenticate" >&2
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
+          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/Ptyktos/".insteadOf "https://gitlab.tas.twn.network/twn/ptyktos/"
+
+      - name: Build and verify the locked gateway
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_RELEASE_DEBUG: '0'
+        run: |
+          set -eu
+          cargo build --release --locked -j 2 -p computer-gateway --bin computer-gateway
+          mkdir -p dist/computers
+          install -m 0755 target/release/computer-gateway dist/computers/computer-gateway
+          dist/computers/computer-gateway --print-default-config > /dev/null
+          git rev-parse HEAD > dist/computers/revision
+          (cd dist/computers && sha256sum computer-gateway > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: computer-gateway-linux-x86_64
+          path: dist/computers/
+          retention-days: 7
+          if-no-files-found: error
 
   checksums:
     name: SHA256SUMS
