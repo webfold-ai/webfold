@@ -552,6 +552,13 @@ async fn create(
             respond(StatusCode::CREATED, &status_json(&c))
         }
         Ok(Err(ManagerError::Limit(_))) => err(StatusCode::TOO_MANY_REQUESTS, "computer_limit"),
+        Ok(Err(ManagerError::Overloaded(r))) => {
+            tracing::warn!(
+                reason = r.reason.as_str(),
+                "create refused: host overloaded"
+            );
+            err(StatusCode::TOO_MANY_REQUESTS, "overloaded")
+        }
         Ok(Err(ManagerError::Computer(ComputerError::Audit(m)))) => {
             tracing::error!(error = %m, "a Computer was not started: its audit cannot be made durable");
             err(StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable")

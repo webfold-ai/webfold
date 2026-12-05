@@ -2,6 +2,7 @@
 //! is indistinguishable from one that does not exist: the tenant boundary is enforced here, at the
 //! resolver, not by the URL.
 
+use crate::admission::{Admission, AdmissionConfig, HostMemProbe};
 use crate::audit_factory::AuditFactory;
 use crate::backend::{ComputerBackend, ComputerSpec, Instance, WorkloadSpec};
 use crate::clock::{Clock, SystemClock};
@@ -43,6 +44,9 @@ pub enum ManagerError {
     /// A hardening control set to `Required` cannot be enforced on this host. Typed, with a
     /// stable code per gap; nothing was started.
     HardeningRefused(crate::enforcement::HardeningRefusal),
+    /// Host admission refused the create (memory floor, memory pressure or state-dir space).
+    /// Typed, with its numbers; nothing was started.
+    Overloaded(Box<crate::admission::Refusal>),
     /// The Computer refused.
     Computer(ComputerError),
 }
@@ -54,6 +58,7 @@ impl fmt::Display for ManagerError {
             ManagerError::NotFound => f.write_str("not found"),
             ManagerError::Backend(m) => write!(f, "{m}"),
             ManagerError::HardeningRefused(r) => write!(f, "{r}"),
+            ManagerError::Overloaded(r) => write!(f, "{r}"),
             ManagerError::Computer(e) => write!(f, "{e}"),
         }
     }
@@ -98,6 +103,7 @@ enum Slot {
 pub struct ComputerManager {
     core: Arc<Core>,
     audit: Option<Arc<dyn AuditFactory>>,
+    admission: Option<Admission>,
     worker: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -126,6 +132,7 @@ impl ComputerManager {
                 wake: Condvar::new(),
             }),
             audit: None,
+            admission: None,
             worker: Mutex::new(None),
         }
     }
@@ -135,6 +142,21 @@ impl ComputerManager {
     pub fn with_audit(mut self, factory: Arc<dyn AuditFactory>) -> Self {
         self.audit = Some(factory);
         self
+    }
+
+    /// Checks every cold create against the host before anything is started: `MemAvailable`
+    /// floor, memory-pressure ceiling and state-directory free space, counting the memory
+    /// promised to creates still in flight (see [`admission`](crate::admission)). A refusal is
+    /// [`ManagerError::Overloaded`]. Without this call nothing is checked, as before. A warm-pool
+    /// claim is not checked: its desktop is already resident.
+    pub fn with_admission(mut self, cfg: AdmissionConfig, probe: Arc<dyn HostMemProbe>) -> Self {
+        self.admission = Some(Admission::new(cfg, probe));
+        self
+    }
+
+    /// The admission controller, when one is configured (in-flight counts for metrics).
+    pub fn admission(&self) -> Option<&Admission> {
+        self.admission.as_ref()
     }
 
     /// Keeps desktops warm and hands them to tenants on request (see the [`pool`](crate::pool)
@@ -232,6 +254,14 @@ impl ComputerManager {
         if let Some(claimed) = self.try_claim(tenant, spec, workload) {
             return claimed;
         }
+        // Held until the create finishes, so concurrent creates cannot each see the same free memory.
+        let _reservation = match &self.admission {
+            Some(a) => Some(
+                a.admit()
+                    .map_err(|r| ManagerError::Overloaded(Box::new(r)))?,
+            ),
+            None => None,
+        };
         self.create_cold(tenant, spec, workload)
     }
 

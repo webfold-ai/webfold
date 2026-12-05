@@ -24,9 +24,16 @@
 //! [`landlock_plan`], [`seccomp`] and [`cgroup`] turn the answer and the policy
 //! ([`EnforceMode`]: `Off`, `BestEffort`, `Required`) into what to apply, and
 //! [`enforcement`] says what is and is not in force (status field, log line, metrics).
+//!
+//! Host resilience (adapted from Apache-2.0 drumsd, see `NOTICE`): [`admission`] refuses a create
+//! that would push the host into memory thrash; [`journal`] keeps a crash-safe record per Computer
+//! and reconciles it on restart; [`gates`] makes post-start validity a typed result (pending is
+//! never valid, invalid means quarantine); [`lease`] persists idle timeout and TTL; [`retention`]
+//! keeps closed-session artifacts in two classes and prunes oldest first. None of it adds `unsafe`.
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod admission;
 mod audit_factory;
 mod backend;
 mod capability;
@@ -34,16 +41,20 @@ pub mod cgroup;
 mod clock;
 mod computer;
 pub mod enforcement;
+pub mod gates;
 mod harden;
 mod ids;
+pub mod journal;
 pub mod kernel_caps;
 pub mod landlock_plan;
 mod lane;
+pub mod lease;
 mod local;
 mod manager;
 pub mod oci;
 pub mod pool;
 mod qt;
+pub mod retention;
 pub mod seccomp;
 #[allow(dead_code, missing_docs)]
 mod seccomp_policy;
@@ -58,6 +69,10 @@ mod gate;
 #[cfg(feature = "a11y")]
 pub mod a11y;
 
+pub use admission::{
+    Admission, AdmissionConfig, FixedHost, HostMem, HostMemProbe, ProcHostProbe, Refusal,
+    RefusalReason, Reservation,
+};
 pub use audit_factory::AuditFactory;
 pub use backend::{
     BackendError, ComputerBackend, ComputerSpec, DisplayControl, Geometry, Hardening,

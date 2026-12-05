@@ -10,9 +10,9 @@
 {
   description = "webfold: web extraction, document conversion and crawling engine";
 
-  # Public reusable Crane pipeline, not the private hosting control plane. The exact
-  # input closure/narHashes are carried unchanged from iotadb e43484fc's flake.lock.
-  inputs.tas-nix.url = "git+https://github.com/Ptyktos/caretaker?dir=nix&rev=b8cda7e4590c8aa6576d834c6363a6266ae5b9d8&shallow=1";
+  # Public reusable Crane pipeline (webfold-ai/caretaker), not the private hosting control plane. The rest
+  # of the input closure/narHashes are carried unchanged from iotadb e43484fc's flake.lock; tas-nix is re-locked.
+  inputs.tas-nix.url = "git+https://github.com/webfold-ai/caretaker?dir=nix&rev=123381fbb57b7053f811a7537c77bac72a9b6856&shallow=1";
 
   outputs =
     { self, tas-nix, ... }:
@@ -59,7 +59,7 @@
         # Preserve the repository's policy, including its separately tracked open obligations.
         denyConfig = ./deny.toml;
         inherit gitInputs;
-        # The lib's default licence label is the platform's AGPL; webfold's LICENSE is Apache-2.0.
+        # caretaker's nix/lib/oci.nix still defaults the licences label to AGPL-3.0-or-later (verified at the pinned rev); webfold's LICENSE is Apache-2.0.
         # The images carry curl (src/headless.rs and the proxy path shell out to it) and the system CA
         # bundle (the native TLS client reads it).
         oci.webfold-mcp = {
