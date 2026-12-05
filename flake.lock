@@ -82,20 +82,20 @@
       },
       "locked": {
         "dir": "nix",
-        "lastModified": 1794546363,
-        "narHash": "sha256-jQnwCQAHBRwc7LMc5T22t6oXt+uBKzLv35gZEa4LPIE=",
+        "lastModified": 1796453555,
+        "narHash": "sha256-qgbv+x79zlDkm0GWqG0dPFNz1/689Xp9oytgLOb+3tY=",
         "ref": "refs/heads/main",
-        "rev": "b8cda7e4590c8aa6576d834c6363a6266ae5b9d8",
+        "rev": "123381fbb57b7053f811a7537c77bac72a9b6856",
         "shallow": true,
         "type": "git",
-        "url": "https://github.com/Ptyktos/caretaker"
+        "url": "https://github.com/webfold-ai/caretaker"
       },
       "original": {
         "dir": "nix",
-        "rev": "b8cda7e4590c8aa6576d834c6363a6266ae5b9d8",
+        "rev": "123381fbb57b7053f811a7537c77bac72a9b6856",
         "shallow": true,
         "type": "git",
-        "url": "https://github.com/Ptyktos/caretaker"
+        "url": "https://github.com/webfold-ai/caretaker"
       }
     }
   },

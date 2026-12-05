@@ -37,3 +37,15 @@ b701b84cf8125c64151d41ee3becb2552b306b73) under the MIT License. The notice and 
 The crates under `src/crates/` (formerly the AT-SPI2-cua repository) are MIT-licensed, Copyright (c) 2026
 TWN Systems; the licence text is `src/crates/LICENSE-MIT`. The rest of webfold is under the licence in
 `LICENSE`.
+
+## drumsd, host-resilience primitives in `computer-session` (Apache-2.0)
+
+These five files are an explicit Apache-2.0 exception inside the otherwise MIT-licensed `src/crates/` tree.
+
+`src/crates/computer-session/src/{admission,journal,gates,lease,retention}.rs` are adapted from
+drumsd (https://github.com/Drums-Labs/drumsd, commit `e7d5078e2409d91b9c6f6eebe97dc26efb1f4e6d`),
+specifically `crates/drumsd-core/src/{admission,journal,gates,lease}.rs` and the pure retention logic of
+`crates/drumsd-linux/src/forget.rs`, under the Apache License, Version 2.0 (`LICENSE`).
+Copyright 2026 Drums Labs, Inc. The code is reworked, not copied verbatim: renamed for Computers,
+made `unsafe`-free (`statvfs` through `rustix`), and extended (quarantine decision, attempt ledger,
+persisted leases). No other part of drumsd is used.

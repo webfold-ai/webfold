@@ -17,3 +17,20 @@ agent-browser (https://github.com/vercel-labs/agent-browser, commit 372ac5c)
   Reworked onto webfold's own DOM and form machinery. The page-state loop, one-time-code detection,
   challenge hand-off and progress checks are webfold's own; agent-browser's login fills one fixed
   user/password/submit sequence.
+
+drumsd (https://github.com/Drums-Labs/drumsd, commit e7d5078e2409d91b9c6f6eebe97dc26efb1f4e6d)
+  Licensed under Apache-2.0; Copyright 2026 Drums Labs, Inc.
+  Used in: src/crates/computer-session/src/{admission,journal,gates,lease,retention}.rs
+    - the memory-floor, memory-pressure and state-space admission decision with in-flight
+      reservations (from crates/drumsd-core/src/admission.rs),
+    - the crash-safe record and append-only event log (write, sync_all, rename, fsync of the
+      directory) (from crates/drumsd-core/src/journal.rs),
+    - typed validity gates where pending and missing are never valid (from
+      crates/drumsd-core/src/gates.rs),
+    - idle-timeout and TTL leases (from crates/drumsd-core/src/lease.rs),
+    - two-class artifact retention with oldest-first caps (the pure logic of
+      crates/drumsd-linux/src/forget.rs).
+  Reworked onto webfold's Computer lifecycle, error style and `#![deny(unsafe_code)]` (statvfs
+  through rustix, no archive step); the gate names, the quarantine decision and the attempt ledger
+  are webfold's own. Only those Apache-2.0 files were used; nothing from drumsd's GPL-licensed
+  components.
