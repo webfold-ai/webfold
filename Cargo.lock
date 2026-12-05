@@ -1327,7 +1327,7 @@ dependencies = [
 [[package]]
 name = "conduit-mcp"
 version = "0.1.0"
-source = "git+https://github.com/webfold-ai/conduit?rev=07bd7130b01a331fb72ccc35046506a373425686#07bd7130b01a331fb72ccc35046506a373425686"
+source = "git+https://github.com/webfold-ai/telos?rev=5cd081e3cfd2717899a9e54a8a0287425d3eaed7#5cd081e3cfd2717899a9e54a8a0287425d3eaed7"
 dependencies = [
  "serde_json",
 ]
