@@ -30,6 +30,11 @@
 //! becomes `Closed` when the reaper proves it dead) and by `max_unsettled`: at that many unsettled
 //! records a create is refused as `capacity`.
 
+pub mod crashwatch;
+pub mod idrange;
+pub mod placement;
+pub mod router;
+
 use crate::backend::{ComputerBackend, ComputerSpec, Liveness};
 use crate::clock::Clock;
 use crate::gates::{Gate, GateReport, GateResult, NextStep};
@@ -170,6 +175,9 @@ pub struct BoundsReport {
 /// this process, so nothing can be proven about it).
 pub(crate) type BackendOf<'a> = dyn Fn(Option<&str>) -> Option<Arc<dyn ComputerBackend>> + 'a;
 
+/// A session's primary pid (see `Instance::primary_pid`) and all its pids.
+pub(crate) type PidBook = (Option<u32>, Vec<u32>);
+
 pub(crate) fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
@@ -180,7 +188,7 @@ pub(crate) struct Stage2 {
     clock: Arc<dyn Clock>,
     base_s: f64,
     recs: Mutex<BTreeMap<String, ComputerRecord>>,
-    pids: Mutex<HashMap<String, Vec<u32>>>,
+    pids: Mutex<HashMap<String, PidBook>>,
     unproven_logged: Mutex<BTreeSet<String>>,
     policy: Mutex<AdmitPolicy>,
     pub(crate) startup: Mutex<StartupReport>,
@@ -322,9 +330,10 @@ impl Stage2 {
         self.write(rec, "starting")
     }
 
-    /// `Running`, once the Computer is registered. Remembers the pids to match exits against.
-    pub(crate) fn running(&self, id: &str, pids: Vec<u32>) -> io::Result<()> {
-        locked(&self.pids).insert(id.to_string(), pids);
+    /// `Running`, once the Computer is registered. Remembers its primary pid (see
+    /// [`Instance::primary_pid`](crate::Instance::primary_pid)) and the other pids to match exits against.
+    pub(crate) fn running(&self, id: &str, primary: Option<u32>, pids: Vec<u32>) -> io::Result<()> {
+        locked(&self.pids).insert(id.to_string(), (primary, pids));
         self.change(id, "running", |r| r.state = RecordState::Running)
     }
 
@@ -351,8 +360,8 @@ impl Stage2 {
     }
 
     /// A session re-registered around a surviving desktop.
-    pub(crate) fn adopted(&self, id: &str, pids: Vec<u32>) -> io::Result<()> {
-        locked(&self.pids).insert(id.to_string(), pids);
+    pub(crate) fn adopted(&self, id: &str, primary: Option<u32>, pids: Vec<u32>) -> io::Result<()> {
+        locked(&self.pids).insert(id.to_string(), (primary, pids));
         self.change(id, "adopted", |r| {
             r.reason = Some("restart: adopted".to_string())
         })
@@ -473,13 +482,17 @@ impl Stage2 {
         locked(&self.policy).recheck(&rec.placement).err()
     }
 
-    /// The session whose primary process (the first pid registered) is `tgid`, and every other
-    /// session that has `tgid` among its pids.
+    /// The session `tgid` belongs to, and whether it is that session's primary process (the one
+    /// the backend named with `Instance::primary_pid`; a session whose backend names none has no
+    /// primary, so an exit of one of its pids is journaled and never closes it).
     pub(crate) fn session_of_pid(&self, tgid: u32) -> Option<(String, bool)> {
         let p = locked(&self.pids);
-        for (id, pids) in p.iter() {
-            if let Some(pos) = pids.iter().position(|x| *x == tgid) {
-                return Some((id.clone(), pos == 0));
+        for (id, (primary, pids)) in p.iter() {
+            if *primary == Some(tgid) {
+                return Some((id.clone(), true));
+            }
+            if pids.contains(&tgid) {
+                return Some((id.clone(), false));
             }
         }
         None

@@ -3,7 +3,6 @@
 use computer_gateway::audit::GatewayAudit;
 use computer_gateway::config::TamperPolicy;
 use computer_gateway::{server, AppState, GatewayConfig};
-use computer_session::{ComputerManager, ManagerLimits};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -79,33 +78,7 @@ async fn run() -> Result<(), String> {
             None
         }
     };
-    let mut manager = ComputerManager::new(
-        backend,
-        ManagerLimits {
-            max_total: cfg.max_computers,
-            max_per_tenant: cfg.max_computers_per_tenant,
-        },
-    );
-    if let Some(ga) = &audit {
-        manager = manager.with_audit(ga.factory());
-    }
-    if let Some(s) = &cfg.stage2 {
-        manager = computer_gateway::stage2::apply(manager, s)?;
-    }
-    if let Some(w) = &cfg.warm_pool {
-        let class = computer_gateway::app::default_spec(&cfg).map_err(|e| e.to_string())?;
-        manager = manager
-            .with_pool(
-                computer_session::PoolConfig::new(Duration::from_secs(w.max_idle_secs))
-                    .class(class, w.size),
-            )
-            .map_err(|e| e.to_string())?;
-        tracing::info!(
-            size = w.size,
-            max_idle_secs = w.max_idle_secs,
-            "warm pool enabled"
-        );
-    }
+    let manager = computer_gateway::backends::stage2::build_manager(&cfg, backend, audit.as_ref())?;
     let mgr = Arc::new(manager);
     let state = AppState::new(cfg.clone(), mgr.clone());
     if let Some(ec) = cfg.exec.as_ref().filter(|e| e.enabled) {

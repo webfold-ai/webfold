@@ -929,6 +929,10 @@ impl Instance for LocalInstance {
             .collect()
     }
 
+    fn primary_pid(&self) -> Option<u32> {
+        self.xvfb.pid()
+    }
+
     fn terminator(&self) -> Terminator {
         let leaders = self.leaders.clone();
         let cgroup = self.cgroup.as_ref().map(|c| c.killer());

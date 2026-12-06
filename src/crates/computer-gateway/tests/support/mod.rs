@@ -4,7 +4,7 @@
 use computer_gateway::audit::GatewayAudit;
 use computer_gateway::config::{AuditConfig, ShipConfig, TamperPolicy, WorkloadPreset};
 use computer_gateway::{server, AppState, GatewayConfig};
-use computer_session::{ComputerManager, ManagerLimits};
+use computer_session::ComputerManager;
 use serde_json::{json, Value};
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -139,28 +139,9 @@ impl Fixture {
         cfg.validate().unwrap();
         let backend = make_backend(&cfg);
         let audit = cfg.audit.as_ref().map(|a| GatewayAudit::open(a).unwrap());
-        let mut manager = ComputerManager::new(
-            backend,
-            ManagerLimits {
-                max_total: cfg.max_computers,
-                max_per_tenant: cfg.max_computers_per_tenant,
-            },
-        );
-        if let Some(a) = &audit {
-            manager = manager.with_audit(a.factory());
-        }
-        if let Some(s) = &cfg.stage2 {
-            manager = computer_gateway::stage2::apply(manager, s).unwrap();
-        }
-        if let Some(w) = &cfg.warm_pool {
-            let class = computer_gateway::app::default_spec(&cfg).unwrap();
-            manager = manager
-                .with_pool(
-                    computer_session::PoolConfig::new(Duration::from_secs(w.max_idle_secs))
-                        .class(class, w.size),
-                )
+        let manager =
+            computer_gateway::backends::stage2::build_manager(&cfg, backend, audit.as_ref())
                 .unwrap();
-        }
         let mgr = Arc::new(manager);
         let state = AppState::new(cfg.clone(), mgr.clone());
         let listener = server::bind(cfg.listen).await.unwrap();

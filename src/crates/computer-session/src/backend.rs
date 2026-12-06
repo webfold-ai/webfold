@@ -512,6 +512,15 @@ pub trait Instance: Send {
     /// Process ids of the desktop and the workloads (for operators and leak checks).
     fn process_ids(&self) -> Vec<u32>;
 
+    /// The one host process whose exit means the Computer is over (the display server, the
+    /// container's init). The stage-2 exit watch closes a session when this process exits and only
+    /// journals the exit of any other pid. `process_ids` makes no promise about its order, so this
+    /// is separate and explicit. `None` (the default): the backend names no such process, and
+    /// `Computer::tick`'s `is_alive` poll is what notices a dead desktop.
+    fn primary_pid(&self) -> Option<u32> {
+        None
+    }
+
     /// A handle that kills every process of this Computer **without** needing access to the
     /// instance, so it works while another thread is blocked inside the instance (for example
     /// writing to a wedged X server while holding the Computer's lock). It only kills; `destroy`

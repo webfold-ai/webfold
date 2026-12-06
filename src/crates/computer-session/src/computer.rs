@@ -928,6 +928,13 @@ impl Computer {
         c.instance.destroy();
     }
 
+    /// The primary pid the backend names (if any) and every pid of the Computer, for the stage-2 exit
+    /// watch.
+    pub(crate) fn pids(&self) -> (Option<u32>, Vec<u32>) {
+        let c = lock(&self.shared.core);
+        (c.instance.primary_pid(), c.instance.process_ids())
+    }
+
     /// When the Computer was last used, on the manager's clock. `None` while its lock is busy (a
     /// caller that must not wait on a wedged display asks again next tick).
     pub(crate) fn last_activity_ms(&self) -> Option<u64> {

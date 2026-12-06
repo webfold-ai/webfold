@@ -183,7 +183,7 @@ pub fn open_netlink() -> Result<NetlinkExitSource, String> {
         fd,
         buf: vec![0u8; 8192],
     };
-    prove_delivery(&mut src)?;
+    prove_delivery(&mut src, run_probe_child, Duration::from_millis(1500))?;
     Ok(src)
 }
 
@@ -191,16 +191,13 @@ pub fn open_netlink() -> Result<NetlinkExitSource, String> {
 /// `CAP_NET_ADMIN` the kernel accepts the socket and the message and then drops the subscription
 /// without a word, which would leave the manager believing it is watching when nothing arrives.
 /// A short-lived child is started and its own exit must be seen.
-fn prove_delivery(src: &mut NetlinkExitSource) -> Result<(), String> {
-    let mut child = std::process::Command::new("true")
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map_err(|e| format!("cannot prove exit events arrive (no `true` to run: {e})"))?;
-    let pid = child.id();
-    let _ = child.wait();
-    let deadline = std::time::Instant::now() + Duration::from_millis(1500);
+fn prove_delivery<S: ExitSource>(
+    src: &mut S,
+    probe: impl FnOnce() -> Result<u32, String>,
+    within: Duration,
+) -> Result<(), String> {
+    let pid = probe()?;
+    let deadline = std::time::Instant::now() + within;
     while std::time::Instant::now() < deadline {
         match src.wait(Duration::from_millis(100)) {
             Ok(evs) if evs.iter().any(|e| e.tgid == pid) => return Ok(()),
@@ -209,6 +206,19 @@ fn prove_delivery(src: &mut NetlinkExitSource) -> Result<(), String> {
         }
     }
     Err("subscribed, but no exit events arrived (the connector needs CAP_NET_ADMIN)".to_string())
+}
+
+/// Starts a short-lived child and waits for it; its pid is what must then be seen to exit.
+fn run_probe_child() -> Result<u32, String> {
+    let mut child = std::process::Command::new("true")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("cannot prove exit events arrive (no `true` to run: {e})"))?;
+    let pid = child.id();
+    let _ = child.wait();
+    Ok(pid)
 }
 
 impl ExitSource for NetlinkExitSource {
@@ -379,6 +389,34 @@ mod tests {
                 assert!(!why.is_empty());
             }
         }
+    }
+
+    #[test]
+    fn a_subscription_that_delivers_nothing_is_refused_not_claimed() {
+        // The failure the proof exists for: the kernel took the subscribe and delivers nothing.
+        let (_tx, mut silent) = channel_source();
+        let e = prove_delivery(&mut silent, || Ok(4242), Duration::from_millis(300)).unwrap_err();
+        assert!(e.contains("no exit events arrived"), "{e}");
+        // Events for other pids are not the probe's exit.
+        let (tx, mut noisy) = channel_source();
+        tx.send(ExitEvent { tgid: 1, status: 0 }).unwrap();
+        assert!(prove_delivery(&mut noisy, || Ok(4242), Duration::from_millis(300)).is_err());
+        // The probe child's own exit is.
+        let (tx, mut live) = channel_source();
+        tx.send(ExitEvent {
+            tgid: 4242,
+            status: 0,
+        })
+        .unwrap();
+        assert!(prove_delivery(&mut live, || Ok(4242), Duration::from_millis(300)).is_ok());
+        // A probe that cannot even run is a refusal, not a pass.
+        let (_tx, mut any) = channel_source();
+        assert!(prove_delivery(
+            &mut any,
+            || Err("no true".into()),
+            Duration::from_millis(50)
+        )
+        .is_err());
     }
 
     #[test]

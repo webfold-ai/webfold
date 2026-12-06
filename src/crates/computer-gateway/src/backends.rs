@@ -516,3 +516,126 @@ fn microvm_config(m: &MicrovmSection) -> Result<(MicroVmConfig, Arc<dyn VmmDrive
     };
     Ok((c, driver))
 }
+
+/// The stage-2 lifecycle, attached from the `stage2` config section. `main` and the integration fixture
+/// both build the manager with [`stage2::build_manager`], so the live gateway and the tests build it
+/// the same way.
+pub mod stage2 {
+
+    use crate::config::Stage2Section;
+    use computer_session::{
+        AdmissionConfig, AdmitPolicy, ComputerManager, IdRanges, ProcHostProbe, Stage2Config,
+    };
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
+
+    /// The `Stage2Config` a config section describes.
+    pub fn stage2_config(s: &Stage2Section) -> Result<Stage2Config, String> {
+        let mut sc = Stage2Config::new(&s.journal_dir);
+        let mut policy = AdmitPolicy {
+            segments: s.segments.as_ref().map(|v| v.iter().cloned().collect()),
+            image_classes: s
+                .image_classes
+                .as_ref()
+                .map(|v| v.iter().cloned().collect()),
+            require_dialkey: s.require_dialkey,
+            dialkeys: None,
+        };
+        if let Some(fps) = &s.dialkey_fingerprints {
+            let set: BTreeSet<String> = fps.iter().map(|f| f.to_ascii_lowercase()).collect();
+            if set
+                .iter()
+                .any(|f| f.len() != 64 || !f.bytes().all(|b| b.is_ascii_hexdigit()))
+            {
+                return Err("stage2.dialkey_fingerprints must be 64-hex sha256 values".into());
+            }
+            policy.dialkeys = Some(set);
+        }
+        sc.policy = policy;
+        if let Some(u) = &s.subid_user {
+            sc.idranges = Some(Arc::new(
+                IdRanges::from_host(u).map_err(|e| format!("stage2.subid_user: {e}"))?,
+            ));
+        }
+        if let Some(n) = s.max_closed_records {
+            sc.bounds.max_closed_records = n;
+        }
+        Ok(sc)
+    }
+
+    /// Attaches stage 2 (journal, startup adoption, placement policy, reaper, bounds), host
+    /// admission and the exit watch as the section asks. Logs what startup adopted and which exit
+    /// mechanism is in force.
+    pub fn apply(manager: ComputerManager, s: &Stage2Section) -> Result<ComputerManager, String> {
+        let mut m = manager
+            .with_stage2(stage2_config(s)?)
+            .map_err(|e| format!("stage2: {e}"))?;
+        if s.admission {
+            m = m.with_admission(
+                AdmissionConfig::default(),
+                Arc::new(ProcHostProbe::with_state_dir(&s.journal_dir)),
+            );
+        }
+        if s.crashwatch {
+            m = m.with_crashwatch_netlink();
+        }
+        if let Some(r) = m.startup_report() {
+            tracing::info!(
+                adopted = r.adopted.len(),
+                down = r.down.len(),
+                quarantined = r.quarantined.len(),
+                torn = r.torn.len(),
+                "stage 2: journal adopted"
+            );
+            for (id, why) in &r.quarantined {
+                tracing::warn!(computer = %id, reason = %why, "stage 2: session quarantined at startup");
+            }
+            for id in &r.torn {
+                tracing::error!(computer = %id, "stage 2: torn journal record moved aside, not adopted");
+            }
+        }
+        tracing::info!(mode = m.crashwatch_mode().as_str(), "stage 2: exit watch");
+        Ok(m)
+    }
+
+    /// Builds the gateway's `ComputerManager` from its configuration: limits, durable audit, the
+    /// stage-2 lifecycle, the warm pool, in that order (adoption needs the audit factory, and a pooled
+    /// claim is journaled like any other create). `main` and the integration fixture both call this,
+    /// so a test that turns red when stage 2 is dropped here is a test of the live gateway.
+    pub fn build_manager(
+        cfg: &crate::GatewayConfig,
+        backend: Arc<dyn computer_session::ComputerBackend>,
+        audit: Option<&Arc<crate::audit::GatewayAudit>>,
+    ) -> Result<ComputerManager, String> {
+        let mut manager = ComputerManager::new(
+            backend,
+            computer_session::ManagerLimits {
+                max_total: cfg.max_computers,
+                max_per_tenant: cfg.max_computers_per_tenant,
+            },
+        );
+        if let Some(ga) = audit {
+            manager = manager.with_audit(ga.factory());
+        }
+        if let Some(s) = &cfg.stage2 {
+            manager = apply(manager, s)?;
+        }
+        if let Some(w) = &cfg.warm_pool {
+            let class = crate::app::default_spec(cfg).map_err(|e| e.to_string())?;
+            manager = manager
+                .with_pool(
+                    computer_session::PoolConfig::new(std::time::Duration::from_secs(
+                        w.max_idle_secs,
+                    ))
+                    .class(class, w.size),
+                )
+                .map_err(|e| e.to_string())?;
+            tracing::info!(
+                size = w.size,
+                max_idle_secs = w.max_idle_secs,
+                "warm pool enabled"
+            );
+        }
+        Ok(manager)
+    }
+}

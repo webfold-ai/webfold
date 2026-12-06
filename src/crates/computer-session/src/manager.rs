@@ -2,7 +2,7 @@
 //! is indistinguishable from one that does not exist: the tenant boundary is enforced here, at the
 //! resolver, not by the URL.
 
-use crate::admission::{Admission, AdmissionConfig, HostMemProbe};
+use crate::admission::{Admission, AdmissionConfig, HostMemProbe, Reservation};
 use crate::audit_factory::AuditFactory;
 use crate::backend::{ComputerBackend, ComputerSpec, Instance, WorkloadSpec};
 use crate::clock::{Clock, SystemClock};
@@ -276,7 +276,15 @@ impl ComputerManager {
         self.sweep();
         let Some(st) = self.stage2.clone() else {
             let id = ComputerId::random().map_err(|e| ManagerError::Backend(e.to_string()))?;
-            return self.create_admitted(tenant, spec, workload, &self.core.backend, id, true);
+            return self.create_admitted(
+                tenant,
+                spec,
+                workload,
+                &self.core.backend,
+                id,
+                true,
+                None,
+            );
         };
         // 1. admission: every refusal here is before the journal and before the backend.
         let refuse = |reason: RefusedReason, detail: String| {
@@ -346,6 +354,17 @@ impl ComputerManager {
                 .map_err(|e| ManagerError::Backend(e.to_string()))?;
         }
         let id = ComputerId::random().map_err(|e| ManagerError::Backend(e.to_string()))?;
+        // Host admission (memory floor, pressure, state-directory space) is decided before the
+        // journal is touched: a refusal caused by a short disk must not write to that disk. A
+        // create the warm pool can serve is not a cold create and is not charged.
+        let will_claim = pool.is_none() && self.pool_has_ready(spec);
+        let pre = match (&self.admission, will_claim) {
+            (Some(a), false) => Some(
+                a.admit()
+                    .map_err(|r| ManagerError::Overloaded(Box::new(r)))?,
+            ),
+            _ => None,
+        };
         let range = match &st.cfg.idranges {
             Some(r) => match r.alloc(id.as_str()) {
                 Ok(x) => Some(x),
@@ -368,12 +387,19 @@ impl ComputerManager {
             return Err(ManagerError::Journal(e.to_string()));
         }
         // 3. create, then record Running.
-        let made =
-            self.create_admitted(tenant, spec, workload, &backend, id.clone(), pool.is_none());
+        let made = self.create_admitted(
+            tenant,
+            spec,
+            workload,
+            &backend,
+            id.clone(),
+            pool.is_none(),
+            pre,
+        );
         match made {
             Ok(c) => {
-                let pids = c.status().pids;
-                match st.running(id.as_str(), pids) {
+                let (primary, pids) = c.pids();
+                match st.running(id.as_str(), primary, pids) {
                     Ok(()) => Ok(c),
                     Err(e) => {
                         // A Computer the journal does not know is running is not allowed to run.
@@ -390,7 +416,19 @@ impl ComputerManager {
         }
     }
 
+    /// Does the warm pool hold a ready desktop of `spec`'s class right now?
+    fn pool_has_ready(&self, spec: &ComputerSpec) -> bool {
+        let key = class_key(spec);
+        let r = self.lock();
+        !r.pool.stop
+            && r.pool
+                .classes
+                .iter()
+                .any(|c| c.key == key && !c.ready.is_empty())
+    }
+
     /// The pre-stage-2 create path from the limit check on, with `id` chosen by the caller.
+    #[allow(clippy::too_many_arguments)]
     fn create_admitted(
         &self,
         tenant: &TenantId,
@@ -399,6 +437,7 @@ impl ComputerManager {
         backend: &Arc<dyn ComputerBackend>,
         id: ComputerId,
         allow_claim: bool,
+        pre: Option<Reservation>,
     ) -> Result<Computer, ManagerError> {
         {
             let m = self.lock();
@@ -424,12 +463,14 @@ impl ComputerManager {
             }
         }
         // Held until the create finishes, so concurrent creates cannot each see the same free memory.
-        let _reservation = match &self.admission {
-            Some(a) => Some(
+        // (Stage 2 takes it earlier, before the journal is written, and passes it in.)
+        let _reservation = match (pre, &self.admission) {
+            (Some(r), _) => Some(r),
+            (None, Some(a)) => Some(
                 a.admit()
                     .map_err(|r| ManagerError::Overloaded(Box::new(r)))?,
             ),
-            None => None,
+            (None, None) => None,
         };
         self.create_cold(tenant, spec, workload, backend, id)
     }
@@ -1250,9 +1291,9 @@ impl ComputerManager {
                                 hook,
                             ) {
                                 Ok(c) => {
-                                    let pids = c.status().pids;
+                                    let (primary, pids) = c.pids();
                                     self.lock().computers.insert(cid, c);
-                                    let _ = st.adopted(&id, pids);
+                                    let _ = st.adopted(&id, primary, pids);
                                     rep.adopted.push(id.clone());
                                 }
                                 Err(e) => {

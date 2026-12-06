@@ -232,6 +232,10 @@ impl Instance for A11yInstance {
         pids
     }
 
+    fn primary_pid(&self) -> Option<u32> {
+        self.inner.primary_pid()
+    }
+
     fn terminator(&self) -> Terminator {
         let inner = self.inner.terminator();
         let bus = self.bus.terminator();

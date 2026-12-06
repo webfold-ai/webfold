@@ -5,6 +5,7 @@
 //! piece; each row goes through `ComputerManager`, not through the library module alone, so a row
 //! turns red when the wiring is removed.
 
+#[path = "../support/mod.rs"]
 mod support;
 
 use computer_session::journal::{ComputerRecord, Journal, RecordState};
@@ -32,6 +33,7 @@ struct StageBackend {
     journal_state_at_create: Mutex<Vec<String>>,
     journal_dir: Mutex<Option<PathBuf>>,
     pid_base: u32,
+    no_primary: std::sync::atomic::AtomicBool,
 }
 
 impl StageBackend {
@@ -47,6 +49,7 @@ impl StageBackend {
             journal_state_at_create: Mutex::new(vec![]),
             journal_dir: Mutex::new(None),
             pid_base,
+            no_primary: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -59,6 +62,11 @@ impl StageBackend {
                 alive: self.alive.clone(),
             },
             id: id.to_string(),
+            primary: if self.no_primary.load(Ordering::SeqCst) {
+                None
+            } else {
+                pids.first().copied()
+            },
             pids,
             log: self.destroyed.clone(),
         })
@@ -119,6 +127,7 @@ struct StageInstance {
     id: String,
     pids: Vec<u32>,
     log: Arc<Mutex<Vec<String>>>,
+    primary: Option<u32>,
 }
 
 impl Instance for StageInstance {
@@ -146,6 +155,10 @@ impl Instance for StageInstance {
     fn hardening(&self) -> HardeningReport {
         self.inner.hardening()
     }
+    fn primary_pid(&self) -> Option<u32> {
+        self.primary
+    }
+
     fn process_ids(&self) -> Vec<u32> {
         self.pids.clone()
     }
@@ -1336,4 +1349,60 @@ fn without_stage2_nothing_changes() {
     assert!(m.record(c.id()).is_none());
     assert!(m.reap().is_empty());
     assert!(m.startup_report().is_none());
+}
+
+// ---------------------------------------------------------------- review follow-ups
+
+#[test]
+fn a_host_admission_refusal_writes_nothing_to_the_journal() {
+    struct Low;
+    impl HostMemProbe for Low {
+        fn sample(&self) -> HostMem {
+            HostMem {
+                mem_total_mib: 16 * 1024,
+                mem_available_mib: 100,
+                memory_psi_some_avg10: 0.0,
+                state_free_mib: Some(100),
+            }
+        }
+    }
+    let d = tempfile::tempdir().unwrap();
+    let b = StageBackend::new(100);
+    *b.journal_dir.lock().unwrap() = Some(jdir(d.path()));
+    let ranges = Arc::new(IdRanges::new(vec![100_000]));
+    let m = ComputerManager::with_clock(b.clone(), ManagerLimits::default(), clock())
+        .with_stage2(Stage2Config {
+            idranges: Some(ranges.clone()),
+            ..cfg(d.path())
+        })
+        .unwrap()
+        .with_admission(AdmissionConfig::default(), Arc::new(Low));
+    let r = m.create(&tenant("acme"), &ComputerSpec::default(), None);
+    assert!(matches!(r, Err(ManagerError::Overloaded(_))), "{r:?}");
+    // The disk that was short is not written to by the refusal.
+    assert_eq!(record_files(d.path(), ".json"), 0);
+    assert!(events(d.path()).is_empty());
+    assert_eq!(b.created(), 0);
+    assert_eq!(ranges.held(), 0);
+}
+
+#[test]
+fn f_a_backend_that_names_no_primary_process_is_never_closed_by_an_exit_event() {
+    let d = tempfile::tempdir().unwrap();
+    let b = StageBackend::new(7_000);
+    b.no_primary.store(true, Ordering::SeqCst);
+    let m = mgr(&b, &clock(), cfg(d.path()));
+    let c = m
+        .create(&tenant("acme"), &ComputerSpec::default(), None)
+        .unwrap();
+    let pids = c.status().pids;
+    // The first pid is not assumed to be the desktop: with no primary named, an exit is an event.
+    assert!(m.on_process_exit(ExitEvent {
+        tgid: pids[0],
+        status: 9
+    }));
+    assert!(!c.is_closed());
+    assert!(events(d.path())
+        .iter()
+        .any(|e| e["event"] == "process_exit" && e["primary"] == false));
 }
