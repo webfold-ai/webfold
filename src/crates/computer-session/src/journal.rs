@@ -106,6 +106,49 @@ pub struct ComputerRecord {
     /// The parts of its spec needed to re-register it after a restart.
     #[serde(default)]
     pub spec: Option<SpecRecord>,
+    /// Host pids of the session when it was registered, each with its start time where readable:
+    /// what an operator release checks before it lets a record be closed over a live process.
+    #[serde(default)]
+    pub pids: Vec<PidStamp>,
+}
+
+/// A host pid and, where `/proc` gave it, the start time that tells a reused pid from the original.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PidStamp {
+    /// The pid.
+    pub pid: u32,
+    /// Field 22 of `/proc/<pid>/stat` (clock ticks since boot), when it could be read.
+    #[serde(default)]
+    pub start: Option<u64>,
+}
+
+impl PidStamp {
+    /// Stamps `pid` with its current start time.
+    pub fn of(pid: u32) -> Self {
+        Self {
+            pid,
+            start: proc_start_time(pid),
+        }
+    }
+
+    /// Is something with this pid running now, and (when a start time was recorded) the same
+    /// thing? A weak test: it answers `false` for a pid that is gone or reused, and `true` for one
+    /// that cannot be told apart.
+    pub fn alive(&self) -> bool {
+        match (proc_start_time(self.pid), self.start) {
+            (None, _) => false,
+            (Some(now), Some(then)) => now == then,
+            (Some(_), None) => true,
+        }
+    }
+}
+
+/// Start time of `pid` from `/proc/<pid>/stat`, or `None` if it is not running or unreadable.
+pub fn proc_start_time(pid: u32) -> Option<u64> {
+    let s = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // The command name may contain spaces and parentheses: the fields start after the last `)`.
+    let rest = s.rsplit_once(')')?.1;
+    rest.split_whitespace().nth(19)?.parse().ok()
 }
 
 /// The part of a `ComputerSpec` a restart needs to rebuild a Computer around a surviving desktop.
@@ -137,6 +180,7 @@ impl ComputerRecord {
             placement: PlacementRecord::default(),
             idrange: None,
             spec: None,
+            pids: Vec::new(),
         }
     }
 }

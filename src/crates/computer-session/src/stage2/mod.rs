@@ -204,6 +204,8 @@ pub(crate) struct Stage2 {
     policy: Mutex<AdmitPolicy>,
     pub(crate) startup: Mutex<StartupReport>,
     journal_errors: AtomicU64,
+    /// The exclusive journal lock (see `lock_journal`), held while this value lives.
+    lock: Mutex<Option<std::fs::File>>,
 }
 
 impl Stage2 {
@@ -214,6 +216,7 @@ impl Stage2 {
             io::Error::new(io::ErrorKind::InvalidInput, format!("stage2 policy: {e}"))
         })?;
         ensure_private_dir(&cfg.journal_dir)?;
+        let lock = lock_journal(&cfg.journal_dir)?;
         let journal = Journal::open(&cfg.journal_dir)?;
         let base_s = cfg.epoch_base_s.unwrap_or_else(|| {
             let now = SystemTime::now()
@@ -250,6 +253,7 @@ impl Stage2 {
             policy: Mutex::new(policy),
             startup: Mutex::new(startup),
             journal_errors: AtomicU64::new(0),
+            lock: Mutex::new(Some(lock)),
         }))
     }
 
@@ -263,6 +267,11 @@ impl Stage2 {
 
     pub(crate) fn set_policy(&self, p: AdmitPolicy) {
         *locked(&self.policy) = p;
+    }
+
+    /// Gives the journal lock back (crash simulation only: see `ComputerManager::abandon`).
+    pub(crate) fn release_lock(&self) {
+        locked(&self.lock).take();
     }
 
     pub(crate) fn journal_errors(&self) -> u64 {
@@ -348,8 +357,15 @@ impl Stage2 {
     /// `Running`, once the Computer is registered. Remembers its primary pid (see
     /// [`Instance::primary_pid`](crate::Instance::primary_pid)) and the other pids to match exits against.
     pub(crate) fn running(&self, id: &str, primary: Option<u32>, pids: Vec<u32>) -> io::Result<()> {
+        let stamps: Vec<crate::journal::PidStamp> = pids
+            .iter()
+            .map(|p| crate::journal::PidStamp::of(*p))
+            .collect();
         locked(&self.pids).insert(id.to_string(), (primary, pids));
-        self.change(id, "running", |r| r.state = RecordState::Running)
+        self.change(id, "running", |r| {
+            r.state = RecordState::Running;
+            r.pids = stamps;
+        })
     }
 
     /// A create that did not finish: the record closes with the reason and the range is returned.
@@ -376,9 +392,14 @@ impl Stage2 {
 
     /// A session re-registered around a surviving desktop.
     pub(crate) fn adopted(&self, id: &str, primary: Option<u32>, pids: Vec<u32>) -> io::Result<()> {
+        let stamps: Vec<crate::journal::PidStamp> = pids
+            .iter()
+            .map(|p| crate::journal::PidStamp::of(*p))
+            .collect();
         locked(&self.pids).insert(id.to_string(), (primary, pids));
         self.change(id, "adopted", |r| {
-            r.reason = Some("restart: adopted".to_string())
+            r.reason = Some("restart: adopted".to_string());
+            r.pids = stamps;
         })
     }
 
@@ -791,19 +812,76 @@ pub fn list_unsettled(journal_dir: &std::path::Path) -> io::Result<Vec<ComputerR
         .collect())
 }
 
-/// The operator release valve. Marks an `Unverified`, `Down` or `Quarantined` record `Closed`
-/// ("released by operator: <reason>") so it stops counting against `max_unsettled` and its id range
-/// is not held again at the next start. Offline: run it with the gateway stopped; it needs no
-/// backend and **proves nothing**. The operator is asserting that nothing of the session is alive
-/// (and has removed or accepts the loss of whatever it left behind). It refuses a record in any
-/// other state: `Running`, `Starting` and `Closing` are settled by the next start, not released.
-/// One event line is written.
+/// Takes the exclusive, non-blocking lock on `<journal_dir>/.lock` and returns the open file; the lock
+/// is held as long as the file is. The gateway holds it for its whole life, and the release valve
+/// takes it too, so an operator cannot release a record while a gateway (whose in-memory cap count
+/// and next writes would disagree with the disk) holds the journal. A second gateway on the same
+/// directory is refused for the same reason.
+pub(crate) fn lock_journal(dir: &std::path::Path) -> io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let f = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(dir.join(".lock"))?;
+    rustix::fs::flock(&f, rustix::fs::FlockOperation::NonBlockingLockExclusive).map_err(|e| {
+        io::Error::new(
+            io::ErrorKind::WouldBlock,
+            format!(
+                "journal {} is held by a running gateway (or another operator command): {e}; stop it first",
+                dir.display()
+            ),
+        )
+    })?;
+    Ok(f)
+}
+
+/// Who is running this process: uid and login name (from `/etc/passwd` by uid, else `$USER`).
+fn operator() -> (u32, String) {
+    let uid = rustix::process::getuid().as_raw();
+    let from_passwd = std::fs::read_to_string("/etc/passwd").ok().and_then(|t| {
+        t.lines().find_map(|l| {
+            let f: Vec<&str> = l.split(':').collect();
+            (f.len() > 2 && f[2].parse::<u32>().ok() == Some(uid)).then(|| f[0].to_string())
+        })
+    });
+    let login = from_passwd
+        .or_else(|| std::env::var("USER").ok())
+        .or_else(|| std::env::var("LOGNAME").ok())
+        .unwrap_or_else(|| "unknown".to_string());
+    (uid, login)
+}
+
+/// The operator release valve. Marks an `Unverified`, `Down` or `Quarantined` record `Closed` so it
+/// stops counting against `max_unsettled` and its id range is not held again at the next start.
+///
+/// * **Offline and exclusive.** It takes the journal lock, so it refuses (`WouldBlock`, "held by a
+///   running gateway") while a gateway has the journal. It needs no backend and **proves nothing**.
+/// * **A reason is required** (`reason` must not be blank), and the event records who did it: the
+///   operator's uid and login, and whether `force` was used.
+/// * **Live pids are refused.** Each pid recorded with the session is checked (`/proc`, with its
+///   start time, so a reused pid is not mistaken for it); if any still runs the release is refused
+///   unless `force`. A weak check, not a proof: it catches the plain mistake.
+/// * Only `unverified`, `down` and `quarantined` records can be released; `running`, `starting` and
+///   `closing` are settled by the next start.
+///
+/// **A released record is leaked, not reaped:** `Closed` records are never looked at again, so
+/// releasing a session that is actually alive leaks it forever.
 pub fn release_record(
     journal_dir: &std::path::Path,
     id: &str,
     reason: &str,
+    force: bool,
 ) -> io::Result<Released> {
+    if reason.trim().is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "a release needs a non-empty reason: it is the audit line",
+        ));
+    }
     ensure_private_dir(journal_dir)?;
+    let _lock = lock_journal(journal_dir)?;
     let j = Journal::open(journal_dir)?;
     let Some(mut rec) = j.get_computer(id)? else {
         return Err(io::Error::new(
@@ -824,15 +902,34 @@ pub fn release_record(
             ),
         ));
     }
+    let alive: Vec<u32> = rec
+        .pids
+        .iter()
+        .filter(|p| p.alive())
+        .map(|p| p.pid)
+        .collect();
+    if !alive.is_empty() && !force {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "{id}: recorded pid(s) {alive:?} still run; releasing would leak a live session (use --force if you are sure)"
+            ),
+        ));
+    }
+    let (uid, login) = operator();
     rec.state = RecordState::Closed;
-    rec.reason = Some(format!("released by operator: {reason}"));
+    rec.reason = Some(format!(
+        "released by operator {login} (uid {uid}): {}",
+        reason.trim()
+    ));
     j.put_computer(&rec)?;
     let at = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0.0, |d| d.as_secs_f64());
     j.event(
         &json!({"event": "released", "computer": id, "from": from.as_str(),
-        "state": "closed", "reason": rec.reason, "at": at}),
+        "state": "closed", "reason": rec.reason, "operator_uid": uid, "operator_login": login,
+        "forced": force, "live_pids_at_release": alive, "at": at}),
     )?;
     Ok(Released {
         id: id.to_string(),

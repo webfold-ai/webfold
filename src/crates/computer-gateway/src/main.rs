@@ -1,5 +1,5 @@
 //! `computer-gateway`: `computer-gateway [--config FILE.json]` or `--print-default-config`; offline journal
-//! commands: `--config FILE.json --list-unsettled` and `--config FILE.json --release-record ID --reason TEXT`.
+//! commands (gateway stopped): `--config FILE.json --list-unsettled` and `--config FILE.json --release-record ID --reason TEXT [--force]`.
 
 use computer_gateway::audit::GatewayAudit;
 use computer_gateway::config::TamperPolicy;
@@ -26,6 +26,7 @@ async fn run() -> Result<(), String> {
     let mut list_unsettled = false;
     let mut release: Option<String> = None;
     let mut reason: Option<String> = None;
+    let mut force = false;
     while let Some(a) = args.next() {
         match a.as_str() {
             "--list-unsettled" => list_unsettled = true,
@@ -33,6 +34,7 @@ async fn run() -> Result<(), String> {
                 release = Some(args.next().ok_or("--release-record needs a computer id")?);
             }
             "--reason" => reason = Some(args.next().ok_or("--reason needs text")?),
+            "--force" => force = true,
             "--print-default-config" => {
                 println!(
                     "{}",
@@ -56,7 +58,7 @@ async fn run() -> Result<(), String> {
     }
     cfg.validate()?;
     if list_unsettled || release.is_some() {
-        return operator_journal(&cfg, list_unsettled, release, reason);
+        return operator_journal(&cfg, list_unsettled, release, reason, force);
     }
     let backend = computer_gateway::backends::build(&cfg)?;
     let audit = match &cfg.audit {
@@ -139,6 +141,7 @@ fn operator_journal(
     list: bool,
     release: Option<String>,
     reason: Option<String>,
+    force: bool,
 ) -> Result<(), String> {
     let s = cfg
         .stage2
@@ -146,7 +149,7 @@ fn operator_journal(
         .ok_or("this configuration has no stage2 section")?;
     if let Some(id) = release {
         let why = reason.ok_or("--release-record needs --reason TEXT")?;
-        let r = computer_session::release_record(&s.journal_dir, &id, &why)
+        let r = computer_session::release_record(&s.journal_dir, &id, &why, force)
             .map_err(|e| format!("{id}: {e}"))?;
         println!("released {} (was {})", r.id, r.from.as_str());
     }

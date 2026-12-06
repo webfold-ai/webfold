@@ -217,8 +217,22 @@ fn prove_delivery<S: ExitSource>(
     Err("subscribed, but no exit events arrived (the connector needs CAP_NET_ADMIN)".to_string())
 }
 
+#[cfg(test)]
+type ProbeFn = fn() -> Result<u32, String>;
+
+#[cfg(test)]
+thread_local! {
+    /// A stand-in for the probe child, per test thread.
+    static TEST_PROBE: std::cell::Cell<Option<ProbeFn>> = const { std::cell::Cell::new(None) };
+}
+
 /// Starts a short-lived child and waits for it; its pid is what must then be seen to exit.
 fn run_probe_child() -> Result<u32, String> {
+    // Tests stub the probe through the real `open_netlink`, not beside it.
+    #[cfg(test)]
+    if let Some(p) = TEST_PROBE.with(|t| t.get()) {
+        return p();
+    }
     let mut child = std::process::Command::new("true")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -388,19 +402,6 @@ mod tests {
     }
 
     #[test]
-    fn the_connector_is_claimed_only_when_an_exit_was_actually_observed() {
-        // On a host with CAP_NET_ADMIN this opens and the probe child's exit was seen; on one
-        // without, it must say why instead of claiming a subscription that delivers nothing.
-        match open_netlink() {
-            Ok(_) => eprintln!("netlink connector: delivering"),
-            Err(why) => {
-                eprintln!("netlink connector: unavailable: {why}");
-                assert!(!why.is_empty());
-            }
-        }
-    }
-
-    #[test]
     fn a_subscription_that_delivers_nothing_is_refused_not_claimed() {
         // The failure the proof exists for: the kernel took the subscribe and delivers nothing.
         let (_tx, mut silent) = channel_source();
@@ -428,20 +429,66 @@ mod tests {
         .is_err());
     }
 
+    /// Can this process subscribe to the connector at all (ignoring whether anything is delivered)?
+    fn subscribe_works() -> bool {
+        open_netlink_with(|_| Ok(())).is_ok()
+    }
+
+    const NEVER_EXITS: u32 = 4_000_000_000; // not a pid that exists or exits
+
     #[test]
-    fn an_unproven_subscription_is_never_handed_out() {
-        // Where the kernel lets this process subscribe at all, a prover that refuses must make
-        // `open_netlink_with` fail: the proof is on the path, not beside it. (Where the subscribe
-        // itself is refused the row cannot reach the prover; the error then names the socket.)
+    fn the_real_open_netlink_refuses_a_probe_whose_exit_is_never_seen() {
+        // Case A: the kernel lets us subscribe. The REAL `open_netlink` runs its own prover against
+        // a stubbed probe child whose exit can never be observed, and must not hand out the source.
+        // Replacing the prover inside `open_netlink`, or ignoring its answer, turns this red.
+        if !subscribe_works() {
+            eprintln!("NOT EXERCISED: this host refuses the subscribe (case B covers it)");
+            return;
+        }
+        TEST_PROBE.with(|t| t.set(Some(|| Ok(NEVER_EXITS))));
+        let r = open_netlink();
+        TEST_PROBE.with(|t| t.set(None));
+        match r {
+            Ok(_) => panic!("open_netlink handed out a subscription whose delivery was not proven"),
+            Err(e) => assert_eq!(
+                e,
+                "subscribed, but no exit events arrived (the connector needs CAP_NET_ADMIN)"
+            ),
+        }
+        // ...and with the genuine probe child, the same function does hand it out.
+        assert!(open_netlink().is_ok(), "a delivering connector must open");
+    }
+
+    #[test]
+    fn when_the_kernel_refuses_the_subscribe_open_netlink_names_the_socket_step() {
+        // Case B, a different assertion on a different host: the subscribe itself is denied, the
+        // prover is never reached, and the error names the connector step, not the proof.
+        if subscribe_works() {
+            eprintln!("NOT EXERCISED: this host allows the subscribe (case A covers it)");
+            return;
+        }
+        match open_netlink() {
+            Ok(_) => panic!("opened a connector the kernel refused"),
+            Err(e) => {
+                assert!(e.starts_with("netlink connector "), "{e}");
+                assert!(
+                    !e.contains("no exit events arrived"),
+                    "the proof was not reached: {e}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn open_netlink_with_hands_out_nothing_a_refusing_prover_rejected() {
+        // Case A only: a refusing prover must surface as the error, exactly.
+        if !subscribe_works() {
+            eprintln!("NOT EXERCISED: this host refuses the subscribe");
+            return;
+        }
         match open_netlink_with(|_| Err("injected: nothing delivered".to_string())) {
             Ok(_) => panic!("an unproven subscription was handed out"),
-            Err(e) => {
-                assert!(
-                    e == "injected: nothing delivered" || e.contains("netlink connector"),
-                    "{e}"
-                );
-                eprintln!("prover reached: {}", e == "injected: nothing delivered");
-            }
+            Err(e) => assert_eq!(e, "injected: nothing delivered"),
         }
     }
 

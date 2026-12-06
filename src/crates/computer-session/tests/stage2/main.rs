@@ -425,7 +425,7 @@ fn b_a_restart_adopts_a_running_session_instead_of_orphaning_it() {
         .unwrap();
     let id = c.id().clone();
     // Crash: the manager never runs its shutdown path, so the record stays Running.
-    std::mem::forget(m1);
+    m1.abandon();
 
     let b2 = StageBackend::new(900);
     b2.adoptable
@@ -455,7 +455,7 @@ fn b_a_session_nobody_can_adopt_is_unverified_and_is_not_recreated() {
         .unwrap()
         .id()
         .clone();
-    std::mem::forget(m1);
+    m1.abandon();
 
     let b2 = StageBackend::new(900); // nothing survived
     let m2 = mgr(&b2, &clock(), cfg(d.path()));
@@ -672,7 +672,7 @@ fn c_an_adopted_session_is_gated_before_it_serves() {
         .unwrap()
         .id()
         .clone();
-    std::mem::forget(m1);
+    m1.abandon();
 
     let b2 = StageBackend::new(900);
     b2.adoptable
@@ -1158,7 +1158,7 @@ fn g_adoption_holds_the_recorded_range_again() {
         .unwrap();
     let id = a.id().clone();
     let base = m1.record(&id).unwrap().idrange.unwrap().base;
-    std::mem::forget(m1);
+    m1.abandon();
 
     let b2 = StageBackend::new(900);
     b2.adoptable
@@ -1278,7 +1278,7 @@ fn h_adoption_asks_only_the_pool_that_owned_the_session() {
         .unwrap()
         .id()
         .clone();
-    std::mem::forget(m1);
+    m1.abandon();
 
     let (a2, b2) = (StageBackend::new(100), StageBackend::new(900));
     b2.adoptable
@@ -1324,7 +1324,7 @@ fn h_a_session_whose_pool_is_no_longer_configured_is_quarantined_on_restart() {
         .unwrap()
         .id()
         .clone();
-    std::mem::forget(m1);
+    m1.abandon();
     let only_us = PoolRouter::new(vec![(
         PoolRule::new("us-web", &["us"], &["browser"]),
         StageBackend::new(1) as Arc<dyn ComputerBackend>,
@@ -1522,20 +1522,21 @@ fn the_release_valve_unblocks_a_journal_that_walked_into_max_unsettled() {
     // The operator lists, then releases (gateway stopped: offline, no backend).
     let listed = computer_session::list_unsettled(&jdir(d.path())).unwrap();
     assert_eq!(listed.len(), 2);
-    let rel = computer_session::release_record(&jdir(d.path()), &stuck, "checked: gone").unwrap();
+    let rel =
+        computer_session::release_record(&jdir(d.path()), &stuck, "checked: gone", false).unwrap();
     assert_eq!(rel.from, RecordState::Unverified);
     // A record that is not a leftover cannot be released this way.
     let fresh = down_record(d.path(), 3, RecordState::Starting, 600.0);
-    let e = computer_session::release_record(&jdir(d.path()), &fresh, "no").unwrap_err();
+    let e = computer_session::release_record(&jdir(d.path()), &fresh, "no", false).unwrap_err();
     assert!(
         e.to_string()
             .contains("only unverified, down or quarantined"),
         "{e}"
     );
-    assert!(computer_session::release_record(&jdir(d.path()), &cid(99), "x").is_err());
+    assert!(computer_session::release_record(&jdir(d.path()), &cid(99), "x", false).is_err());
     // Nor a Running one: a live session is settled by the next start, not by an operator.
     let live = down_record(d.path(), 4, RecordState::Running, 600.0);
-    let e = computer_session::release_record(&jdir(d.path()), &live, "no").unwrap_err();
+    let e = computer_session::release_record(&jdir(d.path()), &live, "no", false).unwrap_err();
     assert!(
         e.to_string()
             .contains("only unverified, down or quarantined"),
@@ -1543,8 +1544,8 @@ fn the_release_valve_unblocks_a_journal_that_walked_into_max_unsettled() {
     );
     let _ = running;
     // Release the quarantined one too; the cap clears and creates work again.
-    computer_session::release_record(&jdir(d.path()), &cid(2), "checked: gone").unwrap();
-    computer_session::release_record(&jdir(d.path()), &fresh, "x").unwrap_err();
+    computer_session::release_record(&jdir(d.path()), &cid(2), "checked: gone", false).unwrap();
+    computer_session::release_record(&jdir(d.path()), &fresh, "x", false).unwrap_err();
     let mut c2 = c;
     c2.bounds.max_unsettled = 3; // the Starting and Running ones cannot be released; both are quarantined at start
     let m2 = mgr(&b, &clock(), c2);
@@ -1552,7 +1553,7 @@ fn the_release_valve_unblocks_a_journal_that_walked_into_max_unsettled() {
     let ev = events(d.path());
     assert!(ev.iter().any(|e| e["event"] == "released"
         && e["computer"] == stuck.as_str()
-        && e["reason"] == "released by operator: checked: gone"));
+        && e["reason"].as_str().unwrap().ends_with(": checked: gone")));
 }
 
 #[test]
@@ -1581,4 +1582,143 @@ fn a_range_that_nothing_applies_does_not_refuse_a_create_unless_asked_to() {
     assert!(events(d.path())
         .iter()
         .any(|e| e["event"] == "idrange_unapplied" && e["computer"] == x.id().as_str()));
+}
+
+// ---------------------------------------------------- the release valve is gated (enabling condition)
+
+fn with_pids(root: &Path, id: &str, pids: Vec<computer_session::journal::PidStamp>) {
+    let j = Journal::open(jdir(root)).unwrap();
+    let mut r = j.get_computer(id).unwrap().unwrap();
+    r.pids = pids;
+    j.put_computer(&r).unwrap();
+}
+
+#[test]
+fn a_release_is_refused_while_a_gateway_holds_the_journal_and_works_once_it_stops() {
+    let d = tempfile::tempdir().unwrap();
+    let stuck = down_record(d.path(), 1, RecordState::Unverified, 600.0);
+    let b = StageBackend::new(100);
+    let m = mgr(&b, &clock(), cfg(d.path()));
+    // Gateway (manager) holding: refused, by name, and the disk is untouched.
+    let e = computer_session::release_record(&jdir(d.path()), &stuck, "checked: gone", false)
+        .unwrap_err();
+    assert_eq!(e.kind(), std::io::ErrorKind::WouldBlock, "{e}");
+    assert!(e.to_string().contains("held by a running gateway"), "{e}");
+    let on_disk =
+        Journal::open(jdir(d.path())).map(|j| j.get_computer(&stuck).unwrap().unwrap().state);
+    // (opening the journal read-only for the check does not take the lock)
+    assert_eq!(on_disk.unwrap(), RecordState::Unverified);
+    assert_eq!(
+        m.record_state(&ComputerId::parse(&stuck).unwrap()),
+        Some(RecordState::Unverified),
+        "disk and process agree"
+    );
+    // A second gateway on the same directory is refused for the same reason.
+    let second = ComputerManager::with_clock(b.clone(), ManagerLimits::default(), clock())
+        .with_stage2(cfg(d.path()));
+    match second {
+        Err(ManagerError::Journal(m)) => assert!(m.contains("held by a running gateway"), "{m}"),
+        other => panic!("two gateways on one journal: {:?}", other.map(|_| ())),
+    }
+    // Stopped: the release succeeds.
+    drop(m);
+    let r =
+        computer_session::release_record(&jdir(d.path()), &stuck, "checked: gone", false).unwrap();
+    assert_eq!(r.from, RecordState::Unverified);
+}
+
+#[test]
+fn a_release_needs_a_reason_and_records_who_did_it() {
+    let d = tempfile::tempdir().unwrap();
+    let id = down_record(d.path(), 1, RecordState::Quarantined, 600.0);
+    for blank in ["", "   ", "\t\n"] {
+        let e = computer_session::release_record(&jdir(d.path()), &id, blank, false).unwrap_err();
+        assert!(e.to_string().contains("non-empty reason"), "{e}");
+    }
+    assert_eq!(
+        Journal::open(jdir(d.path()))
+            .unwrap()
+            .get_computer(&id)
+            .unwrap()
+            .unwrap()
+            .state,
+        RecordState::Quarantined,
+        "a refused release changes nothing"
+    );
+    computer_session::release_record(&jdir(d.path()), &id, "  checked: gone  ", false).unwrap();
+    let ev = events(d.path());
+    let e = ev.iter().find(|e| e["event"] == "released").unwrap();
+    assert_eq!(e["operator_uid"], rustix::process::getuid().as_raw());
+    let login = e["operator_login"].as_str().unwrap();
+    assert!(!login.is_empty());
+    let reason = e["reason"].as_str().unwrap();
+    assert!(
+        reason.contains(login) && reason.ends_with(": checked: gone"),
+        "{reason}"
+    );
+    assert_eq!(e["forced"], false);
+}
+
+#[test]
+fn a_release_refuses_a_record_whose_recorded_pid_is_still_running_unless_forced() {
+    use computer_session::journal::PidStamp;
+    let d = tempfile::tempdir().unwrap();
+    // A pid that is certainly running: this test process.
+    let live = down_record(d.path(), 1, RecordState::Unverified, 600.0);
+    with_pids(d.path(), &live, vec![PidStamp::of(std::process::id())]);
+    let e = computer_session::release_record(&jdir(d.path()), &live, "x", false).unwrap_err();
+    assert!(e.to_string().contains("still run"), "{e}");
+    assert!(e.to_string().contains("--force"), "{e}");
+    // A pid that has been reused (same number, different start time) is not the session.
+    let reused = down_record(d.path(), 2, RecordState::Unverified, 600.0);
+    let me = PidStamp::of(std::process::id());
+    with_pids(
+        d.path(),
+        &reused,
+        vec![PidStamp {
+            pid: me.pid,
+            start: me.start.map(|s| s + 1),
+        }],
+    );
+    assert!(computer_session::release_record(&jdir(d.path()), &reused, "x", false).is_ok());
+    // A pid that is gone is not an obstacle.
+    let mut child = std::process::Command::new("true").spawn().unwrap();
+    let gone_pid = child.id();
+    let gone_stamp = PidStamp::of(gone_pid);
+    child.wait().unwrap();
+    let gone = down_record(d.path(), 3, RecordState::Unverified, 600.0);
+    with_pids(d.path(), &gone, vec![gone_stamp]);
+    assert!(computer_session::release_record(&jdir(d.path()), &gone, "x", false).is_ok());
+    // Forcing releases the live one and the event says it was forced, and which pids were live.
+    let r = computer_session::release_record(&jdir(d.path()), &live, "operator sure", true);
+    assert!(r.is_ok(), "{r:?}");
+    let ev = events(d.path());
+    let e = ev
+        .iter()
+        .find(|e| e["event"] == "released" && e["computer"] == live.as_str())
+        .unwrap();
+    assert_eq!(e["forced"], true);
+    assert_eq!(
+        e["live_pids_at_release"],
+        serde_json::json!([std::process::id()])
+    );
+}
+
+#[test]
+fn a_registered_session_records_its_pids_so_the_release_can_check_them() {
+    let d = tempfile::tempdir().unwrap();
+    let b = StageBackend::new(5_000);
+    let m = mgr(&b, &clock(), cfg(d.path()));
+    let c = m
+        .create(&tenant("acme"), &ComputerSpec::default(), None)
+        .unwrap();
+    let want = c.status().pids;
+    let got: Vec<u32> = m
+        .record(c.id())
+        .unwrap()
+        .pids
+        .iter()
+        .map(|p| p.pid)
+        .collect();
+    assert_eq!(got, want);
 }
