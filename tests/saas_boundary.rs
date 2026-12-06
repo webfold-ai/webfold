@@ -180,9 +180,11 @@ fn the_engine_knows_nothing_about_billing() {
 fn the_shared_primitives_are_not_duplicated() {
     // 1. The Standard Webhooks wire contract (`webhook-id`, `webhook-timestamp`,
     //    `webhook-signature: v1,<base64 HMAC-SHA256 of "{id}.{ts}.{body}">`) is
-    //    implemented once, in `src/crates/computer-audit`. A second signer is a second
-    //    wire contract, and a customer whose receiver verifies one will fail on the
-    //    other.
+    //    implemented once, in `computer-audit`. That crate moved with the other
+    //    computer-use crates to webfold-saas-api (`crates/computer/computer-audit`,
+    //    Orca item 267), so the engine implements it nowhere. A signer appearing here
+    //    would be a second wire contract, and a customer whose receiver verifies one
+    //    will fail on the other.
     let owners: Vec<String> = files_with_extension(".", "rs")
         .into_iter()
         .filter(|(_, text)| text.contains("webhook-signature"))
@@ -190,17 +192,11 @@ fn the_shared_primitives_are_not_duplicated() {
         .filter(|rel| !is_test_path(rel) && !rel.starts_with("proof/"))
         .collect();
     assert!(
-        !owners.is_empty(),
-        "the Standard Webhooks wire contract is no longer implemented anywhere in the tree; \
-         `src/crates/computer-audit` was supposed to keep it"
+        owners.is_empty(),
+        "{owners:?} implement the Standard Webhooks wire contract inside the engine. The one \
+         implementation lives in webfold-saas-api `crates/computer/computer-audit`; depend on it \
+         instead of copying it."
     );
-    for rel in &owners {
-        assert!(
-            rel.starts_with("src/crates/computer-audit/"),
-            "{rel} implements the Standard Webhooks wire contract a second time. The one \
-             implementation lives in `src/crates/computer-audit`; call it instead of copying it."
-        );
-    }
 
     // 2. The destination policy (what a fetch is allowed to reach) is defined once,
     //    in the engine. A second classifier is a second answer to "is this address

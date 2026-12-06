@@ -21,7 +21,7 @@ Apply it:
   (`--remote-debugging`, `--headless=`, a browser executable name) appears. The only `chrome` or `chromium` hits in `src/`
   are cookie-import keyring labels, a keyword in `lift.rs`, and text. `Command::new` with a literal program in that scope
   names `curl`, `gunzip`, `git`, `python3`, `sleep`, `setsid`, `rustc`, `cargo`, `ldd`, `chroot`, `pgrep` and the OS keyring
-  tools; calls that take a variable program are in the `computer-*` and `atspi-perception` crates (sandboxed sessions, an
+  tools; calls that took a variable program were in the `computer-*` and `atspi-perception` crates (since item 267 in `webfold-saas-api`: sandboxed sessions, an
   Xvfb display, a D-Bus daemon, container and micro-VM runtimes, `nft`) and in the MCP and bench binaries. Those are the
   computer-use gateway and tooling, not the page engine; the claim of this section is about the engine in `src/`.
 - The README states the one browser-adjacent feature: native `--render` connects to a Chromium that the operator runs,

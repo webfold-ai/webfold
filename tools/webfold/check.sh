@@ -29,16 +29,9 @@ cargo clippy --workspace --all-features --all-targets --locked -- -D warnings
 echo "PASS: Zero clippy warnings across workspace, all features compiled."
 
 echo "=== [3/5] Test Suite Gate (cargo test) ==="
-# --all-features is load-bearing here, for the same reason it is in step 2: several test targets are
-# gated on features the default set does not enable. computer-display’s pristine/randr/ready/
-# real_xvfb need x11 (unification enables it under --workspace, which is why they run at all), and
-# computer-gateway’s backends test needs computer-microvm/test-support to build the fake-vmm and
-# guest binaries it drives. Without the features that test reports a bare create_failed instead of
-# naming the missing backend.
-# The display tests spawn Xvfb themselves with a cleared environment and a fixed PATH, so a server
-# outside /usr/bin must be named: WEBFOLD_XVFB=$(command -v Xvfb) bash tools/webfold/check.sh.
-# Link headroom: at CARGO_BUILD_JOBS=4 the linker dies on computer-session/local_display
-# ("ld terminated with signal 7 [Bus error]"); two jobs links.
+# --all-features is load-bearing here, for the same reason it is in step 2: some test targets are
+# gated on features the default set does not enable. (The computer-use crates whose display and
+# backend tests needed it moved to webfold-saas-api, crates/computer/, in Orca item 267.)
 cargo test --workspace --locked --all-features
 cargo test --manifest-path tools/corpus_review/Cargo.toml --locked --offline
 cargo check --locked --no-default-features
