@@ -21,8 +21,8 @@ use computer_display::x11::{write_xauthority, Cookie, DisplayAddr, X11Frames, X1
 use computer_display::{FrameSource, InputSink};
 use computer_session::{
     BackendError, ComputerBackend, ComputerId, ComputerSpec, CreateTimings, HardeningReport,
-    Instance, InstanceFault, LandlockMode, LandlockStatus, ResourceUsage, Stopwatch, Terminator,
-    WorkloadId, WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
+    Instance, InstanceFault, LandlockMode, LandlockStatus, Liveness, ResourceUsage, Stopwatch,
+    Terminator, WorkloadId, WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -274,6 +274,36 @@ impl ComputerBackend for OciBackend {
     ) -> Result<Box<dyn Instance>, BackendError> {
         let i = self.create_with(id, spec, &CreateOptions::default())?;
         Ok(Box::new(i))
+    }
+
+    /// Proof for the stage-2 lease reaper. `Alive` if this backend is running it or the runtime
+    /// still lists its container; `Dead` only when neither holds (the runtime answered and does not
+    /// know it); `Unknown` when the runtime cannot be asked. This backend never *adopts*: its
+    /// startup sweep (`reap_stale`) removes every container it is not running, so a session a
+    /// previous process left is `Down`, and this is what lets the reaper settle it.
+    fn liveness(&self, id: &ComputerId) -> Liveness {
+        let cid = id.as_str();
+        if lock(&self.inner.live).contains(cid) {
+            return Liveness::Alive;
+        }
+        match self.inner.runtime.list() {
+            Ok(l) if l.iter().any(|c| c == cid) => Liveness::Alive,
+            Ok(_) => Liveness::Dead,
+            Err(_) => Liveness::Unknown,
+        }
+    }
+
+    /// Removes the session directory, veth, nft table and cgroup leaf of a Computer
+    /// [`liveness`](Self::liveness) proved dead. Refuses (false) for one this backend is running.
+    fn reap_leftovers(&self, id: &ComputerId) -> bool {
+        let cid = id.as_str();
+        if lock(&self.inner.live).contains(cid) {
+            return false;
+        }
+        let mut rep = ReapReport::default();
+        self.inner
+            .teardown_by_name(cid, &self.inner.base.join(cid), None, &mut rep);
+        rep.failed.is_empty()
     }
 }
 
@@ -1015,6 +1045,10 @@ impl Instance for OciInstance {
             p.push(self.init_pid);
         }
         p
+    }
+
+    fn primary_pid(&self) -> Option<u32> {
+        self.init_alive().then_some(self.init_pid)
     }
 
     fn terminator(&self) -> Terminator {

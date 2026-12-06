@@ -186,6 +186,44 @@ fn d_pool_idle() -> u64 {
     600
 }
 
+/// The stage-2 lifecycle (see `computer_session::stage2`). Absent: the gateway behaves as before,
+/// with no journal and no placement checks.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stage2Section {
+    /// Where the crash-safe journal lives (records and `events.jsonl`). Must be private to the
+    /// gateway user.
+    pub journal_dir: PathBuf,
+    /// Segments this gateway serves; absent: any.
+    #[serde(default)]
+    pub segments: Option<Vec<String>>,
+    /// Image classes this gateway serves; absent: any.
+    #[serde(default)]
+    pub image_classes: Option<Vec<String>>,
+    /// A create must present a dial key (`x-dial-key`).
+    #[serde(default)]
+    pub require_dialkey: bool,
+    /// sha256 (hex) fingerprints of the accepted dial keys; absent: any non-empty key. The keys
+    /// themselves are never configured or stored here.
+    #[serde(default)]
+    pub dialkey_fingerprints: Option<Vec<String>>,
+    /// Check every cold create against `MemAvailable`, memory pressure and journal-disk space.
+    #[serde(default = "d_true")]
+    pub admission: bool,
+    /// Watch process exits through the kernel connector; falls back, stated, to the tick poll.
+    #[serde(default = "d_true")]
+    pub crashwatch: bool,
+    /// The user whose `/etc/subuid` and `/etc/subgid` delegation sessions' id ranges come from
+    /// (usually `root`); absent: no per-session range. **Bookkeeping only**: the range is recorded on
+    /// the session and reclaimed, but the OCI backend still maps its own slot range and no backend
+    /// applies this one, so running out of ranges does not refuse a create.
+    #[serde(default)]
+    pub subid_user: Option<String>,
+    /// `Closed` journal records kept; absent: the library default.
+    #[serde(default)]
+    pub max_closed_records: Option<usize>,
+}
+
 /// The whole configuration.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -194,6 +232,9 @@ pub struct GatewayConfig {
     pub audit: Option<AuditConfig>,
     /// Warm pool of ready desktops (optional).
     pub warm_pool: Option<WarmPoolConfig>,
+    /// The stage-2 lifecycle: placement admission, crash-safe journal with startup adoption, validity
+    /// gate with quarantine, lease reaper, bounded retention, exit watch, subuid ranges (optional).
+    pub stage2: Option<Stage2Section>,
     /// Isolation tier: `process` (default), `container` or `microvm`.
     pub backend: crate::backends::BackendKind,
     /// The `container` backend's settings (required when `backend` is `container`).
@@ -332,6 +373,7 @@ impl Default for GatewayConfig {
             exec: None,
             audit: None,
             warm_pool: None,
+            stage2: None,
             backend: crate::backends::BackendKind::default(),
             container: None,
             microvm: None,
@@ -517,6 +559,14 @@ impl GatewayConfig {
         }
         if let Some(a) = &self.audit {
             a.validate()?;
+        }
+        if let Some(s) = &self.stage2 {
+            if s.journal_dir.as_os_str().is_empty() {
+                return bad("stage2.journal_dir must be set");
+            }
+            if !s.require_dialkey && s.dialkey_fingerprints.is_some() {
+                return bad("stage2: dialkey_fingerprints is set but require_dialkey is false; a create with no key would be admitted and then quarantined. Set require_dialkey or drop the list");
+            }
         }
         if let Some(w) = &self.warm_pool {
             if w.size == 0 || w.size > self.max_computers {

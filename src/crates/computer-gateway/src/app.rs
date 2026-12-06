@@ -241,7 +241,14 @@ pub(crate) fn fetch(state: &AppState, ctx: &Ctx, id: &str) -> Result<Computer, R
         err(StatusCode::NOT_FOUND, "not_found")
     };
     let id = ComputerId::parse(id).map_err(|_| not_found())?;
-    state.mgr.get(&ctx.tenant, &id).map_err(|_| not_found())
+    state.mgr.get(&ctx.tenant, &id).map_err(|e| match e {
+        // Quarantined is not "gone": a client must not read it as a reason to create another.
+        ManagerError::Quarantined(why) => respond(
+            StatusCode::GONE,
+            &json!({ "error": "quarantined", "reason": why }),
+        ),
+        _ => not_found(),
+    })
 }
 
 pub(crate) fn bearer(headers: &HeaderMap) -> Option<&str> {
@@ -447,6 +454,10 @@ struct CreateBody {
     settings: Option<Value>,
     /// Create-time hardening request: `landlock`, `seccomp`, `seccomp_profile`, `cgroup`.
     hardening: Option<Value>,
+    /// The fleet segment to place the Computer in (checked by stage-2 admission).
+    segment: Option<String>,
+    /// The image class to run (checked by stage-2 admission).
+    image_class: Option<String>,
 }
 
 /// The spec a create request starts from; also the warm pool's class. It carries the gateway's own
@@ -539,10 +550,21 @@ async fn create(
             None => return err(StatusCode::BAD_REQUEST, "unknown_workload"),
         },
     };
+    // The dial key is a credential: a header only, never a body field or a log line.
+    let placement = computer_session::Placement {
+        segment: body.segment.clone(),
+        image_class: body.image_class.clone(),
+        dialkey: headers
+            .get("x-dial-key")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string),
+    };
     let mgr = state.mgr.clone();
     let tenant = ctx.tenant.clone();
-    let made =
-        tokio::task::spawn_blocking(move || mgr.create(&tenant, &spec, preset.as_ref())).await;
+    let made = tokio::task::spawn_blocking(move || {
+        mgr.create_placed(&tenant, &spec, preset.as_ref(), &placement)
+    })
+    .await;
     match made {
         Ok(Ok(c)) => {
             state
@@ -552,6 +574,24 @@ async fn create(
             respond(StatusCode::CREATED, &status_json(&c))
         }
         Ok(Err(ManagerError::Limit(_))) => err(StatusCode::TOO_MANY_REQUESTS, "computer_limit"),
+        Ok(Err(ManagerError::Refused(r))) => {
+            use computer_session::RefusedReason as R;
+            tracing::warn!(reason = r.reason.as_str(), detail = %r.detail, "create refused by stage-2 admission");
+            let status = match r.reason {
+                R::Capacity | R::IdRangeExhausted => StatusCode::TOO_MANY_REQUESTS,
+                R::MissingDialKey | R::DialKeyRejected => StatusCode::FORBIDDEN,
+                R::Segment | R::ImageClass | R::NoPoolOwns => StatusCode::UNPROCESSABLE_ENTITY,
+            };
+            // The reason is named; the detail (which lists what this host serves) stays in the log.
+            respond(
+                status,
+                &json!({ "error": "refused", "reason": r.reason.as_str() }),
+            )
+        }
+        Ok(Err(ManagerError::Journal(m))) => {
+            tracing::error!(error = %m, "a Computer was not started: the journal cannot record it");
+            err(StatusCode::SERVICE_UNAVAILABLE, "journal_unavailable")
+        }
         Ok(Err(ManagerError::Overloaded(r))) => {
             tracing::warn!(
                 reason = r.reason.as_str(),

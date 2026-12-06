@@ -512,6 +512,15 @@ pub trait Instance: Send {
     /// Process ids of the desktop and the workloads (for operators and leak checks).
     fn process_ids(&self) -> Vec<u32>;
 
+    /// The one host process whose exit means the Computer is over (the display server, the
+    /// container's init). The stage-2 exit watch closes a session when this process exits and only
+    /// journals the exit of any other pid. `process_ids` makes no promise about its order, so this
+    /// is separate and explicit. `None` (the default): the backend names no such process, and
+    /// `Computer::tick`'s `is_alive` poll is what notices a dead desktop.
+    fn primary_pid(&self) -> Option<u32> {
+        None
+    }
+
     /// A handle that kills every process of this Computer **without** needing access to the
     /// instance, so it works while another thread is blocked inside the instance (for example
     /// writing to a wedged X server while holding the Computer's lock). It only kills; `destroy`
@@ -579,6 +588,43 @@ pub trait ComputerBackend: Send + Sync + 'static {
     ) -> Result<Box<dyn Instance>, BackendError> {
         self.create(id, spec)
     }
+
+    /// Takes over a desktop a previous process of this manager created and that is still running
+    /// (startup adoption). `Ok(Some(_))`: it is alive and now owned by the caller. `Ok(None)`: this
+    /// backend cannot adopt, or nothing by that id survives; the session is then settled as `Unverified`.
+    /// The default is `Ok(None)`: a backend that cannot prove a desktop is the one it created must
+    /// not claim it.
+    fn adopt(
+        &self,
+        _id: &ComputerId,
+        _spec: &ComputerSpec,
+    ) -> Result<Option<Box<dyn Instance>>, BackendError> {
+        Ok(None)
+    }
+
+    /// Can the backend *prove* that nothing of the Computer `id` is alive? The lease reaper removes
+    /// leftovers of an Unverified, Down or Quarantined session only on [`Liveness::Dead`]. The default is
+    /// [`Liveness::Unknown`], which never reaps.
+    fn liveness(&self, _id: &ComputerId) -> Liveness {
+        Liveness::Unknown
+    }
+
+    /// Removes whatever the backend still holds for a Computer that [`ComputerBackend::liveness`]
+    /// proved dead. Idempotent. The default removes nothing and returns false.
+    fn reap_leftovers(&self, _id: &ComputerId) -> bool {
+        false
+    }
+}
+
+/// What a backend can prove about a Computer that is not in the registry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Liveness {
+    /// Proven: no process, namespace or mount of it remains.
+    Dead,
+    /// Something of it is running.
+    Alive,
+    /// The backend cannot tell. Never acted on.
+    Unknown,
 }
 
 #[cfg(test)]

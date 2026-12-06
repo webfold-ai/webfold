@@ -13,7 +13,9 @@
 //! previous process started is alive in this one.
 
 use crate::gates::AttemptLedger;
+use crate::idrange::IdRange;
 use crate::lease::Lease;
+use crate::placement::PlacementRecord;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -35,8 +37,15 @@ pub enum RecordState {
     Closing,
     /// Cleanly closed.
     Closed,
-    /// Gone after a restart: nothing from the previous process is alive. Not suspect.
+    /// Proven gone: something established that nothing of it is alive. Not suspect. Nothing in
+    /// this crate sets it today (the reaper goes straight to `Closed`); it is kept for a backend
+    /// that can prove a death at startup.
     Down,
+    /// A previous process's session whose fate this process cannot establish (the backend cannot
+    /// adopt it and cannot prove it dead). Not suspect, not proven gone: it is *unverified*. It
+    /// holds its id range and counts as unsettled until the reaper proves it dead or an operator
+    /// releases it.
+    Unverified,
     /// Its state is not trusted (an interrupted create or teardown, a failed gate). It is never
     /// retried silently: an operator or an explicit new attempt decides.
     Quarantined,
@@ -56,6 +65,7 @@ impl RecordState {
             RecordState::Closing => "closing",
             RecordState::Closed => "closed",
             RecordState::Down => "down",
+            RecordState::Unverified => "unverified",
             RecordState::Quarantined => "quarantined",
         }
     }
@@ -81,6 +91,34 @@ pub struct ComputerRecord {
     /// Start attempts and the seconds they wasted.
     #[serde(default)]
     pub ledger: AttemptLedger,
+    /// The tenant that owns it (needed to re-register it after a restart).
+    #[serde(default)]
+    pub tenant: Option<String>,
+    /// The pool that created it (see `router`); it stays with that pool.
+    #[serde(default)]
+    pub pool: Option<String>,
+    /// What it was admitted as; the validity gate re-checks this against the live policy.
+    #[serde(default)]
+    pub placement: PlacementRecord,
+    /// The subuid/subgid range it holds until it is reaped.
+    #[serde(default)]
+    pub idrange: Option<IdRange>,
+    /// The parts of its spec needed to re-register it after a restart.
+    #[serde(default)]
+    pub spec: Option<SpecRecord>,
+}
+
+/// The part of a `ComputerSpec` a restart needs to rebuild a Computer around a surviving desktop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpecRecord {
+    /// Screen width.
+    pub width: u16,
+    /// Screen height.
+    pub height: u16,
+    /// Maximum lifetime, seconds.
+    pub max_lifetime_s: u64,
+    /// Idle timeout, seconds.
+    pub idle_timeout_s: u64,
 }
 
 impl ComputerRecord {
@@ -94,8 +132,31 @@ impl ComputerRecord {
             last_used: now,
             lease,
             ledger: AttemptLedger::default(),
+            tenant: None,
+            pool: None,
+            placement: PlacementRecord::default(),
+            idrange: None,
+            spec: None,
         }
     }
+}
+
+/// A record file that could not be read as a record.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Torn {
+    /// The id (file stem).
+    pub id: String,
+    /// What the parser said.
+    pub error: String,
+}
+
+/// Every record that parsed, and every file that did not.
+#[derive(Clone, Debug, Default)]
+pub struct Scan {
+    /// Records, sorted by id.
+    pub records: Vec<ComputerRecord>,
+    /// Unreadable record files, sorted by id.
+    pub torn: Vec<Torn>,
 }
 
 /// The journal: records plus an event log under one directory.
@@ -121,7 +182,15 @@ impl Journal {
     /// never completed; the previous record is authoritative, so it is removed.
     pub fn open(dir: impl AsRef<Path>) -> io::Result<Journal> {
         let dir = dir.as_ref().to_path_buf();
-        fs::create_dir_all(dir.join(COMPUTERS))?;
+        // The journal directory is created private (0700) so that anything that creates it, the
+        // manager or an operator tool, gets the mode `stage2` then insists on.
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(dir.join(COMPUTERS))?;
+        }
         for e in fs::read_dir(dir.join(COMPUTERS))? {
             let p = e?.path();
             if is_ext(&p, "tmp") {
@@ -231,6 +300,76 @@ impl Journal {
         f.sync_data()
     }
 
+    /// Reads every Computer record, tolerating bad ones: a file that is not a valid record is
+    /// reported in [`Scan::torn`] instead of failing the whole scan. (Records are replaced
+    /// atomically, so a torn one means outside damage: a disk fault, a hand edit, a copy.)
+    pub fn scan(&self) -> io::Result<Scan> {
+        let mut out = Scan::default();
+        for e in fs::read_dir(self.dir.join(COMPUTERS))? {
+            let p = e?.path();
+            if !is_ext(&p, "json") {
+                continue;
+            }
+            let Some(id) = p.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
+                continue;
+            };
+            match fs::read(&p).map(|b| serde_json::from_slice::<ComputerRecord>(&b)) {
+                Ok(Ok(r)) => out.records.push(r),
+                Ok(Err(e)) => out.torn.push(Torn {
+                    id,
+                    error: e.to_string(),
+                }),
+                Err(e) => out.torn.push(Torn {
+                    id,
+                    error: e.to_string(),
+                }),
+            }
+        }
+        out.records.sort_by(|a, b| a.id.cmp(&b.id));
+        out.torn.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(out)
+    }
+
+    /// Moves a torn record aside to `<id>.json.torn` (kept as evidence, ignored by every scan).
+    pub fn set_aside(&self, id: &str) -> io::Result<()> {
+        let p = self.path(COMPUTERS, id)?;
+        let parent = p
+            .parent()
+            .ok_or_else(|| io::Error::other("record path has no parent"))?;
+        fs::rename(&p, p.with_extension("json.torn"))?;
+        fsync_dir(parent)
+    }
+
+    /// Bytes in the live `events.jsonl`.
+    pub fn events_len(&self) -> io::Result<u64> {
+        Ok(locked(&self.events).metadata()?.len())
+    }
+
+    /// Rotates the event log if it is over `max_bytes`: `events.jsonl` becomes `events.jsonl.1`,
+    /// `.1` becomes `.2`, and so on; segments beyond `keep` are deleted, oldest first. Returns
+    /// whether it rotated. The log is therefore bounded by about `(keep + 1) * max_bytes`.
+    pub fn rotate_events(&self, max_bytes: u64, keep: usize) -> io::Result<bool> {
+        let mut f = locked(&self.events);
+        if f.metadata()?.len() <= max_bytes {
+            return Ok(false);
+        }
+        f.sync_all()?;
+        let seg = |n: usize| self.dir.join(format!("events.jsonl.{n}"));
+        let _ = fs::remove_file(seg(keep.max(1)));
+        for n in (1..keep.max(1)).rev() {
+            if seg(n).exists() {
+                fs::rename(seg(n), seg(n + 1))?;
+            }
+        }
+        fs::rename(self.dir.join("events.jsonl"), seg(1))?;
+        *f = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.dir.join("events.jsonl"))?;
+        fsync_dir(&self.dir)?;
+        Ok(true)
+    }
+
     /// Stores a Computer's record.
     pub fn put_computer(&self, rec: &ComputerRecord) -> io::Result<()> {
         self.put(COMPUTERS, &rec.id, rec)
@@ -264,10 +403,10 @@ pub struct Reconciled {
 
 /// Startup reconciliation. Nothing a previous process started is alive in this one, so:
 ///
-/// * `Running` becomes `Down` (it was fine, it is just gone);
+/// * `Running` becomes `Unverified` (nothing here can prove it is gone);
 /// * an interrupted transient (`Starting`, `Closing`) becomes `Quarantined`: the backend may hold
 ///   half a desktop and its state is not trusted;
-/// * `Closed`, `Down` and `Quarantined` are left alone.
+/// * `Closed`, `Down`, `Unverified` and `Quarantined` are left alone.
 ///
 /// Each change is rewritten atomically and logged to `events.jsonl`. (Leftover `.tmp` files were
 /// already dropped by [`Journal::open`].)
@@ -275,7 +414,7 @@ pub fn reconcile(j: &Journal) -> io::Result<Vec<Reconciled>> {
     let mut out = vec![];
     for mut rec in j.computers()? {
         let to = match rec.state {
-            RecordState::Running => RecordState::Down,
+            RecordState::Running => RecordState::Unverified,
             s if s.is_transient() => RecordState::Quarantined,
             _ => continue,
         };
@@ -421,7 +560,7 @@ mod tests {
                 Reconciled {
                     id: "run".into(),
                     from: RecordState::Running,
-                    to: RecordState::Down
+                    to: RecordState::Unverified
                 },
                 Reconciled {
                     id: "start".into(),
@@ -431,7 +570,7 @@ mod tests {
             ]
         );
         let state = |id: &str| j.get_computer(id).unwrap().unwrap().state;
-        assert_eq!(state("run"), RecordState::Down);
+        assert_eq!(state("run"), RecordState::Unverified);
         assert_eq!(state("start"), RecordState::Quarantined);
         assert_eq!(state("close"), RecordState::Quarantined);
         assert_eq!(state("done"), RecordState::Closed);

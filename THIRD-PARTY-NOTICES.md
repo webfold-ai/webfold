@@ -40,12 +40,16 @@ TWN Systems; the licence text is `src/crates/LICENSE-MIT`. The rest of webfold i
 
 ## drumsd, host-resilience primitives in `computer-session` (Apache-2.0)
 
-These five files are an explicit Apache-2.0 exception inside the otherwise MIT-licensed `src/crates/` tree.
+These six files are an explicit Apache-2.0 exception inside the otherwise MIT-licensed `src/crates/` tree.
 
-`src/crates/computer-session/src/{admission,journal,gates,lease,retention}.rs` are adapted from
+`src/crates/computer-session/src/{admission,journal,gates,lease,retention,idrange}.rs` are adapted from
 drumsd (https://github.com/Drums-Labs/drumsd, commit `e7d5078e2409d91b9c6f6eebe97dc26efb1f4e6d`),
-specifically `crates/drumsd-core/src/{admission,journal,gates,lease}.rs` and the pure retention logic of
-`crates/drumsd-linux/src/forget.rs`, under the Apache License, Version 2.0 (`LICENSE`).
+specifically `crates/drumsd-core/src/{admission,journal,gates,lease}.rs`, the pure retention logic of
+`crates/drumsd-linux/src/forget.rs` and the subuid/subgid pool parse and lowest-free-base pick of
+`crates/drumsd-linux/src/idrange.rs`, under the Apache License, Version 2.0 (`LICENSE`).
 Copyright 2026 Drums Labs, Inc. The code is reworked, not copied verbatim: renamed for Computers,
 made `unsafe`-free (`statvfs` through `rustix`), and extended (quarantine decision, attempt ledger,
-persisted leases). No other part of drumsd is used.
+persisted leases, an owner-keyed id-range allocator). `crashwatch.rs` and `router.rs` take a design
+from drumsd's `crashwatch.rs` and `drums-pool` (process-exit events from the kernel connector; routing to
+the owning pool) and no code. No other part of drumsd is used: drums-criu (GPL-2.0) and
+`sysinfo.bpf.c` (GPL-2.0-only OR MIT) are neither used nor vendored.
