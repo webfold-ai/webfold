@@ -434,6 +434,45 @@ mod tests {
         open_netlink_with(|_| Ok(())).is_ok()
     }
 
+    /// Decides whether a case that needs a host where the subscribe is `wants` ("works" or
+    /// "refused") runs here.
+    ///
+    /// `EXPECT_NETLINK=works|refused` declares the host class. When it is set, a host that
+    /// contradicts it **fails the run** (so a refused-subscribe host cannot quietly turn the
+    /// delivery-proof rows into skips on a run that declared it allows the subscribe), and a case
+    /// for the other class is reported as not applicable. When it is unset the host is
+    /// undeclared: a case it cannot run prints NOT EXERCISED, and that is NOT a pass of the proof.
+    fn run_case(wants: &str, name: &str) -> bool {
+        let actual = if subscribe_works() {
+            "works"
+        } else {
+            "refused"
+        };
+        match std::env::var("EXPECT_NETLINK").ok().as_deref() {
+            Some(d @ ("works" | "refused")) => {
+                assert_eq!(
+                    d, actual,
+                    "EXPECT_NETLINK={d} but this host's subscribe is {actual}: {name} would be NOT EXERCISED"
+                );
+                if d == wants {
+                    true
+                } else {
+                    eprintln!("{name}: not applicable on a declared-{d} host");
+                    false
+                }
+            }
+            Some(other) => panic!("EXPECT_NETLINK must be works or refused, got {other:?}"),
+            None => {
+                if actual == wants {
+                    true
+                } else {
+                    eprintln!("NOT EXERCISED: {name} needs a host where the subscribe {wants}; this one is {actual} and EXPECT_NETLINK is unset");
+                    false
+                }
+            }
+        }
+    }
+
     const NEVER_EXITS: u32 = 4_000_000_000; // not a pid that exists or exits
 
     #[test]
@@ -441,8 +480,10 @@ mod tests {
         // Case A: the kernel lets us subscribe. The REAL `open_netlink` runs its own prover against
         // a stubbed probe child whose exit can never be observed, and must not hand out the source.
         // Replacing the prover inside `open_netlink`, or ignoring its answer, turns this red.
-        if !subscribe_works() {
-            eprintln!("NOT EXERCISED: this host refuses the subscribe (case B covers it)");
+        if !run_case(
+            "works",
+            "the_real_open_netlink_refuses_a_probe_whose_exit_is_never_seen",
+        ) {
             return;
         }
         TEST_PROBE.with(|t| t.set(Some(|| Ok(NEVER_EXITS))));
@@ -463,8 +504,10 @@ mod tests {
     fn when_the_kernel_refuses_the_subscribe_open_netlink_names_the_socket_step() {
         // Case B, a different assertion on a different host: the subscribe itself is denied, the
         // prover is never reached, and the error names the connector step, not the proof.
-        if subscribe_works() {
-            eprintln!("NOT EXERCISED: this host allows the subscribe (case A covers it)");
+        if !run_case(
+            "refused",
+            "when_the_kernel_refuses_the_subscribe_open_netlink_names_the_socket_step",
+        ) {
             return;
         }
         match open_netlink() {
@@ -482,8 +525,10 @@ mod tests {
     #[test]
     fn open_netlink_with_hands_out_nothing_a_refusing_prover_rejected() {
         // Case A only: a refusing prover must surface as the error, exactly.
-        if !subscribe_works() {
-            eprintln!("NOT EXERCISED: this host refuses the subscribe");
+        if !run_case(
+            "works",
+            "open_netlink_with_hands_out_nothing_a_refusing_prover_rejected",
+        ) {
             return;
         }
         match open_netlink_with(|_| Err("injected: nothing delivered".to_string())) {

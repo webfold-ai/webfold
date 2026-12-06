@@ -34,6 +34,9 @@ struct StageBackend {
     journal_dir: Mutex<Option<PathBuf>>,
     pid_base: u32,
     no_primary: std::sync::atomic::AtomicBool,
+    liveness_calls: AtomicUsize,
+    #[allow(clippy::type_complexity)]
+    adopt_hook: Mutex<Option<Arc<dyn Fn(&ComputerId) + Send + Sync>>>,
 }
 
 impl StageBackend {
@@ -50,6 +53,8 @@ impl StageBackend {
             journal_dir: Mutex::new(None),
             pid_base,
             no_primary: std::sync::atomic::AtomicBool::new(false),
+            liveness_calls: AtomicUsize::new(0),
+            adopt_hook: Mutex::new(None),
         })
     }
 
@@ -105,10 +110,15 @@ impl ComputerBackend for StageBackend {
         _spec: &ComputerSpec,
     ) -> Result<Option<Box<dyn Instance>>, BackendError> {
         self.adopt_calls.fetch_add(1, Ordering::SeqCst);
+        let hook = self.adopt_hook.lock().unwrap().clone();
+        if let Some(h) = hook {
+            h(id);
+        }
         let pids = self.adoptable.lock().unwrap().get(id.as_str()).cloned();
         Ok(pids.map(|p| self.instance(id.as_str(), p)))
     }
     fn liveness(&self, id: &ComputerId) -> Liveness {
+        self.liveness_calls.fetch_add(1, Ordering::SeqCst);
         self.liveness
             .lock()
             .unwrap()
@@ -1721,4 +1731,150 @@ fn a_registered_session_records_its_pids_so_the_release_can_check_them() {
         .map(|p| p.pid)
         .collect();
     assert_eq!(got, want);
+}
+
+// ------------------------------------------- adoption vs release, lock mode, and the leaked state
+
+#[test]
+fn a_backend_whose_adopt_calls_release_record_is_refused_and_startup_completes_without_deadlock() {
+    // Measured, not read from the code: the release valve is called from inside adoption, while
+    // the manager is still opening the journal it already holds. It must refuse (non-blocking
+    // lock attempt), not wait. A watchdog turns a deadlock into a named failure.
+    let d = tempfile::tempdir().unwrap();
+    let b1 = StageBackend::new(100);
+    let m1 = mgr(&b1, &clock(), cfg(d.path()));
+    let id = m1
+        .create(&tenant("acme"), &ComputerSpec::default(), None)
+        .unwrap()
+        .id()
+        .clone();
+    m1.abandon();
+    let stuck = down_record(d.path(), 7, RecordState::Unverified, 600.0);
+
+    let b2 = StageBackend::new(900);
+    b2.adoptable
+        .lock()
+        .unwrap()
+        .insert(id.as_str().to_string(), vec![4242]);
+    let seen: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(vec![]));
+    {
+        let (jd, st, seen) = (jdir(d.path()), stuck.clone(), seen.clone());
+        *b2.adopt_hook.lock().unwrap() = Some(Arc::new(move |_| {
+            let r = computer_session::release_record(&jd, &st, "from inside adopt", true);
+            seen.lock().unwrap().push(match r {
+                Ok(_) => "released".to_string(),
+                Err(e) => format!("{:?}: {e}", e.kind()),
+            });
+        }));
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (b, root) = (b2.clone(), d.path().to_path_buf());
+    std::thread::spawn(move || {
+        let m = mgr(&b, &clock(), cfg(&root));
+        tx.send(m.startup_report().unwrap()).unwrap();
+    });
+    let rep = rx
+        .recv_timeout(Duration::from_secs(20))
+        .expect("DEADLOCK: startup did not finish while adopt() called release_record");
+    assert_eq!(
+        rep.adopted,
+        vec![id.as_str().to_string()],
+        "adoption still happened"
+    );
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert!(
+        seen[0].starts_with("WouldBlock") && seen[0].contains("held by a running gateway"),
+        "it refuses, by name: {}",
+        seen[0]
+    );
+    assert_eq!(
+        Journal::open(jdir(d.path()))
+            .unwrap()
+            .get_computer(&stuck)
+            .unwrap()
+            .unwrap()
+            .state,
+        RecordState::Unverified,
+        "nothing was released under the starting gateway"
+    );
+}
+
+#[test]
+fn the_journal_lock_file_is_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let b = StageBackend::new(100);
+    let _m = mgr(&b, &clock(), cfg(d.path()));
+    let mode = std::fs::metadata(jdir(d.path()).join(".lock"))
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o600, "the lock file is {mode:o}");
+}
+
+#[test]
+fn a_forced_release_leaves_a_closed_record_that_nothing_adopts_reaps_or_reopens_and_the_process_runs(
+) {
+    use computer_session::journal::PidStamp;
+    let d = tempfile::tempdir().unwrap();
+    let mut child = std::process::Command::new("sleep")
+        .arg("60")
+        .spawn()
+        .unwrap();
+    let stamp = PidStamp::of(child.id());
+    let id = down_record(d.path(), 1, RecordState::Unverified, 600.0);
+    with_pids(d.path(), &id, vec![stamp]);
+    // Refused without --force, released with it (the process is live).
+    assert!(computer_session::release_record(&jdir(d.path()), &id, "x", false).is_err());
+    computer_session::release_record(&jdir(d.path()), &id, "operator sure", true).unwrap();
+    let cid_ = ComputerId::parse(&id).unwrap();
+
+    // A new gateway: even a backend that could adopt it and prove it dead must never be asked.
+    let cpid = child.id();
+    let start = |ck: &Arc<ManualClock>| {
+        let b = StageBackend::new(100);
+        b.adoptable.lock().unwrap().insert(id.clone(), vec![cpid]);
+        b.liveness
+            .lock()
+            .unwrap()
+            .insert(id.clone(), Liveness::Dead);
+        let m = mgr(&b, ck, cfg(d.path()));
+        (b, m)
+    };
+    let ck = clock();
+    let (b, m) = start(&ck);
+    assert_eq!(m.record_state(&cid_), Some(RecordState::Closed));
+    assert!(m.startup_report().unwrap().adopted.is_empty());
+    assert_eq!(
+        b.adopt_calls.load(Ordering::SeqCst),
+        0,
+        "adopt is never called for it"
+    );
+    ck.advance(2 * 3600 * 1000); // far past its lease
+    assert!(
+        m.reap().is_empty(),
+        "the reaper does not look at a Closed record"
+    );
+    m.tick();
+    assert_eq!(b.liveness_calls.load(Ordering::SeqCst), 0);
+    assert!(
+        b.reaped.lock().unwrap().is_empty(),
+        "reap_leftovers never touches it"
+    );
+    // Restarts leave it Closed.
+    m.abandon();
+    let (b2, m2) = start(&ck);
+    assert_eq!(m2.record_state(&cid_), Some(RecordState::Closed));
+    assert_eq!(b2.adopt_calls.load(Ordering::SeqCst), 0);
+    assert!(m2.reap().is_empty());
+    assert_eq!(b2.liveness_calls.load(Ordering::SeqCst), 0);
+    // ...and the process it was recorded for is still running: this is the leak, stated.
+    assert!(
+        stamp.alive(),
+        "the released session's process still runs, unwatched"
+    );
+    child.kill().unwrap();
+    child.wait().unwrap();
 }

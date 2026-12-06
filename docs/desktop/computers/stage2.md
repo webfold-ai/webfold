@@ -85,6 +85,14 @@ start, not released.
   and a pid in another namespace is not seen), so it catches the plain mistake and nothing more.
 * **A released record is leaked, not reaped.** `Closed` records are never looked at again, so releasing a session
   that is actually alive leaks it forever: nothing will ever find or stop it.
+  After a release, measured by a row: a new gateway reports the record `Closed`, never calls `adopt` for it,
+  the reaper never calls `liveness` or `reap_leftovers` for it (even long after its lease), restarts leave it
+  `Closed`, and the process it was recorded for keeps running.
+* **Called from inside adoption, it refuses; it does not wait.** The lock is taken in `Stage2::open` before the
+  journal is read and before any adoption, and `release_record` makes a non-blocking attempt, so a backend whose
+  `adopt()` calls it gets "held by a running gateway" and startup completes (a row with a watchdog measures
+  this; a blocking lock turns that row into a named deadlock failure).
+* The lock file `<journal_dir>/.lock` is mode `0600` (a row checks it).
 
 ## What exits are watched
 
@@ -94,6 +102,14 @@ the kernel accepts and then silently drops is refused, and `open_netlink` hands 
 If it is not available the mode is `tick_poll`, with the reason in the log and the journal, and
 `Computer::tick` polls `is_alive`. Backends that name no primary pid (micro-VM, Android) are covered by the tick
 poll only.
+
+**The netlink proof, and where it is verified.** The proof that a subscription delivers is exercised by calling
+the real `open_netlink()` against a stubbed probe child. That is only possible where the kernel allows the
+subscribe, so: **the residual is closed on a host that allows the subscribe, and unverified elsewhere.** On a host
+where the kernel refuses the subscribe, replacing the prover with `|_| Ok(())` still passes every row (measured);
+only the refused-subscribe error path is checked there. Cargo reports a skipped case as `ok`, so the host class is
+declared: run the rows with `EXPECT_NETLINK=works` (or `refused`). A declaration the host contradicts fails the
+run, and an undeclared run prints `NOT EXERCISED` for what it could not check, which is not a pass of the proof.
 
 ## Subuid/subgid ranges: bookkeeping only
 
