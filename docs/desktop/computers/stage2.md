@@ -113,8 +113,9 @@ subscribe. The rows therefore classify the host, and no run leaves that to chanc
   fails the run.
 * **Unset, the detected class is used and reported as detected: the delivery-proof rows run on a host that allows
   the subscribe, and nothing depends on remembering a variable.** A host that accepts the subscribe but never
-  delivers cannot be classified, and an undeclared run on it **fails** with a message saying to declare
-  `EXPECT_NETLINK=works` or `refused`.
+  delivers cannot be classified. **Every run on such a host fails, declared or not**: an undeclared run fails with
+  a message saying to declare `EXPECT_NETLINK=works` or `refused`, and a run declared `works` or `refused` fails on
+  "the host class could not be detected" (a declaration cannot paper over a host whose class cannot be established).
 * Every case writes `NETLINK host class: <class> (detected|declared); <case>: EXERCISED` or `NOT EXERCISED` to the
   **real stdout**, so it shows in a plain `cargo test` run (a row checks that it does; `println!` and `eprintln!`
   are hidden by the harness for a passing test).
@@ -123,6 +124,10 @@ So: **the delivery proof is verified, on every run, on a host that allows the su
 refuses the subscribe it cannot run at all**: replacing the prover with `|_| Ok(())` still passes every row there,
 and each skipped row says `NOT EXERCISED ... the delivery proof is unverified on this host` on stdout. That is a
 property of the host, stated, not a silent skip.
+
+**The boundary, in one sentence: on a refusing host the delivery proof cannot run at all, the rows say
+`NOT EXERCISED` on stdout, and the residual is unverified there. Read "closed" as closed on hosts that allow the
+subscribe, not closed everywhere.**
 
 ## Subuid/subgid ranges: bookkeeping only
 
