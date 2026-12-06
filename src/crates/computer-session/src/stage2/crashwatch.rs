@@ -434,43 +434,198 @@ mod tests {
         open_netlink_with(|_| Ok(())).is_ok()
     }
 
-    /// Decides whether a case that needs a host where the subscribe is `wants` ("works" or
-    /// "refused") runs here.
-    ///
-    /// `EXPECT_NETLINK=works|refused` declares the host class. When it is set, a host that
-    /// contradicts it **fails the run** (so a refused-subscribe host cannot quietly turn the
-    /// delivery-proof rows into skips on a run that declared it allows the subscribe), and a case
-    /// for the other class is reported as not applicable. When it is unset the host is
-    /// undeclared: a case it cannot run prints NOT EXERCISED, and that is NOT a pass of the proof.
-    fn run_case(wants: &str, name: &str) -> bool {
-        let actual = if subscribe_works() {
-            "works"
-        } else {
-            "refused"
-        };
-        match std::env::var("EXPECT_NETLINK").ok().as_deref() {
-            Some(d @ ("works" | "refused")) => {
-                assert_eq!(
-                    d, actual,
-                    "EXPECT_NETLINK={d} but this host's subscribe is {actual}: {name} would be NOT EXERCISED"
-                );
-                if d == wants {
-                    true
-                } else {
-                    eprintln!("{name}: not applicable on a declared-{d} host");
-                    false
-                }
-            }
-            Some(other) => panic!("EXPECT_NETLINK must be works or refused, got {other:?}"),
-            None => {
-                if actual == wants {
-                    true
-                } else {
-                    eprintln!("NOT EXERCISED: {name} needs a host where the subscribe {wants}; this one is {actual} and EXPECT_NETLINK is unset");
-                    false
-                }
+    /// What this host does with the connector.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum HostClass {
+        /// The kernel lets this process subscribe and delivers a child's exit.
+        Works,
+        /// The kernel refuses the subscribe.
+        Refused,
+    }
+
+    impl HostClass {
+        fn as_str(self) -> &'static str {
+            match self {
+                HostClass::Works => "works",
+                HostClass::Refused => "refused",
             }
         }
+    }
+
+    /// Detects the class by what the REAL `open_netlink` does, not by a stand-in. A host where the
+    /// subscribe is accepted but the child's exit is never seen is neither class (the kernel drops
+    /// the subscription silently): it is reported as undetectable instead of being guessed.
+    fn detect() -> Result<HostClass, String> {
+        if !subscribe_works() {
+            return Ok(HostClass::Refused);
+        }
+        match open_netlink() {
+            Ok(_) => Ok(HostClass::Works),
+            Err(e) => Err(format!(
+                "the subscribe is accepted but delivery is not observed ({e})"
+            )),
+        }
+    }
+
+    /// Resolves the host class for a run from what was declared (`EXPECT_NETLINK`) and what was
+    /// detected. Pure, so every outcome has a row.
+    ///
+    /// * declared `works`/`refused`: it must equal the detection, else an error (a wrong
+    ///   declaration fails the run);
+    /// * declared anything else: an error;
+    /// * undeclared: the detected class, reported as detected;
+    /// * undeclared and undetectable: an error that says how to declare it. There is no path on
+    ///   which a delivery proof silently does not run.
+    fn resolve_class(
+        declared: Option<&str>,
+        detected: Result<HostClass, String>,
+    ) -> Result<(HostClass, &'static str), String> {
+        match (declared, detected) {
+            (Some(d @ ("works" | "refused")), Ok(c)) => {
+                if d == c.as_str() {
+                    Ok((c, "declared"))
+                } else {
+                    Err(format!(
+                        "EXPECT_NETLINK={d} but this host was detected as {}",
+                        c.as_str()
+                    ))
+                }
+            }
+            (Some(d @ ("works" | "refused")), Err(why)) => Err(format!(
+                "EXPECT_NETLINK={d} but the host class could not be detected: {why}"
+            )),
+            (Some(other), _) => Err(format!(
+                "EXPECT_NETLINK must be works or refused, got {other:?}"
+            )),
+            (None, Ok(c)) => Ok((c, "detected")),
+            (None, Err(why)) => Err(format!(
+                "the host class is undeclared and cannot be detected ({why}); declare it with EXPECT_NETLINK=works or EXPECT_NETLINK=refused"
+            )),
+        }
+    }
+
+    /// Writes a line to the real stdout. `println!` and `eprintln!` are captured by the test
+    /// harness and hidden for a passing test; a line cargo hides is not a signal.
+    fn signal(line: &str) {
+        use std::io::Write;
+        let mut o = std::io::stdout().lock();
+        let _ = writeln!(o, "{line}");
+        let _ = o.flush();
+    }
+
+    /// Decides whether a case that needs a host of class `wants` runs here, and says so on stdout
+    /// either way. Fails the run on a contradicted declaration or an undetectable undeclared host.
+    fn run_case(wants: HostClass, name: &str) -> bool {
+        let declared = std::env::var("EXPECT_NETLINK").ok();
+        let (class, how) = match resolve_class(declared.as_deref(), detect()) {
+            Ok(x) => x,
+            Err(e) => panic!("{name}: {e}"),
+        };
+        if class == wants {
+            signal(&format!(
+                "NETLINK host class: {} ({how}); {name}: EXERCISED",
+                class.as_str()
+            ));
+            true
+        } else {
+            signal(&format!(
+                "NETLINK host class: {} ({how}); {name}: NOT EXERCISED (needs a host where the subscribe {}); the delivery proof is unverified on this host",
+                class.as_str(),
+                wants.as_str()
+            ));
+            false
+        }
+    }
+
+    #[test]
+    fn the_host_class_is_resolved_not_assumed() {
+        use HostClass::*;
+        // Declared right passes, with the declaration as the reason.
+        assert_eq!(
+            resolve_class(Some("works"), Ok(Works)),
+            Ok((Works, "declared"))
+        );
+        assert_eq!(
+            resolve_class(Some("refused"), Ok(Refused)),
+            Ok((Refused, "declared"))
+        );
+        // Declared wrong fails, both ways.
+        assert!(resolve_class(Some("works"), Ok(Refused))
+            .unwrap_err()
+            .contains("detected as refused"));
+        assert!(resolve_class(Some("refused"), Ok(Works))
+            .unwrap_err()
+            .contains("detected as works"));
+        // A bad value fails.
+        assert!(resolve_class(Some("yes"), Ok(Works))
+            .unwrap_err()
+            .contains("must be works or refused"));
+        // UNSET is not silent: the detected class is used and reported as detected...
+        assert_eq!(resolve_class(None, Ok(Works)), Ok((Works, "detected")));
+        assert_eq!(resolve_class(None, Ok(Refused)), Ok((Refused, "detected")));
+        // ...and a host that cannot be classified fails an undeclared run, saying how to declare.
+        let e = resolve_class(None, Err("no events".into())).unwrap_err();
+        assert!(
+            e.contains("undeclared") && e.contains("EXPECT_NETLINK=works"),
+            "{e}"
+        );
+        // A declaration cannot paper over an undetectable host either.
+        assert!(resolve_class(Some("works"), Err("no events".into())).is_err());
+    }
+
+    #[test]
+    fn detection_agrees_with_what_the_real_open_netlink_does() {
+        // The detection itself has a row: it is compared with the real function's outcome, taken
+        // separately. A host detected as `works` must open; a `refused` one must name the connector
+        // step; neither may be a proof error.
+        match detect() {
+            Ok(HostClass::Works) => assert!(open_netlink().is_ok()),
+            Ok(HostClass::Refused) => {
+                let e = open_netlink()
+                    .err()
+                    .expect("refused host opened a connector");
+                assert!(e.starts_with("netlink connector "), "{e}");
+            }
+            Err(why) => panic!("undetectable host: {why}; declare EXPECT_NETLINK"),
+        }
+    }
+
+    #[test]
+    fn the_host_class_signal_is_visible_in_a_plain_cargo_test_run() {
+        // Re-run another row of this binary the way `cargo test` does (output captured, no
+        // --nocapture) and require the class line on its stdout: a line the harness hides is not a
+        // signal.
+        let exe = std::env::current_exe().unwrap();
+        let out = std::process::Command::new(exe)
+            .args([
+                "stage2::crashwatch::tests::open_netlink_with_hands_out_nothing_a_refusing_prover_rejected",
+                "--exact",
+            ])
+            .env_remove("RUST_TEST_NOCAPTURE")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{stdout}");
+        assert!(
+            stdout.contains("NETLINK host class:") && stdout.contains("EXERCISED"),
+            "the class and the skip are not on stdout: {stdout}"
+        );
+    }
+
+    #[test]
+    fn an_undeclared_host_that_cannot_be_classified_fails_instead_of_skipping() {
+        // The silent-drop host: subscribe accepted, no delivery. Simulated by resolving a detection
+        // failure with nothing declared, which is what `run_case` does on such a host.
+        let r = resolve_class(
+            None,
+            Err("the subscribe is accepted but delivery is not observed".into()),
+        );
+        let msg = r.unwrap_err();
+        assert!(
+            msg.contains("undeclared") && msg.contains("cannot be detected"),
+            "{msg}"
+        );
+        assert!(msg.contains("EXPECT_NETLINK=refused"), "{msg}");
     }
 
     const NEVER_EXITS: u32 = 4_000_000_000; // not a pid that exists or exits
@@ -481,7 +636,7 @@ mod tests {
         // a stubbed probe child whose exit can never be observed, and must not hand out the source.
         // Replacing the prover inside `open_netlink`, or ignoring its answer, turns this red.
         if !run_case(
-            "works",
+            HostClass::Works,
             "the_real_open_netlink_refuses_a_probe_whose_exit_is_never_seen",
         ) {
             return;
@@ -505,7 +660,7 @@ mod tests {
         // Case B, a different assertion on a different host: the subscribe itself is denied, the
         // prover is never reached, and the error names the connector step, not the proof.
         if !run_case(
-            "refused",
+            HostClass::Refused,
             "when_the_kernel_refuses_the_subscribe_open_netlink_names_the_socket_step",
         ) {
             return;
@@ -526,7 +681,7 @@ mod tests {
     fn open_netlink_with_hands_out_nothing_a_refusing_prover_rejected() {
         // Case A only: a refusing prover must surface as the error, exactly.
         if !run_case(
-            "works",
+            HostClass::Works,
             "open_netlink_with_hands_out_nothing_a_refusing_prover_rejected",
         ) {
             return;

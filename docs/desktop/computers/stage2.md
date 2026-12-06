@@ -104,12 +104,25 @@ If it is not available the mode is `tick_poll`, with the reason in the log and t
 poll only.
 
 **The netlink proof, and where it is verified.** The proof that a subscription delivers is exercised by calling
-the real `open_netlink()` against a stubbed probe child. That is only possible where the kernel allows the
-subscribe, so: **the residual is closed on a host that allows the subscribe, and unverified elsewhere.** On a host
-where the kernel refuses the subscribe, replacing the prover with `|_| Ok(())` still passes every row (measured);
-only the refused-subscribe error path is checked there. Cargo reports a skipped case as `ok`, so the host class is
-declared: run the rows with `EXPECT_NETLINK=works` (or `refused`). A declaration the host contradicts fails the
-run, and an undeclared run prints `NOT EXERCISED` for what it could not check, which is not a pass of the proof.
+the real `open_netlink()` against a stubbed probe child, which is only possible where the kernel allows the
+subscribe. The rows therefore classify the host, and no run leaves that to chance:
+
+* The host class (`works`: the subscribe is accepted and a probe child's exit is seen; `refused`: the kernel
+  refuses the subscribe) is **detected by what the real `open_netlink` does**, and the detection has its own rows.
+* `EXPECT_NETLINK=works|refused` declares it. A declaration the detection contradicts fails the run; a bad value
+  fails the run.
+* **Unset, the detected class is used and reported as detected: the delivery-proof rows run on a host that allows
+  the subscribe, and nothing depends on remembering a variable.** A host that accepts the subscribe but never
+  delivers cannot be classified, and an undeclared run on it **fails** with a message saying to declare
+  `EXPECT_NETLINK=works` or `refused`.
+* Every case writes `NETLINK host class: <class> (detected|declared); <case>: EXERCISED` or `NOT EXERCISED` to the
+  **real stdout**, so it shows in a plain `cargo test` run (a row checks that it does; `println!` and `eprintln!`
+  are hidden by the harness for a passing test).
+
+So: **the delivery proof is verified, on every run, on a host that allows the subscribe. On a host where the kernel
+refuses the subscribe it cannot run at all**: replacing the prover with `|_| Ok(())` still passes every row there,
+and each skipped row says `NOT EXERCISED ... the delivery proof is unverified on this host` on stdout. That is a
+property of the host, stated, not a silent skip.
 
 ## Subuid/subgid ranges: bookkeeping only
 
