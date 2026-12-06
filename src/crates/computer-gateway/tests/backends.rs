@@ -509,11 +509,13 @@ mod stage2_lifecycle {
         assert_eq!(s, 201, "{v}");
         let id = v["id"].as_str().unwrap().to_string();
         // The operator withdraws the segment.
-        f.mgr.set_policy(
-            AdmitPolicy::default()
-                .segments(&["us"])
-                .image_classes(&["desktop"]),
-        );
+        f.mgr
+            .set_policy(
+                AdmitPolicy::default()
+                    .segments(&["us"])
+                    .image_classes(&["desktop"]),
+            )
+            .unwrap();
         let get = || async {
             http(
                 f.addr,
@@ -540,6 +542,11 @@ mod stage2_lifecycle {
         .unwrap();
         let s = ok.stage2.unwrap();
         assert!(s.admission && s.crashwatch, "both default on");
+        // The door/re-check trap: keys listed but not required admits a keyless create and then
+        // quarantines it. Refused when the configuration is read, and again when the manager is built.
+        let trap = r#"{"stage2": {"journal_dir": "/x", "dialkey_fingerprints": ["0000000000000000000000000000000000000000000000000000000000000000"]}}"#;
+        let e = computer_gateway::GatewayConfig::from_json(trap).unwrap_err();
+        assert!(e.contains("require_dialkey"), "{e}");
         assert!(computer_gateway::GatewayConfig::from_json(
             r#"{"stage2": {"journal_dir": "/x", "nonsense": 1}}"#
         )
@@ -561,6 +568,15 @@ mod stage2_lifecycle {
             max_closed_records: None,
         };
         assert!(computer_gateway::backends::stage2::stage2_config(&bad).is_err());
+        let trap = Stage2Section {
+            dialkey_fingerprints: Some(vec!["0".repeat(64)]),
+            require_dialkey: false,
+            ..bad.clone()
+        };
+        let e = computer_gateway::backends::stage2::stage2_config(&trap)
+            .err()
+            .unwrap();
+        assert!(e.contains("require_dialkey"), "{e}");
     }
 
     fn fingerprint(k: &str) -> String {

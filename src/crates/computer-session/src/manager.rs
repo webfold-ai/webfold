@@ -368,7 +368,16 @@ impl ComputerManager {
         let range = match &st.cfg.idranges {
             Some(r) => match r.alloc(id.as_str()) {
                 Ok(x) => Some(x),
-                Err(e) => return refuse(RefusedReason::IdRangeExhausted, e.to_string()),
+                Err(e) if st.cfg.idranges_required => {
+                    return refuse(RefusedReason::IdRangeExhausted, e.to_string())
+                }
+                Err(e) => {
+                    // Nothing applies the range, so running out of them changes nothing for the
+                    // session: it proceeds with none recorded, and the gap is written down.
+                    st.event(serde_json::json!({"event": "idrange_unapplied",
+                        "computer": id.as_str(), "why": e.to_string()}));
+                    None
+                }
             },
             None => None,
         };
@@ -1058,9 +1067,9 @@ impl ComputerManager {
     /// * `Running`, and the backend still has the desktop ([`ComputerBackend::adopt`]): re-registered
     ///   under the same id and tenant if its placement still passes the gate and its lease has not
     ///   run out. Tokens are not persisted, so none carry over.
-    /// * `Running`, and the backend has nothing: `Down`.
+    /// * `Running`, and the backend cannot adopt it: `Unverified` (not `Down`: nothing proved it dead).
     /// * `Starting` or `Closing` (a create or teardown was cut off): `Quarantined`, never retried.
-    /// * `Running` whose lease ran out, or whose record is incomplete or contested: `Down` or
+    /// * `Running` whose lease ran out, or whose record is incomplete or contested: `Unverified` or
     ///   `Quarantined` as named in its reason, never adopted.
     /// * A record file that cannot be read (**torn**): moved aside to `<id>.json.torn`, an event
     ///   written, never adopted or guessed at.
@@ -1082,10 +1091,15 @@ impl ComputerManager {
 
     /// Replaces the admission/validity policy (a segment withdrawn, a dial key revoked). Live
     /// sessions are re-checked on the next tick or serve and quarantined if they no longer match.
-    pub fn set_policy(&self, p: AdmitPolicy) {
+    ///
+    /// A policy that fails [`AdmitPolicy::validate`] is refused and the old one stays in force.
+    pub fn set_policy(&self, p: AdmitPolicy) -> Result<(), ManagerError> {
+        p.validate()
+            .map_err(|e| ManagerError::Backend(format!("stage2 policy: {e}")))?;
         if let Some(st) = &self.stage2 {
             st.set_policy(p);
         }
+        Ok(())
     }
 
     /// The journal's recorded state of a session.
@@ -1211,7 +1225,10 @@ impl ComputerManager {
                 rep.quarantined.push((id.clone(), why));
             };
             match rec.state {
-                RecordState::Closed | RecordState::Down | RecordState::Quarantined => {}
+                RecordState::Closed
+                | RecordState::Down
+                | RecordState::Unverified
+                | RecordState::Quarantined => {}
                 RecordState::Starting | RecordState::Closing => {
                     quarantine(
                         format!("restart: interrupted while {}", rec.state.as_str()),
@@ -1236,10 +1253,10 @@ impl ComputerManager {
                     if let Some(why) = rec.lease.expired(rec.created, rec.last_used, now) {
                         let _ = st.settle(
                             &id,
-                            RecordState::Down,
-                            format!("restart: lease ran out while down ({})", why.as_str()),
+                            RecordState::Unverified,
+                            format!("restart: lease ran out while unverified ({})", why.as_str()),
                         );
-                        rep.down.push(id.clone());
+                        rep.unverified.push(id.clone());
                         continue;
                     }
                     let backend = match (&rec.pool, &st.cfg.router) {
@@ -1307,10 +1324,11 @@ impl ComputerManager {
                         Ok(None) => {
                             let _ = st.settle(
                                 &id,
-                                RecordState::Down,
-                                "restart: backend has nothing to adopt".to_string(),
+                                RecordState::Unverified,
+                                "restart: backend cannot adopt it and cannot prove it dead"
+                                    .to_string(),
                             );
-                            rep.down.push(id.clone());
+                            rep.unverified.push(id.clone());
                         }
                         Err(e) => quarantine(format!("restart: adopt failed: {e}"), &mut rep),
                     }

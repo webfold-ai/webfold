@@ -552,6 +552,7 @@ pub mod stage2 {
             policy.dialkeys = Some(set);
         }
         sc.policy = policy;
+        sc.policy.validate().map_err(|e| format!("stage2: {e}"))?;
         if let Some(u) = &s.subid_user {
             sc.idranges = Some(Arc::new(
                 IdRanges::from_host(u).map_err(|e| format!("stage2.subid_user: {e}"))?,
@@ -582,7 +583,7 @@ pub mod stage2 {
         if let Some(r) = m.startup_report() {
             tracing::info!(
                 adopted = r.adopted.len(),
-                down = r.down.len(),
+                unverified = r.unverified.len(),
                 quarantined = r.quarantined.len(),
                 torn = r.torn.len(),
                 "stage 2: journal adopted"

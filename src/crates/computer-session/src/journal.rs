@@ -37,8 +37,15 @@ pub enum RecordState {
     Closing,
     /// Cleanly closed.
     Closed,
-    /// Gone after a restart: nothing from the previous process is alive. Not suspect.
+    /// Proven gone: something established that nothing of it is alive. Not suspect. Nothing in
+    /// this crate sets it today (the reaper goes straight to `Closed`); it is kept for a backend
+    /// that can prove a death at startup.
     Down,
+    /// A previous process's session whose fate this process cannot establish (the backend cannot
+    /// adopt it and cannot prove it dead). Not suspect, not proven gone: it is *unverified*. It
+    /// holds its id range and counts as unsettled until the reaper proves it dead or an operator
+    /// releases it.
+    Unverified,
     /// Its state is not trusted (an interrupted create or teardown, a failed gate). It is never
     /// retried silently: an operator or an explicit new attempt decides.
     Quarantined,
@@ -58,6 +65,7 @@ impl RecordState {
             RecordState::Closing => "closing",
             RecordState::Closed => "closed",
             RecordState::Down => "down",
+            RecordState::Unverified => "unverified",
             RecordState::Quarantined => "quarantined",
         }
     }
@@ -174,7 +182,15 @@ impl Journal {
     /// never completed; the previous record is authoritative, so it is removed.
     pub fn open(dir: impl AsRef<Path>) -> io::Result<Journal> {
         let dir = dir.as_ref().to_path_buf();
-        fs::create_dir_all(dir.join(COMPUTERS))?;
+        // The journal directory is created private (0700) so that anything that creates it, the
+        // manager or an operator tool, gets the mode `stage2` then insists on.
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(dir.join(COMPUTERS))?;
+        }
         for e in fs::read_dir(dir.join(COMPUTERS))? {
             let p = e?.path();
             if is_ext(&p, "tmp") {
@@ -387,10 +403,10 @@ pub struct Reconciled {
 
 /// Startup reconciliation. Nothing a previous process started is alive in this one, so:
 ///
-/// * `Running` becomes `Down` (it was fine, it is just gone);
+/// * `Running` becomes `Unverified` (nothing here can prove it is gone);
 /// * an interrupted transient (`Starting`, `Closing`) becomes `Quarantined`: the backend may hold
 ///   half a desktop and its state is not trusted;
-/// * `Closed`, `Down` and `Quarantined` are left alone.
+/// * `Closed`, `Down`, `Unverified` and `Quarantined` are left alone.
 ///
 /// Each change is rewritten atomically and logged to `events.jsonl`. (Leftover `.tmp` files were
 /// already dropped by [`Journal::open`].)
@@ -398,7 +414,7 @@ pub fn reconcile(j: &Journal) -> io::Result<Vec<Reconciled>> {
     let mut out = vec![];
     for mut rec in j.computers()? {
         let to = match rec.state {
-            RecordState::Running => RecordState::Down,
+            RecordState::Running => RecordState::Unverified,
             s if s.is_transient() => RecordState::Quarantined,
             _ => continue,
         };
@@ -544,7 +560,7 @@ mod tests {
                 Reconciled {
                     id: "run".into(),
                     from: RecordState::Running,
-                    to: RecordState::Down
+                    to: RecordState::Unverified
                 },
                 Reconciled {
                     id: "start".into(),
@@ -554,7 +570,7 @@ mod tests {
             ]
         );
         let state = |id: &str| j.get_computer(id).unwrap().unwrap().state;
-        assert_eq!(state("run"), RecordState::Down);
+        assert_eq!(state("run"), RecordState::Unverified);
         assert_eq!(state("start"), RecordState::Quarantined);
         assert_eq!(state("close"), RecordState::Quarantined);
         assert_eq!(state("done"), RecordState::Closed);

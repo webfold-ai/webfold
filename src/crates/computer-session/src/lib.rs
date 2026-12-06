@@ -125,4 +125,7 @@ pub use idrange::{Exhausted, IdRange, IdRanges};
 pub use placement::{AdmitPolicy, Mismatch, Placement, PlacementRecord, Refused, RefusedReason};
 pub use router::{PoolRouter, PoolRule, RouterError};
 pub use stage2::{crashwatch, idrange, placement, router};
-pub use stage2::{Artifacts, Bounds, BoundsReport, Receipt, Stage2Config, StartupReport};
+pub use stage2::{
+    list_unsettled, release_record, Artifacts, Bounds, BoundsReport, Receipt, Released,
+    Stage2Config, StartupReport,
+};

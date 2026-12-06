@@ -214,7 +214,9 @@ pub struct Stage2Section {
     #[serde(default = "d_true")]
     pub crashwatch: bool,
     /// The user whose `/etc/subuid` and `/etc/subgid` delegation sessions' id ranges come from
-    /// (usually `root`); absent: no per-session range.
+    /// (usually `root`); absent: no per-session range. **Bookkeeping only**: the range is recorded on
+    /// the session and reclaimed, but the OCI backend still maps its own slot range and no backend
+    /// applies this one, so running out of ranges does not refuse a create.
     #[serde(default)]
     pub subid_user: Option<String>,
     /// `Closed` journal records kept; absent: the library default.
@@ -561,6 +563,9 @@ impl GatewayConfig {
         if let Some(s) = &self.stage2 {
             if s.journal_dir.as_os_str().is_empty() {
                 return bad("stage2.journal_dir must be set");
+            }
+            if !s.require_dialkey && s.dialkey_fingerprints.is_some() {
+                return bad("stage2: dialkey_fingerprints is set but require_dialkey is false; a create with no key would be admitted and then quarantined. Set require_dialkey or drop the list");
             }
         }
         if let Some(w) = &self.warm_pool {

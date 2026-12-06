@@ -92,9 +92,10 @@ impl Lease {
 /// are still around; `Closed` and the transient states are left to the owner of the operation.
 pub fn evaluate_record(rec: &ComputerRecord, now: f64) -> Option<Expiry> {
     match rec.state {
-        RecordState::Running | RecordState::Down | RecordState::Quarantined => {
-            rec.lease.expired(rec.created, rec.last_used, now)
-        }
+        RecordState::Running
+        | RecordState::Down
+        | RecordState::Unverified
+        | RecordState::Quarantined => rec.lease.expired(rec.created, rec.last_used, now),
         RecordState::Starting | RecordState::Closing | RecordState::Closed => None,
     }
 }

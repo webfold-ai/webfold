@@ -446,7 +446,7 @@ fn b_a_restart_adopts_a_running_session_instead_of_orphaning_it() {
 }
 
 #[test]
-fn b_a_session_nobody_can_adopt_is_down_and_is_not_recreated() {
+fn b_a_session_nobody_can_adopt_is_unverified_and_is_not_recreated() {
     let d = tempfile::tempdir().unwrap();
     let b1 = StageBackend::new(100);
     let m1 = mgr(&b1, &clock(), cfg(d.path()));
@@ -460,10 +460,10 @@ fn b_a_session_nobody_can_adopt_is_down_and_is_not_recreated() {
     let b2 = StageBackend::new(900); // nothing survived
     let m2 = mgr(&b2, &clock(), cfg(d.path()));
     assert_eq!(
-        m2.startup_report().unwrap().down,
+        m2.startup_report().unwrap().unverified,
         vec![id.as_str().to_string()]
     );
-    assert_eq!(m2.record_state(&id), Some(RecordState::Down));
+    assert_eq!(m2.record_state(&id), Some(RecordState::Unverified));
     assert!(matches!(
         m2.get(&tenant("acme"), &id),
         Err(ManagerError::NotFound)
@@ -544,6 +544,7 @@ fn c_a_session_that_still_matches_is_served() {
         Stage2Config {
             policy: AdmitPolicy::default()
                 .segments(&["eu"])
+                .require_dialkey()
                 .accept_dialkey("k1"),
             ..cfg(d.path())
         },
@@ -579,7 +580,8 @@ fn c_a_withdrawn_segment_quarantines_the_session_it_does_not_serve_and_is_not_re
     let c = m
         .create_placed(&t, &ComputerSpec::default(), None, &eu_desktop())
         .unwrap();
-    m.set_policy(AdmitPolicy::default().segments(&["us"]));
+    m.set_policy(AdmitPolicy::default().segments(&["us"]))
+        .unwrap();
     match m.get(&t, c.id()) {
         Err(ManagerError::Quarantined(why)) => assert_eq!(why, "placement:segment_mismatch"),
         other => panic!("{other:?}"),
@@ -612,7 +614,9 @@ fn c_a_revoked_dial_key_and_a_dropped_image_class_are_named_on_the_tick() {
         &b,
         &clock(),
         Stage2Config {
-            policy: AdmitPolicy::default().accept_dialkey("k1"),
+            policy: AdmitPolicy::default()
+                .require_dialkey()
+                .accept_dialkey("k1"),
             ..cfg(d.path())
         },
     );
@@ -621,7 +625,12 @@ fn c_a_revoked_dial_key_and_a_dropped_image_class_are_named_on_the_tick() {
     let a = m
         .create_placed(&t, &s, None, &eu_desktop().with_dialkey("k1"))
         .unwrap();
-    m.set_policy(AdmitPolicy::default().accept_dialkey("k2"));
+    m.set_policy(
+        AdmitPolicy::default()
+            .require_dialkey()
+            .accept_dialkey("k2"),
+    )
+    .unwrap();
     m.tick();
     assert_eq!(
         m.record(a.id()).unwrap().reason.as_deref(),
@@ -629,9 +638,11 @@ fn c_a_revoked_dial_key_and_a_dropped_image_class_are_named_on_the_tick() {
     );
     assert_eq!(m.live(), 0);
 
-    m.set_policy(AdmitPolicy::default().image_classes(&["desktop"]));
+    m.set_policy(AdmitPolicy::default().image_classes(&["desktop"]))
+        .unwrap();
     let c = m.create_placed(&t, &s, None, &eu_desktop()).unwrap();
-    m.set_policy(AdmitPolicy::default().image_classes(&["browser"]));
+    m.set_policy(AdmitPolicy::default().image_classes(&["browser"]))
+        .unwrap();
     m.tick();
     assert_eq!(
         m.record(c.id()).unwrap().reason.as_deref(),
@@ -696,7 +707,7 @@ fn c_an_adopted_session_is_gated_before_it_serves() {
 #[test]
 fn d_an_expired_session_proven_dead_is_reaped_once_with_one_receipt_line() {
     let d = tempfile::tempdir().unwrap();
-    let id = down_record(d.path(), 1, RecordState::Down, 10.0);
+    let id = down_record(d.path(), 1, RecordState::Unverified, 10.0);
     let b = StageBackend::new(100);
     b.liveness
         .lock()
@@ -866,7 +877,7 @@ fn e_closed_records_are_evicted_oldest_first_and_live_ones_never() {
 fn e_torn_files_are_bounded_too() {
     let d = tempfile::tempdir().unwrap();
     for n in 1..=5u8 {
-        std::fs::create_dir_all(jdir(d.path()).join("computers")).unwrap();
+        drop(Journal::open(jdir(d.path())).unwrap()); // creates it private
         std::fs::write(
             jdir(d.path())
                 .join("computers")
@@ -929,7 +940,8 @@ fn e_artifacts_follow_the_two_classes_and_the_cap() {
         .create_placed(&t, &ComputerSpec::default(), None, &eu_desktop())
         .unwrap();
     mk(&bad);
-    m.set_policy(AdmitPolicy::default().segments(&["us"]));
+    m.set_policy(AdmitPolicy::default().segments(&["us"]))
+        .unwrap();
     let _ = m.get(&t, bad.id());
     assert!(
         ret.join("full")
@@ -1084,7 +1096,8 @@ fn g_each_session_holds_a_distinct_range_recorded_on_its_record_and_reclaimed_on
 }
 
 #[test]
-fn g_exhaustion_is_a_named_refusal_and_a_quarantined_session_keeps_its_range_until_reaped() {
+fn g_when_required_exhaustion_is_a_named_refusal_and_a_quarantined_session_keeps_its_range_until_reaped(
+) {
     let d = tempfile::tempdir().unwrap();
     let b = StageBackend::new(100);
     let ranges = Arc::new(IdRanges::new(vec![100_000]));
@@ -1094,6 +1107,7 @@ fn g_exhaustion_is_a_named_refusal_and_a_quarantined_session_keeps_its_range_unt
         &ck,
         Stage2Config {
             idranges: Some(ranges.clone()),
+            idranges_required: true,
             policy: AdmitPolicy::default().segments(&["eu"]),
             ..cfg(d.path())
         },
@@ -1105,10 +1119,12 @@ fn g_exhaustion_is_a_named_refusal_and_a_quarantined_session_keeps_its_range_unt
     assert_eq!(r.reason, RefusedReason::IdRangeExhausted);
     assert_eq!(b.created(), 1, "refused before the backend");
     // Quarantine does not give the range back: files owned by its ids may still exist.
-    m.set_policy(AdmitPolicy::default().segments(&["us"]));
+    m.set_policy(AdmitPolicy::default().segments(&["us"]))
+        .unwrap();
     let _ = m.get(&t, a.id());
     assert_eq!(ranges.held(), 1);
-    m.set_policy(AdmitPolicy::default().segments(&["eu"]));
+    m.set_policy(AdmitPolicy::default().segments(&["eu"]))
+        .unwrap();
     assert_eq!(
         refused(m.create_placed(&t, &s, None, &eu_desktop())).reason,
         RefusedReason::IdRangeExhausted
@@ -1405,4 +1421,164 @@ fn f_a_backend_that_names_no_primary_process_is_never_closed_by_an_exit_event() 
     assert!(events(d.path())
         .iter()
         .any(|e| e["event"] == "process_exit" && e["primary"] == false));
+}
+
+// ------------------------------------------------- operator-facing conditions for enabling stage 2
+
+#[test]
+fn a_policy_that_admits_a_keyless_create_and_then_quarantines_it_is_refused_at_startup() {
+    let d = tempfile::tempdir().unwrap();
+    let b = StageBackend::new(100);
+    let trap = AdmitPolicy::default().accept_dialkey("k1"); // keys listed, require_dialkey false
+    let r = ComputerManager::with_clock(b.clone(), ManagerLimits::default(), clock()).with_stage2(
+        Stage2Config {
+            policy: trap.clone(),
+            ..cfg(d.path())
+        },
+    );
+    match r {
+        Err(ManagerError::Journal(m)) => assert!(m.contains("require_dialkey"), "{m}"),
+        other => panic!("accepted at startup: {:?}", other.map(|_| ())),
+    }
+    // The same combination handed to a running manager is refused and the old policy stays.
+    let m = mgr(&b, &clock(), cfg(d.path()));
+    assert!(m.set_policy(trap).is_err());
+    let c = m
+        .create(&tenant("acme"), &ComputerSpec::default(), None)
+        .unwrap();
+    m.tick();
+    assert!(
+        m.get(&tenant("acme"), c.id()).is_ok(),
+        "nothing was quarantined"
+    );
+    // Keys listed *and* required is fine.
+    assert!(m
+        .set_policy(
+            AdmitPolicy::default()
+                .require_dialkey()
+                .accept_dialkey("k1")
+        )
+        .is_ok());
+}
+
+#[test]
+fn a_journal_directory_that_others_can_read_is_refused_and_a_new_one_is_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let b = StageBackend::new(100);
+    // Absent: created 0700.
+    let m = mgr(&b, &clock(), cfg(d.path()));
+    let mode = std::fs::metadata(jdir(d.path()))
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o700);
+    drop(m);
+    // Present but readable by others: refused, and not silently chmodded.
+    for loose in [0o755, 0o750, 0o705] {
+        std::fs::set_permissions(jdir(d.path()), std::fs::Permissions::from_mode(loose)).unwrap();
+        let r = ComputerManager::with_clock(b.clone(), ManagerLimits::default(), clock())
+            .with_stage2(cfg(d.path()));
+        match r {
+            Err(ManagerError::Journal(m)) => assert!(m.contains("must not be accessible"), "{m}"),
+            other => panic!("mode {loose:o} accepted: {:?}", other.map(|_| ())),
+        }
+        let still = std::fs::metadata(jdir(d.path()))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(still, loose, "the check does not change the mode");
+    }
+    std::fs::set_permissions(jdir(d.path()), std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(
+        ComputerManager::with_clock(b, ManagerLimits::default(), clock())
+            .with_stage2(cfg(d.path()))
+            .is_ok()
+    );
+}
+
+#[test]
+fn the_release_valve_unblocks_a_journal_that_walked_into_max_unsettled() {
+    let d = tempfile::tempdir().unwrap();
+    let stuck = down_record(d.path(), 1, RecordState::Unverified, 600.0);
+    let running = down_record(d.path(), 2, RecordState::Running, 600.0);
+    let b = StageBackend::new(100);
+    let ranges = Arc::new(IdRanges::new(vec![100_000]));
+    let mut c = cfg(d.path());
+    c.bounds.max_unsettled = 1;
+    c.idranges = Some(ranges.clone());
+    // The Running record is quarantined at startup (no tenant/spec); both stay unsettled.
+    let m = mgr(&b, &clock(), c.clone());
+    let t = tenant("acme");
+    let r = refused(m.create(&t, &ComputerSpec::default(), None));
+    assert_eq!(
+        r.reason,
+        RefusedReason::Capacity,
+        "the cap refuses every create"
+    );
+    drop(m);
+    // The operator lists, then releases (gateway stopped: offline, no backend).
+    let listed = computer_session::list_unsettled(&jdir(d.path())).unwrap();
+    assert_eq!(listed.len(), 2);
+    let rel = computer_session::release_record(&jdir(d.path()), &stuck, "checked: gone").unwrap();
+    assert_eq!(rel.from, RecordState::Unverified);
+    // A record that is not a leftover cannot be released this way.
+    let fresh = down_record(d.path(), 3, RecordState::Starting, 600.0);
+    let e = computer_session::release_record(&jdir(d.path()), &fresh, "no").unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("only unverified, down or quarantined"),
+        "{e}"
+    );
+    assert!(computer_session::release_record(&jdir(d.path()), &cid(99), "x").is_err());
+    // Nor a Running one: a live session is settled by the next start, not by an operator.
+    let live = down_record(d.path(), 4, RecordState::Running, 600.0);
+    let e = computer_session::release_record(&jdir(d.path()), &live, "no").unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("only unverified, down or quarantined"),
+        "{e}"
+    );
+    let _ = running;
+    // Release the quarantined one too; the cap clears and creates work again.
+    computer_session::release_record(&jdir(d.path()), &cid(2), "checked: gone").unwrap();
+    computer_session::release_record(&jdir(d.path()), &fresh, "x").unwrap_err();
+    let mut c2 = c;
+    c2.bounds.max_unsettled = 3; // the Starting and Running ones cannot be released; both are quarantined at start
+    let m2 = mgr(&b, &clock(), c2);
+    assert!(m2.create(&t, &ComputerSpec::default(), None).is_ok());
+    let ev = events(d.path());
+    assert!(ev.iter().any(|e| e["event"] == "released"
+        && e["computer"] == stuck.as_str()
+        && e["reason"] == "released by operator: checked: gone"));
+}
+
+#[test]
+fn a_range_that_nothing_applies_does_not_refuse_a_create_unless_asked_to() {
+    let d = tempfile::tempdir().unwrap();
+    let b = StageBackend::new(100);
+    let ranges = Arc::new(IdRanges::new(vec![100_000]));
+    let m = mgr(
+        &b,
+        &clock(),
+        Stage2Config {
+            idranges: Some(ranges.clone()),
+            ..cfg(d.path())
+        },
+    );
+    let t = tenant("acme");
+    let s = ComputerSpec::default();
+    let a = m.create(&t, &s, None).unwrap();
+    let x = m.create(&t, &s, None).unwrap(); // the pool of one is spent; this still starts
+    assert!(m.record(a.id()).unwrap().idrange.is_some());
+    assert!(
+        m.record(x.id()).unwrap().idrange.is_none(),
+        "no range on its record"
+    );
+    assert_eq!(ranges.held(), 1);
+    assert!(events(d.path())
+        .iter()
+        .any(|e| e["event"] == "idrange_unapplied" && e["computer"] == x.id().as_str()));
 }

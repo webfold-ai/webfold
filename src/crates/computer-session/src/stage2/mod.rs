@@ -12,7 +12,7 @@
 //! the effect it records, with one stated exception: a Computer that closes *itself* (idle timeout,
 //! maximum lifetime, a dead desktop found by its own tick) has already acted when the manager sees
 //! it, so its `Closed` is written after. A crash in that window leaves the record `Running`, which
-//! the next start settles as `Down` or re-adopts if the backend still has the desktop.
+//! the next start re-adopts if the backend still has the desktop and otherwise settles it as `Unverified`.
 //!
 //! # Bounds and eviction order
 //!
@@ -25,8 +25,8 @@
 //! 4. Retained artifacts follow `retention::Caps` (summaries and full records oldest first, the
 //!    record just written never pruned by its own call).
 //!
-//! `Running`, `Starting`, `Closing`, `Down` and `Quarantined` records are never evicted: they are
-//! evidence or live. Their number is bounded instead by lease expiry (a Down or Quarantined record
+//! `Running`, `Starting`, `Closing`, `Down`, `Unverified` and `Quarantined` records are never evicted: they are
+//! evidence or live. Their number is bounded instead by lease expiry (an Unverified, Down or Quarantined record
 //! becomes `Closed` when the reaper proves it dead) and by `max_unsettled`: at that many unsettled
 //! records a create is refused as `capacity`.
 
@@ -95,12 +95,21 @@ pub struct Artifacts {
 /// Configuration of the stage-2 lifecycle.
 #[derive(Clone)]
 pub struct Stage2Config {
-    /// The journal directory (records and event log).
+    /// The journal directory (records and event log). Created `0700` if absent; startup refuses an
+    /// existing one that group or others can reach, or that another user owns.
     pub journal_dir: PathBuf,
     /// Admission and validity policy.
     pub policy: AdmitPolicy,
-    /// Subuid/subgid allocator; `None`: sessions get no range.
+    /// Subuid/subgid allocator; `None`: sessions get no range. **Bookkeeping only today**: the range
+    /// is recorded on the session and reclaimed, but no backend applies it (the OCI backend maps its
+    /// own slot range), so by default running out of ranges does not refuse a create; see
+    /// `idranges_required`.
     pub idranges: Option<Arc<IdRanges>>,
+    /// Refuse a create with `idrange_exhausted` when no range is free. Leave `false` unless the
+    /// backend actually applies the recorded range: refusing for want of a range that would never
+    /// have taken effect is a refusal with nothing behind it. When `false`, exhaustion lets the
+    /// create proceed with no range on its record and writes an `idrange_unapplied` event.
+    pub idranges_required: bool,
     /// The pool router; `None`: one pool, the manager's backend.
     pub router: Option<PoolRouter>,
     /// Bounds.
@@ -122,6 +131,7 @@ impl Stage2Config {
             journal_dir: journal_dir.into(),
             policy: AdmitPolicy::default(),
             idranges: None,
+            idranges_required: false,
             router: None,
             bounds: Bounds::default(),
             artifacts: None,
@@ -137,8 +147,9 @@ impl Stage2Config {
 pub struct StartupReport {
     /// Sessions re-registered around a surviving desktop.
     pub adopted: Vec<String>,
-    /// Sessions settled as Down (the backend has nothing of them).
-    pub down: Vec<String>,
+    /// Sessions settled as Unverified: the backend cannot adopt them and cannot prove them dead.
+    /// (Not "down": nothing here proved a death.)
+    pub unverified: Vec<String>,
     /// Sessions quarantined, with the reason.
     pub quarantined: Vec<(String, String)>,
     /// Record files that could not be read: moved aside, not adopted.
@@ -199,6 +210,10 @@ impl Stage2 {
     /// Opens the journal and loads it. Torn record files are moved aside and named; nothing is
     /// adopted yet (the manager does that with the backend in hand).
     pub(crate) fn open(cfg: Stage2Config, clock: Arc<dyn Clock>) -> io::Result<Arc<Stage2>> {
+        cfg.policy.validate().map_err(|e| {
+            io::Error::new(io::ErrorKind::InvalidInput, format!("stage2 policy: {e}"))
+        })?;
+        ensure_private_dir(&cfg.journal_dir)?;
         let journal = Journal::open(&cfg.journal_dir)?;
         let base_s = cfg.epoch_base_s.unwrap_or_else(|| {
             let now = SystemTime::now()
@@ -559,7 +574,10 @@ impl Stage2 {
             }
             let leaf = matches!(
                 rec.state,
-                RecordState::Down | RecordState::Quarantined | RecordState::Running
+                RecordState::Down
+                    | RecordState::Unverified
+                    | RecordState::Quarantined
+                    | RecordState::Running
             );
             if !leaf {
                 continue;
@@ -711,4 +729,113 @@ impl Stage2 {
             .filter(|(_, p)| std::fs::remove_file(p).is_ok())
             .count()
     }
+}
+
+/// Creates `dir` `0700` if it is absent, and refuses one that is not private to the running user:
+/// the journal holds tenant ids, placements (with dial-key fingerprints) and the whole event
+/// history, so a group- or world-readable directory is a leak, not a convenience.
+pub(crate) fn ensure_private_dir(dir: &std::path::Path) -> io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+    if !dir.exists() {
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)?;
+    }
+    let md = std::fs::metadata(dir)?;
+    if !md.is_dir() {
+        return Err(io::Error::other(format!(
+            "journal_dir {} is not a directory",
+            dir.display()
+        )));
+    }
+    let mode = md.permissions().mode() & 0o777;
+    if mode & 0o077 != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!(
+                "journal_dir {} has mode {mode:o}: it must not be accessible to group or others (chmod 700)",
+                dir.display()
+            ),
+        ));
+    }
+    if md.uid() != rustix::process::geteuid().as_raw() {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!(
+                "journal_dir {} is not owned by the running user",
+                dir.display()
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// What an operator release did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Released {
+    /// The session.
+    pub id: String,
+    /// The state it was in.
+    pub from: RecordState,
+}
+
+/// Every unsettled record in a journal directory, for an operator to read (offline: no backend).
+pub fn list_unsettled(journal_dir: &std::path::Path) -> io::Result<Vec<ComputerRecord>> {
+    ensure_private_dir(journal_dir)?;
+    let j = Journal::open(journal_dir)?;
+    Ok(j.scan()?
+        .records
+        .into_iter()
+        .filter(|r| r.state != RecordState::Closed)
+        .collect())
+}
+
+/// The operator release valve. Marks an `Unverified`, `Down` or `Quarantined` record `Closed`
+/// ("released by operator: <reason>") so it stops counting against `max_unsettled` and its id range
+/// is not held again at the next start. Offline: run it with the gateway stopped; it needs no
+/// backend and **proves nothing**. The operator is asserting that nothing of the session is alive
+/// (and has removed or accepts the loss of whatever it left behind). It refuses a record in any
+/// other state: `Running`, `Starting` and `Closing` are settled by the next start, not released.
+/// One event line is written.
+pub fn release_record(
+    journal_dir: &std::path::Path,
+    id: &str,
+    reason: &str,
+) -> io::Result<Released> {
+    ensure_private_dir(journal_dir)?;
+    let j = Journal::open(journal_dir)?;
+    let Some(mut rec) = j.get_computer(id)? else {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("no journal record for {id}"),
+        ));
+    };
+    let from = rec.state;
+    if !matches!(
+        from,
+        RecordState::Unverified | RecordState::Down | RecordState::Quarantined
+    ) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "{id} is {}: only unverified, down or quarantined records can be released",
+                from.as_str()
+            ),
+        ));
+    }
+    rec.state = RecordState::Closed;
+    rec.reason = Some(format!("released by operator: {reason}"));
+    j.put_computer(&rec)?;
+    let at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64());
+    j.event(
+        &json!({"event": "released", "computer": id, "from": from.as_str(),
+        "state": "closed", "reason": rec.reason, "at": at}),
+    )?;
+    Ok(Released {
+        id: id.to_string(),
+        from,
+    })
 }

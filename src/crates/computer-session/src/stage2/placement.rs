@@ -221,6 +221,16 @@ impl AdmitPolicy {
         }
     }
 
+    /// Refuses a policy that would admit at the door what its own validity re-check then kills:
+    /// dial keys listed but not required means a create presenting no key is admitted and then
+    /// quarantined on the next get or tick. Called when stage 2 starts and on every `set_policy`.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.dialkeys.is_some() && !self.require_dialkey {
+            return Err("dial keys are listed but require_dialkey is false: a create presenting no key would be admitted and then quarantined by the validity re-check; set require_dialkey or drop the list".to_string());
+        }
+        Ok(())
+    }
+
     /// Admission: may a create with this placement proceed?
     pub fn check(&self, p: &Placement) -> Result<(), Refused> {
         if !Self::served(&self.segments, &p.segment) {

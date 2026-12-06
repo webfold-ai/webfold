@@ -172,6 +172,15 @@ pub struct NetlinkExitSource {
 
 /// Subscribes to process events. `Err` says why not (usually `EPERM`: `CAP_NET_ADMIN` is needed).
 pub fn open_netlink() -> Result<NetlinkExitSource, String> {
+    open_netlink_with(|s| prove_delivery(s, run_probe_child, Duration::from_millis(1500)))
+}
+
+/// [`open_netlink`] with the delivery proof supplied by the caller. The subscription is returned
+/// only if `prover` accepts it; a test passes one that refuses to show that an unproven
+/// subscription is never handed out.
+fn open_netlink_with(
+    prover: impl FnOnce(&mut NetlinkExitSource) -> Result<(), String>,
+) -> Result<NetlinkExitSource, String> {
     let proto = Protocol::from_raw(NonZeroU32::MIN.saturating_add(NETLINK_CONNECTOR - 1));
     let fd = socket(AddressFamily::NETLINK, SocketType::DGRAM, Some(proto))
         .map_err(|e| format!("netlink connector socket: {e}"))?;
@@ -183,7 +192,7 @@ pub fn open_netlink() -> Result<NetlinkExitSource, String> {
         fd,
         buf: vec![0u8; 8192],
     };
-    prove_delivery(&mut src, run_probe_child, Duration::from_millis(1500))?;
+    prover(&mut src)?;
     Ok(src)
 }
 
@@ -417,6 +426,23 @@ mod tests {
             Duration::from_millis(50)
         )
         .is_err());
+    }
+
+    #[test]
+    fn an_unproven_subscription_is_never_handed_out() {
+        // Where the kernel lets this process subscribe at all, a prover that refuses must make
+        // `open_netlink_with` fail: the proof is on the path, not beside it. (Where the subscribe
+        // itself is refused the row cannot reach the prover; the error then names the socket.)
+        match open_netlink_with(|_| Err("injected: nothing delivered".to_string())) {
+            Ok(_) => panic!("an unproven subscription was handed out"),
+            Err(e) => {
+                assert!(
+                    e == "injected: nothing delivered" || e.contains("netlink connector"),
+                    "{e}"
+                );
+                eprintln!("prover reached: {}", e == "injected: nothing delivered");
+            }
+        }
     }
 
     #[test]

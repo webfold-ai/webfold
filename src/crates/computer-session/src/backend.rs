@@ -591,7 +591,7 @@ pub trait ComputerBackend: Send + Sync + 'static {
 
     /// Takes over a desktop a previous process of this manager created and that is still running
     /// (startup adoption). `Ok(Some(_))`: it is alive and now owned by the caller. `Ok(None)`: this
-    /// backend cannot adopt, or nothing by that id survives; the session is then settled as Down.
+    /// backend cannot adopt, or nothing by that id survives; the session is then settled as `Unverified`.
     /// The default is `Ok(None)`: a backend that cannot prove a desktop is the one it created must
     /// not claim it.
     fn adopt(
@@ -603,7 +603,7 @@ pub trait ComputerBackend: Send + Sync + 'static {
     }
 
     /// Can the backend *prove* that nothing of the Computer `id` is alive? The lease reaper removes
-    /// leftovers of a Down or Quarantined session only on [`Liveness::Dead`]. The default is
+    /// leftovers of an Unverified, Down or Quarantined session only on [`Liveness::Dead`]. The default is
     /// [`Liveness::Unknown`], which never reaps.
     fn liveness(&self, _id: &ComputerId) -> Liveness {
         Liveness::Unknown
