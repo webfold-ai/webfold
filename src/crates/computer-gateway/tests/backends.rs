@@ -534,6 +534,24 @@ mod stage2_lifecycle {
         assert_eq!(*created.lock().unwrap(), 1, "nothing was recreated");
     }
 
+    #[tokio::test]
+    async fn the_live_gateway_holds_the_journal_so_the_release_valve_refuses_by_name() {
+        let d = tempfile::tempdir().unwrap();
+        let journal = d.path().join("journal");
+        let (_f, _created) = gateway(journal.clone()).await;
+        let e = computer_session::release_record(
+            &journal,
+            &format!("cmp_{:032x}", 1),
+            "checked: gone",
+            false,
+        )
+        .unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::WouldBlock, "{e}");
+        assert!(e.to_string().contains("held by a running gateway"), "{e}");
+        // Listing is read-only and is not blocked.
+        assert!(computer_session::list_unsettled(&journal).is_ok());
+    }
+
     #[test]
     fn the_config_section_is_strict_and_validated() {
         let ok = computer_gateway::GatewayConfig::from_json(

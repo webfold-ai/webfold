@@ -1115,6 +1115,17 @@ impl ComputerManager {
         self.stage2.as_ref().and_then(|s| s.record(id.as_str()))
     }
 
+    /// Simulates a crash for tests: the manager is leaked without running its shutdown path (so
+    /// records stay as a killed process would leave them) and the journal lock, which the kernel
+    /// would have released with the process, is given back.
+    #[doc(hidden)]
+    pub fn abandon(self) {
+        if let Some(st) = &self.stage2 {
+            st.release_lock();
+        }
+        std::mem::forget(self);
+    }
+
     /// Journal write failures since start (a non-zero count means the journal is not trustworthy).
     pub fn journal_errors(&self) -> u64 {
         self.stage2.as_ref().map_or(0, |s| s.journal_errors())

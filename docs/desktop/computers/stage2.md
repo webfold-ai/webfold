@@ -64,14 +64,27 @@ gateway stopped:
 
 ```
 computer-gateway --config gw.json --list-unsettled
-computer-gateway --config gw.json --release-record cmp_<id> --reason "checked: process gone"
+computer-gateway --config gw.json --release-record cmp_<id> --reason "checked: process gone" [--force]
 ```
 
 `--release-record` accepts only an `unverified`, `down` or `quarantined` record, marks it `Closed`
-(`released by operator: <reason>`), writes a `released` event, and its id range is not held at the next start.
-It needs no backend and **proves nothing**: the operator is asserting that nothing of the session is alive and
-accepts whatever it left behind. `running`, `starting` and `closing` records are settled by the next start, not
-released.
+(`released by operator <login> (uid <n>): <reason>`), writes a `released` event, and its id range is not held at
+the next start. It needs no backend and **proves nothing**: the operator is asserting that nothing of the session
+is alive and accepts whatever it left behind. `running`, `starting` and `closing` records are settled by the next
+start, not released.
+
+* **It refuses to run while a gateway holds the journal.** The gateway takes an exclusive lock on
+  `<journal_dir>/.lock` for its whole life; `--release-record` takes the same lock and fails with "held by a
+  running gateway" otherwise. (A gateway's cap count is in memory: a release written under it would leave disk and
+  process disagreeing, and the process's next write could silently undo it.) A second gateway on the same
+  directory is refused the same way. `--list-unsettled` only reads and is not blocked.
+* **A reason is required.** A blank `--reason` is refused. The `released` event records the operator's uid and
+  login, whether `--force` was used, and any recorded pids that were still running.
+* **Recorded pids are checked.** Each session's host pids are journaled with their start times when it is
+  registered; if any still runs the release is refused unless `--force`. This is a weak check (a pid can be reused,
+  and a pid in another namespace is not seen), so it catches the plain mistake and nothing more.
+* **A released record is leaked, not reaped.** `Closed` records are never looked at again, so releasing a session
+  that is actually alive leaks it forever: nothing will ever find or stop it.
 
 ## What exits are watched
 
