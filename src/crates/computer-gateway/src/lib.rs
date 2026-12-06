@@ -28,6 +28,7 @@ pub mod mobile;
 pub mod revocations;
 pub mod server;
 pub mod settings;
+pub mod stage2;
 pub mod stream;
 pub mod viewport;
 

@@ -89,6 +89,9 @@ async fn run() -> Result<(), String> {
     if let Some(ga) = &audit {
         manager = manager.with_audit(ga.factory());
     }
+    if let Some(s) = &cfg.stage2 {
+        manager = computer_gateway::stage2::apply(manager, s)?;
+    }
     if let Some(w) = &cfg.warm_pool {
         let class = computer_gateway::app::default_spec(&cfg).map_err(|e| e.to_string())?;
         manager = manager

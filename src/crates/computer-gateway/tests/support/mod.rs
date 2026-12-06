@@ -149,6 +149,9 @@ impl Fixture {
         if let Some(a) = &audit {
             manager = manager.with_audit(a.factory());
         }
+        if let Some(s) = &cfg.stage2 {
+            manager = computer_gateway::stage2::apply(manager, s).unwrap();
+        }
         if let Some(w) = &cfg.warm_pool {
             let class = computer_gateway::app::default_spec(&cfg).unwrap();
             manager = manager

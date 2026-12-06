@@ -928,6 +928,16 @@ impl Computer {
         c.instance.destroy();
     }
 
+    /// When the Computer was last used, on the manager's clock. `None` while its lock is busy (a
+    /// caller that must not wait on a wedged display asks again next tick).
+    pub(crate) fn last_activity_ms(&self) -> Option<u64> {
+        match self.shared.core.try_lock() {
+            Ok(c) => Some(c.last_activity_ms),
+            Err(std::sync::TryLockError::Poisoned(p)) => Some(p.into_inner().last_activity_ms),
+            Err(std::sync::TryLockError::WouldBlock) => None,
+        }
+    }
+
     /// True once closed.
     pub fn is_closed(&self) -> bool {
         self.shared.closed_flag.load(Ordering::SeqCst)

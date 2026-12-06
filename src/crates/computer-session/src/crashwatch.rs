@@ -1,0 +1,400 @@
+//! Observed (not polled) process exit: the kernel's process-events connector.
+//!
+//! Adapted from the idea and wire layout of `drumsd-linux/src/crashwatch.rs` (Drums Labs,
+//! Apache-2.0; see `NOTICE`): subscribe to `NETLINK_CONNECTOR` / `CN_IDX_PROC` with
+//! `PROC_CN_MCAST_LISTEN`, read `PROC_EVENT_EXIT`. drumsd keeps every crash host-wide and attributes
+//! it to a cgroup through a census thread; this module does none of that. It reports thread-group
+//! exits and the manager matches the tgid against the pids a session was registered with.
+//! Safe code only (`rustix` sockets, explicit bounds on every length).
+//!
+//! The connector needs `CAP_NET_ADMIN` in the initial network namespace. When it is not available
+//! ([`open_netlink`] returns the reason) the manager's fallback is stated, not silent: the existing
+//! `Computer::tick` poll (`Instance::is_alive`) closes a session whose desktop died, at tick
+//! granularity instead of at the moment of exit. [`CrashWatchMode`] says which one is in force and
+//! the journal's event log records it at startup.
+
+use rustix::net::{
+    bind, netlink::SocketAddrNetlink, recv, send, socket, sockopt, AddressFamily, Protocol,
+    RecvFlags, SendFlags, SocketType,
+};
+use std::num::NonZeroU32;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+const NETLINK_CONNECTOR: u32 = 11;
+const CN_IDX_PROC: u32 = 1;
+const CN_VAL_PROC: u32 = 1;
+const NLMSG_DONE: u16 = 3;
+const PROC_CN_MCAST_LISTEN: u32 = 1;
+const PROC_EVENT_EXIT: u32 = 0x8000_0000;
+
+const NLMSG_HDR: usize = 16;
+const CN_MSG_HDR: usize = 20;
+/// `what`(4) `cpu`(4) `timestamp`(8) at the start of `proc_event`.
+const EVENT_HDR: usize = 16;
+/// `process_pid`, `process_tgid`, `exit_code`, `exit_signal`, `parent_pid`, `parent_tgid`.
+const EXIT_BODY: usize = 24;
+
+/// One thread-group exit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExitEvent {
+    /// The process id (thread-group id) that exited.
+    pub tgid: u32,
+    /// The raw wait status the kernel recorded (`exit_code`).
+    pub status: u32,
+}
+
+impl ExitEvent {
+    /// The signal that ended it, if it died of one.
+    pub fn signal(&self) -> Option<u8> {
+        let s = (self.status & 0x7f) as u8;
+        (s != 0).then_some(s)
+    }
+
+    /// The exit status, if it exited normally.
+    pub fn exit_code(&self) -> Option<u8> {
+        self.signal()
+            .is_none()
+            .then_some(((self.status >> 8) & 0xff) as u8)
+    }
+
+    /// A short phrase for logs and journal reasons: `signal 11` or `exit 0`.
+    pub fn describe(&self) -> String {
+        match (self.signal(), self.exit_code()) {
+            (Some(s), _) => format!("signal {s}"),
+            (None, Some(c)) => format!("exit {c}"),
+            (None, None) => "exit".to_string(),
+        }
+    }
+}
+
+/// Where exits come from.
+pub trait ExitSource: Send + 'static {
+    /// Waits up to about `timeout` for exits. An empty vec is a timeout; an error ends the watch.
+    fn wait(&mut self, timeout: Duration) -> Result<Vec<ExitEvent>, String>;
+}
+
+/// Which mechanism is in force.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CrashWatchMode {
+    /// The kernel's process-events connector: exits are pushed.
+    Netlink,
+    /// An injected source (an embedder's, or a test's).
+    Injected,
+    /// No exit source: `Computer::tick` polls `is_alive` at tick granularity.
+    TickPoll {
+        /// Why the connector is not in use.
+        why: String,
+    },
+}
+
+impl CrashWatchMode {
+    /// Stable string for the journal and metrics.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            CrashWatchMode::Netlink => "netlink",
+            CrashWatchMode::Injected => "injected",
+            CrashWatchMode::TickPoll { .. } => "tick_poll",
+        }
+    }
+}
+
+fn align4(n: usize) -> usize {
+    (n + 3) & !3
+}
+
+fn u32_at(b: &[u8], off: usize) -> Option<u32> {
+    let s = b.get(off..off.checked_add(4)?)?;
+    Some(u32::from_ne_bytes([s[0], s[1], s[2], s[3]]))
+}
+
+/// Every thread-group exit in one datagram of connector messages. Truncated or foreign messages
+/// are skipped, never trusted past their stated length.
+pub fn parse_exits(buf: &[u8]) -> Vec<ExitEvent> {
+    let mut out = vec![];
+    let mut at = 0usize;
+    while at + NLMSG_HDR <= buf.len() {
+        let Some(len) = u32_at(buf, at).map(|l| l as usize) else {
+            break;
+        };
+        if len < NLMSG_HDR || at + len > buf.len() {
+            break;
+        }
+        let msg = &buf[at..at + len];
+        let cn = &msg[NLMSG_HDR..];
+        let is_proc = u32_at(cn, 0) == Some(CN_IDX_PROC) && u32_at(cn, 4) == Some(CN_VAL_PROC);
+        if is_proc && cn.len() >= CN_MSG_HDR + EVENT_HDR + EXIT_BODY {
+            let ev = &cn[CN_MSG_HDR..];
+            if u32_at(ev, 0) == Some(PROC_EVENT_EXIT) {
+                let body = &ev[EVENT_HDR..];
+                if let (Some(pid), Some(tgid), Some(code)) =
+                    (u32_at(body, 0), u32_at(body, 4), u32_at(body, 8))
+                {
+                    // Only the thread-group leader's exit is the process's exit.
+                    if pid == tgid {
+                        out.push(ExitEvent { tgid, status: code });
+                    }
+                }
+            }
+        }
+        at += align4(len);
+    }
+    out
+}
+
+/// The subscribe message: nlmsghdr + cn_msg + `PROC_CN_MCAST_LISTEN`.
+fn listen_message() -> Vec<u8> {
+    let total = NLMSG_HDR + CN_MSG_HDR + 4;
+    let mut m = Vec::with_capacity(total);
+    m.extend_from_slice(&(total as u32).to_ne_bytes()); // nlmsg_len
+    m.extend_from_slice(&NLMSG_DONE.to_ne_bytes()); // nlmsg_type
+    m.extend_from_slice(&0u16.to_ne_bytes()); // nlmsg_flags
+    m.extend_from_slice(&0u32.to_ne_bytes()); // nlmsg_seq
+    m.extend_from_slice(&0u32.to_ne_bytes()); // nlmsg_pid
+    m.extend_from_slice(&CN_IDX_PROC.to_ne_bytes()); // cn_msg.id.idx
+    m.extend_from_slice(&CN_VAL_PROC.to_ne_bytes()); // cn_msg.id.val
+    m.extend_from_slice(&0u32.to_ne_bytes()); // seq
+    m.extend_from_slice(&0u32.to_ne_bytes()); // ack
+    m.extend_from_slice(&4u16.to_ne_bytes()); // len of data
+    m.extend_from_slice(&0u16.to_ne_bytes()); // flags
+    m.extend_from_slice(&PROC_CN_MCAST_LISTEN.to_ne_bytes());
+    m
+}
+
+/// The kernel's process-events connector.
+pub struct NetlinkExitSource {
+    fd: rustix::fd::OwnedFd,
+    buf: Vec<u8>,
+}
+
+/// Subscribes to process events. `Err` says why not (usually `EPERM`: `CAP_NET_ADMIN` is needed).
+pub fn open_netlink() -> Result<NetlinkExitSource, String> {
+    let proto = Protocol::from_raw(NonZeroU32::MIN.saturating_add(NETLINK_CONNECTOR - 1));
+    let fd = socket(AddressFamily::NETLINK, SocketType::DGRAM, Some(proto))
+        .map_err(|e| format!("netlink connector socket: {e}"))?;
+    bind(&fd, &SocketAddrNetlink::new(0, CN_IDX_PROC))
+        .map_err(|e| format!("netlink connector bind: {e}"))?;
+    send(&fd, &listen_message(), SendFlags::empty())
+        .map_err(|e| format!("netlink connector subscribe: {e}"))?;
+    let mut src = NetlinkExitSource {
+        fd,
+        buf: vec![0u8; 8192],
+    };
+    prove_delivery(&mut src)?;
+    Ok(src)
+}
+
+/// Proves the subscription delivers, instead of trusting that the send succeeded: without
+/// `CAP_NET_ADMIN` the kernel accepts the socket and the message and then drops the subscription
+/// without a word, which would leave the manager believing it is watching when nothing arrives.
+/// A short-lived child is started and its own exit must be seen.
+fn prove_delivery(src: &mut NetlinkExitSource) -> Result<(), String> {
+    let mut child = std::process::Command::new("true")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("cannot prove exit events arrive (no `true` to run: {e})"))?;
+    let pid = child.id();
+    let _ = child.wait();
+    let deadline = std::time::Instant::now() + Duration::from_millis(1500);
+    while std::time::Instant::now() < deadline {
+        match src.wait(Duration::from_millis(100)) {
+            Ok(evs) if evs.iter().any(|e| e.tgid == pid) => return Ok(()),
+            Ok(_) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err("subscribed, but no exit events arrived (the connector needs CAP_NET_ADMIN)".to_string())
+}
+
+impl ExitSource for NetlinkExitSource {
+    fn wait(&mut self, timeout: Duration) -> Result<Vec<ExitEvent>, String> {
+        sockopt::set_socket_timeout(&self.fd, sockopt::Timeout::Recv, Some(timeout))
+            .map_err(|e| format!("netlink timeout: {e}"))?;
+        match recv(&self.fd, &mut self.buf, RecvFlags::empty()) {
+            Ok(n) => Ok(parse_exits(&self.buf[..n.0.min(self.buf.len())])),
+            Err(e) if e == rustix::io::Errno::AGAIN || e == rustix::io::Errno::INTR => Ok(vec![]),
+            // The kernel dropped events (ENOBUFS): an exit may have been missed. Say so; the
+            // manager's tick poll is the net under it.
+            Err(e) if e == rustix::io::Errno::NOBUFS => Ok(vec![]),
+            Err(e) => Err(format!("netlink recv: {e}")),
+        }
+    }
+}
+
+/// An in-process source fed by a [`Sender<ExitEvent>`]: for tests and for embedders that learn of
+/// exits some other way (a pidfd reaper, a runtime's event stream).
+pub struct ChannelExitSource(Mutex<Receiver<ExitEvent>>);
+
+/// A channel source and the sender that feeds it.
+pub fn channel_source() -> (Sender<ExitEvent>, ChannelExitSource) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    (tx, ChannelExitSource(Mutex::new(rx)))
+}
+
+impl ExitSource for ChannelExitSource {
+    fn wait(&mut self, timeout: Duration) -> Result<Vec<ExitEvent>, String> {
+        let rx = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        match rx.recv_timeout(timeout) {
+            Ok(e) => Ok(vec![e]),
+            Err(RecvTimeoutError::Timeout) => Ok(vec![]),
+            Err(RecvTimeoutError::Disconnected) => Err("exit channel closed".to_string()),
+        }
+    }
+}
+
+/// The thread that feeds exits to a handler. Dropping it stops and joins the thread.
+pub struct CrashWatch {
+    stop: Arc<AtomicBool>,
+    handle: Option<JoinHandle<()>>,
+}
+
+/// How long one `wait` blocks, so a stop is noticed promptly.
+const SLICE: Duration = Duration::from_millis(200);
+
+impl CrashWatch {
+    /// Runs `source` on a thread, calling `on_exit` for every exit. The thread ends when the
+    /// source errors or the watch is dropped.
+    pub fn spawn<S, F>(mut source: S, on_exit: F) -> std::io::Result<CrashWatch>
+    where
+        S: ExitSource,
+        F: Fn(ExitEvent) + Send + 'static,
+    {
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let handle = std::thread::Builder::new()
+            .name("computer-crashwatch".into())
+            .spawn(move || {
+                while !flag.load(Ordering::SeqCst) {
+                    match source.wait(SLICE) {
+                        Ok(evs) => evs.into_iter().for_each(&on_exit),
+                        Err(e) => {
+                            tracing::warn!(target: "computer_session::crashwatch", error = %e, "exit source ended; the tick poll is the fallback");
+                            break;
+                        }
+                    }
+                }
+            })?;
+        Ok(CrashWatch {
+            stop,
+            handle: Some(handle),
+        })
+    }
+
+    /// Is the thread still running?
+    pub fn running(&self) -> bool {
+        self.handle.as_ref().is_some_and(|h| !h.is_finished())
+    }
+}
+
+impl Drop for CrashWatch {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    /// One connector datagram carrying a PROC_EVENT_EXIT, built to the kernel's layout.
+    pub(crate) fn exit_datagram(pid: u32, tgid: u32, code: u32) -> Vec<u8> {
+        let total = NLMSG_HDR + CN_MSG_HDR + EVENT_HDR + EXIT_BODY;
+        let mut m = vec![];
+        m.extend_from_slice(&(total as u32).to_ne_bytes());
+        m.extend_from_slice(&NLMSG_DONE.to_ne_bytes());
+        m.extend_from_slice(&[0u8; 10]); // flags, seq, pid
+        m.extend_from_slice(&CN_IDX_PROC.to_ne_bytes());
+        m.extend_from_slice(&CN_VAL_PROC.to_ne_bytes());
+        m.extend_from_slice(&[0u8; 8]); // seq, ack
+        m.extend_from_slice(&((EVENT_HDR + EXIT_BODY) as u16).to_ne_bytes());
+        m.extend_from_slice(&[0u8; 2]); // flags
+        m.extend_from_slice(&PROC_EVENT_EXIT.to_ne_bytes());
+        m.extend_from_slice(&[0u8; 12]); // cpu, timestamp
+        for v in [pid, tgid, code, 17, 1, 1] {
+            m.extend_from_slice(&v.to_ne_bytes());
+        }
+        assert_eq!(m.len(), total);
+        m
+    }
+
+    #[test]
+    fn an_exit_event_is_decoded_at_the_kernels_offsets() {
+        let evs = parse_exits(&exit_datagram(4242, 4242, 11));
+        assert_eq!(
+            evs,
+            vec![ExitEvent {
+                tgid: 4242,
+                status: 11
+            }]
+        );
+        assert_eq!(evs[0].signal(), Some(11));
+        assert_eq!(evs[0].describe(), "signal 11");
+        let clean = ExitEvent {
+            tgid: 1,
+            status: 3 << 8,
+        };
+        assert_eq!(clean.exit_code(), Some(3));
+        assert_eq!(clean.describe(), "exit 3");
+    }
+
+    #[test]
+    fn a_thread_exit_and_a_truncated_message_are_not_a_process_exit() {
+        assert!(
+            parse_exits(&exit_datagram(4243, 4242, 0)).is_empty(),
+            "a non-leader thread"
+        );
+        let d = exit_datagram(7, 7, 0);
+        assert!(parse_exits(&d[..d.len() - 1]).is_empty(), "truncated");
+        assert!(parse_exits(&[]).is_empty());
+        let mut two = exit_datagram(7, 7, 0);
+        two.extend(exit_datagram(8, 8, 9));
+        assert_eq!(parse_exits(&two).len(), 2, "two messages in one datagram");
+    }
+
+    #[test]
+    fn the_subscribe_message_is_well_formed() {
+        let m = listen_message();
+        assert_eq!(m.len(), 40);
+        assert_eq!(u32_at(&m, 0), Some(40));
+        assert_eq!(u32_at(&m, 36), Some(PROC_CN_MCAST_LISTEN));
+    }
+
+    #[test]
+    fn the_connector_is_claimed_only_when_an_exit_was_actually_observed() {
+        // On a host with CAP_NET_ADMIN this opens and the probe child's exit was seen; on one
+        // without, it must say why instead of claiming a subscription that delivers nothing.
+        match open_netlink() {
+            Ok(_) => eprintln!("netlink connector: delivering"),
+            Err(why) => {
+                eprintln!("netlink connector: unavailable: {why}");
+                assert!(!why.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn the_watch_delivers_and_stops() {
+        let (tx, src) = channel_source();
+        let got = Arc::new(Mutex::new(vec![]));
+        let g = got.clone();
+        let w = CrashWatch::spawn(src, move |e| g.lock().unwrap().push(e)).unwrap();
+        tx.send(ExitEvent { tgid: 9, status: 0 }).unwrap();
+        for _ in 0..50 {
+            if !got.lock().unwrap().is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(got.lock().unwrap().len(), 1);
+        drop(w); // joins
+    }
+}

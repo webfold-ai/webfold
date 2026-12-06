@@ -579,6 +579,43 @@ pub trait ComputerBackend: Send + Sync + 'static {
     ) -> Result<Box<dyn Instance>, BackendError> {
         self.create(id, spec)
     }
+
+    /// Takes over a desktop a previous process of this manager created and that is still running
+    /// (startup adoption). `Ok(Some(_))`: it is alive and now owned by the caller. `Ok(None)`: this
+    /// backend cannot adopt, or nothing by that id survives; the session is then settled as Down.
+    /// The default is `Ok(None)`: a backend that cannot prove a desktop is the one it created must
+    /// not claim it.
+    fn adopt(
+        &self,
+        _id: &ComputerId,
+        _spec: &ComputerSpec,
+    ) -> Result<Option<Box<dyn Instance>>, BackendError> {
+        Ok(None)
+    }
+
+    /// Can the backend *prove* that nothing of the Computer `id` is alive? The lease reaper removes
+    /// leftovers of a Down or Quarantined session only on [`Liveness::Dead`]. The default is
+    /// [`Liveness::Unknown`], which never reaps.
+    fn liveness(&self, _id: &ComputerId) -> Liveness {
+        Liveness::Unknown
+    }
+
+    /// Removes whatever the backend still holds for a Computer that [`ComputerBackend::liveness`]
+    /// proved dead. Idempotent. The default removes nothing and returns false.
+    fn reap_leftovers(&self, _id: &ComputerId) -> bool {
+        false
+    }
+}
+
+/// What a backend can prove about a Computer that is not in the registry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Liveness {
+    /// Proven: no process, namespace or mount of it remains.
+    Dead,
+    /// Something of it is running.
+    Alive,
+    /// The backend cannot tell. Never acted on.
+    Unknown,
 }
 
 #[cfg(test)]

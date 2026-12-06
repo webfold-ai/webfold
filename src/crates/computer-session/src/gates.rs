@@ -28,6 +28,10 @@ pub enum Gate {
     NoOomKill,
     /// Added only as *failed*, when the Computer was quarantined during the episode.
     NotQuarantined,
+    /// The placement a Computer was admitted with (segment, image class, dial key) still matches
+    /// the policy in force. Evaluated by the manager before a Computer serves and on every tick;
+    /// not part of [`Gate::ALL`] (it is not a start gate) but a failure of it is a quarantine.
+    Placement,
 }
 
 impl Gate {
@@ -49,6 +53,7 @@ impl Gate {
             Gate::AliveAfterStart => "alive_after_start",
             Gate::NoOomKill => "no_oom_kill",
             Gate::NotQuarantined => "not_quarantined",
+            Gate::Placement => "placement",
         }
     }
 }

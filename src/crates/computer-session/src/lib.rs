@@ -30,6 +30,13 @@
 //! and reconciles it on restart; [`gates`] makes post-start validity a typed result (pending is
 //! never valid, invalid means quarantine); [`lease`] persists idle timeout and TTL; [`retention`]
 //! keeps closed-session artifacts in two classes and prunes oldest first. None of it adds `unsafe`.
+//!
+//! Stage 2 wires those into the live lifecycle: [`ComputerManager::with_stage2`] attaches
+//! [`stage2`] (placement admission with named refusals, the journal written before every effect,
+//! startup adoption, the validity gate with quarantine, the bounded lease reaper, bounded
+//! retention), [`idrange`] (per-session subuid/subgid ranges), [`router`] (route to the owning
+//! pool) and [`crashwatch`] (process exit observed through the kernel connector, with a stated
+//! tick-poll fallback). Without that call the manager behaves as before.
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 
@@ -40,9 +47,11 @@ mod capability;
 pub mod cgroup;
 mod clock;
 mod computer;
+pub mod crashwatch;
 pub mod enforcement;
 pub mod gates;
 mod harden;
+pub mod idrange;
 mod ids;
 pub mod journal;
 pub mod kernel_caps;
@@ -52,13 +61,16 @@ pub mod lease;
 mod local;
 mod manager;
 pub mod oci;
+pub mod placement;
 pub mod pool;
 mod qt;
 pub mod retention;
+pub mod router;
 pub mod seccomp;
 #[allow(dead_code, missing_docs)]
 mod seccomp_policy;
 pub mod settings;
+pub mod stage2;
 mod timings;
 mod usage;
 pub mod wm;
@@ -76,8 +88,8 @@ pub use admission::{
 pub use audit_factory::AuditFactory;
 pub use backend::{
     BackendError, ComputerBackend, ComputerSpec, DisplayControl, Geometry, Hardening,
-    HardeningReport, Instance, LandlockMode, LandlockStatus, Limits, PrivateUid, Terminator,
-    WindowManager, WorkloadId, WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
+    HardeningReport, Instance, LandlockMode, LandlockStatus, Limits, Liveness, PrivateUid,
+    Terminator, WindowManager, WorkloadId, WorkloadSpec, WorkloadStatus, MAX_WORKLOADS,
 };
 pub use capability::{
     MintedToken, RevokeOutcome, Scope, TokenError, TokenInfo, TokenStore, Verified, MAX_TOKEN_LEN,
@@ -108,3 +120,12 @@ pub use settings::{
 };
 pub use timings::{CreateTimings, Stopwatch};
 pub use usage::{InstanceFault, ResourceUsage};
+
+pub use crashwatch::{
+    channel_source, open_netlink, parse_exits, ChannelExitSource, CrashWatch, CrashWatchMode,
+    ExitEvent, ExitSource, NetlinkExitSource,
+};
+pub use idrange::{Exhausted, IdRange, IdRanges};
+pub use placement::{AdmitPolicy, Mismatch, Placement, PlacementRecord, Refused, RefusedReason};
+pub use router::{PoolRouter, PoolRule, RouterError};
+pub use stage2::{Artifacts, Bounds, BoundsReport, Receipt, Stage2Config, StartupReport};
