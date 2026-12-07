@@ -111,6 +111,46 @@ fn the_one_bm25_formula_stays_in_iotadb() {
     }
 }
 
+/// One tokeniser.
+///
+/// Owner rule (2026-11-16): iotaDB owns the BM25 formula; webfold scores through it. The formula was the first
+/// half of that rule; the second half is the tokeniser, because a term set that differs between two scorers of the
+/// same corpus is a retrieval defect that looks like a ranking regression. Before this, four tokenisers sat on the
+/// BM25 path with four rules (two characters, two bytes, three bytes, none) and the copies drifted.
+#[test]
+fn the_one_tokeniser_stays_in_one_place() {
+    // The scorers on the BM25 path. Every one of them must take its terms from the one module.
+    const SCORERS: &[&str] = &[
+        "src/folder.rs",
+        "src/folder_ix/build.rs",
+        "src/arxiv/index.rs",
+        "src/doctree/mod.rs",
+        "src/doctree/pyramid.rs",
+        "src/search/answer.rs",
+    ];
+    for rel in SCORERS {
+        let text = read(rel);
+        assert!(
+            text.contains("lexical::tokenize"),
+            "{rel} does not take its terms from `crate::lexical`. The tokeniser lives in ONE place \
+             (`src/lexical.rs`): a term is a run of alphanumeric characters, two or more characters long, \
+             lowercased. A local copy is a scorer that disagrees with the others on the same text."
+        );
+        assert!(
+            !text.contains("is_alphanumeric"),
+            "{rel} splits text on non-alphanumeric characters itself, so it defines its own terms. \
+             `crate::lexical::tokenize` is the one tokeniser; a field's own filter (a stopword list, a field \
+             weight) is a decision about the TERMS, not about how a term is cut."
+        );
+    }
+
+    // The one module defines them, once.
+    let lexical = read("src/lexical.rs");
+    for home in ["pub fn tokenize(", "pub fn tokenize_with_positions(", "pub fn words("] {
+        assert!(lexical.contains(home), "src/lexical.rs must define `{home}`");
+    }
+}
+
 /// The labelled query set is the yardstick every sweep is measured against.
 ///
 /// It must stay well-formed (a query with no relevant slot scores zero and would drag
