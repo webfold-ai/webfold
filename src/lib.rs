@@ -78,12 +78,15 @@ pub mod iotadb; // iotaDB durable row and posting clients (webfold-ai/iotadb)
 pub mod webbotauth;
 // HTTP cache (ported from moli-http-cache); `http_cache::CachingFetcher` wraps a FetchBackend.
 #[cfg(feature = "native")]
+pub mod bm25_parity; // the BM25 parity dump over a fixed corpus: every BM25 call site, ranked, side by side
+#[cfg(feature = "native")]
 pub mod bulk; // sitemap or URL list -> one Markdown file per page, with manifest, failure ledger and resume
 #[cfg(feature = "native")]
 pub mod doctree; // PageIndex-shaped document tree + vectorless BM25 beam walk (ported from memoryfold)
 #[cfg(feature = "native")]
 pub mod http_cache;
 pub mod layout;
+pub mod lexical; // the ONE lexical tokeniser: how text becomes terms (the BM25 formula itself is iotaDB's)
 pub mod lift;
 #[cfg(feature = "native")]
 pub mod llm;

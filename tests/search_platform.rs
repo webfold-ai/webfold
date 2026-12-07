@@ -93,13 +93,29 @@ fn the_one_bm25_formula_stays_in_iotadb() {
         // a second BM25, and re-exporting iotaDB's constants (`pub const K1: f32 =
         // iotadb_bm25::K1 as f32;`) is the one formula, not a copy of it. So: the file
         // must either call `iotadb_bm25::` or not carry BM25 machinery at all.
-        let mentions = text.contains("struct Bm25")
-            || text.contains("struct BM25")
-            || text.contains("fn bm25(")
-            || text.contains("fn bm25_score")
-            || text.contains("fn bm25_term")
-            || text.contains("fn bm25_idf")
-            || text.contains("const K1");
+        //
+        // The shapes below are the FORMULA's shapes, not the word "bm25": the saturation
+        // and length normalisation (`tf_norm`), the idf and term helpers, a parameters
+        // struct, a score helper. `fn bm25(` is a NAME and was dropped from this list:
+        // `src/iotadb/posting.rs` has one and asks the iotaDB server for a ranking over
+        // HTTP -- a client, not a scorer. A file that COMPUTES the formula has one of the
+        // shapes above.
+        //
+        // The whole list is also gated on the file mentioning BM25 at all, because
+        // `const K1` is also the SSIM constant in `src/crates/webfold-qa/src/visual/ssim.rs`
+        // and that file is not a ranker. (This guard was RED on main for that reason, and
+        // for the client above: both were false positives, and a guard that cries wolf
+        // gets switched off.)
+        let talks_bm25 = text.contains("bm25") || text.contains("BM25");
+        let mentions = talks_bm25
+            && (text.contains("struct Bm25")
+                || text.contains("struct BM25")
+                || text.contains("tf_norm")
+                || text.contains("fn bm25_score")
+                || text.contains("fn bm25_term")
+                || text.contains("fn bm25_idf")
+                || text.contains("fn bm25_tf_norm")
+                || text.contains("const K1"));
         let uses_iotadb = text.contains("iotadb_bm25::");
         let local = mentions && !uses_iotadb;
         let foreign = text.contains("bm25::") && !uses_iotadb;
@@ -107,6 +123,53 @@ fn the_one_bm25_formula_stays_in_iotadb() {
             !(local || foreign),
             "{rel} appears to carry its own BM25. The formula lives in iotaDB (`iotadb-bm25`); \
              call it instead of copying it."
+        );
+    }
+}
+
+/// One tokeniser.
+///
+/// Owner rule (2026-11-16): iotaDB owns the BM25 formula; webfold scores through it. The formula was the first
+/// half of that rule; the second half is the tokeniser, because a term set that differs between two scorers of the
+/// same corpus is a retrieval defect that looks like a ranking regression. Before this, four tokenisers sat on the
+/// BM25 path with four rules (two characters, two bytes, three bytes, none) and the copies drifted.
+#[test]
+fn the_one_tokeniser_stays_in_one_place() {
+    // The scorers on the BM25 path. Every one of them must take its terms from the one module.
+    const SCORERS: &[&str] = &[
+        "src/folder.rs",
+        "src/folder_ix/build.rs",
+        "src/arxiv/index.rs",
+        "src/doctree/mod.rs",
+        "src/doctree/pyramid.rs",
+        "src/search/answer.rs",
+    ];
+    for rel in SCORERS {
+        let text = read(rel);
+        assert!(
+            text.contains("lexical::tokenize"),
+            "{rel} does not take its terms from `crate::lexical`. The tokeniser lives in ONE place \
+             (`src/lexical.rs`): a term is a run of alphanumeric characters, two or more characters long, \
+             lowercased. A local copy is a scorer that disagrees with the others on the same text."
+        );
+        assert!(
+            !text.contains("is_alphanumeric"),
+            "{rel} splits text on non-alphanumeric characters itself, so it defines its own terms. \
+             `crate::lexical::tokenize` is the one tokeniser; a field's own filter (a stopword list, a field \
+             weight) is a decision about the TERMS, not about how a term is cut."
+        );
+    }
+
+    // The one module defines them, once.
+    let lexical = read("src/lexical.rs");
+    for home in [
+        "pub fn tokenize(",
+        "pub fn tokenize_with_positions(",
+        "pub fn words(",
+    ] {
+        assert!(
+            lexical.contains(home),
+            "src/lexical.rs must define `{home}`"
         );
     }
 }

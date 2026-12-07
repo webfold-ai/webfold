@@ -291,10 +291,12 @@ fn query_terms(query: &str) -> BTreeSet<String> {
 
 /// Lowercased words of two or more characters, minus stopwords. Splits on anything that is not
 /// alphanumeric, so `cs.AI` yields `cs` and `ai`.
-fn tokens(text: &str) -> impl Iterator<Item = String> + '_ {
-    text.split(|c: char| !c.is_alphanumeric())
-        .filter(|w| w.chars().count() >= 2)
-        .map(str::to_lowercase)
+///
+/// The term set is the ONE tokeniser (`crate::lexical`); the stopword list is this index's own choice, about which
+/// words are too common to carry information in a paper title.
+fn tokens(text: &str) -> impl Iterator<Item = String> {
+    crate::lexical::tokenize(text)
+        .into_iter()
         .filter(|w| !STOPWORDS.contains(&w.as_str()))
 }
 

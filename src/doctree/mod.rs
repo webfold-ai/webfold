@@ -1,7 +1,8 @@
 // Ported from Ptyktos/memoryfold `src/doctree.rs` (rev bec19e1, MIT OR Apache-2.0), itself adopted from
 // github.com/VectifyAI/PageIndex (MIT). Changes: `PageIndexImportError` and `from_pageindex_json` are
-// dropped (they need memoryfold's `json_compat`), `crate::tokenize` is a local copy, and the tests
-// that exercised the import are not carried over.
+// dropped (they need memoryfold's `json_compat`), the tokeniser is the repository's ONE tokeniser
+// (`crate::lexical`) rather than memoryfold's local copy, and the tests that exercised the import are
+// not carried over.
 //! `doctree` — a PageIndex-shaped document tree: hierarchical sections with page and
 //! byte references, a vectorless BM25 index, and a top-down beam walk for retrieval.
 //!
@@ -848,17 +849,17 @@ impl DocTree {
         for id in 0..self.nodes.len() {
             let node = &self.nodes[id];
             let mut l: Table<String, i64> = Table::with_capacity(32);
-            for term in tokenize(&node.title) {
+            for term in crate::lexical::tokenize(&node.title) {
                 l.add(term, TITLE_WEIGHT);
             }
-            for term in tokenize(&node.summary) {
+            for term in crate::lexical::tokenize(&node.summary) {
                 l.add(term, SUMMARY_WEIGHT);
             }
             // The body is the node's whole byte range, so an internal node's body terms are
             // the aggregate over its subtree.
             let body = self.section_text(id);
-            lengths.push(tokenize(&body).len() as f64);
-            body_terms.push(tokenize(&body));
+            lengths.push(crate::lexical::tokenize(&body).len() as f64);
+            body_terms.push(crate::lexical::tokenize(&body));
             lead.push(l);
         }
         // Cumulative lead terms per subtree, bottom-up. Ids are in document order, so a
@@ -1047,7 +1048,7 @@ impl DocTree {
     /// into it* is what keeps the visit count far below the node count on a wide document.
     #[must_use]
     pub fn search_trace(&self, query: &str, params: WalkParams) -> WalkResult {
-        let terms = tokenize(query);
+        let terms = crate::lexical::tokenize(query);
         let mut hits: Vec<TreeHit> = Vec::new();
         if self.nodes.len() <= 1 || terms.is_empty() || params.beam == 0 || params.max_hits == 0 {
             return WalkResult {
@@ -1385,28 +1386,6 @@ pub fn render_tree(tree: &DocTree) -> String {
         for &child in node.children.iter().rev() {
             stack.push(child);
         }
-    }
-    out
-}
-
-/// Lower-cased alphanumeric runs of two or more bytes (memoryfold's tokenizer, copied so BM25
-/// scores here agree with memoryfold's on the same text).
-pub(crate) fn tokenize(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut current = String::new();
-    for c in text.chars() {
-        if c.is_alphanumeric() {
-            current.push(c.to_ascii_lowercase());
-        } else if !current.is_empty() {
-            if current.len() > 1 {
-                out.push(std::mem::take(&mut current));
-            } else {
-                current.clear();
-            }
-        }
-    }
-    if current.len() > 1 {
-        out.push(current);
     }
     out
 }

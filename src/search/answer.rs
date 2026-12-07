@@ -7,7 +7,8 @@
 //! a source, so it cannot be invented, but it can be the wrong sentence. When a model writes the
 //! answer, `check_citations` tests each `[n]` against the passage it points at.
 
-use crate::doctree::tokenize;
+use crate::lexical::tokenize;
+pub use crate::lexical::words;
 use crate::postings::Postings;
 use apeiron::map::hashtrinity::Table;
 use std::collections::BTreeSet;
@@ -41,14 +42,6 @@ const STOP: &[&str] = &[
     "when", "who", "do", "does", "did", "can", "i", "you", "we", "they", "he", "she", "not", "no",
     "if", "than", "then", "so", "but", "about",
 ];
-
-/// Lower-cased alphanumeric words.
-pub fn words(text: &str) -> Vec<String> {
-    text.split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .map(str::to_lowercase)
-        .collect()
-}
 
 /// Query terms: words that are not stop words (all words when the query is only stop words).
 pub fn query_terms(query: &str) -> Vec<String> {
