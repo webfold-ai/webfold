@@ -84,6 +84,7 @@ pub mod doctree; // PageIndex-shaped document tree + vectorless BM25 beam walk (
 #[cfg(feature = "native")]
 pub mod http_cache;
 pub mod layout;
+pub mod lexical; // the ONE lexical tokeniser: how text becomes terms (the BM25 formula itself is iotaDB's)
 pub mod lift;
 #[cfg(feature = "native")]
 pub mod llm;
