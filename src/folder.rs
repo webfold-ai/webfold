@@ -47,12 +47,6 @@ pub struct Hit {
     pub snippet: String,
 }
 
-fn tokens(text: &str) -> impl Iterator<Item = String> + '_ {
-    text.split(|c: char| !c.is_alphanumeric())
-        .filter(|t| t.chars().count() >= 2)
-        .map(str::to_lowercase)
-}
-
 fn collect_files(root: &Path, out: &mut Vec<PathBuf>) {
     if let Ok(found) = crate::folder_ix::walk(root) {
         out.extend(found.into_iter().map(|w| w.path));
@@ -120,7 +114,7 @@ fn read_entry(
             let mut tf: HashMap<String, u32> = HashMap::new();
             let mut len = 0u32;
             for line in chunk {
-                for t in tokens(line) {
+                for t in crate::lexical::tokenize(line) {
                     *tf.entry(t).or_insert(0) += 1;
                     len += 1;
                 }
@@ -260,7 +254,7 @@ impl Index {
 
     /// The best `n` passages for `query`, best first. A query with no searchable term is an error.
     pub fn query(&self, query: &str, n: usize) -> Result<Vec<Hit>, String> {
-        let q: Vec<String> = tokens(query).collect();
+        let q: Vec<String> = crate::lexical::tokenize(query);
         if q.is_empty() {
             return Err("query has no searchable term (need 2+ alphanumeric characters)".into());
         }
@@ -361,7 +355,7 @@ impl Index {
 /// [`search_folder_cached`] or [`crate::folder_ix::Engine`].
 pub fn search_folder(root: &Path, query: &str, n: usize) -> Result<Vec<Hit>, String> {
     // Reject an unusable query before walking anything.
-    if tokens(query).next().is_none() {
+    if crate::lexical::tokenize(query).is_empty() {
         return Err("query has no searchable term (need 2+ alphanumeric characters)".into());
     }
     crate::folder_ix::Engine::open(root, false)?.query(query, n)
@@ -526,7 +520,7 @@ pub fn search_folder_hybrid_cached(
     n: usize,
     emb: &dyn Embedder,
 ) -> Result<(Vec<Hit>, RefreshStats), String> {
-    if tokens(query).next().is_none() {
+    if crate::lexical::tokenize(query).is_empty() {
         return Err("query has no searchable term (need 2+ alphanumeric characters)".into());
     }
     let (ix, stats) = persist::load_or_build(root, Some(emb))?;
@@ -541,7 +535,7 @@ pub fn search_folder_cached(
     query: &str,
     n: usize,
 ) -> Result<(Vec<Hit>, RefreshStats), String> {
-    if tokens(query).next().is_none() {
+    if crate::lexical::tokenize(query).is_empty() {
         return Err("query has no searchable term (need 2+ alphanumeric characters)".into());
     }
     let engine = crate::folder_ix::Engine::open(root, true)?;

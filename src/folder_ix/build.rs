@@ -76,27 +76,16 @@ pub(crate) fn walk(root: &Path) -> Result<Vec<Walked>, String> {
     Ok(out)
 }
 
-/// Call `f(position, token)` for every searchable token of `text`: maximal runs of alphanumeric characters,
-/// lower-cased, of two or more characters. Positions count every run, so a dropped one-character run still occupies
-/// a position and an exact phrase is measured in the text's own words. `pos` carries on across calls (lines).
+/// Call `f(position, token)` for every searchable token of `text`, under the ONE tokeniser rule
+/// (`crate::lexical`): maximal runs of alphanumeric characters, lower-cased, of two or more characters. Positions count
+/// every run, so a dropped one-character run still occupies a position and an exact phrase is measured in the text's own
+/// words. `pos` carries on across calls (lines).
 pub(crate) fn for_each_token(text: &str, pos: &mut u32, mut f: impl FnMut(u32, &str)) {
-    let mut lower = String::new();
-    for run in text.split(|c: char| !c.is_alphanumeric()) {
-        if run.is_empty() {
-            continue;
-        }
-        let p = *pos;
-        *pos += 1;
-        if run.chars().nth(1).is_some() {
-            lower.clear();
-            if run.is_ascii() {
-                lower.extend(run.bytes().map(|b| b.to_ascii_lowercase() as char));
-            } else {
-                lower.push_str(&run.to_lowercase());
-            }
-            f(p, &lower);
-        }
+    let base = *pos;
+    for (at, token) in crate::lexical::tokenize_with_positions(text) {
+        f(base + at, &token);
     }
+    *pos = base + crate::lexical::run_count(text);
 }
 
 /// A fast, non-cryptographic hasher for the index's term maps (keys are the folder's own words, not attacker-chosen
