@@ -56,8 +56,8 @@ for CLI extraction. QA pulls glossa (desktop AT-SPI, which pulled conduit, moved
 callers, not candidates for deletion merely because they enlarge source resolution.
 The lock is a workspace/all-target superset, **not** a resolved per-feature proof.
 
-Webfold lock: **11 Git SourceIDs / 9 repositories**, with two apeiron and two wirefold
-revisions. Anonymous exact-commit API probes returned200 for ten SourceIDs and404
+Webfold lock: **10 Git SourceIDs / 8 repositories** (11 / 9 before item 267 removed telos with atspi-mcp), with two apeiron and two wirefold
+revisions. Anonymous exact-commit API probes returned200 for ten SourceIDs (telos among them, before item 267) and404
 for iotaDB `62cf42e935b44d9a50cab01828a59d44cdb47eee`. Authenticated repository metadata
 says iotaDB is private: this is an access blocker, not evidence that the source is missing.
 The former hosting-runtime pin also returned404; the replacement public caretaker
