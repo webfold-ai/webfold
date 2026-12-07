@@ -93,13 +93,29 @@ fn the_one_bm25_formula_stays_in_iotadb() {
         // a second BM25, and re-exporting iotaDB's constants (`pub const K1: f32 =
         // iotadb_bm25::K1 as f32;`) is the one formula, not a copy of it. So: the file
         // must either call `iotadb_bm25::` or not carry BM25 machinery at all.
-        let mentions = text.contains("struct Bm25")
-            || text.contains("struct BM25")
-            || text.contains("fn bm25(")
-            || text.contains("fn bm25_score")
-            || text.contains("fn bm25_term")
-            || text.contains("fn bm25_idf")
-            || text.contains("const K1");
+        //
+        // The shapes below are the FORMULA's shapes, not the word "bm25": the saturation
+        // and length normalisation (`tf_norm`), the idf and term helpers, a parameters
+        // struct, a score helper. `fn bm25(` is a NAME and was dropped from this list:
+        // `src/iotadb/posting.rs` has one and asks the iotaDB server for a ranking over
+        // HTTP -- a client, not a scorer. A file that COMPUTES the formula has one of the
+        // shapes above.
+        //
+        // The whole list is also gated on the file mentioning BM25 at all, because
+        // `const K1` is also the SSIM constant in `src/crates/webfold-qa/src/visual/ssim.rs`
+        // and that file is not a ranker. (This guard was RED on main for that reason, and
+        // for the client above: both were false positives, and a guard that cries wolf
+        // gets switched off.)
+        let talks_bm25 = text.contains("bm25") || text.contains("BM25");
+        let mentions = talks_bm25
+            && (text.contains("struct Bm25")
+                || text.contains("struct BM25")
+                || text.contains("tf_norm")
+                || text.contains("fn bm25_score")
+                || text.contains("fn bm25_term")
+                || text.contains("fn bm25_idf")
+                || text.contains("fn bm25_tf_norm")
+                || text.contains("const K1"));
         let uses_iotadb = text.contains("iotadb_bm25::");
         let local = mentions && !uses_iotadb;
         let foreign = text.contains("bm25::") && !uses_iotadb;
