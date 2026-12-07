@@ -62,32 +62,12 @@ fn md_files(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// The ranking dump over `corpus` and `queries`, as the TSV the example prints and the test compares.
-///
-/// # Panics
-///
-/// Panics when the corpus directory or the queries file cannot be read: a parity row that silently covered
-/// nothing would be worse than a loud failure.
-#[must_use]
-pub fn dump(corpus: &Path, queries: &Path) -> String {
-    let queries: Vec<String> = std::fs::read_to_string(queries)
-        .expect("read queries")
-        .lines()
-        .map(str::to_string)
-        .filter(|l| !l.trim().is_empty())
-        .collect();
-    let rel = |p: &Path| p.strip_prefix(corpus).unwrap_or(p).display().to_string();
-
-    let folder = crate::folder::Index::build(corpus).expect("folder index");
-    let engine = crate::folder_ix::Engine::open(corpus, false).expect("folder_ix engine");
+/// The corpus, read once: the files, their text, and the document-tree index over their paragraphs.
+fn corpus_tree(corpus: &Path) -> (Vec<PathBuf>, Vec<String>, crate::corpus::doctree::NodeIndex) {
     let files = md_files(corpus);
     let texts: Vec<String> = files
         .iter()
         .map(|p| std::fs::read_to_string(p).expect("read md"))
-        .collect();
-    let trees: Vec<crate::doctree::DocTree> = texts
-        .iter()
-        .map(|t| crate::doctree::DocTree::from_markdown(t))
         .collect();
     let mut nodes = crate::corpus::doctree::NodeIndex::new();
     for (fi, t) in texts.iter().enumerate() {
@@ -109,6 +89,44 @@ pub fn dump(corpus: &Path, queries: &Path) -> String {
         };
         nodes.add_tree(&tree, fi);
     }
+    (files, texts, nodes)
+}
+
+/// The postings sizes of the corpus-tree index over `corpus`: the naive `(doc_id, freq)` shape and the encoded one.
+///
+/// This is the measurement behind the compression question: what the index costs in the shape it is built in, and
+/// what the encoded shape costs for the same postings.
+///
+/// # Panics
+///
+/// Panics when the corpus cannot be read.
+#[must_use]
+pub fn index_sizes(corpus: &Path) -> (usize, usize) {
+    let (_, _, nodes) = corpus_tree(corpus);
+    (nodes.naive_bytes(), nodes.encoded_bytes())
+}
+
+/// The ranking dump over `corpus` and `queries`, as the TSV the example prints and the test compares.
+///
+/// # Panics
+///
+/// Panics when the corpus directory or the queries file cannot be read: a parity row that silently covered
+/// nothing would be worse than a loud failure.
+#[must_use]
+pub fn dump(corpus: &Path, queries: &Path) -> String {
+    let queries: Vec<String> = std::fs::read_to_string(queries)
+        .expect("read queries")
+        .lines()
+        .map(str::to_string)
+        .filter(|l| !l.trim().is_empty())
+        .collect();
+    let rel = |p: &Path| p.strip_prefix(corpus).unwrap_or(p).display().to_string();
+
+    let folder = crate::folder::Index::build(corpus).expect("folder index");
+    let engine = crate::folder_ix::Engine::open(corpus, false).expect("folder_ix engine");
+    let (files, texts, nodes) = corpus_tree(corpus);
+
+    let trees: Vec<crate::doctree::DocTree> = texts.iter().map(|t| crate::doctree::DocTree::from_markdown(t)).collect();
 
     // The answer pipeline: one source per corpus file, the file's own Markdown as the page.
     let sources: Vec<crate::search::answer::Source> = files
