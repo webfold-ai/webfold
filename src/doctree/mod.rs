@@ -1389,4 +1389,3 @@ pub fn render_tree(tree: &DocTree) -> String {
     }
     out
 }
-

@@ -31,16 +31,20 @@ fn rows(dump: &str) -> BTreeMap<String, Vec<Vec<String>>> {
 
 /// The recorded dump, before the tokeniser was consolidated.
 fn pre() -> String {
-    std::fs::read_to_string(fixture("bm25_parity_pre.tsv")).expect("the pre-move dump must be present")
+    std::fs::read_to_string(fixture("bm25_parity_pre.tsv"))
+        .expect("the pre-move dump must be present")
 }
 
 /// The recorded dump, after the tokeniser was consolidated.
 fn expected() -> String {
-    std::fs::read_to_string(fixture("bm25_parity_expected.tsv")).expect("the expected dump must be present")
+    std::fs::read_to_string(fixture("bm25_parity_expected.tsv"))
+        .expect("the expected dump must be present")
 }
 
 fn fixture(name: &str) -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(name)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(name)
 }
 
 /// The live dump over the frozen corpus.

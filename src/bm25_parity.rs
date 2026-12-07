@@ -71,7 +71,11 @@ fn corpus_tree(corpus: &Path) -> (Vec<PathBuf>, Vec<String>, crate::corpus::doct
         .collect();
     let mut nodes = crate::corpus::doctree::NodeIndex::new();
     for (fi, t) in texts.iter().enumerate() {
-        let paras: Vec<&str> = t.split("\n\n").map(str::trim).filter(|p| p.len() >= 40).collect();
+        let paras: Vec<&str> = t
+            .split("\n\n")
+            .map(str::trim)
+            .filter(|p| p.len() >= 40)
+            .collect();
         let tree = crate::corpus::doctree::DocTree {
             source_id: format!("f{fi}"),
             nodes: paras
@@ -126,7 +130,10 @@ pub fn dump(corpus: &Path, queries: &Path) -> String {
     let engine = crate::folder_ix::Engine::open(corpus, false).expect("folder_ix engine");
     let (files, texts, nodes) = corpus_tree(corpus);
 
-    let trees: Vec<crate::doctree::DocTree> = texts.iter().map(|t| crate::doctree::DocTree::from_markdown(t)).collect();
+    let trees: Vec<crate::doctree::DocTree> = texts
+        .iter()
+        .map(|t| crate::doctree::DocTree::from_markdown(t))
+        .collect();
 
     // The answer pipeline: one source per corpus file, the file's own Markdown as the page.
     let sources: Vec<crate::search::answer::Source> = files
@@ -134,7 +141,13 @@ pub fn dump(corpus: &Path, queries: &Path) -> String {
         .zip(texts.iter())
         .map(|(p, t)| crate::search::answer::Source {
             url: format!("file://{}", p.display()),
-            title: t.lines().next().unwrap_or_default().trim_start_matches('#').trim().to_string(),
+            title: t
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .trim_start_matches('#')
+                .trim()
+                .to_string(),
             markdown: t.clone(),
             agree: 1,
         })
@@ -145,7 +158,13 @@ pub fn dump(corpus: &Path, queries: &Path) -> String {
     let mut papers = crate::arxiv::index::PaperIndex::new();
     for (fi, t) in texts.iter().enumerate() {
         let mut paper = crate::arxiv::atom::Paper::bare(&format!("2601.{fi:05}"));
-        paper.title = t.lines().next().unwrap_or_default().trim_start_matches('#').trim().to_string();
+        paper.title = t
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .trim_start_matches('#')
+            .trim()
+            .to_string();
         paper.abstract_text = t.clone();
         paper.authors = vec![crate::arxiv::atom::Author {
             name: "Webfold Corpus".to_string(),
@@ -157,7 +176,12 @@ pub fn dump(corpus: &Path, queries: &Path) -> String {
 
     let mut out = String::new();
     for (qi, q) in queries.iter().enumerate() {
-        for (rank, h) in folder.query(q, 10).expect("folder query").iter().enumerate() {
+        for (rank, h) in folder
+            .query(q, 10)
+            .expect("folder query")
+            .iter()
+            .enumerate()
+        {
             out.push_str(&format!(
                 "folder\t{qi}\t{rank}\t{}:{}-{}\t{:08x}\n",
                 rel(&h.path),
@@ -166,7 +190,12 @@ pub fn dump(corpus: &Path, queries: &Path) -> String {
                 h.score.to_bits()
             ));
         }
-        for (rank, h) in engine.query(q, 10).expect("engine query").iter().enumerate() {
+        for (rank, h) in engine
+            .query(q, 10)
+            .expect("engine query")
+            .iter()
+            .enumerate()
+        {
             out.push_str(&format!(
                 "folder_ix\t{qi}\t{rank}\t{}:{}-{}\t{:08x}\n",
                 rel(&h.path),
@@ -183,14 +212,23 @@ pub fn dump(corpus: &Path, queries: &Path) -> String {
         }
         th.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)).then(a.1.cmp(&b.1)));
         for (rank, (fi, node, s)) in th.iter().take(10).enumerate() {
-            out.push_str(&format!("doctree\t{qi}\t{rank}\t{fi}:{node}\t{:016x}\n", s.to_bits()));
+            out.push_str(&format!(
+                "doctree\t{qi}\t{rank}\t{fi}:{node}\t{:016x}\n",
+                s.to_bits()
+            ));
         }
         let mut nh = nodes.search(&fixture_tokens(q));
         nh.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         for (rank, (gid, s)) in nh.iter().take(10).enumerate() {
-            out.push_str(&format!("corpus_tree\t{qi}\t{rank}\t{gid}\t{:08x}\n", s.to_bits()));
+            out.push_str(&format!(
+                "corpus_tree\t{qi}\t{rank}\t{gid}\t{:08x}\n",
+                s.to_bits()
+            ));
         }
-        for (rank, p) in crate::search::answer::rank(q, &sources, 10, 120).iter().enumerate() {
+        for (rank, p) in crate::search::answer::rank(q, &sources, 10, 120)
+            .iter()
+            .enumerate()
+        {
             out.push_str(&format!(
                 "answer\t{qi}\t{rank}\t{}:{}\t{:016x}\n",
                 rel(&files[p.source]),
@@ -199,7 +237,11 @@ pub fn dump(corpus: &Path, queries: &Path) -> String {
             ));
         }
         for (rank, h) in papers.search(q, 10).iter().enumerate() {
-            out.push_str(&format!("arxiv\t{qi}\t{rank}\t{}\t{:08x}\n", h.paper.id, h.score.to_bits()));
+            out.push_str(&format!(
+                "arxiv\t{qi}\t{rank}\t{}\t{:08x}\n",
+                h.paper.id,
+                h.score.to_bits()
+            ));
         }
     }
     out

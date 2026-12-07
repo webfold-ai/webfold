@@ -162,8 +162,15 @@ fn the_one_tokeniser_stays_in_one_place() {
 
     // The one module defines them, once.
     let lexical = read("src/lexical.rs");
-    for home in ["pub fn tokenize(", "pub fn tokenize_with_positions(", "pub fn words("] {
-        assert!(lexical.contains(home), "src/lexical.rs must define `{home}`");
+    for home in [
+        "pub fn tokenize(",
+        "pub fn tokenize_with_positions(",
+        "pub fn words(",
+    ] {
+        assert!(
+            lexical.contains(home),
+            "src/lexical.rs must define `{home}`"
+        );
     }
 }
 

@@ -106,7 +106,10 @@ mod tests {
 
     #[test]
     fn a_term_is_two_or_more_characters() {
-        assert_eq!(tokenize("a ab abc"), vec!["ab".to_string(), "abc".to_string()]);
+        assert_eq!(
+            tokenize("a ab abc"),
+            vec!["ab".to_string(), "abc".to_string()]
+        );
         assert_eq!(tokenize("x y z"), Vec::<String>::new());
     }
 
@@ -114,7 +117,12 @@ mod tests {
     fn a_run_is_split_on_everything_that_is_not_alphanumeric() {
         assert_eq!(
             tokenize("cs.AI, rust-lang"),
-            vec!["cs".to_string(), "ai".to_string(), "rust".to_string(), "lang".to_string()]
+            vec![
+                "cs".to_string(),
+                "ai".to_string(),
+                "rust".to_string(),
+                "lang".to_string()
+            ]
         );
     }
 
@@ -148,7 +156,10 @@ mod tests {
     fn positions_and_terms_agree() {
         let text = "a bc d ef gh";
         let terms: Vec<String> = tokenize(text);
-        let positioned: Vec<String> = tokenize_with_positions(text).into_iter().map(|(_, t)| t).collect();
+        let positioned: Vec<String> = tokenize_with_positions(text)
+            .into_iter()
+            .map(|(_, t)| t)
+            .collect();
         assert_eq!(terms, positioned);
     }
 
