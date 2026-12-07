@@ -5,8 +5,10 @@ edition = "2021"
 description = "Search for everything: the web, sites, folders, documents, papers, social and public records, with citations. Built on platform-agnostic extraction, URL→clean-markdown as the B/U content/chrome split. Native (macOS/Linux/Windows) with tokio+rustls; future Workers with cfg-gated backends."
 license = "Apache-2.0"
 
-# Workspace: webfold is the root package, and the desktop lane (below) is a set of
-# sibling crates. The `webfold-exad` scaffold -- the exa-d-class derived-state engine
+# Workspace: webfold is the root package, with the platform sign-in and QA crates as siblings.
+# The computer-use crates (computer-*, atspi-*; formerly the AT-SPI2-cua repository) moved to
+# webfold-ai/webfold-saas-api (crates/computer/) on 2026-12-07 (Orca item 267), so the engine can
+# be published without them. The `webfold-exad` scaffold -- the exa-d-class derived-state engine
 # skeleton -- was removed on 2026-11-23: it carried a crate skeleton, one marker item,
 # a policy string and a banned-deps guard test, and no engine logic. The work it was
 # scaffolded for is described in `docs/SEARCH-ROADMAP.md` (G2, P1) and lands in the
@@ -18,26 +20,13 @@ license = "Apache-2.0"
 exclude = ["bench"]
 members = [
     ".",
-    # The desktop lane (formerly the AT-SPI2-cua repository): see docs/desktop/README.md.
-    "src/crates/computer-mobile",
-    "src/crates/computer-android",
-    "src/crates/atspi-perception",
-    "src/crates/atspi-mcp",
     # `webfold login` (RFC 8628 device grant) and `webfold_auth::bearer()`: the one home of platform sign-in.
     "src/crates/webfold-auth",
-    "src/crates/computer-takeover",
-    "src/crates/computer-audit",
-    "src/crates/computer-display",
-    "src/crates/computer-session",
-    "src/crates/computer-gateway",
-    "src/crates/computer-oci",
-    "src/crates/computer-microvm",
-    "src/crates/computer-exec",
     # Visual regression and QA on the renderer below.
     "src/crates/webfold-qa",
 ]
 
-# Defaults the desktop-lane crates inherit with `field.workspace = true`. The root package sets
+# Defaults the member crates inherit with `field.workspace = true`. The root package sets
 # its own fields and does not use these.
 [workspace.package]
 version = "0.2.0"
@@ -46,34 +35,12 @@ license = "Apache-2.0"
 repository = "https://github.com/webfold-ai/webfold"
 rust-version = "1.87"
 
-# Shared dependency versions for the desktop-lane crates.
+# Shared dependency versions for the member crates (webfold-auth inherits these two). The
+# desktop-lane entries (atspi, zbus, evdev, uinput, tokio, rmcp and the rest) moved with the
+# crates to webfold-saas-api's crates/computer/Cargo.toml.
 [workspace.dependencies]
-# default-features would pull in async-std (atspi's own default) -- this workspace runs
-# tokio everywhere else (zbus's "tokio" feature below, the tokio dep itself); mixing async
-# runtimes under one AccessibilityConnection is a real footgun, not a style preference.
-# Explicit "tokio" feature (-> connection-tokio + proxies-tokio) instead. This was live-wrong
-# in the scaffold from day one, just never caught because tree.rs never actually opened a
-# connection body-first (it always returned "not yet implemented" before this).
-atspi = { version = "0.30", default-features = false, features = ["connection", "proxies", "tokio"] }
-zbus = { version = "5", default-features = false, features = ["tokio"] }
-evdev = "0.13"
-uinput = "0.1"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std", "io-util", "net", "sync", "signal", "time"] }
-futures-util = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-thiserror = "2"
-anyhow = "1"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-rmcp = { version = "0.2", features = ["server", "transport-io"] }
-schemars = "0.8"
-
-atspi-perception = { path = "src/crates/atspi-perception" }
-computer-mobile = { path = "src/crates/computer-mobile" }
-computer-takeover = { path = "src/crates/computer-takeover" }
-computer-exec = { path = "src/crates/computer-exec" }
-computer-display = { path = "src/crates/computer-display" }
 
 [features]
 default = ["native", "bundled-fonts", "osint", "view", "secrets"]

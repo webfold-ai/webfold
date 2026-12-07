@@ -78,7 +78,7 @@ Cargo feature so slim builds omit it. Neither is a refactor.
   in a KVM guest.
 - Twenty protocol fields are never read (`dead_code`); removing them means editing their
   constructors.
-- `computer-gateway` enables `computer-exec/wasm` unconditionally. Making wasmtime opt-in would cut
+- `computer-gateway` enables `computer-exec/wasm` unconditionally (both moved to `webfold-saas-api` in item 267). Making wasmtime opt-in would cut
   build time but also drop CI coverage of the WASM tier.
 - Two BM25 implementations (`postings` here, `lex_bm25` in iotadb) are noted in
   `docs/ENGINE-RECONCILE.md`; not examined here.

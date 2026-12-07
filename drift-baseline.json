@@ -79,27 +79,6 @@
   {
     "code": "DRIFT001",
     "severity": "error",
-    "path": "crates/computer-audit/src/anchor.rs",
-    "line": 7,
-    "detail": "retired name \"bedrock\": //! [C2SP tlog-checkpoint](https://c2sp.org/tlog-checkpoint), which is also what `bedrock`'s"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "crates/computer-audit/src/anchor.rs",
-    "line": 692,
-    "detail": "retired name \"bedrock\": // Go's x/mod/sumdb/note example, also pinned in bedrock's signed_note tests. Ed25519 is"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "crates/computer-audit/src/keys.rs",
-    "line": 1,
-    "detail": "retired name \"bedrock\": //! Signing keys for anchors, in the C2SP signed-note key encoding (the one `bedrock`'s"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
     "path": "crates/qa/src/gateway/proxy.rs",
     "line": 770,
     "detail": "retired name \"bedrock\": pub fn translate_bedrock_to_openai(req: &BedrockConverseRequest) -> ChatCompletionRequest {"
@@ -320,20 +299,6 @@
     "path": "docs/au-l2-report-2026-10-10.md",
     "line": 28,
     "detail": "retired name \"hashtrinity\": | `src/au_l2/oai_pmh.rs` | OAI-PMH 2.0 reader (Identify, ListSets, ListRecords with resumptionToken). Reuses `transport::http_client::Client` (no reqwest), `hashtrinity::codec::syntax` (no serde_json), `au_l0::rights::SourceRights`. UA string, polite delay, conditional `If-Modified-Since`. 332 lines including 4 unit tests. |"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "docs/desktop/computers/audit.md",
-    "line": 87,
-    "detail": "retired name \"bedrock\": The key encoding is the C2SP one (`name+<8 hex>+base64(0x01 || public key)`), identical to `bedrock`'s"
-  },
-  {
-    "code": "DRIFT001",
-    "severity": "error",
-    "path": "docs/desktop/computers/audit.md",
-    "line": 94,
-    "detail": "retired name \"bedrock\": format to reuse; the nearest existing one is `bedrock`'s signed-note/tlog-checkpoint, which is what the anchor is."
   },
   {
     "code": "DRIFT001",

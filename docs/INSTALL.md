@@ -240,7 +240,7 @@ with `makepkg --printsrcinfo > .SRCINFO` before publishing.
 
 Status: **unverified**. `flake.nix` builds on `x86_64-linux` only. It pins private inputs: the Crane pipeline
 library (`Tasmanian-Cloud/hosting-runtime`, private) and the `Ptyktos/*` git inputs. The repository's Nix notes are in
-`docs/NIX.md`; the desktop-lane crates have their own flake in `deploy/nix/`.
+`docs/NIX.md`; the desktop-lane crates and their flake moved to `webfold-saas-api` (`crates/computer/`) in item 267.
 
 Access: `nix` fetches `git+https` URLs with your git credentials. Use an SSH-capable or token-backed setup for
 `github.com`, for example `gh auth setup-git`.

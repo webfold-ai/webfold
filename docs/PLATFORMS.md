@@ -57,7 +57,7 @@ column.
 | Bundled fonts for render (`bundled-fonts`) | works | works | works | `assets/fonts/*.ttf` via `include_bytes!`; the renderer never reads host fonts |
 | SQLite cookie store (`rusqlite` bundled) | works (needs a C compiler) | works (needs a C compiler) | unverified (MSVC C build of SQLite) | `Cargo.toml` `rusqlite` bundled |
 | DNS resolver used by webfold itself | works (reads `/etc/resolv.conf`) | works (reads `/etc/resolv.conf`) | falls back to `1.1.1.1:53` | `src/dns.rs:171-183` (`#[cfg(unix)]` read of `/etc/resolv.conf`, else fixed fallback) |
-| Desktop lane (`src/crates/computer-*`, `atspi`, `evdev`, `uinput`, `zbus`, `wayland-*`) | Linux only, out of scope | not supported | not supported | Excluded from `cross-platform.yml` by `-p webfold` |
+| Desktop lane (`computer-*`, `atspi-*`) | moved to `webfold-saas-api` (`crates/computer/`, item 267); not in this repository | - | - | - |
 | `examples/seedbench.rs` | works | **does not build**: uses `posix_fadvise`, which macOS does not provide | **does not build**: uses `std::os::unix` | `examples/seedbench.rs:1382,1396-1408`; not fixed (outside `src/`) |
 | `/proc` readers (RSS) | works | returns 0 (runtime) | returns 0 (runtime) | `src/cli/warc.rs:396`, `src/bin/dev_search_bench.rs:70` |
 | `/tmp` and `HOME` fallbacks for caches | works | works | runtime gap: the code reads `HOME` only (never `USERPROFILE`), so the cache dir is `None` unless `XDG_CACHE_HOME` is set | `src/folder.rs:440-443`, `src/cli/gain.rs:85`, `src/bin/webfold_mcp.rs:2678` |
