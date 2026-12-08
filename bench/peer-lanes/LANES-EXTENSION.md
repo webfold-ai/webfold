@@ -49,7 +49,7 @@ of which just query the registry) — not an install, not a run.
 | PyPI resolution: `nodriver` | `pip3 index versions nodriver` | `0.50.3` resolves; `requires_dist` is lightweight (`mss`, `websockets`, `deprecated` only) — confirms it drives an already-installed Chrome over CDP rather than bundling one |
 | PyPI resolution: `warcio` / `pywb` | both resolve | `1.8.1` / `2.10.0` — see `ARCHIVE-LANE.md` |
 | Actual imports (installed today) | `python3 -c "import curl_cffi"` etc. for all 9 packages above | **all `ModuleNotFoundError`** — nothing in this family is installed; only registry resolution was checked, per the task's "no heavy installs" constraint |
-| Maven-stack search | `find /home/ctown/projects -iname "*nutch*" -o -iname "*stormcrawler*" -o -iname "*browsertrix*"` | zero hits — no prior checkout of any of these three exists locally |
+| Maven-stack search | `find /home/user/projects -iname "*nutch*" -o -iname "*stormcrawler*" -o -iname "*browsertrix*"` | zero hits — no prior checkout of any of these three exists locally |
 
 ## A. Protocol impersonation — curl_cffi, tls-client, Scrapling (fetcher mode) vs webfold's transport TLS profile
 
@@ -153,7 +153,7 @@ the row).
 | Patchright `1.63.0` | Yes (pypi + npm) | A patched Playwright; browser binaries fetched via `patchright install chromium` (~150–300MB Chromium download) | **BLOCKED** — same reason. Exact command: `pip install patchright==1.63.0 && patchright install chromium` |
 | SeleniumBase (UC mode) `4.54.12` | Yes (pypi) | **The system's already-installed `chromium 149.0.7827.102`** (confirmed present at `/usr/bin/chromium` per `bench/stealth/RESULTS.md`'s environment note) via a matching chromedriver — only chromedriver (~10MB) would need fetching, not a browser | **FEASIBLE-CONDITIONAL** — package install is light; contingent on a chromedriver build matching Chromium 149 being obtainable. Recommend building this one first |
 | undetected-chromedriver `3.5.5` | Yes (pypi) | Same pattern as SeleniumBase UC — patches a chromedriver binary, drives the local system Chrome, does not bundle a browser | **FEASIBLE-CONDITIONAL**, same reasoning |
-| Botasaurus `4.0.97` | Yes (pypi) | Depends on its own `botasaurus-driver` package (not independently inspected this pass for whether *it* bundles a browser binary or drives the system one — this is the one open question in this row, flag it rather than guess) | **UNVERIFIED-FEASIBILITY** — resolve `botasaurus-driver`'s own dependency chain before committing to build this one; do not assume it's as light as the two rows above |
+| Botasaurus `4.0.97` | Yes (pypi) | Depends on its own `botasaurus-driver` package (not independently inspected this pass for whether *it* bundles a browser binary or drives the system one — this is the one open question in this row, flag it rather than guess) | **FEASIBILITY-NOT-CHECKED** — resolve `botasaurus-driver`'s own dependency chain before committing to build this one; do not assume it's as light as the two rows above |
 | — reference — | | `nodriver 0.50.3` resolves and is confirmed lightweight (`mss`, `websockets`, `deprecated` only, per `requires_dist`) — it drives an existing Chrome over raw CDP with no bundled binary. Not one of the 5 named targets, but worth noting as the *lightest possible* comparison point if Botasaurus turns out to bundle its own browser | |
 
 - **Oracle:** the existing Chromium-149-headless CDP capture
@@ -266,6 +266,6 @@ needed," per the task's explicit instruction.
 | Protocol impersonation (curl_cffi/tls-client/Scrapling-fetcher) | No | **INSTALLABLE, NOT RUN** — all 3 resolve on PyPI | `pip install` (light), then run against existing `capture_clienthello.py` listener |
 | Stealth browsers — SeleniumBase UC, undetected-chromedriver | No | **FEASIBLE-CONDITIONAL** — drive already-installed local Chromium, only need matching chromedriver | Confirm chromedriver build matches Chromium 149 |
 | Stealth browsers — Camoufox, Patchright | No | **BLOCKED** — require a browser binary fetch (200–300MB) | Explicit sign-off to perform a heavy browser install |
-| Stealth browsers — Botasaurus | No | **UNVERIFIED-FEASIBILITY** — depends on `botasaurus-driver`'s own binary policy, not inspected | Resolve `botasaurus-driver`'s dependency chain first |
+| Stealth browsers — Botasaurus | No | **FEASIBILITY-NOT-CHECKED** — depends on `botasaurus-driver`'s own binary policy, not inspected | Resolve `botasaurus-driver`'s dependency chain first |
 | Indexing crawlers (Nutch, StormCrawler) | No | **BLOCKED-BY-PREREQUISITE** — no Maven on host | Install Maven/Ant; add Elasticsearch service for StormCrawler |
 | Managed APIs (9 vendors) | No | **BLOCKED — no account** | Authorized account + budget cap + ToS review, per vendor |

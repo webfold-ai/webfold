@@ -8,7 +8,7 @@ Historical Nix measurements remain in Git history; they do not certify this tree
 ## Inputs and source access
 
 `flake.nix` uses the reusable **public caretaker** build library from `webfold-ai/caretaker` at
-`123381fbb57b7053f811a7537c77bac72a9b6856` (the former `Ptyktos/caretaker` repository is retired), not private
+`123381fbb57b7053f811a7537c77bac72a9b6856` (the former `webfold-ai/caretaker` repository is retired), not private
 `hosting-runtime`. `flake.lock` started as a copy of iotaDB `e43484fc8d61b5b208fc1081e2b70c3e4d39ab57`'s and its
 `tas-nix` entry was then re-locked to that revision.
 It pins caretaker, Crane, nixpkgs, rust-overlay and the advisory database; hashes

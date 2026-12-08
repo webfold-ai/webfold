@@ -4,8 +4,8 @@
   "utc": "20260914T143253Z",
   "source_label": "existing dirty Fold build; standalone dependency build remains blocked",
   "binary_sha256": {
-    "/home/ctown/projects/.agent-work/cargo-target/release/webfold": "5b25f139b405cfd797733eddedbaca106179e91d15f926acc9cd3c013425d4b5",
-    "/home/ctown/projects/.agent-work/cargo-target/release/webfold-mcp": "85ea00de4127900ea69241f39947baa3edac077035de404fe5c0d7c85fac0fbd"
+    "/home/user/projects/.agent-work/cargo-target/release/webfold": "5b25f139b405cfd797733eddedbaca106179e91d15f926acc9cd3c013425d4b5",
+    "/home/user/projects/.agent-work/cargo-target/release/webfold-mcp": "85ea00de4127900ea69241f39947baa3edac077035de404fe5c0d7c85fac0fbd"
   },
   "checks": [
     {

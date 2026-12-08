@@ -259,7 +259,7 @@ F0257,webfold,"Bench lane: stealth surface probes (TLS ClientHello JA3, navigato
 F0258,webfold,Bench lane: stealth parity plan (P0.1/P0.2),CLAIM-ONLY,not exercised this session
 F0259,webfold,"Bench lane: parity harness inventory, matrix and regression plan",CONFORMANCE,not exercised this session
 F0260,webfold,Bench lane: parity refresh bundle 2026-09-30,MEASURED,not exercised this session
-F0261,webfold,Bench lane: governance conformance (ptyktos-governance-check),MEASURED,not exercised this session
+F0261,webfold,Bench lane: governance conformance (webfold-governance-check),MEASURED,not exercised this session
 F0262,webfold,Bench lane: WARC micro-benchmark (bench/benches/warc_bench),UNMEASURED,not exercised this session
 F0263,webfold,"Peer lane (designed, not run): ARCHIVE-LANE A-1..A-3 plus Common Crawl ingest",UNMEASURED,not exercised this session
 F0264,webfold,Peer lane (designed): TLS impersonation and stealth browsers (LANES-EXTENSION),UNMEASURED,not exercised this session

@@ -52,7 +52,7 @@ Read, not assumed. Paths are in the repo named.
 | OpenTelemetry | `iotadb::otlp` | `iotadb` |
 | SQL | `iotadb::sqlexec` / `sqlite`; Postgres wire in `iotadb-server` | `iotadb` |
 | A Meilisearch-compatible search surface | `iotadb::meili` | `iotadb` |
-| **Statistical comparison** — the `ranx` substitute | **`statfold`** — zero dependencies, `#![forbid(unsafe_code)]`, Apache-2.0. `infer`: Welch *t*, one-sample/paired *t*, Wilson, **exact McNemar**, χ² independence, **seeded bootstrap CI**, every result carrying n, method and an interval. `gram`: OLS/ridge with **exact merge/unmerge ⇒ k-fold and leave-block-out without rows**. `sketch`: DdSketch quantiles, exact merge/unmerge (p50/p95). `moments`: Welford + Chan, chunk-parallel. `par`: deterministic parallel fold. `rng`: SplitMix64. | `Ptyktos/research/statfold` (publish = false) |
+| **Statistical comparison** — the `ranx` substitute | **`statfold`** — zero dependencies, `#![forbid(unsafe_code)]`, Apache-2.0. `infer`: Welch *t*, one-sample/paired *t*, Wilson, **exact McNemar**, χ² independence, **seeded bootstrap CI**, every result carrying n, method and an interval. `gram`: OLS/ridge with **exact merge/unmerge ⇒ k-fold and leave-block-out without rows**. `sketch`: DdSketch quantiles, exact merge/unmerge (p50/p95). `moments`: Welford + Chan, chunk-parallel. `par`: deterministic parallel fold. `rng`: SplitMix64. | `webfold-ai/research/statfold` (publish = false) |
 | Object storage | the lorelake / iotalake S3 gateway | iotadb / hosting-runtime |
 | Parquet result tables | `webfold::sink::parquet` and `::iceberg` | webfold |
 
@@ -95,7 +95,7 @@ Read, not assumed. Paths are in the repo named.
 
 ## 2. The measured baseline
 
-`webfold search-eval`, live engines, from the build box (10.0.63.10, cargo 1.97.0,
+`webfold search-eval`, live engines, from the build box (cargo 1.97.0,
 2026-11-17), over the full 41-query labelled set. Reproduce with:
 
 ```bash
@@ -206,8 +206,8 @@ The anti-loop list, with the reason each is already covered:
 ## 6. Evidence
 
 * **Read:** webfold `origin/main` @ `a65edbb3` — `src/search/{mod,api,answer,consensus,eval,exec,fetch_policy,resolve,urlset}.rs`, `src/search/route/`, `src/serp.rs`, `src/cli/search.rs`, `src/{crawl_index,postings,rrf,embed}.rs`, `src/warc/`, `src/sink/`, `src/dataset/`, `tests/data/search-eval-queries.json`, (the exad scaffold, since removed), `docs/dag/`, `Cargo.toml`.
-* **Read:** `Ptyktos/iotadb` — `src/{experiment,trace_sink,event_log,events_http,lex_bm25,posting_durable,vector,lsh,graph_vec,mrl,matryoshka,jev,otlp,meili,sqlexec,sqlite}.rs`, `src/workflow/`, `src/ontology/`, `README.md` (durable vs RAM-only faces), `EMBED_PLANE_NOTES.md` (MRL bench + its negative control).
-* **Read:** `Ptyktos/research` @ `main` — `statfold/{README.md,Cargo.toml,src/{moments,sketch,gram,infer,special,par,rng}.rs}`, `difffold/README.md`, `BENCHMARKS.md`.
+* **Read:** `webfold-ai/iotadb` — `src/{experiment,trace_sink,event_log,events_http,lex_bm25,posting_durable,vector,lsh,graph_vec,mrl,matryoshka,jev,otlp,meili,sqlexec,sqlite}.rs`, `src/workflow/`, `src/ontology/`, `README.md` (durable vs RAM-only faces), `EMBED_PLANE_NOTES.md` (MRL bench + its negative control).
+* **Read:** `webfold-ai/research` @ `main` — `statfold/{README.md,Cargo.toml,src/{moments,sketch,gram,infer,special,par,rng}.rs}`, `difffold/README.md`, `BENCHMARKS.md`.
 * **Read:** `webfold-ai/webfold-saas-api` — `src/{index,answer,fusion,web_search,events_client}.rs`, `src/engines/`, `src/automations/`, `Cargo.toml`.
 * **Read:** `model-plane/` — `decider_verdict_server.py`, `ai-gateway/`, `guardfold/`, `autofold/`, `webtrainer/`.
 * **Measured:** §2 — `webfold search-eval` on the build box, 41 queries, live engines, 2026-11-17.

@@ -8,7 +8,7 @@
 # socket (webfold-mcp.socket, Accept=yes) and gives each accepted connection its own instance of
 # this template on stdin and stdout.
 #
-# UNVERIFIED: not started on a systemd host yet. Check with `systemd-analyze verify` before shipping.
+# Not started on a systemd host yet. Check with `systemd-analyze verify` before shipping.
 [Unit]
 Description=webfold MCP server (instance %i)
 Documentation=man:webfold(1)

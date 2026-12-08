@@ -6,14 +6,14 @@
 set -euo pipefail
 
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-corpus_path="${1:-/home/ctown/projects/pii-svc/benchmarks/corpus/corpus.jsonl}"
-gold_path="${GOLD_PATH:-/home/ctown/projects/pii-svc/benchmarks/corpus/gold.jsonl}"
-target_dir="${CARGO_TARGET_DIR:-/home/ctown/projects/.agent-work/screenpipe-apierion-h2h-target}"
-results_dir="${H2H_RESULTS_DIR:-/home/ctown/projects/.agent-work/screenpipe-apierion-h2h-results}"
+corpus_path="${1:-/home/user/projects/pii-svc/benchmarks/corpus/corpus.jsonl}"
+gold_path="${GOLD_PATH:-/home/user/projects/pii-svc/benchmarks/corpus/gold.jsonl}"
+target_dir="${CARGO_TARGET_DIR:-/home/user/projects/.agent-work/screenpipe-apierion-h2h-target}"
+results_dir="${H2H_RESULTS_DIR:-/home/user/projects/.agent-work/screenpipe-apierion-h2h-results}"
 repeats="${H2H_REPEATS:-20}"
 trials="${H2H_TRIALS:-3}"
 build_jobs="${CARGO_BUILD_JOBS:-2}"
-pii_root="${PII_SVC_ROOT:-/home/ctown/projects/pii-svc}"
+pii_root="${PII_SVC_ROOT:-/home/user/projects/pii-svc}"
 
 [[ -r "${corpus_path}" ]] || { echo "missing corpus: ${corpus_path}" >&2; exit 1; }
 [[ -r "${gold_path}" ]] || { echo "missing gold: ${gold_path}" >&2; exit 1; }

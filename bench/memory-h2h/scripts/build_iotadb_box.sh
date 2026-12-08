@@ -9,9 +9,9 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 want=${IOTADB_SHA:?pinned iotadb commit}
-repo=${IOTADB_REPO:-/home/ctown-admin/factory/.src/iotadb-main}
-src=${IOTADB_WORKTREE:-/home/ctown-admin/factory/.src/iotadb-pin}
-tgt=${IOTADB_TARGET:-/home/ctown-admin/factory/.target/iotadb-pin}
+repo=${IOTADB_REPO:-/home/user/factory/.src/iotadb-main}
+src=${IOTADB_WORKTREE:-/home/user/factory/.src/iotadb-pin}
+tgt=${IOTADB_TARGET:-/home/user/factory/.target/iotadb-pin}
 
 mkdir -p "$src" "$tgt"
 cd "$repo"

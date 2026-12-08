@@ -159,15 +159,15 @@ score remain scoped as stated above.
 
 ## Research and paper foundation
 
-The [GitHub research repository](https://github.com/Ptyktos/research) contains
+The [GitHub research repository](https://github.com/webfold-ai/research) contains
 the draft
-[Twenty-Four Architectures, One Primitive](https://github.com/Ptyktos/research/blob/8a141a90f21ce5a54e10b078744827d62fa6bac6/drafts/fold-architectures/paper.md),
+[Twenty-Four Architectures, One Primitive](https://github.com/webfold-ai/research/blob/8a141a90f21ce5a54e10b078744827d62fa6bac6/drafts/fold-architectures/paper.md),
 plus other research drafts. This is adjacent accumulator research, not a
 Webfold correctness or benchmark authority. No Webfold paper was found in the
 inspected research/default tree or benchmark main/paper branch trees.
 
-The [public paper catalogue](https://research.ptyktos.com/papers/) currently
-says “Coming soon.” Anonymous GitLab research-project discovery returned no
+The research paper catalogue is not yet published; it
+currently says “Coming soon.” Anonymous GitLab research-project discovery returned no
 visible projects and the configured authenticated API returned 401. GitLab
 coverage is incomplete. No external publication was modified.
 
@@ -184,7 +184,7 @@ manifest currently contains zero collected pages.
 |---|---|---|
 | `src/html_extract.rs`, `src/html_extract/scan.rs`, `tests/parser_review.rs` | Hidden containment, quoted delimiters, ASCII tag case and raw-text closing boundaries. `cargo test --locked --test parser_review`, 180 s. | Baseline CLI 0/4, repaired CLI 4/4. Six injected faults fail assertions. |
 | `src/html_extract.rs`, `tests/parser_review.rs` | Root-relative path joining, query references and explicit schemes. Same focused gate, 180 s. | Baseline three failures, repaired eight tests pass. Three injected faults fail assertions. |
-| `.gitignore`, `Cargo.lock`, `.github/workflows/ci.yml` | Locked build metadata and formal-tool provisioning. | Clean-copy offline metadata passes; deleting lockfile fails. CI syntax checked; hosted provisioning unverified. |
+| `.gitignore`, `Cargo.lock`, `.github/workflows/ci.yml` | Locked build metadata and formal-tool provisioning. | Clean-copy offline metadata passes; deleting lockfile fails. CI syntax checked; hosted provisioning not run. |
 | `proof/WebfoldProofs.lean`, `proof/audit.py`, `proof/controls.py` | Left identity and bounded associativity required by the audit. | Audit finds 105 declarations with empty axiom sets. Deleting bounded associativity fails the gate. Full modular/map proof open. |
 | `src/lift.rs`, `src/engine.rs`, `tests/runtime_parser_review.rs` | Explicit malformed-delimiter errors before evaluation; four public engine callers adapted. | Four focused regressions plus lift/engine tests pass; finite acceptance mutant fails assertions. |
 | `src/main.rs`, `tests/cli_review.rs`, `tools/webfold/cli_controls.py` | Real curl failures return CLI errors; reporting states observed work/RSS. | Three focused tests pass; ignored-status mutant fails assertions. |

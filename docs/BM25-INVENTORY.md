@@ -66,8 +66,9 @@ input to that decision.
 
 Frozen corpus: **10 documents of this repository's own documentation** (`tests/data/bm25-corpus/`, 476 KB), **15 fixed
 queries** (`tests/data/bm25_queries.txt`), **872 ranking rows** over six pipelines. The dump is
-`webfold::bm25_parity::dump`; the pre-move dump is committed at `tests/data/bm25_parity_pre.tsv`, the expected one at
-`tests/data/bm25_parity_expected.tsv`.
+`webfold::bm25_parity::dump`; the expected dump is committed at `tests/data/bm25_parity_expected.tsv`, re-recorded on
+2026-12-08 over the corpus re-frozen from the published documentation (Orca item 59). The tokeniser-consolidation pair of
+PR #279, recorded over the previous corpus, is kept as `tests/data/bm25_parity_pre.tsv` and `tests/data/bm25_parity_post.tsv`.
 
 | pipeline | rows | items and ranks | score bits |
 |---|---|---|---|
@@ -170,7 +171,7 @@ exa.ai/blog/bm25-optimization: the frequency stored once per group, doc ids as d
 reserved zero separator (safe because every encoded id is shifted by +1), a singleton special case for a term in exactly
 one document, and one flat buffer so a term costs an (offset, len) pair instead of a `Vec` header.
 
-**What it buys, measured** (grade: **measured**, build box 10.0.63.10, `webfold::bm25_parity::index_sizes` over the
+**What it buys, measured** (grade: **measured**, build box, `webfold::bm25_parity::index_sizes` over the
 frozen corpus of 10 documents and 33,145 postings):
 
 | shape | bytes | per posting |

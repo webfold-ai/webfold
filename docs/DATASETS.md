@@ -124,7 +124,7 @@ archive ranking is term matching weighted by field (title, tags, formats and id,
 
 The shapes of corpusforge's `--json` output accepted are an array of records, an object with a `records`
 or `results` array, a single record, or JSON lines. This was written against the brief, not against a
-corpusforge build; see "Unverified".
+corpusforge build; see "Not checked".
 
 ### `dataset_show`
 
@@ -156,7 +156,7 @@ markup, and whether robots.txt allows it today, is decided by the page and by th
 this list names where such markup is normally published, not pages that were checked. A site's terms may
 be stricter than its robots.txt; check them before a larger crawl.
 
-## Verified and unverified
+## Checked and not checked
 
 Verified (unit tests, `cargo test` for `webfold::dataset` and the MCP dataset module):
 
@@ -171,7 +171,7 @@ Verified (unit tests, `cargo test` for `webfold::dataset` and the MCP dataset mo
 * The crawl loop (robots refusals, page cap, depth, per-host pause, loopback refusal) and
   crawl, search, show and verify end to end on a fixture archive.
 
-Unverified:
+Not checked:
 
 * **No live crawl was run through `dataset_crawl`.** The capture, robots.txt and rate-limit paths it
   uses are the existing `webfold_capture` ones; the new code was exercised only with injected fetchers.
@@ -184,7 +184,7 @@ Unverified:
 ### How this was tested
 
 The full webfold crate could not be built where this was written: `Cargo.toml` pins git dependencies
-under `github.com/Ptyktos/` (`ruler`, among others) and `cargo check` failed fetching `ruler` at its
+under `github.com/webfold-ai/` (`ruler`, among others) and `cargo check` failed fetching `ruler` at its
 locked revision (`could not read Username`, revision not found: no access to the private repository).
 So:
 

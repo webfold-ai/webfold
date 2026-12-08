@@ -41,7 +41,7 @@ async def one(row, sem):
     elif any(s in body.lower() for s in ('http error ', 'bad request', 'access denied', 'captcha', 'challenge', 'error 403', 'error 404', 'error 5')):
         assessment = {'class':'error_or_challenge_text', 'counts_as_fresh_acquisition':False, 'basis':'finite output contains an explicit error/challenge indicator'}
     else:
-        assessment = {'class':'nonempty_unverified', 'counts_as_fresh_acquisition':False, 'basis':'nonempty output is not accepted without a requested-body contract check'}
+        assessment = {'class':'nonempty_unchecked', 'counts_as_fresh_acquisition':False, 'basis':'nonempty output is not accepted without a requested-body contract check'}
     receipt = {
       'schema':1, 'id':ident, 'requested_url':url, 'command':command,
       'action_budget':ACTION_BUDGET, 'timeout_seconds':TIMEOUT_SECONDS,

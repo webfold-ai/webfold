@@ -173,10 +173,10 @@ request GET http://127.0.0.1:18391/app/_app/immutable/chunks/DpcP3jzf.js
 response 200 http://127.0.0.1:18391/app/_app/immutable/chunks/DpcP3jzf.js
 request GET http://127.0.0.1:18391/api/gui/session
 response 404 http://127.0.0.1:18391/api/gui/session
-request POST https://posthog.tas.twn.network/i/v0/e/
-response 200 https://posthog.tas.twn.network/i/v0/e/
-request POST https://posthog.tas.twn.network/i/v0/e/
-response 200 https://posthog.tas.twn.network/i/v0/e/
+request POST https://posthog.example.com/i/v0/e/
+response 200 https://posthog.example.com/i/v0/e/
+request POST https://posthog.example.com/i/v0/e/
+response 200 https://posthog.example.com/i/v0/e/
 --- dom ---
 readyState: "complete"
 title: "Webfold"

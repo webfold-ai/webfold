@@ -88,7 +88,7 @@
     "severity": "error",
     "path": "docs/BENCHMARKS.md",
     "line": 13,
-    "detail": "retired name \"hashtrinity\": - hashtrinity-bench: https://github.com/Ptyktos/hashtrinity-bench"
+    "detail": "retired name \"hashtrinity\": - hashtrinity-bench: https://github.com/webfold-ai/hashtrinity-bench"
   },
   {
     "code": "DRIFT001",
@@ -116,7 +116,7 @@
     "severity": "error",
     "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
     "line": 33,
-    "detail": "retired name \"hashtrinity\": | **State / dedup** | `Ptyktos/hashtrinity` | `Table<K,V>` with four merge faces (set / map / count / graph), no hash for coordinate keys, HashDOS-immune. Lean-proved count/map dedup. |"
+    "detail": "retired name \"hashtrinity\": | **State / dedup** | `webfold-ai/hashtrinity` | `Table<K,V>` with four merge faces (set / map / count / graph), no hash for coordinate keys, HashDOS-immune. Lean-proved count/map dedup. |"
   },
   {
     "code": "DRIFT001",
@@ -130,7 +130,7 @@
     "severity": "error",
     "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
     "line": 57,
-    "detail": "retired name \"hashtrinity\": | `Dedup` (MinHash/LSH/exact) | **Exact-hash dedup**: `corpusforge corpus` + `chunkfold` boundary reads. **Jaccard coreset**: `guardfold` Jaccard sketch. **Hash substrate**: hashtrinity Table count-face. | `corpusforge/src/lib.rs:298`, `guardfold/README.md`, `hashtrinity/hashtrinity/src/lib.rs` | MinHash/LSH near-dedup at scale is **not** present. The Ptyktos-native path (§3) is SimHash via hashtrinity + the spectral fold in `modelfold::speclane`. |"
+    "detail": "retired name \"hashtrinity\": | `Dedup` (MinHash/LSH/exact) | **Exact-hash dedup**: `corpusforge corpus` + `chunkfold` boundary reads. **Jaccard coreset**: `guardfold` Jaccard sketch. **Hash substrate**: hashtrinity Table count-face. | `corpusforge/src/lib.rs:298`, `guardfold/README.md`, `hashtrinity/hashtrinity/src/lib.rs` | MinHash/LSH near-dedup at scale is **not** present. The Webfold-native path (§3) is SimHash via hashtrinity + the spectral fold in `modelfold::speclane`. |"
   },
   {
     "code": "DRIFT001",
@@ -151,21 +151,21 @@
     "severity": "error",
     "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
     "line": 131,
-    "detail": "retired name \"hashtrinity\": | `arxiv-extract`, `github-extract`, `openalex-extract`, `doaj-extract`, `trove-extract`, `oai-pmh-harvest`, `huggingface-extract`, `arcgis-extract`, `wfs-pull`, `bom-tap`, `nemweb-tap`, `acma-rrl`, `ckan-harvest`, `dataset-watch`, `web-extract` | **Thin webfold source configs.** Each becomes a `webfold source <kind>` subcommand (or a `ptyktos-source` crate under webfold) implementing the existing `SourceKind` dispatch — using webfold's transport for HTTP, hashtrinity for state/cache/dedup (count-face for seen URLs, map-face for parse state, ETag table), apeiron for BLAKE3 identity + magic-byte sniffing on payloads, and `webfold sink` for output. The \"extract4llm crate\" becomes a TOML/source-config + the URL templates + the record schema. | Format webfold already produces. Do not rebuild. |"
+    "detail": "retired name \"hashtrinity\": | `arxiv-extract`, `github-extract`, `openalex-extract`, `doaj-extract`, `trove-extract`, `oai-pmh-harvest`, `huggingface-extract`, `arcgis-extract`, `wfs-pull`, `bom-tap`, `nemweb-tap`, `acma-rrl`, `ckan-harvest`, `dataset-watch`, `web-extract` | **Thin webfold source configs.** Each becomes a `webfold source <kind>` subcommand (or a `webfold-source` crate under webfold) implementing the existing `SourceKind` dispatch — using webfold's transport for HTTP, hashtrinity for state/cache/dedup (count-face for seen URLs, map-face for parse state, ETag table), apeiron for BLAKE3 identity + magic-byte sniffing on payloads, and `webfold sink` for output. The \"extract4llm crate\" becomes a TOML/source-config + the URL templates + the record schema. | Format webfold already produces. Do not rebuild. |"
   },
   {
     "code": "DRIFT001",
     "severity": "error",
     "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
     "line": 136,
-    "detail": "retired name \"hashtrinity\": ### 2.2 Ptyktos rebase (hashtrinity + apeiron + transport)"
+    "detail": "retired name \"hashtrinity\": ### 2.2 Webfold rebase (hashtrinity + apeiron + transport)"
   },
   {
     "code": "DRIFT001",
     "severity": "error",
     "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
     "line": 146,
-    "detail": "retired name \"hashtrinity\": | `tokio` runtime | `Ptyktos/hashtrinity/runtime` (the substrate's runtime) | One runtime. |"
+    "detail": "retired name \"hashtrinity\": | `tokio` runtime | `webfold-ai/hashtrinity/runtime` (the substrate's runtime) | One runtime. |"
   },
   {
     "code": "DRIFT001",
@@ -207,7 +207,7 @@
     "severity": "error",
     "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
     "line": 225,
-    "detail": "retired name \"hashtrinity\": 1. **SimHash via hashtrinity + modelfold spectral fold.** The Ptyktos"
+    "detail": "retired name \"hashtrinity\": 1. **SimHash via hashtrinity + modelfold spectral fold.** The Webfold"
   },
   {
     "code": "DRIFT001",
@@ -242,7 +242,7 @@
     "severity": "error",
     "path": "docs/REFINERY-PARITY-AND-MIGRATION.md",
     "line": 280,
-    "detail": "retired name \"hashtrinity\": - **No rewrite of the existing Ptyktos substrate.** apeiron, hashtrinity,"
+    "detail": "retired name \"hashtrinity\": - **No rewrite of the existing Webfold substrate.** apeiron, hashtrinity,"
   },
   {
     "code": "DRIFT001",
@@ -256,7 +256,7 @@
     "severity": "error",
     "path": "docs/REPAIR-LEDGER.md",
     "line": 268,
-    "detail": "retired name \"bedrock\": | COMP-03 | historical_unverified | bedrock-htmlfold-enospc | P2 | Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract. |"
+    "detail": "retired name \"bedrock\": | COMP-03 | historical_unconfirmed | bedrock-htmlfold-enospc | P2 | Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract. |"
   },
   {
     "code": "DRIFT001",
@@ -284,7 +284,7 @@
     "severity": "error",
     "path": "docs/SUPER-STACK-INVENTORY-2026-10-11.md",
     "line": 267,
-    "detail": "retired name \"hashtrinity\": | Provenance + content hash | `hashtrinity` | [`hashtrinity/`](https://github.com/Ptyktos/hashtrinity) |"
+    "detail": "retired name \"hashtrinity\": | Provenance + content hash | `hashtrinity` | [`hashtrinity/`](https://github.com/webfold-ai/hashtrinity) |"
   },
   {
     "code": "DRIFT001",
@@ -396,7 +396,7 @@
     "severity": "error",
     "path": "screenpipe-bench-doc.md",
     "line": 74,
-    "detail": "retired name \"hashtrinity\": | `twn/ptyktos/spbench` | `89fac54c577ca955b5d15a9813a3b9706b86b685` (`main`) | Persona-driven web/LLM benchmark runner. It depends on `personafold`, `webfold`, `hashtrinity`, and `modelfold`; it calls an OpenAI-compatible `/v1/chat/completions` endpoint and does not expose a Screenpipe or text-redaction benchmark seam. |"
+    "detail": "retired name \"hashtrinity\": | `webfold-ai/spbench` | `89fac54c577ca955b5d15a9813a3b9706b86b685` (`main`) | Persona-driven web/LLM benchmark runner. It depends on `personafold`, `webfold`, `hashtrinity`, and `modelfold`; it calls an OpenAI-compatible `/v1/chat/completions` endpoint and does not expose a Screenpipe or text-redaction benchmark seam. |"
   },
   {
     "code": "DRIFT001",
@@ -1327,14 +1327,14 @@
     "severity": "error",
     "path": "src/warc/mod.rs",
     "line": 19,
-    "detail": "retired name \"hashtrinity\": //! | `Webfold-Body-SHA256-B64` carries the integrity tag                | `apeiron::map::hashtrinity::Table<K,V>` — the merge face; the hash is the dedup key. | `Ptyktos/apeiron` |"
+    "detail": "retired name \"hashtrinity\": //! | `Webfold-Body-SHA256-B64` carries the integrity tag                | `apeiron::map::hashtrinity::Table<K,V>` — the merge face; the hash is the dedup key. | `webfold-ai/apeiron` |"
   },
   {
     "code": "DRIFT001",
     "severity": "error",
     "path": "src/warc/mod.rs",
     "line": 20,
-    "detail": "retired name \"bedrock\": //! | Header shape (Fields, value tuples) over WARC body bytes         | `bedrock::ontology` — the generic header-metadata shape; our `WarcMeta` mirrors the same `(name, value, content)` triple layout. | `Ptyktos/bedrock` |"
+    "detail": "retired name \"bedrock\": //! | Header shape (Fields, value tuples) over WARC body bytes         | `bedrock::ontology` — the generic header-metadata shape; our `WarcMeta` mirrors the same `(name, value, content)` triple layout. | `webfold-ai/bedrock` |"
   },
   {
     "code": "DRIFT001",
@@ -1481,7 +1481,7 @@
     "severity": "error",
     "path": "tests/fixtures/text/shaping-corpus-100k.txt",
     "line": 471,
-    "detail": "retired name \"hashtrinity\": - hashtrinity-bench: https://github.com/Ptyktos/hashtrinity-bench"
+    "detail": "retired name \"hashtrinity\": - hashtrinity-bench: https://github.com/webfold-ai/hashtrinity-bench"
   },
   {
     "code": "DRIFT001",
@@ -1495,7 +1495,7 @@
     "severity": "error",
     "path": "tests/fixtures/text/shaping-corpus-100k.txt",
     "line": 685,
-    "detail": "retired name \"hashtrinity\": Ptyktos stack (transport? hashtrinity?) before adding a new dependency."
+    "detail": "retired name \"hashtrinity\": Webfold stack (transport? hashtrinity?) before adding a new dependency."
   },
   {
     "code": "DRIFT001",
@@ -2125,7 +2125,7 @@
     "severity": "error",
     "path": "video-contract.md",
     "line": 21,
-    "detail": "retired name \"bedrock\": - `Ptyktos/bedrock`: Resolves at commit `1b95df0a`."
+    "detail": "retired name \"bedrock\": - `webfold-ai/bedrock`: Resolves at commit `1b95df0a`."
   },
   {
     "code": "DRIFT001",
@@ -2188,7 +2188,7 @@
     "severity": "error",
     "path": "webfold-dag/eval/iotadb-code-search-corpus/manifest.v0-dryrun.json",
     "line": 46,
-    "detail": "retired name \"hashtrinity\": \"url\": \"https://github.com/Ptyktos/hashtrinity\","
+    "detail": "retired name \"hashtrinity\": \"url\": \"https://github.com/webfold-ai/hashtrinity\","
   },
   {
     "code": "DRIFT001",
@@ -2279,7 +2279,7 @@
     "severity": "error",
     "path": "webfold-dag/reports/h2h-webfold-dag-vs-tantivy.md",
     "line": 182,
-    "detail": "retired name \"hashtrinity\": | `Ptyktos/faultbox` | the TCP chaos proxy: toxiproxy-shape on `transport` + `hashtrinity` + `relayfold`; zero serde, zero reqwest, zero bollard, zero kube; bind a TCP listener, attach toxics (latency / bandwidth / reset_peer / timeout / slow_close), expose a small REST API in toxiproxy's `8474` JSON shape | the fault-injection layer the ptyktos-evals `bot_failure` layer uses (`navigator_consistency`, `stealth_5`); the Tantivy bench's \"stability\" mode exercises this | `faultbox/crates/` (the proxy) |"
+    "detail": "retired name \"hashtrinity\": | `webfold-ai/faultbox` | the TCP chaos proxy: toxiproxy-shape on `transport` + `hashtrinity` + `relayfold`; zero serde, zero reqwest, zero bollard, zero kube; bind a TCP listener, attach toxics (latency / bandwidth / reset_peer / timeout / slow_close), expose a small REST API in toxiproxy's `8474` JSON shape | the fault-injection layer the evaluations-documentation `bot_failure` layer uses (`navigator_consistency`, `stealth_5`); the Tantivy bench's \"stability\" mode exercises this | `faultbox/crates/` (the proxy) |"
   },
   {
     "code": "DRIFT001",
@@ -2293,14 +2293,14 @@
     "severity": "error",
     "path": "webfold-dag/reports/h2h-webfold-dag-vs-vector-dbs.md",
     "line": 216,
-    "detail": "retired name \"bedrock\": | `Ptyktos/ptyktos-evals` | the 12-layer × 4-mode × 51-bench registry; the 4 modes are Stability / Failure / Performance / Coverage, the signals are PASS / DRIFT / DEGRADED / FAIL / CRITICAL | the bench harness for memory (scifact_rerank, jev_as_judge, countlm_ridge_niah, ridge_recall, niah_two_memory, niah_bedrock, memory_scaling), search (beir_suite, beir_msmarco), web_agent (reachable_50, wall_time_50), bot_failure (stealth_5, navigator_consistency), retrieval, rag, and 6 more | `ptyktos-evals/registry.toml` (12 layers × 51+ benches, single source of truth) |"
+    "detail": "retired name \"bedrock\": | `webfold-ai/evaluations-documentation` | the 12-layer × 4-mode × 51-bench registry; the 4 modes are Stability / Failure / Performance / Coverage, the signals are PASS / DRIFT / DEGRADED / FAIL / CRITICAL | the bench harness for memory (scifact_rerank, jev_as_judge, countlm_ridge_niah, ridge_recall, niah_two_memory, niah_bedrock, memory_scaling), search (beir_suite, beir_msmarco), web_agent (reachable_50, wall_time_50), bot_failure (stealth_5, navigator_consistency), retrieval, rag, and 6 more | `evaluations-documentation/registry.toml` (12 layers × 51+ benches, single source of truth) |"
   },
   {
     "code": "DRIFT001",
     "severity": "error",
     "path": "webfold-dag/reports/h2h-webfold-dag-vs-vector-dbs.md",
     "line": 221,
-    "detail": "retired name \"hashtrinity\": | `Ptyktos/faultbox` | the TCP chaos proxy: toxiproxy-shape on the `transport` + `hashtrinity` + `relayfold` substrate; zero serde, zero reqwest, zero bollard, zero kube; bind a TCP listener in front of an upstream, attach toxics (latency / bandwidth / reset_peer / timeout / slow_close), expose a small REST API in toxiproxy's `8474` JSON shape | the fault-injection layer the ptyktos-evals `bot_failure` layer uses (`navigator_consistency`, `stealth_5`) | `faultbox/crates/` (the proxy) |"
+    "detail": "retired name \"hashtrinity\": | `webfold-ai/faultbox` | the TCP chaos proxy: toxiproxy-shape on the `transport` + `hashtrinity` + `relayfold` substrate; zero serde, zero reqwest, zero bollard, zero kube; bind a TCP listener in front of an upstream, attach toxics (latency / bandwidth / reset_peer / timeout / slow_close), expose a small REST API in toxiproxy's `8474` JSON shape | the fault-injection layer the evaluations-documentation `bot_failure` layer uses (`navigator_consistency`, `stealth_5`) | `faultbox/crates/` (the proxy) |"
   },
   {
     "code": "DRIFT001",
@@ -2447,14 +2447,14 @@
     "severity": "error",
     "path": "webfold-dag/reports/iotadb-code-search-corpus-rights.md",
     "line": 21,
-    "detail": "retired name \"hashtrinity\": | 2 | `Ptyktos/hashtrinity` | `GPL-3.0` (the `bedrock::iotadb::origin/main` reference pin) | `https://spdx.org/licenses/GPL-3.0-only.html` | Software Heritage developers | 2026 | none expected | same as above |"
+    "detail": "retired name \"hashtrinity\": | 2 | `webfold-ai/hashtrinity` | `GPL-3.0` (the `bedrock::iotadb::origin/main` reference pin) | `https://spdx.org/licenses/GPL-3.0-only.html` | Software Heritage developers | 2026 | none expected | same as above |"
   },
   {
     "code": "DRIFT001",
     "severity": "error",
     "path": "webfold-dag/reports/iotadb-code-search-corpus-rights.md",
     "line": 21,
-    "detail": "retired name \"bedrock\": | 2 | `Ptyktos/hashtrinity` | `GPL-3.0` (the `bedrock::iotadb::origin/main` reference pin) | `https://spdx.org/licenses/GPL-3.0-only.html` | Software Heritage developers | 2026 | none expected | same as above |"
+    "detail": "retired name \"bedrock\": | 2 | `webfold-ai/hashtrinity` | `GPL-3.0` (the `bedrock::iotadb::origin/main` reference pin) | `https://spdx.org/licenses/GPL-3.0-only.html` | Software Heritage developers | 2026 | none expected | same as above |"
   },
   {
     "code": "DRIFT001",
@@ -2468,7 +2468,7 @@
     "severity": "error",
     "path": "webfold-dag/reports/iotadb-code-search-ontology-generation-memo.md",
     "line": 7,
-    "detail": "retired name \"hashtrinity\": The previous memos specified the hashtrinity `Table` shape and the face-call ladder for swh-graph's six `NodeType`s and ~10 edge types. Two more things are needed before a real implementation can start: (a) the **ontology catalogue** that names those types, the link types, and the cardinality of each edge in Ptyktos's `Ontology` / `ObjectType` / `LinkType` vocabulary; and (b) the **ingest path** that takes an swh-graph archive (the on-disk `compressed/` or `parquet/` form) and turns it into the hashtrinity `Table` rows. The OWL/Turtle round-trip on the substrate's ontology store is the cleanest way to publish the catalogue, because `OntologyStore` already has `lift_owl` / `import` (per the substrate's ontology module doc)."
+    "detail": "retired name \"hashtrinity\": The previous memos specified the hashtrinity `Table` shape and the face-call ladder for swh-graph's six `NodeType`s and ~10 edge types. Two more things are needed before a real implementation can start: (a) the **ontology catalogue** that names those types, the link types, and the cardinality of each edge in Webfold's `Ontology` / `ObjectType` / `LinkType` vocabulary; and (b) the **ingest path** that takes an swh-graph archive (the on-disk `compressed/` or `parquet/` form) and turns it into the hashtrinity `Table` rows. The OWL/Turtle round-trip on the substrate's ontology store is the cleanest way to publish the catalogue, because `OntologyStore` already has `lift_owl` / `import` (per the substrate's ontology module doc)."
   },
   {
     "code": "DRIFT001",
@@ -2671,21 +2671,21 @@
     "severity": "error",
     "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
     "line": 13,
-    "detail": "retired name \"hashtrinity\": `/home/ctown/projects/.agent-work/scratch/hashtrinity/src/lib.rs:388`:"
+    "detail": "retired name \"hashtrinity\": `/home/user/projects/.agent-work/scratch/hashtrinity/src/lib.rs:388`:"
   },
   {
     "code": "DRIFT001",
     "severity": "error",
     "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
     "line": 31,
-    "detail": "retired name \"hashtrinity\": `/home/ctown/projects/.agent-work/scratch/hashtrinity/src/lib.rs:505-515`)."
+    "detail": "retired name \"hashtrinity\": `/home/user/projects/.agent-work/scratch/hashtrinity/src/lib.rs:505-515`)."
   },
   {
     "code": "DRIFT001",
     "severity": "error",
     "path": "webfold-dag/sre/runbook-hashtrinity-fold.md",
     "line": 47,
-    "detail": "retired name \"hashtrinity\": `/home/ctown/projects/.agent-work/scratch/hashtrinity/src/lib.rs:1011`:"
+    "detail": "retired name \"hashtrinity\": `/home/user/projects/.agent-work/scratch/hashtrinity/src/lib.rs:1011`:"
   },
   {
     "code": "DRIFT001",
@@ -2832,7 +2832,7 @@
     "severity": "error",
     "path": "webfold-dag/sre/runbook-lake-durability.md",
     "line": 14,
-    "detail": "retired name \"hashtrinity\": `/home/ctown/projects/.agent-work/scratch/hashtrinity/src/lib.rs:388`"
+    "detail": "retired name \"hashtrinity\": `/home/user/projects/.agent-work/scratch/hashtrinity/src/lib.rs:388`"
   },
   {
     "code": "DRIFT001",

@@ -3,7 +3,7 @@ import { performance } from "node:perf_hooks";
 import { writeFile } from "node:fs/promises";
 
 const require = createRequire(import.meta.url);
-const puppeteer = require(process.env.PUPPETEER_MODULE || "/home/ctown/projects/.agent-work/webfold-competitive/steel/node_modules/puppeteer-core");
+const puppeteer = require(process.env.PUPPETEER_MODULE || "/home/user/projects/.agent-work/webfold-competitive/steel/node_modules/puppeteer-core");
 const base = process.env.STEEL_URL || "http://127.0.0.1:3310";
 const target = process.env.FIXTURE_URL || "http://127.0.0.1:18490/t3_dynamic.html";
 const repeats = Number(process.env.REPEATS || 5);
@@ -51,7 +51,7 @@ for (let i = 0; i < repeats; i += 1) {
   }
 }
 
-const output = process.env.OUTPUT || "/home/ctown/projects/webfold/benchmarks/competitive/steel/raw/t3-cold.json";
+const output = process.env.OUTPUT || "/home/user/projects/webfold/benchmarks/competitive/steel/raw/t3-cold.json";
 await writeFile(output, JSON.stringify({
   schema: 1,
   track: "T3 cold browser session workflow",

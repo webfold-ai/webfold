@@ -1,7 +1,7 @@
 # Maintainer: TODO(owner)
 # NOT PUBLISHED: there is no AUR package. Tag v0.1.0 exists but pkgver is behind the v0.2.0 release, and the repository is
 # private, so makepkg needs credentials for the source download (see docs/INSTALL.md).
-# UNVERIFIED: not run through makepkg. sha256sums is SKIP until the tag exists.
+# Not run through makepkg. sha256sums is SKIP until the tag exists.
 pkgname=webfold
 pkgver=0.1.0
 pkgrel=1
@@ -19,7 +19,7 @@ sha256sums=('SKIP')
 
 prepare() {
   cd "$pkgname-$pkgver" || return 1
-  # Fetches the git dependencies too; needs credentials for the private Ptyktos sources.
+  # Fetches the git dependencies too; needs credentials for the private Webfold sources.
   cargo fetch --locked
 }
 

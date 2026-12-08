@@ -18,7 +18,7 @@ training path and the serving path stop being two repositories and become two ha
 peregrine-ng's open work, in the order it must land:
 
 - **PR #13** (`yokoszn/image-decision-boundary`): the image-conditioned decision path - the image
-  lift read from the **modality crate** (Ptyktos/ptyktos-experiments PR #4), the typed read as a
+  lift read from the **modality crate** (webfold-ai/webfold-experiments PR #4), the typed read as a
   rank-one update, the serving surface's published capabilities, the chat route's refusal of an
   image part by name, and the base-vs-head latency evidence. It carries the `modalities` git dep
   and the modelfold pin at `729d436` (the same rev the modality crate pins, so one copy of the

@@ -10,8 +10,8 @@ technique below runs as a normal user, via Docker capabilities granted per-conta
 | Tool | Status | Notes |
 |---|---|---|
 | `k6` | not installed, no `sudo` to install system-wide | can be fetched as a user-local static binary — not yet done |
-| `spbench` | exists (`Ptyktos/spbench`) | Criterion+CodSpeed bridge — right tool for *function-level* microbenchmarks (pool acquire latency etc.), not HTTP/WS load |
-| `patchbay` | **not found anywhere** — not a binary, not a repo, not a local dir | flagged to @ctown for clarification; nothing built against this name |
+| `spbench` | exists (`webfold-ai/spbench`) | Criterion+CodSpeed bridge — right tool for *function-level* microbenchmarks (pool acquire latency etc.), not HTTP/WS load |
+| `patchbay` | **not found anywhere** — not a binary, not a repo, not a local dir | flagged for owner clarification; nothing built against this name |
 | `wrk` / `hey` | not installed | same install-path option as k6 |
 | `tc`/`netem` | not installed, needs `NET_ADMIN` (root-equivalent) | avoided entirely — see toxiproxy below |
 | `toxiproxy` | wired in `docker-compose.yml` | userspace TCP proxy, no elevated privilege needed |
@@ -54,7 +54,7 @@ curl -s http://127.0.0.1:8474/proxies/webfold_cdp/toxics -d '{
 
 Point any CDP client at `ws://127.0.0.1:19222` instead of `:9222` to test through the toxic
 proxy. This is the closest available substitute for the blocked remote-vs-local latency
-measurement (`10.0.63.10` SSH access unavailable this session) — it's **synthetic** latency,
+measurement (the build box's SSH was unavailable this session) — it's **synthetic** latency,
 not real network RTT, and must be labeled as such in any report, per this workspace's rule
 that synthetic numbers carry that label explicitly.
 
@@ -104,5 +104,5 @@ is now resolved). Real verification needs either that test or a CLI hook exercis
 2. Get a load-testing tool onto this machine (user-local k6 binary, no `sudo` needed — just
    not done yet this session) to replace "open measurement" with real numbers in section 1.
 3. Build the minimal S3 client integration so section 3 stops being blocked at the root.
-4. Resolve SSH access to `10.0.63.10` (or get an equivalent remote host) to replace the
+4. Resolve SSH access to the build box (or get an equivalent remote host) to replace the
    toxiproxy-synthetic latency numbers with real measured RTT.

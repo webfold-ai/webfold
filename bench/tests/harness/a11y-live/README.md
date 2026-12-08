@@ -13,7 +13,7 @@ CHROME_BIN=/path/to/chrome WEBFOLD_BIN=/path/to/webfold target/release/a11y-live
 `--json` output of the Python original from the 2026-10-29 run (its trap messages are worded slightly differently from the final Python and the Rust port;
 rule, sc, level, severity, confidence and selector are identical).
 
-**Why.** The static audits (webfold's `webfold.auditAccessibility`, ptyktos-qa's `audit_rendered`) read the DOM and CSS. They cannot press a
+**Why.** The static audits (webfold's `webfold.auditAccessibility`, webfold-qa's `audit_rendered`) read the DOM and CSS. They cannot press a
 key or look at a screenshot, so a keyboard trap (2.1.2) is "advisory", visible focus (2.4.7) is partial and mouse-only controls (2.1.1) are
 missed. caretaker gates merges on deterministic findings only (`include_advisory = false`), so those cases never block anything. An engine that
 runs the page can check them for real. This lane does that with standard CDP commands, so the same code runs on Chrome and webfold:

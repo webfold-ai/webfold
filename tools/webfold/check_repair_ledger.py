@@ -51,7 +51,7 @@ REQUIRED_SOURCES = set(SOURCE_RECEIPTS) | {
 ALLOWED_STATUS = {
     "open_current", "open_static", "recheck_required", "fixed_verified",
     "detached_boundary", "evidence_boundary", "policy_or_external",
-    "historical_unverified", "unmeasured",
+    "historical_unconfirmed", "unmeasured",
 }
 
 

@@ -13,7 +13,7 @@
 # memvid configuration: chosen on the dev site (rbe) only, by bench/scripts/run_dev.sh, then frozen here.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-: "${IOTADB_BIN:?set IOTADB_BIN to iotadb-server built from Ptyktos/iotadb at IOTADB_SHA}"
+: "${IOTADB_BIN:?set IOTADB_BIN to iotadb-server built from webfold-ai/iotadb at IOTADB_SHA}"
 : "${IOTADB_SHA:?}"
 read -r pin_src pin_sha < "$(dirname "$IOTADB_BIN")/iotadb-server.pin" || { echo "no pin: run bench/scripts/build_iotadb.sh" >&2; exit 1; }
 [ "$pin_src" = "$IOTADB_SHA" ] || { echo "pin $pin_src != IOTADB_SHA $IOTADB_SHA" >&2; exit 1; }

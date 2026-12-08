@@ -1,4 +1,4 @@
-steel checkout: /home/ctown/projects/.agent-work/webfold-competitive/steel
+steel checkout: /home/user/projects/.agent-work/webfold-competitive/steel
 2b41124d8e2953b0afe355c534e3c9aa71edae26
 api_node_modules=present
 duckdb_native=present

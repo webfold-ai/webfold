@@ -5,15 +5,15 @@ rather than serving raw bytes off `rustfs` or building a new resize/transcode pa
 
 ## What exists today (verified, not assumed)
 
-- `Ptyktos/tas-media-proxy` — "Sovereign pure-Rust media proxy for Tasmanian Cloud, 100%
+- `webfold-ai/tas-media-proxy` — "Sovereign pure-Rust media proxy for Tasmanian Cloud, 100%
   imgproxy API compatible, zero Cgo, IotaDB/Lorelake cache, Biota SSRF guards" per its GitHub
-  description. Confirmed locally: `/home/ctown/projects/image-servers-benchmark/
+  description. Confirmed locally: `/home/user/projects/image-servers-benchmark/
   tas-media-proxy/Dockerfile` runs a compiled `tas-media-proxy` binary with `BIND` and
   `ALLOW_UNSIGNED` env vars — `ALLOW_UNSIGNED` is imgproxy's own config knob name, consistent
   with the API-compatibility claim (not independently verified beyond this).
-- `Ptyktos/imgproxy` — a separate "restanding" of imgproxy on the fold stack
+- `webfold-ai/imgproxy` — a separate "restanding" of imgproxy on the fold stack
   (IotaDB/Lorelake, Apeiron, Biota, Bedrock, transcode). Two related but distinct repos exist
-  — `tas-media-proxy` (the Tasmanian Cloud product) and `Ptyktos/imgproxy` (a lower-level
+  — `tas-media-proxy` (the Tasmanian Cloud product) and `webfold-ai/imgproxy` (a lower-level
   restand) — not yet reconciled here; worth clarifying which is canonical before deeper
   integration work.
 - **UPDATE 2026-09-20 — the cache-state-matched re-benchmark is done, and it corrects the

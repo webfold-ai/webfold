@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
 const require = createRequire(import.meta.url);
-const puppeteer = require(process.env.PUPPETEER_MODULE || "/home/ctown/projects/.agent-work/webfold-competitive/steel/node_modules/puppeteer-core");
+const puppeteer = require(process.env.PUPPETEER_MODULE || "/home/user/projects/.agent-work/webfold-competitive/steel/node_modules/puppeteer-core");
 const base = process.env.STEEL_URL || "http://127.0.0.1:3310";
 const target = process.env.FIXTURE_URL || "http://127.0.0.1:18490/t3_dynamic.html";
 const repeats = Number(process.env.REPEATS || 5);

@@ -220,12 +220,12 @@ stress, k6 load profile.
 
 **"Missing recording faces" p1–p13** (from `RECORDING-STATUS.md`): p1
 Bedrock `htmlfold` vs WeasyPrint (BLOCKED, ENOSPC build failure), p2 PDF→MD
-(UNVERIFIED), p3 headless nav/DOM/CDP (PARTIAL), p4 CDP screenshot/print
-(UNSUPPORTED, confirmed `-32601`), p5 sitemap map (UNVERIFIED), p6
-batch/streaming crawl (UNVERIFIED), p7 social routes (UNVERIFIED), p8
-proxy/FlareSolverr (UNVERIFIED), p9 SEO/structured/brand/diff (UNVERIFIED),
-p10 change watch (UNVERIFIED), p11 RSS/Atom/JSON Feed (PLANNED), p12
-Office/OCR (PLANNED), p13 standalone `pdfcn`/`htmlfold` (UNVERIFIED).
+(NOT-RUN), p3 headless nav/DOM/CDP (PARTIAL), p4 CDP screenshot/print
+(UNSUPPORTED, confirmed `-32601`), p5 sitemap map (NOT-RUN), p6
+batch/streaming crawl (NOT-RUN), p7 social routes (NOT-RUN), p8
+proxy/FlareSolverr (NOT-RUN), p9 SEO/structured/brand/diff (NOT-RUN),
+p10 change watch (NOT-RUN), p11 RSS/Atom/JSON Feed (PLANNED), p12
+Office/OCR (PLANNED), p13 standalone `pdfcn`/`htmlfold` (NOT-RUN).
 
 **"Fair peer extensions"** — 12 peers explicitly marked UNMEASURED pending a
 matched run: Scrapy, Crawlee, Colly, trafilatura, selectolax, Playwright,

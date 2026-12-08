@@ -194,7 +194,7 @@ G16 has a main-versus-head performance record at `9ec4259` (`docs/PERFORMANCE.md
 - **Binary measured:** `webfold v0.1.0` built from `origin/main` `2492ebe` (before #92 to #95), sha256
   `966fe7f72e9b5c9351876c56b800436a49750fe0d021b34756083e946ac9b652`. It is not `2c6e211`, not `b33ab3a`
   and not `be372c3`. The README states the build identity and that the source tree's dirty state is
-  unverified.
+  not checked.
 - **Earlier claim withdrawn.** The earlier text said webfold is below trafilatura on every main-content
   text metric. That is false at round 5.
 
@@ -634,12 +634,12 @@ rejections. A quality figure for those files is therefore not the CLI's output o
 - **Evidence (head `2c6e211`):**
   - `Cargo.toml:114` pins `superdocuments` at `rev = "786e8bd"`. The `[patch."https://github.com/webfold-ai/superdocuments"]`
     section is at line 249 with the local `apeiron` workaround at line 250, explained at lines 246 to 248
-    (`superdocuments@786e8bd` declares `apeiron = { path = "/home/ctown/orca/apeiron" }`).
+    (`superdocuments@786e8bd` declares `apeiron = { path = "/home/user/orca/apeiron" }`).
   - `src/epub.rs` does not exist in this tree.
   - Upstream, `/home/user/superdocuments`, branch `origin/claude/pdf-correctness` at `b613435` (a merge
     commit). `origin/main` there is `38ff1be`, and `b613435` is **not** an ancestor of it. The branch is unmerged.
     - `8e9241a` "G12 EPUB: apeiron pinned by git". Its `Cargo.toml:28` reads
-      `apeiron = { git = "https://github.com/Ptyktos/apeiron.git", rev = "a2b50938679888cba22e5174e8dce92dfb6414cc" }`.
+      `apeiron = { git = "https://github.com/webfold-ai/apeiron.git", rev = "a2b50938679888cba22e5174e8dce92dfb6414cc" }`.
     - `src/epub.rs` exists on that branch. Its manifest id index is an `apeiron::Map<String, (u32, bool)>`
       (`src/epub.rs:111` and `:147`). `manifest_get` (line 268) checks the table's answer and refuses a wrong one.
       Proofs: `proof/EpubSpec.lean`, `proof/EpubProofs.lean`, `proof/EpubTables.lean`, `proof/EpubMath.lean`.
@@ -665,17 +665,17 @@ rejections. A quality figure for those files is therefore not the CLI's output o
 - **Evidence (head `2c6e211`):**
   - Item 1: **not evidenced.** Owner action.
   - Item 2: **not met.** Read in this round (2026-10-18) through the GitHub MCP connector
-    (`pull_request_read`, `get_check_runs`, owner `Ptyktos`, repo `webfold`, PR 63; the repository now
+    (`pull_request_read`, `get_check_runs`, owner (the repository's org at the time), repo `webfold`, PR 63; the repository now
     resolves to `webfold-ai/webfold`). PR #63 is **closed, not merged** (closed 2026-10-13), head `7555d21`
     on `claude/webfold-moli-migration-4oiogw`. All five check runs completed with conclusion `failure`
     (2026-10-12): "Emit supply-chain evidence (for caretakers)", "cargo deny (licenses, sources, yanked)",
     "SBOM + Provenance", "Five-Pillar DoD Verification", "cargo audit (rustsec)". No pull request exists
     for `claude/moli-next` (`list_pull_requests` with head `webfold-ai:claude/moli-next`, state all,
     returned none), so there is no current PR head to evidence. Why the earlier rounds could not read
-    this: `gh api repos/webfold-ai/webfold/...` is redirected to a numeric repository path that the proxy
-    refuses (HTTP 403), and `gh api repos/webfold-ai/webfold/...` answers that the repository is not
-    enabled for this session; `add_repo` for `webfold-ai/webfold` is refused because `ptyktos/webfold`
-    is already attached under the same checkout name. The earlier statement that GraphQL was the blocker
+    this: `gh api` against the repository's former org path is redirected to a numeric repository path that
+    the proxy refuses (HTTP 403), and against `webfold-ai/webfold` it answers that the repository is not
+    enabled for this session; `add_repo` for `webfold-ai/webfold` is refused because the same repository is
+    already attached under the same checkout name through its former path. The earlier statement that GraphQL was the blocker
     was wrong. The check-run logs were not read, so the cause of each failure (missing secret or the
     advisory and licence failures of item 3) is not established.
   - Item 3: **not met.** `cargo deny --all-features check` exits 5 (`advisories FAILED, bans ok, licenses FAILED,
@@ -781,7 +781,7 @@ Named so they can be closed. The state at head `2c6e211` is below. Entries that 
 - **qpdf, pdfinfo, pdftotext:** installed (`/usr/bin`). The round-trip test runs and passes (G4).
 - **tesseract:** **not installed** (`command -v tesseract` finds nothing). Its absence is what exposes the G18 error-message defect.
 - **ruler:** `Cargo.toml:112` depends on `ruler` from GitHub, and `Cargo.toml:243` still carries a `[patch]`
-  for `gitlab.tas.twn.network/twn/ptyktos/ruler.git`, a private mirror. **Open.**
+  for ruler's retired private GitLab mirror. **Open.**
 - **calamine-apeiron:** pinned fork; `apeiron` is a transitive git dependency of calamine. **Open.**
 - **servelet:** private; used by `relayfold-control`, not by webfold's build. No action.
 - **transport:** webfold's network layer. The HTTP cache is a decorator (G8), not inside transport.

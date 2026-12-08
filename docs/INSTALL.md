@@ -15,18 +15,17 @@
 - The `v0.2.0` binaries were built on the build box (Ubuntu 24.04, glibc 2.39) with the recipe in
   `.github/workflows/package-release.yml`, not by GitHub Actions: Actions is billing-blocked. They need glibc 2.39
   or newer.
-- The repository is **private** (`github.com/webfold-ai/webfold`). Every command that fetches it needs GitHub
-  credentials.
-- The build depends on private git dependencies pinned in `Cargo.toml` (`github.com/Ptyktos/*`). The repository
-  owner reports that some of them no longer exist upstream. This was not re-checked here. Any method that builds
-  from source depends on them.
+- The repository is public (`github.com/webfold-ai/webfold`); nothing below needs GitHub credentials.
+- The build depends on git dependencies pinned in `Cargo.toml` under `github.com/webfold-ai/*` (transcode, ruler,
+  superdocuments, calamine, apeiron, wirefold, transport, and `iotadb-bm25` and `kleis` from `webfold-ai/iotadb`).
+  Every method below that builds from source fetches them over HTTPS with the git CLI.
 - The packaging recipes in `deploy/packaging/` were written but not run. The status of each method is stated below.
 
 Status labels used on this page:
 
 - **works today**: run and checked in this repository.
 - **needs first release**: depends on a release artefact or download URL that does not exist yet.
-- **unverified**: the recipe is written, but has not been run end to end.
+- **not run**: the recipe is written, but has not been run end to end.
 
 Only the checks named in the matrix were run. Building from source works on the build box (the `v0.2.0` build
 completed in 4 m 55 s there); it has not been run in the authoring sandbox.
@@ -41,14 +40,14 @@ completed in 4 m 55 s there); it has not been run in the authoring sandbox.
 | Prebuilt tarball, aarch64 gnu | not built (no aarch64 cross linker on the build box) | [Prebuilt tarball](#prebuilt-tarball) |
 | Prebuilt tarball, x86_64 musl | not built: the build box has no musl C compiler (`x86_64-linux-musl-gcc`), and installing one needs root | [Prebuilt tarball](#prebuilt-tarball) |
 | Debian / Ubuntu `.deb` (prebuilt) | **built and inspected, not installed** for `v0.2.0-1` (amd64): downloaded from the GitHub release, `sha256sum -c` OK, `dpkg-deb -I` and `-c` list the four binaries, the man page and the MCP units, `Depends: libc6 (>= 2.39)`; the extracted `usr/bin/webfold --version` = `v0.2.0`. The control file still has a placeholder Maintainer (`TODO(owner)`). | [Debian and Ubuntu](#debian-and-ubuntu) |
-| Debian / Ubuntu `.deb` (build with cargo-deb) | unverified; needs private git deps | [Debian and Ubuntu](#debian-and-ubuntu) |
+| Debian / Ubuntu `.deb` (build with cargo-deb) | not run | [Debian and Ubuntu](#debian-and-ubuntu) |
 | Fedora / RHEL `.rpm` (prebuilt) | **built, not inspected, not installed** for `v0.2.0-1` (x86_64): downloaded from the GitHub release, `sha256sum -c` OK. No `rpm` tooling on the build box or the workstation, so the contents were not listed. | [Fedora and RHEL](#fedora-and-rhel) |
-| Fedora / RHEL `.rpm` (build with rpmbuild or cargo-generate-rpm) | unverified; needs vendored sources | [Fedora and RHEL](#fedora-and-rhel) |
+| Fedora / RHEL `.rpm` (build with rpmbuild or cargo-generate-rpm) | not run; needs vendored sources | [Fedora and RHEL](#fedora-and-rhel) |
 | Arch Linux (`PKGBUILD-bin`, prebuilt) | needs first release | [Arch Linux](#arch-linux) |
-| Arch Linux (`PKGBUILD`, from source) | unverified; needs tag `v0.1.0` and private git deps | [Arch Linux](#arch-linux) |
-| Nix flake | unverified; needs access to private flake inputs; x86_64-linux only | [Nix](#nix) |
-| `cargo install --git` | unverified; needs private git deps | [cargo install](#cargo-install---git) |
-| `git clone` + `cargo build --release` | unverified; needs private git deps | [Build from a checkout](#build-from-a-checkout) |
+| Arch Linux (`PKGBUILD`, from source) | not run; needs tag `v0.1.0` | [Arch Linux](#arch-linux) |
+| Nix flake | not run; x86_64-linux only | [Nix](#nix) |
+| `cargo install --git` | not run | [cargo install](#cargo-install---git) |
+| `git clone` + `cargo build --release` | built on Linux x86_64 (2026-12-08) | [Build from a checkout](#build-from-a-checkout) |
 
 ## Install with webfold-wizard
 
@@ -133,7 +132,7 @@ service units.
 
 ### Build a `.deb` from source with cargo-deb
 
-Status: **unverified**. It needs the private git dependencies (see [Build from a checkout](#build-from-a-checkout)).
+Status: **not run**.
 `cargo-deb` reads `[package.metadata.deb]` in `Cargo.toml`.
 
 ```sh
@@ -141,7 +140,7 @@ sudo apt install -y build-essential cmake pkg-config git curl ca-certificates
 # Rust 1.97.0 from rust-toolchain.toml: install rustup from https://rustup.rs, not the apt rustc.
 export CARGO_NET_GIT_FETCH_WITH_CLI=true
 cargo install cargo-deb --locked
-git clone https://github.com/webfold-ai/webfold.git   # needs GitHub credentials
+git clone https://github.com/webfold-ai/webfold.git
 cd webfold
 cargo build --release --locked --bin webfold --bin webfold-mcp --bin flaresolverr --bin webfold-scanner
 cargo deb --no-build
@@ -150,7 +149,7 @@ sudo apt install ./target/debian/webfold_*.deb
 
 ### Build a `.deb` with debhelper (`deploy/packaging/debian/`)
 
-Status: **unverified**. The debhelper layout is in `deploy/packaging/debian/`. It must sit at the root of a source tree
+Status: **not run**. The debhelper layout is in `deploy/packaging/debian/`. It must sit at the root of a source tree
 as `debian/`. Its `rules` file runs `cargo build --locked` and does not vendor the git dependencies, so an
 archive-style build without network access will fail until vendored sources are added.
 
@@ -181,7 +180,7 @@ webfold --version
 
 ### Build an `.rpm` with rpmbuild
 
-Status: **unverified**. `deploy/packaging/rpm/webfold.spec` needs two sources: the tagged source tarball (Source0) and a
+Status: **not run**. `deploy/packaging/rpm/webfold.spec` needs two sources: the tagged source tarball (Source0) and a
 vendored-dependency tarball (Source1). Source1 is not produced by any script in this repository yet. Create it
 with `cargo vendor --locked` (see the comment at the top of the spec).
 
@@ -195,7 +194,7 @@ rpmbuild -ba ~/rpmbuild/SPECS/webfold.spec
 
 ### Build an `.rpm` with cargo-generate-rpm
 
-Status: **unverified**. It reads `[package.metadata.generate-rpm]`.
+Status: **not run**. It reads `[package.metadata.generate-rpm]`.
 
 ```sh
 cargo install cargo-generate-rpm --locked
@@ -223,8 +222,8 @@ makepkg -si
 
 ### From source (`PKGBUILD`)
 
-Status: **unverified**. `pkgver` is `0.1.0` (tag `v0.1.0` exists; the release being published is `v0.2.0`, so bump `pkgver` once that tag exists) and it needs the private git dependencies. The
-source archive needs GitHub credentials for makepkg to download it.
+Status: **not run**. `pkgver` is `0.1.0` (tag `v0.1.0` exists; the release being published is `v0.2.0`, so bump `pkgver` once that tag exists). The
+source archive is the tagged tarball on GitHub.
 
 ```sh
 mkdir -p ~/build/webfold
@@ -238,8 +237,8 @@ with `makepkg --printsrcinfo > .SRCINFO` before publishing.
 
 ## Nix
 
-Status: **unverified**. `flake.nix` builds on `x86_64-linux` only. It pins private inputs: the Crane pipeline
-library (`Tasmanian-Cloud/hosting-runtime`, private) and the `Ptyktos/*` git inputs. The repository's Nix notes are in
+Status: **not run**. `flake.nix` builds on `x86_64-linux` only. It pins these inputs: the Crane pipeline
+library (`Tasmanian-Cloud/hosting-runtime`, private) and the `Webfold/*` git inputs. The repository's Nix notes are in
 `docs/NIX.md`; the desktop-lane crates and their flake moved to `webfold-saas-api` (`crates/computer/`) in item 267.
 
 Access: `nix` fetches `git+https` URLs with your git credentials. Use an SSH-capable or token-backed setup for
@@ -253,7 +252,7 @@ nix build 'git+https://github.com/webfold-ai/webfold#webfold'
 # Install into your profile:
 nix profile install 'git+https://github.com/webfold-ai/webfold#webfold'
 
-# Run without installing (unverified: relies on the package's main program):
+# Run without installing (not run: relies on the package's main program):
 nix run 'git+https://github.com/webfold-ai/webfold#webfold' -- --version
 
 # Development shell (flake exposes devShells.default):
@@ -267,7 +266,7 @@ For a local checkout, `git add` new files before `nix build .#...`, because Nix 
 
 ## cargo install --git
 
-Status: **unverified**. It needs the private git dependencies and GitHub credentials. `--bin` limits the install to
+Status: **not run**. `--bin` limits the install to
 the four shipped binaries; without it, `cargo install` also installs the development binaries.
 
 ```sh
@@ -281,10 +280,10 @@ cargo install --git https://github.com/webfold-ai/webfold --locked webfold \
 
 ## Build from a checkout
 
-Status: **unverified**. This is the route documented in `README.md`. It needs the private git dependencies.
+Status: **built on Linux x86_64** (2026-12-08, Rust 1.97.0): `cargo build --release` finished in 12 minutes on a shared 8-core build machine (4 parallel jobs) from a clean checkout and left `Cargo.lock` unchanged; the quick-start commands ran. Other platforms are listed in [PLATFORMS.md](PLATFORMS.md).
 
 ```sh
-git clone https://github.com/webfold-ai/webfold.git   # needs GitHub credentials
+git clone https://github.com/webfold-ai/webfold.git
 cd webfold
 export CARGO_NET_GIT_FETCH_WITH_CLI=true
 cargo build --release --locked --bin webfold --bin webfold-mcp --bin flaresolverr --bin webfold-scanner
@@ -307,7 +306,7 @@ Found by reading `Cargo.lock` (the root package's dependency closure) and `build
 | `cmake` | `aws-lc-sys` (reached through `rustls-webpki` and `aws-lc-rs`) | Debian: `cmake`; Fedora: `cmake`; Arch: `cmake` |
 | `pkg-config` | probed by the `-sys` crates | Debian: `pkg-config` (or `pkgconf`); Fedora: `pkgconf-pkg-config`; Arch: `pkgconf` |
 | `git` | Cargo fetches the git dependencies with the git CLI (`CARGO_NET_GIT_FETCH_WITH_CLI=true`). `build.rs` also calls `git rev-parse` and falls back when it fails. | any |
-| Network access to `github.com/Ptyktos/*` | git dependencies in `Cargo.toml` and `Cargo.lock` | credentials needed |
+| Network access to `github.com/webfold-ai/*` | git dependencies in `Cargo.toml` and `Cargo.lock` | credentials needed |
 
 Not required: OpenSSL (TLS is `rustls`), libdbus, ALSA, Wayland, libclang (no `bindgen` in the closure).
 
@@ -361,12 +360,12 @@ To enable it on a systemd host, once you have decided who may connect:
 sudo systemctl enable --now webfold-mcp.socket
 ```
 
-Status: **unverified** (not started on a systemd host).
+Status: **not run** (not started on a systemd host).
 
 ## Known gaps
 
 - Two published releases: `v0.1.0` (no `SHA256SUMS`, so `webfold-wizard` refuses it) and `v0.2.0` (with `SHA256SUMS`). No signing key, no install-script URL, no aarch64 or musl tarball for `v0.2.0`.
 - The `.deb` control file has a placeholder Maintainer (`TODO(owner)`); it was built as-is.
-- Source builds depend on private git dependencies whose availability is reported as uncertain.
+- Source builds depend on git dependencies pinned in `Cargo.toml` under `github.com/webfold-ai/*`.
 - No gate in this repository has run the packaging recipes.
 - Licence: Apache-2.0. The packages install the standard Apache-2.0 text from `LICENSE`.

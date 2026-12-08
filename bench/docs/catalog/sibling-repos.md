@@ -60,7 +60,7 @@ Path `/home/user/superdocuments-bench`. Git history: 3 commits, latest "marathon
   - `tesseract-direct` (`tesseract` on PATH): the only target runnable without GPU/Python/servers.
 - Not covered: README "What this is NOT": not a Tesseract/Poppler/pdftotext CPU benchmark (that is webfold `ocr-vs-incumbents`), not a model leaderboard, no Rust PaddleOCR-VL. Deferred or blocked per README status: Qwen2.5-VL vision tower, GPU SGLang/vLLM serving (no NVIDIA host), full ParseBench rule scoring, nougat/olmocr, "adversarial fixture corpus: pending" (stale, the 9 fixtures are present). OmniDocBench/ParseBench not wired as scored lanes.
 - Repeatable here?: Runnable here: `tesseract-direct` only (tesseract present), after `cargo build` (superdocuments git pin must resolve; not attempted). Not runnable: all HTTP targets (no servers, no GPU), `liteparse`, `parse-bench`, `marker`, `docling`, `surya_ocr`, TTFT lane (no `guidellm`), `candle` (feature; model download needs network).
-- Packaging: `Dockerfile.alpine` + `docker-compose.alpine.yml` (mock upstream only), `Dockerfile.cuda-slim` + `docker-compose.gpu.yml`, `contrib/install-native.sh`, systemd unit. Unverified here.
+- Packaging: `Dockerfile.alpine` + `docker-compose.alpine.yml` (mock upstream only), `Dockerfile.cuda-slim` + `docker-compose.gpu.yml`, `contrib/install-native.sh`, systemd unit. Not checked here.
 
 ### services/candle-serve
 - Does: stub OpenAI-compat server (`/v1/models`, `/v1/chat/completions`) returning a deterministic markdown echo. Not a model. Backs the `candle-qwen-serve` target. Shows nothing. Marketing row F0390 CLAIM-ONLY. Repeatable: build and curl locally, yes in principle.
@@ -70,7 +70,7 @@ Path `/home/user/superdocuments-bench`. Git history: 3 commits, latest "marathon
 - Is: Python scripts. `fetch.py` downloads ground truth + images from Hugging Face (`--shortest N`, `--ids`, `--all`; nothing committed). `run.py` builds image-only PDFs, runs systems `webfold` (40-page chunks, all languages, `--ocr-*` flags), `webfold_default` (`webfold pdf` as shipped) and `tesseract` (per page, `OMP_THREAD_LIMIT=1`, 2 jobs). `score_provisional.py`: text-only character Levenshtein similarity (rapidfuzz); declared "NOT an MPDocBench metric". `make_subset_gt.py` + `score_official.md`: steps for the official MPDocBench-Parse toolkit (Qwen-Doc repo + HF patch; FormulaCDM needs Node, ImageMagick, TeX Live). Needs `WEBFOLD_BIN`, tesseract with chi_sim/chi_tra/eng packs, `pdftoppm`, Pillow.
 - Shows: 2026-10-30, 2 docs (`mp3lan_0105` 103 pp zh book, `mp3lan_0299` 103 pp en thesis), one shared 4-core VM, one run, Tesseract 5.3.4. Files: `results/provisional-2026-10-30.json`, `results/timings-2026-10-30.json`, `README.md`. Similarity (JSON confirmed): tesseract 0.7497 / 0.7792 (298 s / 92 s); webfold chunked 0.7127 / 0.7844 (362 s / 119 s); webfold as shipped 0.0584 / 0.1965 (49 s / 25 s). Reading: chunked webfold is about Tesseract level on text; as shipped it returns about a fifth because of the 20-page default.
 - Covers: OCR fallback on long scanned documents, CLI limits (20-page default, 100-page and 600 s hard caps, pixel budget 512 MiB), concurrency behaviour (OpenMP oversubscription).
-- Not covered: the official scorer was NOT run (the build environment refused to run unreviewed external code), so no leaderboard-comparable number; only 2 of 100 docs; no layout (headings, tables, formulas, figures), so 5 of the 8 official metrics would be near zero; no VLM baseline; not registered in `ptyktos-evals` `registry.toml`; no spbench entry point. Marathon lane is absent from the marketing CSV (CSV generated 2026-10-24, lane dated 10-30).
+- Not covered: the official scorer was NOT run (the build environment refused to run unreviewed external code), so no leaderboard-comparable number; only 2 of 100 docs; no layout (headings, tables, formulas, figures), so 5 of the 8 official metrics would be near zero; no VLM baseline; not registered in `evaluations-documentation` `registry.toml`; no spbench entry point. Marathon lane is absent from the marketing CSV (CSV generated 2026-10-24, lane dated 10-30).
 - Repeatable here?: No for the fetch (no network) and not without a built `webfold` binary. `score_provisional.py` could be rerun on existing predictions only if the dataset and predictions exist locally; they do not (nothing committed). The committed result JSON are the only artifacts.
 
 ### Runnable summary for this repo
@@ -86,7 +86,7 @@ Path `/home/user/superdocuments-bench`. Git history: 3 commits, latest "marathon
 
 ## webfold-view
 
-Path `/home/user/webfold-view`. Embeddable viewer crate. Relation to webfold: dependency (git rev `8b164d6` in `Cargo.toml`) plus superdocuments through webfold; bench target for webfold's CDP and DOM API. Not a browser, not a CDP server, not a renderer. It names accessibility as out of scope ("WCAG audit belongs to `webfold::a11y`, owned by ptyktos-qa").
+Path `/home/user/webfold-view`. Embeddable viewer crate. Relation to webfold: dependency (git rev `8b164d6` in `Cargo.toml`) plus superdocuments through webfold; bench target for webfold's CDP and DOM API. Not a browser, not a CDP server, not a renderer. It names accessibility as out of scope ("WCAG audit belongs to `webfold::a11y`, owned by webfold-qa").
 
 ### Unit tests (`cargo test --locked --workspace`)
 - Does: 44 tests in `src/` plus 31 in bench bins (matrix 14, `dom_parity` 6, `quality_parity` 4, `fixture_registry` 3, `provenance_record` 3, `m0_footprint` 1), per `TEST-PLAN.md`.
@@ -121,16 +121,16 @@ Path `/home/user/webfold-view`. Embeddable viewer crate. Relation to webfold: de
 
 ### Lean proofs (`proof/*.lean`, `tools/webfold-view/traceability_check.sh`)
 - Does: 7 Lean files (arena, layout extent fold commutative/associative, DOM, tokenizer). `TRACEABILITY.md`: 26 theorems, 26 rows.
-- Shows: 3 of 7 files elaborated with plain `lean` 4.31.0 (exit 0); `grep` found 0 `sorry`/0 `axiom`. `lake build` NOT run (needs Aeneas at an absolute local path and Mathlib), so the 4 Aeneas-dependent files are unchecked and C4 "formally verified" is `unverified` as stated.
+- Shows: 3 of 7 files elaborated with plain `lean` 4.31.0 (exit 0); `grep` found 0 `sorry`/0 `axiom`. `lake build` NOT run (needs Aeneas at an absolute local path and Mathlib), so the 4 Aeneas-dependent files are unchecked and C4 "formally verified" is `not run` as stated.
 - Repeatable here?: no (no `lean`/`lake`).
 
-Fused/fusable with webfold: it already consumes webfold fetch + engine + `headless::build_dom_tree` and superdocuments convert. Not fused with ptyktos-qa (accessibility is explicitly delegated to `webfold::a11y`). Gap: no Chromium baseline anywhere, so every parity claim is open.
+Fused/fusable with webfold: it already consumes webfold fetch + engine + `headless::build_dom_tree` and superdocuments convert. Not fused with webfold-qa (accessibility is explicitly delegated to `webfold::a11y`). Gap: no Chromium baseline anywhere, so every parity claim is open.
 
 ---
 
 ## webfold-fleet
 
-Path `/home/user/webfold-fleet`. Warm pool, autoscaler, geo-router, Telos policy gate for `webfold headless serve` workers. Relation to webfold: spawns webfold worker binary (`$PATH`), "release in lockstep"; no cargo dependency on webfold. A CDP address from this pool is accepted by ptyktos-qa's `cdp` backend. Local crate `fleet-admit` (pure integer admit/park core) has Lean proofs in `fleet-admit/proofs/`.
+Path `/home/user/webfold-fleet`. Warm pool, autoscaler, geo-router, Telos policy gate for `webfold headless serve` workers. Relation to webfold: spawns webfold worker binary (`$PATH`), "release in lockstep"; no cargo dependency on webfold. A CDP address from this pool is accepted by webfold-qa's `cdp` backend. Local crate `fleet-admit` (pure integer admit/park core) has Lean proofs in `fleet-admit/proofs/`.
 
 ### Root crate tests (`cargo test --locked`)
 - Does: 142 tests per `REPORT-g8d-telos-grow-gate.md` (after G8d; 124 with `--no-default-features`; baseline was 96 pre-G8c). Per binary at G8d: unit 16, `admit_gate_check` 16, `admit_policy` 23, `autoscale_characterization` 28, `cli_gate` 3, `grow_gate` 19, `grow_path_check` 17, `pool_park` 12, `window_rule` 8. Attribute greps of the current files differ (e.g. `admit_policy` 30, `grow_path_check` 53 matches on `fn` lines), so use the report numbers as the last recorded counts.
@@ -141,7 +141,7 @@ Path `/home/user/webfold-fleet`. Warm pool, autoscaler, geo-router, Telos policy
 - Repeatable here?: unclear; needs `servelet-client` (cached), `telos`, `iotadb-log` git deps (not verified), plus build.
 
 ### `fleet-admit/tests` (property + parity)
-- Does: `decide_properties` (17), `park_properties` (20), `parity_table` (16) at G2 (53 total pass per `REPORT-g2-autoscale-admit-core.md`; later added `backoff_equivalence`, `sorted_map`). Is: property tests with 8 mutants (4 for `decide`, 4 for `ParkLot`), all caught; parity table `agree=7 / diverge=3` against the old f64 `Autoscaler::run` rule. Not covered / could not test: reference docs from Ptyktos/intent and agent-substrate were unreachable (404) at the time; semantics reconstructed from a brief. Repeatable: pure Rust, no I/O, so the most likely suite here to run offline; build not attempted. `proofs/lean` not runnable here.
+- Does: `decide_properties` (17), `park_properties` (20), `parity_table` (16) at G2 (53 total pass per `REPORT-g2-autoscale-admit-core.md`; later added `backoff_equivalence`, `sorted_map`). Is: property tests with 8 mutants (4 for `decide`, 4 for `ParkLot`), all caught; parity table `agree=7 / diverge=3` against the old f64 `Autoscaler::run` rule. Not covered / could not test: reference docs from webfold-ai/intent and agent-substrate were unreachable (404) at the time; semantics reconstructed from a brief. Repeatable: pure Rust, no I/O, so the most likely suite here to run offline; build not attempted. `proofs/lean` not runnable here.
 
 ### examples `decide_speed.rs`, `gate_speed.rs`
 - Does: SYNTHETIC micro-benchmarks. `decide_speed`: frozen f64 rule vs rewired path on 4096 pseudo-random windows (3 raw runs). `gate_speed`: cost of one fsynced policy decision vs the same gate over an in-memory sink, with allow-all closure and real Telos+Cedar engine (2000 calls per row). Numbers are in `REPORT-g8c-telos-fleet-admit.md` "Cost" section and the g2 report; I did not extract them. Explicitly not production numbers; baseline is not an ungated `Pool::acquire()`. Repeatable: `cargo run --release --example ...`.
@@ -152,10 +152,10 @@ Fused/fusable with webfold: runtime lockstep only. The gap is any end-to-end fle
 
 ## webfold-webgui
 
-Path `/home/user/webfold-webgui`. Package `ptyktos-webgui`; Rust BFF + static SvelteKit SPA in `web/`. Relation to webfold: product UI for the API (`WEBFOLD_*` env vars); calls `ptyktos-api`/webfold-saas-api upstream. Needs sibling checkouts (`../biota`, `../transport`) per `BUILDING.md`.
+Path `/home/user/webfold-webgui`. Package `webfold-webgui`; Rust BFF + static SvelteKit SPA in `web/`. Relation to webfold: product UI for the API (`WEBFOLD_*` env vars); calls `webfold-api`/webfold-saas-api upstream. Needs sibling checkouts (`../biota`, `../transport`) per `BUILDING.md`.
 
 ### Rust integration tests (`bench/tests/*.rs`)
-- Does: `provisioning_routes.rs` (14; throwaway loopback responder, tests tenant provisioning / API-key / ZDR wiring), `session_identity.rs` (4; per-session cookie key reaches the API, server-wide key never substituted), `config_env.rs` (2; `WEBFOLD_*` beats legacy `PTYKTOS_*`, no baked-in billing portal default), `honest_figures.rs` (3; source-level regression: banned literals such as "$0.0031", "812 ms", "0.0023" fabricated figures and unimplemented pricing promises must not reappear in `src/app.rs`). Unit tests in `src/`: `tenants.rs` 16, `spa.rs` 8, `brand.rs` 6.
+- Does: `provisioning_routes.rs` (14; throwaway loopback responder, tests tenant provisioning / API-key / ZDR wiring), `session_identity.rs` (4; per-session cookie key reaches the API, server-wide key never substituted), `config_env.rs` (2; `WEBFOLD_*` beats legacy `WEBFOLD_*`, no baked-in billing portal default), `honest_figures.rs` (3; source-level regression: banned literals such as "$0.0031", "812 ms", "0.0023" fabricated figures and unimplemented pricing promises must not reappear in `src/app.rs`). Unit tests in `src/`: `tenants.rs` 16, `spa.rs` 8, `brand.rs` 6.
 - Shows: no result file. Marketing CSV: 12 rows, 7 CONFORMANCE, 5 UNMEASURED; verdict "depends on undeployed upstream routes".
 - Not covered: no browser/E2E test of the running UI; no accessibility or visual testing; upstream is mocked.
 - Repeatable here?: unclear; sibling path deps `../biota`, `../transport` exist under `/home/user` only if present (biota is in the cargo git cache, not confirmed as sibling checkout).
@@ -166,7 +166,7 @@ Path `/home/user/webfold-webgui`. Package `ptyktos-webgui`; Rust BFF + static Sv
 ### `bench/scripts/test-scripts.sh`
 - Does: offline self-test of `org-migrate.sh`, `render-deploy.sh`, `hygiene-guard.sh` against a throwaway copy of tracked files. Pass/fail only. Repeatable here: yes (bash, git; no network per its header).
 
-Fused/fusable: no fusion with ptyktos-qa or glossa found in this repo (not grepped exhaustively).
+Fused/fusable: no fusion with webfold-qa or glossa found in this repo (not grepped exhaustively).
 
 ---
 
@@ -189,7 +189,7 @@ Fused/fusable: `bench/docs/EE-SCOPE.md` makes the doctrine code (`src/policy.rs`
 
 ## webfold-saas-api
 
-Path `/home/user/webfold-saas-api`. README titled "ptyktos-api" (headless research API: arXiv, YouTube, web scrape/crawl/search via webfold, bookmarks). Marketing CSV notes "possibly overlaps webfold-ai/webfold-saas-api". Relation to webfold: consumer (crawl uses webfold's browser). Also holds `mcp-server/`, `sdks/` (python, typescript), `integrations/` (11 platforms), `worker/`, `skill/`.
+Path `/home/user/webfold-saas-api`. README titled "webfold-api" (headless research API: arXiv, YouTube, web scrape/crawl/search via webfold, bookmarks). Marketing CSV notes "possibly overlaps webfold-ai/webfold-saas-api". Relation to webfold: consumer (crawl uses webfold's browser). Also holds `mcp-server/`, `sdks/` (python, typescript), `integrations/` (11 platforms), `worker/`, `skill/`.
 
 ### `benchmarks/bench.py` + `COMPARISON.md` + `benchmark_results.json`
 - Does: latency (p50/p95/p99), throughput (rps, MB/s), server CPU and RSS, and coarse accuracy sanity (counts of papers, chars, headings) for `/health`, arXiv search, arXiv retrieve, YouTube transcript, web scrape.
@@ -197,12 +197,12 @@ Path `/home/user/webfold-saas-api`. README titled "ptyktos-api" (headless resear
 - Shows: sample run 2026-07-12, local DEBUG build, `--serial 5 --throughput 10 --concurrency 2`: health p50 1.3 ms (701 rps), arxiv_search p50 24.3 ms (p95 785 ms, 71.9 rps), arxiv_retrieve p50 172 ms (8.7 rps, 37,949 chars), youtube_transcript p50 591 ms (2.9 rps), web_scrape p50 120 ms (16.4 rps, example.com, 175 chars); max CPU 39.7 %, peak RSS 14.2 MB. Source: `benchmarks/README.md`, `benchmarks/benchmark_results.json`. Latencies are dominated by upstream network.
 - Covers: 5 endpoints.
 - Not covered: all competitor columns are literally "to be measured" (Firecrawl, Presidio, arxiv-mcp, youtube-transcript-mcp, WARC tools); PII redaction and WARC endpoints do not exist in this API; crawl, map, search, bookmarks, collections, answer not benchmarked; n=5 serial/10 throughput is tiny; ESG claims are qualitative.
-- Repeatable here?: no (needs network for upstreams and a built server; paths in README point at `/home/ctown/...`).
+- Repeatable here?: no (needs network for upstreams and a built server; paths in README point at `/home/user/...`).
 
 ### Inline tests
 - `src/compliance.rs` 6, `src/arxiv_s3.rs` 2 `#[test]`. No other test dirs found in this repo. Repeatable: unclear.
 
-Fused/fusable: SDK/integration directories have no tests I found; no relation to ptyktos-qa/glossa/caretaker.
+Fused/fusable: SDK/integration directories have no tests I found; no relation to webfold-qa/glossa/caretaker.
 
 ---
 
@@ -263,9 +263,9 @@ Fused/fusable with webfold: no code dependency. Webfold has a CDP surface for we
 
 ---
 
-## ptyktos-qa
+## webfold-qa
 
-Path `/home/user/ptyktos-qa`. Rust QA toolkit: visual regression, rendered accessibility audit, feature flags, mock replay, fraud/AML/gateway micro-benchmarks. Relation to webfold: DEPENDENCY. `Cargo.toml` pins webfold rev `f064039e` (`webfold::render::render_page`, `webfold::a11y`) and glossa rev `7c24c921`. CDP backend can target webfold's CDP server or a webfold-fleet pool address. Consumed by caretaker only as JSON.
+Path `/home/user/webfold-qa`. Rust QA toolkit: visual regression, rendered accessibility audit, feature flags, mock replay, fraud/AML/gateway micro-benchmarks. Relation to webfold: DEPENDENCY. `Cargo.toml` pins webfold rev `f064039e` (`webfold::render::render_page`, `webfold::a11y`) and glossa rev `7c24c921`. CDP backend can target webfold's CDP server or a webfold-fleet pool address. Consumed by caretaker only as JSON.
 
 ### Test suites (`cargo test`)
 - Files: `bench/tests/baseline_store_tests.rs` (12), `visual_diff_tests.rs` (24), `integration_tests.rs` (9), `claims_hygiene.rs` (7), `cli_tests.rs` (4), `capture_tests.rs` and `visual_run_tests.rs` (async/tokio tests, 28 and unknown by my grep; count unclear), plus inline tests in `src/` (about 60: `agent/rendered.rs` 17, `capture/*` 20, `visual/*` 16, others).
@@ -277,27 +277,27 @@ Path `/home/user/ptyktos-qa`. Rust QA toolkit: visual regression, rendered acces
 ### `spbench-qa` micro-benchmarks (`src/bin/spbench_qa.rs`, `spbench-results.json`, `spbench-gate.json`, `POV_BENCHMARK_REPORT.md`)
 - Does: times in-process calls: visual diff (800x600 AA-filtered), DOM a11y and security invariant audit, feature-flag eval, API mock replay, fraud/KYC/AML/SAR pipeline, LLM gateway exact BLAKE3 cache, streaming SSE TTFT, upstream routing (1,000 models), fault-injection circuit breaker.
 - Is: Rust bin emitting spbench JSON; one real incumbent baseline (`bench/baselines`: pixelmatch 8.0.0 on Node 22.22.0, `odiff-bin` 4.5.0, `cli_wall.sh`, `make_pair.mjs`).
-- Shows: 2026-10-09 (`spbench-results.json` timestamp 2026-10-09T02:12:10Z; Xeon 2.8 GHz, 4 CPUs, shared sandbox). Visual diff: ptyktos-qa mean 4.32 ms (p50 4.02, p99 8.64) vs pixelmatch 2.50 ms = ratio 0.58, i.e. ptyktos-qa is about 1.7x SLOWER (earlier doc claim of "7.0x faster" withdrawn). CLI wall: odiff 10.9-11.4 ms vs ptyktos-qa 12.3-13.8 ms (no diff image) and 17.7-21.7 ms (with); odiff Node wrapper 54.5-57.2 ms. Others: a11y audit 481/s (p50 1.99 ms), flag eval 5.76M/s, mock replay 2.74M/s, fraud 117.6k/s, gateway cache 2.22M/s, SSE 393.5k/s, routing 182.3k/s, chaos 710k/s. Source: `POV_BENCHMARK_REPORT.md` section 1-2, `CLAIMS.md` section 2.
+- Shows: 2026-10-09 (`spbench-results.json` timestamp 2026-10-09T02:12:10Z; Xeon 2.8 GHz, 4 CPUs, shared sandbox). Visual diff: webfold-qa mean 4.32 ms (p50 4.02, p99 8.64) vs pixelmatch 2.50 ms = ratio 0.58, i.e. webfold-qa is about 1.7x SLOWER (earlier doc claim of "7.0x faster" withdrawn). CLI wall: odiff 10.9-11.4 ms vs webfold-qa 12.3-13.8 ms (no diff image) and 17.7-21.7 ms (with); odiff Node wrapper 54.5-57.2 ms. Others: a11y audit 481/s (p50 1.99 ms), flag eval 5.76M/s, mock replay 2.74M/s, fraud 117.6k/s, gateway cache 2.22M/s, SSE 393.5k/s, routing 182.3k/s, chaos 710k/s. Source: `POV_BENCHMARK_REPORT.md` section 1-2, `CLAIMS.md` section 2.
 - Not covered: every other incumbent (Hercules, Unleash, Keploy, Postgres stacks, LiteLLM/Portkey/Bifrost, Envoy) is ASSERTED hand-typed literal, shown without ratios; `spbench-gate.json` rows carry `baseline_wall_time_ns: null` and an `asserted_baseline_wall_time_ns`. No memory, allocation, or dollar claims (C20 withdrawn). Larger images not measured.
 - Repeatable here?: the pixelmatch baseline needs `npm install` (network; node present); `spbench-qa` build as above. Not attempted.
 
 ### Accessibility relevance (what exists; relation to webfold / glossa)
-- `ptyktos-qa audit` and `agent/rendered.rs`: regex checks (alt text, labels, duplicate ids, heading order, `rel`, inline handlers, `lang`) plus webfold-layout checks (contrast, target size, focus-obscured, ARIA, language). Language check uses glossa's `dominant_locale` and `parts_needing_lang_attr` when the caller supplies `LocaleRegion` data (`use glossa::{dominant_locale, parts_needing_lang_attr, LocaleRegion}` in `src/agent/rendered.rs`). This is the one place where an accessibility test and a locale library are already fused. Tests: 17 inline in `agent/rendered.rs`.
+- `webfold-qa audit` and `agent/rendered.rs`: regex checks (alt text, labels, duplicate ids, heading order, `rel`, inline handlers, `lang`) plus webfold-layout checks (contrast, target size, focus-obscured, ARIA, language). Language check uses glossa's `dominant_locale` and `parts_needing_lang_attr` when the caller supplies `LocaleRegion` data (`use glossa::{dominant_locale, parts_needing_lang_attr, LocaleRegion}` in `src/agent/rendered.rs`). This is the one place where an accessibility test and a locale library are already fused. Tests: 17 inline in `agent/rendered.rs`.
 - Limits (CLAIMS.md C18, forbidden claims 4): rule subset, not WCAG conformance, no axe/Hercules corpus comparison.
-- It is not the same thing as AT-SPI2-cua: ptyktos-qa audits rendered HTML; AT-SPI2-cua drives native desktop accessibility trees. No shared code.
+- It is not the same thing as AT-SPI2-cua: webfold-qa audits rendered HTML; AT-SPI2-cua drives native desktop accessibility trees. No shared code.
 
 ---
 
 ## caretaker
 
-Path `/home/user/caretaker`. Forge-native code review and maintenance agent (daemon `caretakerd`, CLI `caretakerctl`, 25 crates). Relation to webfold: none by dependency. `bench/docs/qa-checks.md` says it does NOT link `ptyktos-qa`, `webfold` or `sangsec`; it reads their versioned JSON (keeps ptyktos-qa's transitive GPL out). `webfold_a11y_lines` is one accepted input format (webfold `A11yFinding::summary_line`; no JSON form yet, webfold-ai/webfold#35). `ptyktos-qa` README calls caretaker the consumer of its JUnit/certificate.
+Path `/home/user/caretaker`. Forge-native code review and maintenance agent (daemon `caretakerd`, CLI `caretakerctl`, 25 crates). Relation to webfold: none by dependency. `bench/docs/qa-checks.md` says it does NOT link `webfold-qa`, `webfold` or `sangsec`; it reads their versioned JSON (keeps webfold-qa's transitive GPL out). `webfold_a11y_lines` is one accepted input format (webfold `A11yFinding::summary_line`; no JSON form yet, webfold-ai/webfold#35). `webfold-qa` README calls caretaker the consumer of its JUnit/certificate.
 
 ### QA gate (`caretaker.qa-report`, `caretaker-verification/src/qa/`, `caretaker-domain/src/qa.rs`, `caretaker-forge/src/qa.rs`, `caretakerctl/src/qa_cmd.rs`)
 - Does: runs or ingests a producer report for three check kinds, gates the change by policy, records it, publishes a required forge status (`caretaker/qa/visual-regression`, `.../accessibility`, `.../web-security`), keeps baseline decisions with humans (DB refuses non-`human_*` deciders; triggers make decisions final).
-- Is: parsers `ptyktos_qa` (`report.json` v1 + `manifest.json`), `sangsec_json` (`sangsec.web.report/1`), `sarif` 2.1.0, `webfold_a11y_lines`, and native envelope `caretaker.qa-report` schema 1.x (fields: producer, branch, targets, visual, a11y, security, report_url). Policy `[visual] [a11y] [security]` with `fail_at`/`fail_on`; suppressions require `expires` and `reason`. Producer run via operator allowlist (no shell, cleared env, 1 MiB output cap, timeout max 3600 s). Verdicts: passed->success, failed->failure, awaiting_review->pending, errored->error; empty visual run is errored. Report over 32 MiB refused.
-- Tests: `caretaker-verification/tests/qa_real_producer_output.rs` parses a real `ptyktos-qa` report and manifest committed under `bench/tests/fixtures/ptyktos-qa/` (a real producer output, not hand-made); `qa_persist_flow.rs`; inline tests in `qa/`. Workspace total about 423 test attributes across all crates.
+- Is: parsers `webfold_qa` (`report.json` v1 + `manifest.json`), `sangsec_json` (`sangsec.web.report/1`), `sarif` 2.1.0, `webfold_a11y_lines`, and native envelope `caretaker.qa-report` schema 1.x (fields: producer, branch, targets, visual, a11y, security, report_url). Policy `[visual] [a11y] [security]` with `fail_at`/`fail_on`; suppressions require `expires` and `reason`. Producer run via operator allowlist (no shell, cleared env, 1 MiB output cap, timeout max 3600 s). Verdicts: passed->success, failed->failure, awaiting_review->pending, errored->error; empty visual run is errored. Report over 32 MiB refused.
+- Tests: `caretaker-verification/tests/qa_real_producer_output.rs` parses a real `webfold-qa` report and manifest committed under `bench/tests/fixtures/webfold-qa/` (a real producer output, not hand-made); `qa_persist_flow.rs`; inline tests in `qa/`. Workspace total about 423 test attributes across all crates.
 - Shows: no benchmark result for the QA gate. Marketing CSV: 16 caretaker rows, 12 CONFORMANCE.
-- Not covered: no end-to-end run with a live forge and a live ptyktos-qa; a11y level comes from a WCAG 2.2 table with unknown SC treated as level A; webfold a11y has no JSON form yet.
+- Not covered: no end-to-end run with a live forge and a live webfold-qa; a11y level comes from a WCAG 2.2 table with unknown SC treated as level A; webfold a11y has no JSON form yet.
 - Repeatable here?: the parser tests do not need the network except for dependency resolution (build not attempted).
 
 ### `caretaker-bench` (criterion; `bench/benches/`: automerge, candidate, inventory, manifest, planner, redact, threats, webhook)
@@ -309,19 +309,19 @@ Path `/home/user/caretaker`. Forge-native code review and maintenance agent (dae
 ### Evidence / SLO scripts (`benchmarks/*.sh`, `codspeed.yml`)
 - `collect_evidence.sh` (rank-0 gates + cargo audit + cargo deny to signed JSONL), `record_bench_evidence.sh` (parses criterion estimates), `spbench_evidence.sh`, `spbench_slo_gate.sh` (fails if any bench drifts more than 10 % by default, `CARETAKER_SLO_DRIFT_PCT`; needs `spbench` on PATH), `compliance_report.sh`, `replication_drift_check.sh` (AWS S3 cross-region, needs awscli). Integration test `caretaker-evidence/tests/scripts_emit_compatible_jsonl.rs` runs `collect_evidence.sh`. Not repeatable here without cargo-audit, cargo-deny, awscli (not checked).
 
-Fused/fusable: the QA gate is already a loose fusion with ptyktos-qa (by JSON schema, deliberately unlinked). A direct link is deliberately avoided for GPL reasons (`bench/docs/qa-checks.md`).
+Fused/fusable: the QA gate is already a loose fusion with webfold-qa (by JSON schema, deliberately unlinked). A direct link is deliberately avoided for GPL reasons (`bench/docs/qa-checks.md`).
 
 ---
 
 ## glossa
 
-Path `/home/user/glossa`. Localization engine / CI verification tool (drop-in for Lingo.dev). Relation to webfold: shares the single hashtrinity SourceId with bench/webfold/transport/superdocuments (`Cargo.toml` comment). No webfold dependency. Consumed by ptyktos-qa (dependency, rev `7c24c921`).
+Path `/home/user/glossa`. Localization engine / CI verification tool (drop-in for Lingo.dev). Relation to webfold: shares the single hashtrinity SourceId with bench/webfold/transport/superdocuments (`Cargo.toml` comment). No webfold dependency. Consumed by webfold-qa (dependency, rev `7c24c921`).
 
 ### `src/engine/locale_map.rs` and its tests
-- Does: "Locale Cross-Reference API" for accessibility. `primary_locale(config)`, `locale_map(...)`, `dominant_locale(regions)`, `parts_needing_lang_attr(regions)` give WCAG SC 3.1.1 (Language of Page) and SC 3.1.2 (Language of Parts) ground truth to a consumer such as ptyktos-qa.
+- Does: "Locale Cross-Reference API" for accessibility. `primary_locale(config)`, `locale_map(...)`, `dominant_locale(regions)`, `parts_needing_lang_attr(regions)` give WCAG SC 3.1.1 (Language of Page) and SC 3.1.2 (Language of Parts) ground truth to a consumer such as webfold-qa.
 - Is: 5 inline unit tests: `translated_fragment_reports_target_locale`, `untranslated_fragment_falls_back_to_source_locale`, `parts_needing_lang_attr_finds_only_mismatches`, `dominant_locale_reflects_low_translation_coverage`, `primary_locale_reads_config_source_locale`. Data model per the module doc: `ApeironCatalog` is source-locale only; per-fragment locales live in `LingoLock.entries[].locales`.
 - Shows: no result file; pass/fail only.
-- Not covered: glossa tracks only source file position (`file_path:line:column`), never DOM selectors, so a consumer must bridge to rendered HTML by text matching (imprecise for short repeated strings) or source maps; `data-glossa-coord` injection is described as a future enhancement and not implemented. No test uses real rendered HTML. The integration with ptyktos-qa is tested on the ptyktos-qa side (`agent/rendered.rs`), not here.
+- Not covered: glossa tracks only source file position (`file_path:line:column`), never DOM selectors, so a consumer must bridge to rendered HTML by text matching (imprecise for short repeated strings) or source maps; `data-glossa-coord` injection is described as a future enhancement and not implemented. No test uses real rendered HTML. The integration with webfold-qa is tested on the webfold-qa side (`agent/rendered.rs`), not here.
 - Repeatable here?: unclear (build needs hashtrinity git pin; cached).
 
 ### Other test suites
@@ -333,18 +333,18 @@ Path `/home/user/glossa`. Localization engine / CI verification tool (drop-in fo
 - Not covered: synthetic components only; no real corpus; no Crowdin, Tolgee or Inlang comparison despite the headline; translation quality not measured.
 - Repeatable here?: Node scripts need `npm install` (network); `glossa bench --spbench` needs a build.
 
-Fused: glossa locale data to ptyktos-qa language checks (exists). Could be fused: glossa to webfold directly (locale of fetched pages against `lang`), and superdocuments (DOCX/EPUB language metadata); nothing does this today.
+Fused: glossa locale data to webfold-qa language checks (exists). Could be fused: glossa to webfold directly (locale of fetched pages against `lang`), and superdocuments (DOCX/EPUB language metadata); nothing does this today.
 
 ---
 
 ## spbench
 
-Path `/home/user/spbench`. Crate `spbench` ("forgefold"): CodSpeed-subsumption benchmark runner on Ptyktos primitives (`hashtrinity` codec, sang, hexis). README is boilerplate ("Binary (if any)"); real behaviour is in `src/main.rs` (1,996 lines) plus `criterion.rs`, `agent_trial.rs`, `experiment.rs`, `impurity.rs`, `property.rs`. Cargo dependency on `guardfold` is a hard path (`/home/ctown/projects/guardfold`), so it cannot build from this checkout as is. Relation to webfold: runner behind the webfold conversion and engine lanes; `webfold` provides CDP tasks, `modelfold` is the model under test (`README.md`).
+Path `/home/user/spbench`. Crate `spbench` ("forgefold"): CodSpeed-subsumption benchmark runner on Webfold primitives (`hashtrinity` codec, sang, hexis). README is boilerplate ("Binary (if any)"); real behaviour is in `src/main.rs` (1,996 lines) plus `criterion.rs`, `agent_trial.rs`, `experiment.rs`, `impurity.rs`, `property.rs`. Cargo dependency on `guardfold` is a hard path (`/home/user/projects/guardfold`), so it cannot build from this checkout as is. Relation to webfold: runner behind the webfold conversion and engine lanes; `webfold` provides CDP tasks, `modelfold` is the model under test (`README.md`).
 
 ### CLI entry points (`main.rs` dispatch)
 - `run`, `test` (loom/turmoil/unit; `_subsume/loom`, `_subsume/turmoil`), `test-list`/`tests`, `list`, `compare <base> <head>`, `query`, `report`, `serve`/`server`, `kiosk`/`dashboard`, `config`, `ping`, `ci-run <command>` (CI provider detection GitHub/GitLab/local). Also `s/*-invariants.s` (codspeed, criterion, dashboard, hyperfine invariant files) and `skills/codspeed-optimize`, `skills/codspeed-setup-harness`.
 - Is / Shows: a runner and storage layer, not a benchmark with results. No result files in this repo. Marketing CSV has zero rows for spbench.
-- Repeatable here?: no (path dependency to `/home/ctown/...`, sang binary needed).
+- Repeatable here?: no (path dependency to `/home/user/...`, sang binary needed).
 
 ### `webfold-structured/run.sh` (structured conversion lane)
 - Does: forwards to harnesses in `bench/bench/`: default to `structured-h2h` (HTML; webfold vs Firecrawl `html-extractor` vs anydoc on frozen corpora; hot in-process and cold subprocess samples), `document` to `document-h2h`, `calamine` to `calamine-h2h`; `doctor` reports the status and checkout revision of 7 upstream sources. Status per `run.sh`: html-extractor, anydoc, calamine = measured; the other four (multi-turn-company-search, factual-lookup-company-news-search, company-funding, benchmark-devdex) = "adapter-or-public-corpus-needed". Funding upstream artifact verifier fails on a missing snapshot (README).
@@ -379,14 +379,14 @@ Totals by Cluster: c1 Webfold core 451, c5 Infra/fleet/security/hosting 419, c2 
 | superdocuments-bench | 20 | c1 | 0 | 0 | 0 | 19 | 1 | 0 |
 | caretaker | 16 | c4 | 0 | 12 | 1 | 3 | 0 | 0 |
 | webfold-fleet | 15 | c1 | 0 | 10 | 1 | 3 | 1 | 0 |
-| ptyktos-qa | 14 | c4 | 2 | 8 | 0 | 4 | 0 | 0 |
+| webfold-qa | 14 | c4 | 2 | 8 | 0 | 4 | 0 | 0 |
 | faultbox | 14 | c5 | 0 | 3 | 0 | 9 | 2 | 0 |
 | webfold-webgui | 12 | c1 | 0 | 7 | 0 | 5 | 0 | 0 |
 | webfold-ee | 11 | c1 10, c7 1 | 0 | 4 | 0 | 6 | 0 | 1 |
 | webfold-view | 10 | c1 | 0 | 8 | 1 | 0 | 1 | 0 |
 | spbench | 0 | none | | | | | | |
 
-Notes: the Evidence value is normalised to the first word; webfold has one extra "MEASURED (session-reported, result file not seen)"; AT-SPI2-cua CONFORMANCE includes 6 annotated variants. Rows for `ptyktos-webgui` (1, UNMEASURED) refer to a differently named copy of the webgui; there is no row for `spbench` at all (a gap: the runner behind the conversion tracks is not in the index).
+Notes: the Evidence value is normalised to the first word; webfold has one extra "MEASURED (session-reported, result file not seen)"; AT-SPI2-cua CONFORMANCE includes 6 annotated variants. Rows for `webfold-webgui` (1, UNMEASURED) refer to a differently named copy of the webgui; there is no row for `spbench` at all (a gap: the runner behind the conversion tracks is not in the index).
 
 ### Rows that relate to webfold or superdocuments benches
 - `superdocuments` (26 rows, F0346-F0371): 16 MEASURED, 11 of them converter-format rows (DOCX/DOCM, PPTX, XLSX/XLSM, XLSB, ODT/ODP, ODS, EPUB, RTF, CSV, HTML, TXT/MD) all citing `webfold:bench/results/document-rust-cold-hot-20...`; also streaming conversion (document-throughput-2026-09-25), document fold cache (document-cache-cold-hot-2026-09-25), HTML extractor (external-eval summary), PDF native extraction and OCR fallback (ocr-vs-incumbents-2026-10-...). CONFORMANCE: legacy XLS refusal, unsupported-extension refusal, EPUB reader, DocumentGraph, 8 PDF fixtures (F0371). UNMEASURED: AcroForm repair (F0365), page complexity heuristic (F0366), PDF metadata/outline/images (F0367), features framefold and media-codecs (F0369-F0370).
@@ -396,7 +396,7 @@ Notes: the Evidence value is normalised to the first word; webfold has one extra
 
 ### Conclusions on the CSV
 - Evidence MEASURED is only about 9 % of rows (169 of 1,852); UNMEASURED plus CLAIM-ONLY plus BLOCKED are 1,012 rows (about 55 %).
-- Within the 15 repos here, only superdocuments (16/26), webfold (17/38), webfold (14/240), ptyktos-qa (2/14), webfold-saas-api (1/23) have any MEASURED rows. glossa, caretaker, faultbox, webfold-fleet, webfold-view, webfold-webgui, webfold-ee, AT-SPI2-cua, superdocuments-bench have zero.
+- Within the 15 repos here, only superdocuments (16/26), webfold (17/38), webfold (14/240), webfold-qa (2/14), webfold-saas-api (1/23) have any MEASURED rows. glossa, caretaker, faultbox, webfold-fleet, webfold-view, webfold-webgui, webfold-ee, AT-SPI2-cua, superdocuments-bench have zero.
 - The CSV predates the marathondocbench lane (2026-10-30), the webfold-view 2026-10-09 measurements are not reflected as MEASURED (C5/C6 are measured self-only), and spbench has no rows.
 
 ---
@@ -406,18 +406,18 @@ Notes: the Evidence value is normalised to the first word; webfold has one extra
 | Repo | Relation to webfold | Fused today? | Could be fused |
 |---|---|---|---|
 | superdocuments | shared library; webfold re-exports it | yes (core of webfold's document path) | none needed |
-| superdocuments-bench | bench target; shells out to `webfold pdf`; pins superdocuments | partly (marathon lane uses webfold binary) | register in ptyktos-evals and give it an spbench entry point (stated as not done) |
+| superdocuments-bench | bench target; shells out to `webfold pdf`; pins superdocuments | partly (marathon lane uses webfold binary) | register in evaluations-documentation and give it an spbench entry point (stated as not done) |
 | webfold-view | cargo dependency on webfold (+ superdocuments via webfold) | yes (acquire+convert) | a single `open(url)` composition; Chromium baseline |
-| webfold-fleet | spawns webfold workers; lockstep release | runtime only | feed ptyktos-qa `cdp` backend (documented); fleet-level benchmark |
+| webfold-fleet | spawns webfold workers; lockstep release | runtime only | feed webfold-qa `cdp` backend (documented); fleet-level benchmark |
 | webfold-webgui | UI for the API | no | none found |
 | webfold-ee | depends on webfold (one way) | yes | none (one-way boundary is a rule) |
 | webfold-saas-api | consumer of webfold crawl | partly | competitor numbers not yet measured |
 | faultbox | chaos proxy in front of webfold CDP (README recipe) | no code link | a recorded webfold chaos run (none found here) |
 | AT-SPI2-cua | no dependency | no | accessibility of web content in a real browser via AT-SPI (Chromium/Electron not run yet) |
-| ptyktos-qa | dependency on webfold (render, a11y) and glossa | yes, strongly | add accessibility results from AT-SPI2-cua; fix JSON form for webfold a11y (webfold#35) |
-| caretaker | reads ptyktos-qa/webfold a11y via JSON, no link | loosely (by schema) | live run of the QA gate against a real forge |
-| glossa | shares hashtrinity pin; dependency of ptyktos-qa | yes via ptyktos-qa language check | direct locale check in webfold or superdocuments |
-| spbench | runner behind webfold conversion/engine lanes | yes (scripts forward to webfold) | add Marathon/OCR lanes; is not buildable from this checkout (hard-coded `/home/ctown` path) |
+| webfold-qa | dependency on webfold (render, a11y) and glossa | yes, strongly | add accessibility results from AT-SPI2-cua; fix JSON form for webfold a11y (webfold#35) |
+| caretaker | reads webfold-qa/webfold a11y via JSON, no link | loosely (by schema) | live run of the QA gate against a real forge |
+| glossa | shares hashtrinity pin; dependency of webfold-qa | yes via webfold-qa language check | direct locale check in webfold or superdocuments |
+| spbench | runner behind webfold conversion/engine lanes | yes (scripts forward to webfold) | add Marathon/OCR lanes; is not buildable from this checkout (hard-coded `/home/user` path) |
 
 ---
 
@@ -434,8 +434,8 @@ Notes: the Evidence value is normalised to the first word; webfold has one extra
 | webfold-saas-api | `benchmarks/bench.py` + COMPARISON.md; 8 inline tests | 2026-07-12 debug build: 5 endpoints, p50 1.3 ms to 591 ms, RSS 14.2 MB | competitors all "to be measured"; n=5; no crawl/search/bookmark benches |
 | faultbox | 26 tests across core/auth/overwatch/targets; 10 crates with none | 5 TCP toxics behave (latency, bandwidth, reset, timeout, control) | no `slow_close`, no non-TCP chaos tests, no recorded chaos-on-webfold result |
 | AT-SPI2-cua | about 850 tests over 14 crates; live suite; mutation gate; container smoke; a11y latency table | GTK 3 AT-SPI latency (about 3 ms/node, about 6 ms/call); containment/hardening tests | live suite not run in the source environment; no Qt/Electron/Chromium/GTK4; no micro-VM boot; no incumbent comparison |
-| ptyktos-qa | about 120 attribute tests + async suites; `spbench-qa`; pixelmatch/odiff baselines | 2026-10-09: visual diff 4.32 ms vs pixelmatch 2.50 ms (ratio 0.58, slower), CLI 12-22 ms vs odiff 11 ms | other incumbents asserted only; no Chrome parity; WCAG coverage unmeasured; anti-aliasing FP rate unmeasured |
-| caretaker | QA gate parsers + real ptyktos-qa fixture test; `caretaker-bench` criterion (8 benches); evidence/SLO scripts | nothing recorded; only target floors in README | no bench results; no e2e QA gate with a live forge; forgemark needs an owned forge |
+| webfold-qa | about 120 attribute tests + async suites; `spbench-qa`; pixelmatch/odiff baselines | 2026-10-09: visual diff 4.32 ms vs pixelmatch 2.50 ms (ratio 0.58, slower), CLI 12-22 ms vs odiff 11 ms | other incumbents asserted only; no Chrome parity; WCAG coverage unmeasured; anti-aliasing FP rate unmeasured |
+| caretaker | QA gate parsers + real webfold-qa fixture test; `caretaker-bench` criterion (8 benches); evidence/SLO scripts | nothing recorded; only target floors in README | no bench results; no e2e QA gate with a live forge; forgemark needs an owned forge |
 | glossa | 85 unit (5 for locale_map) + 26 integration; SPBench vs Node incumbents | README: 4.8x extraction, 10x merge, 12.6x emission, RSS 8.3 vs 375 MB (CI, date not given) | no `spbench-results.json` in repo; synthetic corpus; no Crowdin/Tolgee/Inlang baseline; locale_map not tested against real rendered HTML |
-| spbench | CLI runner; scripts forward to webfold lanes (structured, document, calamine, engine-h2h) | nothing itself | hard-coded `/home/ctown` dep; no Marathon/OCR entry; 0 marketing CSV rows |
+| spbench | CLI runner; scripts forward to webfold lanes (structured, document, calamine, engine-h2h) | nothing itself | hard-coded `/home/user` dep; no Marathon/OCR entry; 0 marketing CSV rows |
 | marketing repository CSV | 1,852 rows | evidence mix: 169 MEASURED, 582 CONFORMANCE, 87 DIRECTIONAL, 750 UNMEASURED, 217 CLAIM-ONLY, 45 BLOCKED | only about 9 % measured; predates Marathon lane; no spbench, engine-h2h rows |

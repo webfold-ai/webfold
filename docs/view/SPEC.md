@@ -34,7 +34,7 @@ has no address bar. It has no tab strip. It has no bookmark manager.
 to open a document, read its structure, interact with it, and navigate away
 from it.
 
-1.5 `webfold-view` is one component in the Ptyktos ecosystem. `webfold-view` acquires
+1.5 `webfold-view` is one component in the Webfold ecosystem. `webfold-view` acquires
 documents through `webfold`. `webfold-view` converts documents through
 `superdocuments`. `webfold-view` stores and hashes bytes through `apeiron`.
 
@@ -56,7 +56,7 @@ HTML-to-structure conversion and the `DocumentGraph` provenance model. `webfold-
 calls `superdocuments`; `webfold-view` does not fork it.
 
 2.5 `webfold-view` MUST NOT implement its own WCAG audit engine. `webfold::a11y` owns
-WCAG audit computed from render. That surface belongs to ptyktos-qa. It is
+WCAG audit computed from render. That surface belongs to webfold-qa. It is
 out of scope for `webfold-view`.
 
 2.6 `webfold-view` MUST NOT claim full Chromium compatibility. Partial, measured

@@ -5,7 +5,7 @@ peer-lane extension (`bench/peer-lanes/LANES-EXTENSION.md`), the
 `bench/docs/REFINERY-PARITY-AND-MIGRATION.md` gap matrix, and the
 **Bland-parallel** mapping in
 the internal Bland-parallel SWOT (not published). Every lane below
-names a peer that ships today and a Ptyktos surface that ships today;
+names a peer that ships today and a Webfold surface that ships today;
 no roadmap items, no future products.
 
 **Rule of evidence (carried from every other bench artefact):** the
@@ -16,7 +16,7 @@ GREEN protocol, and a paired run on a named machine. Numbers or nothing.
 
 **The hubris:** each lane below names the metric we win on, the metric
 we lose on (if honest), and the headline claim that the bench produces
-*after* it lands — the claim that Ptyktos ships as a defensible marketing
+*after* it lands — the claim that Webfold ships as a defensible marketing
 line.
 
 ---
@@ -30,11 +30,11 @@ isn't BLOCKED by credential gating. The CATALOG row says it is the
 self-hostable eval surface" — and the FAST lane per
 `LANES-EXTENSION.md` §3 is the cheapest T1 row to add.
 
-**Ptyktos side:** `webfold-ai/superdocuments` HTML→Markdown
+**Webfold side:** `webfold-ai/superdocuments` HTML→Markdown
 (`to_blocks` / `render` / `Template`) is the substrate; webfold
 re-exports it.
 
-| Ptyktos wins on | Bench output headline (after landing) |
+| Webfold wins on | Bench output headline (after landing) |
 |---|---|
 | Latency (no network round-trip — the `extract4llm/iceberg-sink` rebase gives us local processing; Jina Reader is a remote API). RSS (no subprocess). | "Webfold extraction on offline HTML is N× faster and uses M× less RSS than Jina Reader on the same fixtures." |
 
@@ -47,11 +47,11 @@ superdocuments, MIT-licensed, Python. It has explicit document-level
 structure output (`DoclingDocument`) that we can compare directly against
 superdocuments' `DocumentGraph`.
 
-**Ptyktos side:** `webfold-ai/superdocuments` is the substrate. **Direct
+**Webfold side:** `webfold-ai/superdocuments` is the substrate. **Direct
 API-level mapping:** superdocuments `Block` ↔ Docling `DoclingItem`,
 `DocumentGraph.region.source.label` ↔ Docling's provenance labels.
 
-| Ptyktos wins on | Where Docling might win (honesty) |
+| Webfold wins on | Where Docling might win (honesty) |
 |---|---|
 | Latency (Rust vs Python; BenchmarksGate T1 already shows 33.69× over Firecrawl). RSS. **Provenance integration** with the Lean-proved `Template::fold` chrome-dedup — Docling has no equivalent algebraic boilerplate-projection. | Docling's PDF table-reconstruction may be richer for complex multi-page tables — track as `BLOCKED-FOR-M2` until we measure. |
 
@@ -65,10 +65,10 @@ API-level mapping:** superdocuments `Block` ↔ Docling `DoclingItem`,
 Markdown, GPU-accelerated via `surya`. Direct competitor to
 `superdocuments::pdf` + the OCR fallback.
 
-**Ptyktos side:** superdocuments PDF + OCR (Poppler + Tesseract
+**Webfold side:** superdocuments PDF + OCR (Poppler + Tesseract
 fallback).
 
-| Ptyktos wins on | Where Marker might win (honesty) |
+| Webfold wins on | Where Marker might win (honesty) |
 |---|---|
 | **Zero-GPU inference path** (CPU-only, native Rust). No model downloads. Sovereignty. RSS. | Marker may win on GPU-accelerated table + equation extraction — the GPU lane is the gap (modelfold `simt`/`gpu` is the substrate for it when we add it). |
 
@@ -83,9 +83,9 @@ one companies migrating from claim to "extract everything into
 structured JSON." Direct competitor to superdocuments' conversion
 surface, especially the `LiftedDoc` + `DocCoord` typed outputs.
 
-**Ptyktos side:** superdocuments conversion + `DocumentGraph`.
+**Webfold side:** superdocuments conversion + `DocumentGraph`.
 
-| Ptyktos wins on | Honest gap |
+| Webfold wins on | Honest gap |
 |---|---|
 | Latency, RSS (Rust native vs Python). Provenance — superdocuments `DocumentGraph` is richer than Unstructured's element hierarchy. **Lean-proved** Template::fold chrome-dedup. | Unstructured has a wider format matrix (e.g., EML, MSG, EPUB-as-collection, ICS) — those land via superdocuments as the conversion substrate is extended. |
 
@@ -100,11 +100,11 @@ tool. Already partially in `bench/bench/ocr-vs-incumbents/` as a
 single sub-row — promote to a dedicated lane with the full
 `superbench/superdocuments` fixture corpus.
 
-**Ptyktos side:** superdocuments (which is what we'd be putting
+**Webfold side:** superdocuments (which is what we'd be putting
 beside MarkItDown — MarkItDown depends on `pdfminer.six` / `mammoth` /
 `pandas` etc.; superdocuments is self-contained Rust).
 
-| Ptyktos wins on | Honest gap |
+| Webfold wins on | Honest gap |
 |---|---|
 | **Self-contained binary** — single Rust static, no Python deps. RSS. Latency. | MarkItDown has wider one-shot format support (e.g., YouTube transcripts, EML, JSON) — future work. |
 
@@ -116,7 +116,7 @@ beside MarkItDown — MarkItDown depends on `pdfminer.six` / `mammoth` /
 structure preservation (formulas, tables, reading order). Direct
 competitor to superdocuments' PDF + OCR path on academic PDFs.
 
-| Ptyktos wins on | Honest gap |
+| Webfold wins on | Honest gap |
 |---|---|
 | Latency (Rust vs Python). RSS. Sovereignty (zero model download). | MinerU's formula + complex table reconstruction on academic PDFs — track as honest UNMEASURED until a fair fixture corpus lands. |
 
@@ -131,10 +131,10 @@ against Surya (`VikParuchuri/surya`) + olmOCR (Allen AI) — both MIT, both
 GPU-capable. The bench's existing `graph_json` provenance path is the
 fair oracle.
 
-**Ptyktos side:** superdocuments OCR fallback + the existing
+**Webfold side:** superdocuments OCR fallback + the existing
 `graph_json` per-region provenance.
 
-| Ptyktos wins on | Honest gap |
+| Webfold wins on | Honest gap |
 |---|---|
 | **Provenance fidelity** — every region has a source label (native vs ocr), reading-order, bbox. **No GPU required.** | Surya + olmOCR may win CER on complex layouts — measure, then claim the trade honestly. |
 
@@ -149,11 +149,11 @@ it) but against the open LLM-extract baselines the buyer can run
 themselves: GPT-4o-mini structured outputs, Claude Haiku with JSON
 schema, plus the local Ollama equivalents.
 
-**Ptyktos side:** webfold's `lift::JsExpr` evaluator + the structural
+**Webfold side:** webfold's `lift::JsExpr` evaluator + the structural
 `superdocuments` extraction. The structural extraction has **zero
 LLM cost** — that's the headline.
 
-| Ptyktos wins on | Honest gap |
+| Webfold wins on | Honest gap |
 |---|---|
 | **Zero LLM cost** (no per-call token spend). Latency (no API round-trip). Sovereignty (no data egress). RSS. | LLM-extract wins on flexible-schema / free-text reasoning — measure, don't claim. |
 
@@ -166,13 +166,13 @@ LLM cost** — that's the headline.
 **Why now:** the `bench/peer-lanes/ARCHIVE-LANE.md` already defines A1b
 (Common Crawl sample ingest); it has never been run. Common Crawl is the
 realistic way to obtain broad web coverage continuously — the single
-biggest gap in the Ptyktos data refinery today.
+biggest gap in the Webfold data refinery today.
 
-**Ptyktos side:** the existing WARC reader (`bench_warc` / `dump_warc`
+**Webfold side:** the existing WARC reader (`bench_warc` / `dump_warc`
 in `bench/webfold/src/main.rs`) + `superbench/superdocuments` HTML→Markdown +
 `webfold sink parquet/iceberg` (now merged via PR #5).
 
-| Ptyktos wins on | Honest gap |
+| Webfold wins on | Honest gap |
 |---|---|
 | **Continuous ingest** + Lean-proved structural guardrails + DocumentGraph provenance on every Common Crawl record. | Pure scale — CC is hundreds of TB / month. The honest metric is the *small* fixed-prefix ingest (per A1b definition), not full-archive scale. |
 
@@ -180,13 +180,13 @@ in `bench/webfold/src/main.rs`) + `superbench/superdocuments` HTML→Markdown +
 
 ## Lane J · Wayback Machine replay (Ring-4 archive lane A1c)
 
-**Why now:** `bench/peer-lanes/ARCHIVE-LANE.md` A1c. Currently UNVERIFIED
+**Why now:** `bench/peer-lanes/ARCHIVE-LANE.md` A1c. Currently not run
 because of the `wayback-http-429` rate-limit. The replay parity
 contract is *defined* — it just needs a polite, retry-respecting
 Wayback client (which `transport` already is) and the existing WARC
 reader.
 
-**Ptyktos side:** `webfold transport` (polite, retry/backoff, ETag) +
+**Webfold side:** `webfold transport` (polite, retry/backoff, ETag) +
 the WARC sink/reader + the new `webfold sink` module.
 
 ---
@@ -198,7 +198,7 @@ explicitly not a T6 run." T6 (live query → search results) is one of
 the eight T-tracks with zero MEASURED or DIRECTIONAL rows. The
 arXiv-API lane is the cheapest live-source T6 to add.
 
-**Ptyktos side:** `temporal-workers/crates/subscriptions` already
+**Webfold side:** `temporal-workers/crates/subscriptions` already
 schedules `SourceKind::Arxiv`; the bench just needs to drive it via
 the `webfold index search` primitive + a fair-fetch protocol (no
 TOS-breach scraping; the arXiv API is the legal path).
@@ -209,20 +209,20 @@ TOS-breach scraping; the arXiv API is the legal path).
 
 **Why now:** `bench/bench/competitive/TECHNOLOGIES.md`'s T8
 column has the most "UNMEASURED" rows. Bland-Parallel §5's
-"lean-proven guardrails" claim is the most defensible Ptyktos
+"lean-proven guardrails" claim is the most defensible Webfold
 differentiation — measuring it explicitly (Lean proof count vs
 competitor "machine-checked policy" surface = zero) is the **single
 highest-leverage bench** for the marketing claim.
 
-**Ptyktos side:** the Lean proof corpus itself — `bench/webfold/proof/` +
+**Webfold side:** the Lean proof corpus itself — `bench/webfold/proof/` +
 `webfold-view/proof/` + the Lean-toolchain gate in
 `tools/webfold/check.sh` + the per-theorem traceability table.
 
-| Ptyktos wins on | Honest gap |
+| Webfold wins on | Honest gap |
 |---|---|
-| **Machine-checked structural guardrails.** Every competitor in the matrix has zero — Bland has zero — Firecrawl has zero. Ptyktos is the only one. | The bench is qualitative (proof count + lake build output), not micro-benchmark. Frame it honestly: "the only stack with machine-checked structural guardrails" — measure the count, name the theorems. |
+| **Machine-checked structural guardrails.** Every competitor in the matrix has zero — Bland has zero — Firecrawl has zero. Webfold is the only one. | The bench is qualitative (proof count + lake build output), not micro-benchmark. Frame it honestly: "the only stack with machine-checked structural guardrails" — measure the count, name the theorems. |
 
-**Headline after landing:** "Ptyktos is the only extraction + governance stack whose structural guardrails are mathematically proven (N theorems, 0 axioms, 0 sorries)."
+**Headline after landing:** "Webfold is the only extraction + governance stack whose structural guardrails are mathematically proven (N theorems, 0 axioms, 0 sorries)."
 
 ---
 

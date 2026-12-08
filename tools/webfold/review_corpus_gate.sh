@@ -24,7 +24,7 @@
 #      binding is refused before any checkpoint runs when the report drifts, binds another capture,
 #      is incomplete, is ungraded, is for the wrong arm or has an unsupported schema.
 #
-# Callers: `tools/webfold/check.sh` and the `corpus-recapture` job in `.gitlab-ci.yml`. Both pass no
+# Callers: `tools/webfold/check.sh` and the former GitLab `corpus-recapture` job. Both pass no
 # arguments; `WEBFOLD_REVIEW_GATE_OUT` overrides the report directory (default `target/review-gate`,
 # which is where the CI job collects it from).
 

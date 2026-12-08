@@ -32,7 +32,7 @@ The SPA body renders and the app is live: it mounts, routes on the client, calls
 
 1. **Linked stylesheets are not applied to layout** (only `<style>` elements are): the screenshot shows the right text and structure with no CSS. `load` / `error` fire on a `<link rel=stylesheet>`, so pages that wait for it proceed, but the fetched CSS is dropped.
 2. **Speed**: the interpreter is a tree walker and the build used here is `debug`: booting the home page takes about 60 s, over the 30 s default script budget (`WEBFOLD_JS_BUDGET_MS`, set to 600000 for these runs). A release build was not measured.
-3. **Outbound analytics**: the app posts to `posthog.tas.twn.network` from the engine (two `POST`s). A QA run that must stay offline needs the network policy to refuse non-loopback hosts.
+3. **Outbound analytics**: the app posts to `posthog.example.com` from the engine (two `POST`s). A QA run that must stay offline needs the network policy to refuse non-loopback hosts.
 4. `ResizeObserver`, `BroadcastChannel`, `WebAssembly`, `Worker` are still undefined (docs/engine-gaps/missing-web-apis.md); the home page does not need them, other routes were not exercised.
 5. Module-loader limits (top of `src/cdp/pw/modules.rs`): `import()` evaluates synchronously, namespaces are snapshots, no import maps, top-level `await` does not suspend, `this` is `window` at module top level.
 6. Comments are nodes of the text arena with a flag: layout and `innerText` skip them in `inner_text` / `textContent`, but a non-empty comment still reaches layout code that reads text nodes directly.

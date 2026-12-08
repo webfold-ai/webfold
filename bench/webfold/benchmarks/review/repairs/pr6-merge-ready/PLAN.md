@@ -82,7 +82,7 @@ Each task runs sequentially and owns at most three paths. Both complete harnesse
 35. chore(bench): preserve pending scripts and historical probe records 6: `benchmarks/competitive/steel/scripts/run_t3.mjs`
 36. docs(review): refresh source identities without blanket finding closure: `bench/docs/REPAIR-LEDGER.json`, `bench/docs/REPAIR-LEDGER.md`, `bench/docs/VERIFIED-RECOVERY-ENGINE.md`
 37. test(evidence): retain the immutable merge-review source and replay bundle: `benchmarks/review-bundle-pr6-merge-ready/index.json`, `benchmarks/review-bundle-pr6-merge-ready/manifest.json`, `benchmarks/review-bundle-pr6-merge-ready/part-0001.zip`
-38. docs(evidence): preserve the unverified pending historical provenance: `benchmarks/review/repairs/merge-main-20261001/README.md`, `benchmarks/review/repairs/merge-main-20261001/provenance.json`
+38. docs(evidence): preserve the pending historical provenance, which is unchecked: `benchmarks/review/repairs/merge-main-20261001/README.md`, `benchmarks/review/repairs/merge-main-20261001/provenance.json`
 39. docs(review): record bounded verification and workspace reconciliation: `benchmarks/review/repairs/pr6-merge-ready/provenance.json`, `benchmarks/review/repairs/pr6-merge-ready/PLAN.md`
 40. docs(proof): state the fresh-build dependency boundary: `proof/controls.py`
 41. fix(controls): require named runtime failures in sink and search mutants: `tools/webfold/w1_sink_controls.sh`, `tools/webfold/dev_search_bench_mutants.sh`

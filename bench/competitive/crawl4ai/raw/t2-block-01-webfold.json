@@ -2,7 +2,7 @@
   "schema": 1,
   "arm": "webfold",
   "source": "webfold release binary supplied by coordinator; checkout may be dirty",
-  "binary": "/home/ctown/projects/.agent-work/cargo-target/release/webfold",
+  "binary": "/home/user/projects/.agent-work/cargo-target/release/webfold",
   "binary_sha256": "5b25f139b405cfd797733eddedbaca106179e91d15f926acc9cd3c013425d4b5",
   "platform": "Linux-6.12.90+deb13.1-amd64-x86_64-with-glibc2.41",
   "contract": {

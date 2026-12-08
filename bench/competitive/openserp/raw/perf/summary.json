@@ -1,5 +1,5 @@
 {
-  "webfold_release_binary": "/home/ctown/.cache/cargo-target/release/webfold",
+  "webfold_release_binary": "/home/user/.cache/cargo-target/release/webfold",
   "openserp_revision": "29c7b0fbe09640160efcfc1f1e04e60e0fbe60e9",
   "openserp_bench_log": "raw/perf/upstream-parser-bench.txt",
   "engines": [

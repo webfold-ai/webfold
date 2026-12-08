@@ -26,7 +26,7 @@ editing). Full detail in each fix's own commit-adjacent comment in the respectiv
 
 ```sh
 cargo build --release -p tas-media-proxy --manifest-path \
-  /home/ctown/projects/tasmanian-cloud/runtime/hosting-runtime/Cargo.toml
+  /home/user/projects/tasmanian-cloud/runtime/hosting-runtime/Cargo.toml
 # Finished `release` profile [optimized] target(s) in 4m 16s
 # binary: 5.2 MB (matches BENCHMARK_RESULTS.md's originally reported 5.1 MB)
 ```
@@ -68,6 +68,6 @@ output), not zero-length or error bodies. Full 100-request cold run: `100/100` s
 
 ## Caveat carried over from the original benchmark
 
-Different host/session than `Ptyktos/tas-media-proxy/BENCHMARK_RESULTS.md`'s own numbers —
+Different host/session than `webfold-ai/tas-media-proxy/BENCHMARK_RESULTS.md`'s own numbers —
 this file's before/after pair is internally comparable (same host, same run family), not
 comparable in absolute terms to that other document's figures.

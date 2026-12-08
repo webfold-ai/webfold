@@ -7,7 +7,7 @@ Written 2026-11-03 from the files in each repository, not from names. The four r
 | [catalog/competitive-peers.md](catalog/competitive-peers.md) | every peer comparison (`bench/competitive`, `peer-lanes`, `stealth`, `parity-harness`, `external-eval`): what was run, blocked or only planned |
 | [catalog/bench-harnesses.md](catalog/bench-harnesses.md) | the rest of `bench/`, `bench/tests/` (Lexbench, a11y-live, cdp-coverage, js-expr-parity, kernel-contract, login-mfa, net-chaos) and repeatability per harness |
 | [catalog/webfold-tests.md](catalog/webfold-tests.md) | the webfold repository's own 82 integration test files, 1,637 in-source tests, benches, `compat/` batteries and a feature-area coverage matrix with the gaps |
-| [catalog/sibling-repos.md](catalog/sibling-repos.md) | superdocuments, superdocuments-bench (incl. MarathonDocBench), webfold-view/fleet/webgui/ee/saas-api, faultbox, AT-SPI2-cua, ptyktos-qa, caretaker, glossa, spbench, the marketing feature index |
+| [catalog/sibling-repos.md](catalog/sibling-repos.md) | superdocuments, superdocuments-bench (incl. MarathonDocBench), webfold-view/fleet/webgui/ee/saas-api, faultbox, AT-SPI2-cua, webfold-qa, caretaker, glossa, spbench, the marketing feature index |
 
 ## Peers: what was actually compared
 

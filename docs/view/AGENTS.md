@@ -1,6 +1,6 @@
 # webfold-view: working agreement
 
-Embedded, in-application browser-like render engine. Rust, built on Ptyktos
+Embedded, in-application browser-like render engine. Rust, built on Webfold
 primitives (apeiron, transport, superdocuments, webfold). Not a
 standalone browser. Not a Chromium embed.
 
@@ -18,7 +18,7 @@ not a reason to edit the gate.
 
 ### 1.0 Scope and Sovereignty
 
-`webfold-view` is a sovereign project inside the Ptyktos ecosystem. It owns:
+`webfold-view` is a sovereign project inside the Webfold ecosystem. It owns:
 
 - **Host-Embedding Surface:** the API a host application uses to embed a
   browser-like render/interaction surface — not a standalone browser
@@ -41,7 +41,7 @@ not a reason to edit the gate.
 - A general-purpose JavaScript engine — the UT-seam (see `SPEC.md` §5)
   provides script execution; `webfold-view` does not implement its own JS engine.
 - WCAG audit computed from render (`webfold::a11y`) — owned by
-  ptyktos-qa, out of scope here.
+  webfold-qa, out of scope here.
 
 ### 1.1 Canonical Reading Sequence
 
@@ -244,7 +244,7 @@ A pull request is accepted if and only if:
 3. All unit, integration, and parity tests pass per `TEST-PLAN.md`.
 4. No new unacknowledged exemptions are added to `exempt.txt`.
 5. PR description includes the Arc Block and DoD checklist.
-6. `ptyktos-governance-check` (§7) exits 0 on the blocking checks.
+6. `webfold-governance-check` (§7) exits 0 on the blocking checks.
 
 ### 5.3 Release Acceptance Criteria
 
@@ -289,12 +289,12 @@ cargo test --workspace --locked
 cd proof && lake build
 
 # 5. Standing definition-of-done gate
-ptyktos-governance-check --repo .
+webfold-governance-check --repo .
 ```
 
-`ptyktos-governance-check` (from `webfold-bench`, branch
+`webfold-governance-check` (from `webfold-bench`, branch
 `governance/dod-conformance-lane`,
-`governance/bin/ptyktos-governance-check`) is the repo's standing definition
+`governance/bin/webfold-governance-check`) is the repo's standing definition
 of done. Its checks **a–g** are binding once `src/`/`proof/`/`tools/` exist:
 
 | Check | What it verifies |
@@ -313,7 +313,7 @@ carry no unevidenced performance claims; there is no `src/`/`Cargo.toml`
 history yet to scan). Checks (b), (c), (d), and (e) are N/A until `proof/`,
 `tools/webfold-view/`, and `src/` exist at M1/M2 — their absence is not a passing
 result, it is a deferred obligation, recorded here so it is not
-forgotten. Do not run `ptyktos-governance-check --skip-*` to manufacture a
+forgotten. Do not run `webfold-governance-check --skip-*` to manufacture a
 green result before those directories exist; let the check report FAIL and
 treat FAIL as accurate until the milestone that closes it lands.
 
@@ -321,11 +321,11 @@ treat FAIL as accurate until the milestone that closes it lands.
 
 ## 8 · Dependency Pins Discipline
 
-`webfold-view`'s `Cargo.toml` (once it exists, at M0) resolves Ptyktos dependencies
+`webfold-view`'s `Cargo.toml` (once it exists, at M0) resolves Webfold dependencies
 the way `webfold`'s does:
 
-- Every Ptyktos crate resolves from its GitHub URL at a pinned revision or
-  tag: `{ git = "https://github.com/Ptyktos/<crate>", rev = "<sha>" }` or
+- Every Webfold crate resolves from its GitHub URL at a pinned revision or
+  tag: `{ git = "https://github.com/webfold-ai/<crate>", rev = "<sha>" }` or
   `tag = "vX.Y.Z"`.
 - `apeiron` MUST resolve to the exact same Cargo `SourceId`
   as every other consumer in the dependency graph (`webfold`, `superdocuments`,
@@ -336,7 +336,7 @@ the way `webfold`'s does:
   (`[patch]` section, commented as temporary, never committed as the
   default resolution for a release branch).
 - A GitLab-mirror `[patch]` section (as `webfold`'s own `Cargo.toml` carries
-  for `ruler`) is permitted when the Ptyktos internal GitLab and
+  for `ruler`) is permitted when the Webfold internal GitLab and
   GitHub both host the same crate; the GitHub URL is canonical.
 
 ---

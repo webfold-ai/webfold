@@ -37,6 +37,6 @@ The app is mounted, routes on the client and runs event handlers.
 - The screenshot (`Page.captureScreenshot`) is the engine's own rendering: text and structure are right, **no CSS is applied**
   (linked stylesheets are not applied to layout, see PROGRESS.md).
 - "Service unavailable" is the app's correct reaction to `/api/gui/session` answering 404: the static server has no API.
-- The app's analytics (`POST https://posthog.tas.twn.network/i/v0/e/`, twice) went out from the engine. A QA run that must stay
+- The app's analytics (`POST https://posthog.example.com/i/v0/e/`, twice) went out from the engine. A QA run that must stay
   offline needs a network policy that refuses non-loopback hosts.
 - The 60 s is the debug build's interpreter speed; a release build was not measured.

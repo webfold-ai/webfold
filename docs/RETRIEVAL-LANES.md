@@ -204,7 +204,7 @@ we already have is the seed list that keeps `.gov.au` and friends covered.
 
 ## 5. `seed-format`, and the statistics crates
 
-**What `seed-format` is** (correcting a likely assumption): `Ptyktos/seed-format` is
+**What `seed-format` is** (correcting a likely assumption): `webfold-ai/seed-format` is
 the **model checkpoint format** — a `.seed` is `[header][tensor_table][tokenizer]`,
 sealed once and loaded directly, replacing `.safetensors` plus a hub round-trip. It is
 *not* a web-capture format, so "seed-format vs WARC" is not a like-for-like comparison:
@@ -221,7 +221,7 @@ safetensors vs ONNX vs gzip for the same tensors: bytes, seal time, load time, r
 throughput, and the round-trip (HF checkpoint → `.seed` → load → tensor equality) — is
 the next task, in that repo, with its own box script.
 
-**On the three statistics crates.** `statfold` (in `Ptyktos/research`) is our
+**On the three statistics crates.** `statfold` (in `webfold-ai/research`) is our
 apeiron-basis answer to exactly this trio, and it is what the roadmap uses:
 
 | upstream | what it is | our answer |
@@ -256,7 +256,7 @@ in the pipeline's first stage, and it is not measured yet.
 ## 7. Evidence
 
 * **Measured here:** `examples/capture_bench.rs` → `docs/bench-results/capture_bench.json` —
-  200 pages × 40 KB, box 10.0.63.10, cargo 1.97.0. The roundtrip (write → read →
+  200 pages × 40 KB, build box, cargo 1.97.0. The roundtrip (write → read →
   byte-compare) is asserted in the bench: all 200 response records byte-identical.
 * **Measured there:** `webfold-ai/iotadb` PR #30 — `examples/lanes_bench.rs`,
   `docs/bench-results/lanes_bench.json`, `LANES_REPORT.md`; plus the earlier
@@ -264,7 +264,7 @@ in the pipeline's first stage, and it is not measured yet.
   bench and its negative control).
 * **Read:** `src/warc/{mod,http,reader,random,index,records}.rs`, `src/fetch.rs`
   (`FetchResponse`), `src/warc/mod.rs` (the four-record set and the offsets);
-  `Ptyktos/seed-format` (`src/lib.rs` — the `.seed` layout); `Ptyktos/research/statfold`
+  `webfold-ai/seed-format` (`src/lib.rs` — the `.seed` layout); `webfold-ai/research/statfold`
   (`README.md`, `src/{moments,sketch,gram,infer,par,rng}.rs`).
 * **The discarded first version of the lane bench** (every lane at recall 1.0000,
   because 78 documents per topic made the top-10 window trivially full) is recorded in

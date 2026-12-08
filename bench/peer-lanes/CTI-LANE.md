@@ -8,7 +8,7 @@ public data") built from onion/leak-site/forum/paste collectors, public CTI
 feeds, scanners, and a MISP + OpenCTI back end. This document records that
 category as **product-surface heuristics** against the OSS projects it names,
 and defines the lanes that would compare it with webfold + superdocuments +
-the rest of the Ptyktos stack. **It is not a build plan.** The write-up's own
+the rest of the Webfold stack. **It is not a build plan.** The write-up's own
 build instructions (Tor worker pools, OpenSearch/ClickHouse/MinIO layout,
 collector schedules) were not followed. The positioning copy lives in
 an internal document, the CTI security-observation index (not published).
@@ -103,9 +103,9 @@ for each row, then
 GitHub tarball download (`webfold-scanner fetch`) returned HTTP 403 through this
 host's egress proxy, so `fetch` was not used.
 
-## 2. Surface → Ptyktos component map
+## 2. Surface → Webfold component map
 
-| Stage in the write-up | Named OSS / service | Ptyktos component that owns it | State |
+| Stage in the write-up | Named OSS / service | Webfold component that owns it | State |
 |---|---|---|---|
 | Fetch (clearnet) | darc, TorBot, VigilantOnion fetch loops | webfold `fetch.rs` / `transport` | shipped |
 | Fetch (SOCKS / Tor egress) | stem, PySocks | webfold `headless.rs` `Browser::config().proxy("socks5://…")` (unit-tested at `headless.rs:1102`) | a proxy setting only. No per-job circuit isolation or Tor controller. **Gap.** |
@@ -272,7 +272,7 @@ Every lane: **UNMEASURED** as of this document.
   corpus (bench/webfold/superdocuments fixtures) plus the EICAR test string; a
   small public EVTX sample set for Sigma.
 - **Oracle:** `yara-python` / `pySigma` match sets on the same inputs.
-- **Ptyktos path:** sangsec `lift_yara`, `sigma_rule.rs`, `evtx.rs`.
+- **Webfold path:** sangsec `lift_yara`, `sigma_rule.rs`, `evtx.rs`.
 - **Columns:** match-set agreement; rules unsupported or refused (reported, not
   hidden); throughput.
 - **Negative control:** a rule with a deliberately impossible condition must
@@ -289,13 +289,13 @@ Every lane: **UNMEASURED** as of this document.
   STIX 2.1 / MISP JSON.
 - Any use of this material as pretraining data.
 
-## 6. Companion implementations (CTI-stack PRs across Ptyktos)
+## 6. Companion implementations (CTI-stack PRs across Webfold)
 
 This lane is the product-surface map; the actual absorption chain lives in
 the three companion PRs the user agent opened 2026-09-30 against the
 relevant substrate repos:
 
-- **Ptyktos/sangsec#3** — sangsec dark-web IOC rule pack (`rules/darkweb/*.yar`,
+- **webfold-ai/sangsec#3** — sangsec dark-web IOC rule pack (`rules/darkweb/*.yar`,
   `*.yml` Sigma, `darkweb-pii-redact.yml` Semgrep) + `policies/darkweb-{controls,policy}.tsv`
   + `sangsec::stix` STIX 2.1 emission bridge. Drives CTI-3 (advisory → IOC),
   CTI-6 (redaction gate), and the STIX 2.1 export lane referenced in §2.

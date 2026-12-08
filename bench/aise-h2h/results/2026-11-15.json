@@ -10292,11 +10292,11 @@
   ],
   "binaries": {
     "aise": {
-      "path": "/home/ctown/.cache/uv/archive-v0/NVZCbMD1KeEYNuNIGSzVM/bin/aise",
+      "path": "/home/user/.cache/uv/archive-v0/NVZCbMD1KeEYNuNIGSzVM/bin/aise",
       "sha256": "839d83d1cdcdc47cc491140a8fa5415d2205bab5260d97983458faa19c6cb266"
     },
     "webfold": {
-      "path": "/home/ctown/.cache/cargo-target/release/webfold",
+      "path": "/home/user/.cache/cargo-target/release/webfold",
       "sha256": "0ef609fb02486990613ff743c157a19992280b8770c7bab15d0892d659c3dd4e"
     }
   },

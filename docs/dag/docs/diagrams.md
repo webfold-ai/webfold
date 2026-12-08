@@ -43,5 +43,5 @@ Each diagram MUST pin exactly one cross-crate contract. The prose MUST NOT intro
 References:
 
 - [Aeneas](https://github.com/AeneasVerif/aeneas) (Rust → Lean extraction).
-- [Apeiron](https://github.com/Ptyktos/apeiron) (public repository; cited primitives must be checked against the pinned revision before use).
+- [Apeiron](https://github.com/webfold-ai/apeiron) (public repository; cited primitives must be checked against the pinned revision before use).
 - The previously cited `fold-memory/` and `consolidate-and-rename/` files are not present in this repository and are intentionally not linked or treated as proof authorities.

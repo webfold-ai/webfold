@@ -162,7 +162,7 @@ git -C /tmp/anydoc checkout 261fc257d17c3eab0f673be31c408fd9fdc2171a
 
 ## Track C: Calamine reader fork, executed 2026-09-24
 
-The [Apeiron fork](https://github.com/Ptyktos/calamine-apeiron) starts from upstream
+The [Apeiron fork](https://github.com/webfold-ai/calamine-apeiron) starts from upstream
 Calamine `0af05f4` and replaces the XLSX/XLSB ZIP path and workbook
 relationship maps with `apeiron::Map`. It retains Calamine's parser and public
 API; XLS and ODS are unchanged controls. The [Rust runner](calamine-h2h/src/main.rs)

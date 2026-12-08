@@ -8,7 +8,7 @@ All 184 existing finding IDs and their dispositions remain preserved. Their stat
 
 ## Status counts
 
-| Receipt | Findings | Open current | Open static | Recheck | Fixed verified | Detached | Evidence boundary | Policy/external | Historical unverified | Unmeasured |
+| Receipt | Findings | Open current | Open static | Recheck | Fixed verified | Detached | Evidence boundary | Policy/external | Historical unconfirmed | Unmeasured |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | core | 31 | 6 | 0 | 9 | 9 | 7 | 0 | 0 | 0 | 0 |
 | runtime | 26 | 24 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 0 |
@@ -222,7 +222,7 @@ Every finding ID from the five source receipts appears below. Exact caller, impa
 | CLI-11 | open_static | Note export lexical folder check does not stop symlink escape or atomically reserve output | `` | Static filesystem boundary finding; no external files written. |
 | CLI-12 | open_static | Scrape ignores supplied positional base; redirect destinations/status are not carried through conversion | `` | Static fidelity/status finding. |
 | CLI-13 | fixed_verified | Diagnostic dataset CSV reader drops delimiters, corrupts UTF8 and accepts malformed records; scores exclude failed fetches | `` | Baseline4 failing unit fixtures; strict UTF8/quote parser, non-vacuous scoring, all eligible attempts retained;10 focused tests pass and3 finite controls fail assertions on the recorded CLI source. The current wave4 aggregate gate passed; this closes only the named behavior. |
-| CLI-14 | open_static | GitLab pipeline invokes formal controls without installing Lean/Charon/Aeneas | `` | GitHub provisioning updated separately; hosted execution unverified. |
+| CLI-14 | open_static | GitLab pipeline invokes formal controls without installing Lean/Charon/Aeneas | `` | GitHub provisioning updated separately; hosted execution not run. |
 | CLI-15 | fixed_verified | README headless serve example passes --stealth as port | `` | Corrected example gives explicit9222; source CLI positional parsing unchanged. |
 
 ## Cross-cutting obligations and boundaries
@@ -263,11 +263,11 @@ Every finding ID from the five source receipts appears below. Exact caller, impa
 | VIS-05 | open_current | Large navigation and promotion content remains | P2 | Specify page-purpose/visibility policy and retain both core-loss and excess-chrome controls; do not prune by recurrence alone. |
 | VIS-06 | fixed_verified | Declared HTML base is ignored in a live path | P2 | Preserve declared, final and request URL precedence with live URL tests and finite mutants when URL resolution changes. |
 | VIS-07 | evidence_boundary | Exploratory visual judgements are not gold | P2 | Keep as counterexamples; require independently annotated sealed pages before quality claims. |
-| COMP-01 | historical_unverified | standalone-build-missing-ruler-modules | P2 | Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract. |
+| COMP-01 | historical_unconfirmed | standalone-build-missing-ruler-modules | P2 | Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract. |
 | COMP-02 | evidence_boundary | canonical-binary-dirty-fold-dependency-patches | P2 | Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract. |
-| COMP-03 | historical_unverified | bedrock-htmlfold-enospc | P2 | Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract. |
-| COMP-04 | historical_unverified | wayback-http-429 | P2 | Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract. |
-| COMP-05 | historical_unverified | heritrix-host-constraints | P2 | Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract. |
+| COMP-03 | historical_unconfirmed | bedrock-htmlfold-enospc | P2 | Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract. |
+| COMP-04 | historical_unconfirmed | wayback-http-429 | P2 | Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract. |
+| COMP-05 | historical_unconfirmed | heritrix-host-constraints | P2 | Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract. |
 | COMP-06 | evidence_boundary | maxun-fixture-status-only | P2 | Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract. |
 | COMP-07 | evidence_boundary | openserp-public-regression-corpus | P2 | Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract. |
 | COMP-08 | fixed_verified | full-suite-plain-text-hang | P2 | Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract. |
@@ -282,16 +282,16 @@ Every finding ID from the five source receipts appears below. Exact caller, impa
 | ROB-08 | unmeasured | resource-limits | P1 | CPU, memory, disk, file descriptors and child-process limits yield explicit resource errors before host exhaustion. |
 | ROB-09 | unmeasured | oom-behaviour | P1 | Large pages, WARC records, queues and browser jobs remain bounded or fail with retained evidence; no silent truncation. |
 | ROB-10 | unmeasured | protocol-stress | P1 | Malformed/fragmented/oversized MCP JSON-RPC and CDP messages receive protocol errors and preserve server liveness. |
-| LEGACY-WA-01 | historical_unverified | CLI search adapter and normalized SERP output | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
-| LEGACY-WA-02 | historical_unverified | Blocked-versus-empty acquisition classification | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
-| LEGACY-WA-03 | historical_unverified | Static-to-browser/challenge escalation | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
-| LEGACY-WA-04 | historical_unverified | High-volume identity and rotating egress | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
-| LEGACY-WA-05 | historical_unverified | Per-domain pacing and retry governance | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
-| LEGACY-WA-06 | historical_unverified | Content-addressed fetch cache | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
-| LEGACY-WA-07 | historical_unverified | User-agent and TLS fingerprint strategy | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
-| LEGACY-WA-08 | historical_unverified | Geo/market controls | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
-| LEGACY-WA-09 | historical_unverified | CLI proxy/profile wiring | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
-| LEGACY-WA-10 | historical_unverified | Scrape output limits and structured selection | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
+| LEGACY-WA-01 | historical_unconfirmed | CLI search adapter and normalized SERP output | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
+| LEGACY-WA-02 | historical_unconfirmed | Blocked-versus-empty acquisition classification | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
+| LEGACY-WA-03 | historical_unconfirmed | Static-to-browser/challenge escalation | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
+| LEGACY-WA-04 | historical_unconfirmed | High-volume identity and rotating egress | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
+| LEGACY-WA-05 | historical_unconfirmed | Per-domain pacing and retry governance | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
+| LEGACY-WA-06 | historical_unconfirmed | Content-addressed fetch cache | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
+| LEGACY-WA-07 | historical_unconfirmed | User-agent and TLS fingerprint strategy | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
+| LEGACY-WA-08 | historical_unconfirmed | Geo/market controls | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
+| LEGACY-WA-09 | historical_unconfirmed | CLI proxy/profile wiring | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
+| LEGACY-WA-10 | historical_unconfirmed | Scrape output limits and structured selection | P3 | Re-triage against current product scope and safe network policy before assigning implementation. Do not adopt fingerprint, egress rotation or volume targets without review. |
 | EVAL-15 | policy_or_external | Publisher and template-family grouping requires manual rationale | P2 | Retain a source-grounded grouping rationale for every publisher/template family; independently audit split grouping before freeze. Do not treat string equality as proof that related domains were grouped. |
 | DATA-VALIDATOR-01 | open_static | Adjudication role is not bound to an adjudication artifact | P1 | Add a hashed adjudication receipt with page_id, independent role_id, decision and ordered blocks; require its blocks to equal gold. Add missing-artifact, wrong-page, reused-role and gold-mismatch mutants; all must fail, restored synthetic clean and full gates pass. |
 | DATA-VALIDATOR-02 | open_static | Annotation and gold artifact byte counts are not checked | P2 | Validate bytes against every present artifact descriptor, including suffix-list, annotations, gold and input. Mutate each descriptor length and require failure, then restore the complete synthetic clean gate. |

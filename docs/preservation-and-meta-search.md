@@ -80,7 +80,7 @@ However, the fetched [ListFriends notice](https://www.openarchives.org/Register/
 says the **validation service** was discontinued on that date and links a static
 2025-10-08 dump. These official pages contradict one another about validation
 availability. **Observed:** the form and notices were reachable, not that a
-validation transaction works. **Unverified:** end-to-end validator operation;
+validation transaction works. **Not checked:** end-to-end validator operation;
 confirm with OAI administrators before promising it. Registration is not a launch
 step. Treat historical URLs as candidates requiring fresh `Identify`, rights,
 egress, and contact review; not as a live registry or a licence allowlist.
@@ -399,7 +399,7 @@ current maintenance or suitability.
 | [DSpace](https://github.com/DSpace/DSpace), institutional repository with described items, bundles/bitstreams, item versions and persistent-identifier services; its own OAI-PMH **data-provider** module exposes repository metadata. | Work/observation separation, field crosswalks, version relations, and pointers to upstream PIDs. | No deposit/workflow suite, bitstream custody, PostgreSQL/Solr/Java stack, or DSpace as search engine. We are not taking responsibility for preserving upstream files. |
 | [InvenioRDM / invenio-app-rdm](https://github.com/inveniosoftware/invenio-app-rdm), research-data repository application: DataCite-aligned records, files, access states, concept/version PIDs and OAI-PMH **data provider** over its records. | Concept-versus-version identity, explicit access/tombstone state, scoped licence metadata and provenance presentation. | No replacement RDM platform, file deposit/download service, or new DOI-registration authority. Its documented OAI deletion policy is `no`; do not assume every institutional provider supplies persistent tombstones. |
 | [Arc](https://sourceforge.net/projects/oaiarc/), tool-list description: Java OAI-PMH **harvester + federated metadata search/UI + provider layer**. | The end-to-end harvest → local search → presentation pattern. | Not its legacy Servlet/RDBMS engine, UI or an external search dependency; Webfold owns those paths. Implementation/maintenance not audited. |
-| [Net::OAI::Harvester](https://metacpan.org/pod/Net::OAI::Harvester), tool-list description: Perl object-oriented **harvester/client** for OAI repositories. | Protocol-shaped client boundary instead of web-page scraping. | Not a Perl runtime dependency or durability layer. The linked documentation returned a JavaScript challenge; implementation details remain **unverified**, beyond the fetched tool-table description. |
+| [Net::OAI::Harvester](https://metacpan.org/pod/Net::OAI::Harvester), tool-list description: Perl object-oriented **harvester/client** for OAI repositories. | Protocol-shaped client boundary instead of web-page scraping. | Not a Perl runtime dependency or durability layer. The linked documentation returned a JavaScript challenge; implementation details remain **unchecked**, beyond the fetched tool-table description. |
 | [PHP OAI-PMH 2.0 Harvester](https://packagist.org/packages/caseyamcl/phpoaipmh), tool-list description: Casey McLaughlin's **harvester** with paginated iteration and Guzzle/cURL transport. | Separate transport from protocol iteration. | Do not hide checkpoint/partial-failure state behind “just iterate”; no PHP dependency. Package page was fetched; implementation not audited. |
 | [OAICat](http://www.oclc.org/research/software/oai/cat.shtm), tool-list description: customizable Java Servlet OAI-PMH **data-provider framework**, not a harvester. | Adapter/crosswalk separation for any later outward metadata service. | Not an ingestion engine or a launch dependency. Legacy external target not independently verified; classification comes from the fetched OAI table. |
 | [oai-pmh2](https://github.com/opencultureconsulting/oai-pmh2), tool-list description: PHP/SQL standalone OAI-PMH **data provider**, supports formats, sets, deleted records and tokens. | Provider edge cases for future interoperability fixtures. | Not an OAI harvester or a replacement store. No provider deployment in this phase; repository implementation not audited. |
@@ -582,5 +582,5 @@ Unavailable references: DSpace OAI wiki **403**; Net::OAI documentation presente
 a client challenge; arXiv `/help/metadata.html` **404** (the successful API terms
 explicitly define descriptive metadata instead); Invenio `/features/features/`
 and `/features/records/` **404** (metadata/OAI references used instead). Claims
-requiring those unavailable pages alone are **unverified**, not silently filled
+requiring those unavailable pages alone were **not checked**, not silently filled
 in. The OAI notices' validation-status contradiction is retained in §2.1.

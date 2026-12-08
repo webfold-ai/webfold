@@ -1,6 +1,6 @@
-# First run: `ptyktos-governance-check` against three real repos
+# First run: `webfold-governance-check` against three real repos
 
-Date: 2026-09-29. Machine: this session's sandbox. Tool: `bench/governance/bin/ptyktos-governance-check`
+Date: 2026-09-29. Machine: this session's sandbox. Tool: `bench/governance/bin/webfold-governance-check`
 at the revision committed alongside this file. `lake` (Lean 4) is installed on `PATH`
 (`/usr/bin/lake`). Nothing below is invented — every PASS/FAIL/WARN/N/A line is the literal
 output of a real run, reproduced verbatim except for truncation noted inline.
@@ -12,9 +12,9 @@ exists to prove the checker discriminates real gaps, not to produce a green chec
 
 ---
 
-## 1. `/home/ctown/projects/webfold` (branch `main`, PR #3 not merged)
+## 1. `/home/user/projects/webfold` (branch `main`, PR #3 not merged)
 
-Command: `ptyktos-governance-check --repo /home/ctown/projects/webfold --arc-commits 15`
+Command: `webfold-governance-check --repo /home/user/projects/webfold --arc-commits 15`
 Exit code: **1**
 
 ```
@@ -23,7 +23,7 @@ Exit code: **1**
 [c] check_sh_gate                FAIL   — no tools/<name>/check.sh found
 [d] negative_mutation_controls   FAIL   — no tools/<name>/controls.sh found
 [e] perimeter_audit              FAIL   — 7 files over 1500 lines, src/ fanout 50 (ceiling 12)
-[f] claims_discipline            WARN   — 12 unverified performance-claim lines (bench/docs/INVESTOR_TECHNICAL_PRIMER.md, bench/docs/PERFORMANCE.md)
+[f] claims_discipline            WARN   — 12 performance-claim lines without a receipt (bench/docs/INVESTOR_TECHNICAL_PRIMER.md, bench/docs/PERFORMANCE.md)
 [g] arc_block                    WARN   — 15/15 scanned commits missing SCOPE:/REGISTER:/GATE:
 --- blocking checks: 0/5 ---
 RESULT: FAIL (5 check(s) failing)
@@ -56,7 +56,7 @@ RESULT: FAIL (5 check(s) failing)
   the checker doesn't see that exemption here because `exempt.txt` does not exist on `main`
   yet either. Once PR #3 lands, this check should re-run and pass via the exemptions it
   introduces; until then, `main` genuinely violates its own future perimeter budget.
-- (f): 12 unverified-claim lines, concentrated in `bench/docs/INVESTOR_TECHNICAL_PRIMER.md` and
+- (f): 12 claim lines without a receipt, concentrated in `bench/docs/INVESTOR_TECHNICAL_PRIMER.md` and
   `bench/docs/PERFORMANCE.md` — e.g. "0.15ms per page, 100% token signal-to-noise",
   "Over 85% of high-volume ingestion...", a full BLAKE3 percentage-breakdown table. Some of
   these (the `PERFORMANCE.md` table) sit inside a document whose whole purpose is reporting
@@ -69,9 +69,9 @@ RESULT: FAIL (5 check(s) failing)
   reading of "this repo hasn't adopted Arc Blocks yet," not a defect in 15 individual
   commits.
 
-## 2. `/home/ctown/projects/superdocuments` (branch `main`)
+## 2. `/home/user/projects/superdocuments` (branch `main`)
 
-Command: `ptyktos-governance-check --repo /home/ctown/projects/superdocuments --arc-commits 15`
+Command: `webfold-governance-check --repo /home/user/projects/superdocuments --arc-commits 15`
 Exit code: **1**
 
 ```
@@ -80,7 +80,7 @@ Exit code: **1**
 [c] check_sh_gate                FAIL   — no tools/<name>/check.sh found
 [d] negative_mutation_controls   FAIL   — no tools/<name>/controls.sh found
 [e] perimeter_audit              FAIL   — 5 files over 1500 lines (up to 2341)
-[f] claims_discipline            WARN   — 1 unverified claim (bench/docs/REPORT.md:99, a GLiNER2.5-Decide accuracy row)
+[f] claims_discipline            WARN   — 1 claim without a receipt (bench/docs/REPORT.md:99, a GLiNER2.5-Decide accuracy row)
 [g] arc_block                    WARN   — 15/15 scanned commits missing SCOPE:/REGISTER:/GATE:
 --- blocking checks: 0/5 ---
 RESULT: FAIL (5 check(s) failing)
@@ -93,9 +93,9 @@ on every blocking pillar, and that is the correct classification, not a checker 
 (2045), `src/pdf/mod.rs` (2023), and `src/markdown.rs` (1579) all exceed the 1,500-line
 ceiling with no `exempt.txt` to register the debt.
 
-## 3. `/home/ctown/projects/webfold-bench` (branch `stealth-model`, this repo's own bench)
+## 3. `/home/user/projects/webfold-bench` (branch `stealth-model`, this repo's own bench)
 
-Command: `ptyktos-governance-check --repo /home/ctown/projects/webfold-bench --arc-commits 15`
+Command: `webfold-governance-check --repo /home/user/projects/webfold-bench --arc-commits 15`
 Exit code: **1**
 
 ```
@@ -104,7 +104,7 @@ Exit code: **1**
 [c] check_sh_gate                FAIL   — no tools/<name>/check.sh found
 [d] negative_mutation_controls   FAIL   — no tools/<name>/controls.sh found
 [e] perimeter_audit              N/A    — no 'src/' directory to audit
-[f] claims_discipline            WARN   — 7 unverified performance-claim lines across bench/docs/
+[f] claims_discipline            WARN   — 7 performance-claim lines without a receipt across bench/docs/
 [g] arc_block                    N/A    — no commits in the last 15 touching src/ or Cargo.toml
 --- blocking checks: 1/5 ---
 RESULT: FAIL (4 check(s) failing)

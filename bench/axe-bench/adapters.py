@@ -30,8 +30,8 @@ AXE_VERSION = "4.14.0"
 # `puppeteer-core` the machine must have a Chromium of its own.
 NPM_PACKAGES = ["axe-core@4.14.0", "puppeteer@24.16.0"]
 # The webfold binary: the port's own runner (webfold's `examples/axe_dump.rs`).
-RELEASE_BIN = "/home/ctown-admin/factory/.target/axe-100/release/examples/axe_dump"
-DEBUG_BIN = "/home/ctown-admin/factory/.target/axe-100/debug/examples/axe_dump"
+RELEASE_BIN = "/home/user/factory/.target/axe-100/release/examples/axe_dump"
+DEBUG_BIN = "/home/user/factory/.target/axe-100/debug/examples/axe_dump"
 # The bench's own tools directory: the runner copied there, next to the npm packages.
 LOCAL_BIN = TOOLS_DIR / "bin" / "axe_dump"
 

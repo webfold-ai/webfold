@@ -5,7 +5,7 @@ Author: automated benchmark run (Claude agent), on request from Clay Townsend
 
 ## Why this file exists
 
-`Ptyktos/tas-media-proxy`'s `BENCHMARK_RESULTS.md` (repo root, not touched by this
+`webfold-ai/tas-media-proxy`'s `BENCHMARK_RESULTS.md` (repo root, not touched by this
 file) reports **308.08 req/s** for tas-media-proxy (explicitly labelled "Lorelake
 warm" / cache-hit) against **79.62 req/s** for upstream imgproxy, a 3.87x claim.
 The imgproxy figure is lifted from `image-servers-benchmark/results/x86_64.md`
@@ -21,7 +21,7 @@ systems) vs cold, and hot (repeated identical request, cache-hit-eligible on
 both systems) vs hot.
 
 **This file does not modify, delete, or supersede
-`Ptyktos/tas-media-proxy/BENCHMARK_RESULTS.md`.** It is new, independent, local
+`webfold-ai/tas-media-proxy/BENCHMARK_RESULTS.md`.** It is new, independent, local
 documentation only, per instructions.
 
 ## Setup
@@ -31,7 +31,7 @@ documentation only, per instructions.
   each other on this run, not to the numbers in the repo's
   `BENCHMARK_RESULTS.md` or `results/x86_64.md`, which were measured on
   different hardware at a different time).
-- **Harness**: `/home/ctown/projects/image-servers-benchmark/` (imgproxy.net's
+- **Harness**: `/home/user/projects/image-servers-benchmark/` (imgproxy.net's
   own multi-competitor Docker Compose + k6 harness). `tas-media-proxy/` was
   already scaffolded in `docker-compose.yml` with a working `Dockerfile` and a
   prebuilt `tas-media-proxy` binary (x86_64 ELF, matches host arch) — **no
@@ -42,9 +42,9 @@ documentation only, per instructions.
   official image, no `IMGPROXY_CACHE*` env set — i.e. run with its default,
   cacheless configuration, same as the repo's existing `docker-compose.yml`),
   and `tas-media-proxy` (built from `image-servers-benchmark/tas-media-proxy/Dockerfile`,
-  which wraps the prebuilt binary from `Ptyktos/tas-media-proxy`, `BIND=0.0.0.0:80
+  which wraps the prebuilt binary from `webfold-ai/tas-media-proxy`, `BIND=0.0.0.0:80
   ALLOW_UNSIGNED=1 ALLOW_PRIVATE_NETWORKS=1`, Lorelake cache is in-process —
-  confirmed by reading `Ptyktos/tas-media-proxy/src/cache.rs`: `LorelakeMediaCache`
+  confirmed by reading `webfold-ai/tas-media-proxy/src/cache.rs`: `LorelakeMediaCache`
   wraps `bedrock::iotadb::Lorelake` directly in the process, no external cache
   service required).
 - Neither container has a CPU/memory limit set (`docker inspect ... NanoCpus /
@@ -78,7 +78,7 @@ documentation only, per instructions.
 
 ```bash
 # bring up the three services (matched, unconstrained resources)
-cd /home/ctown/projects/image-servers-benchmark
+cd /home/user/projects/image-servers-benchmark
 docker compose up -d --wait nginx imgproxy tas-media-proxy
 
 # k6 binary (no sudo, static release tarball)

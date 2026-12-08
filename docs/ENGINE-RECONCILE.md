@@ -18,7 +18,7 @@ into this repository. `xerj-org/xerj` was read at its default branch on 2026-10-
 | iotadb | `webfold-ai/iotadb` | store; has `lex_bm25.rs`, `vector.rs`, `mrl.rs`, `matryoshka.rs`, `lsh.rs`, `graph_vec.rs`, `ontology/` |
 | memoryfold | `webfold-ai/memoryfold` | `doctree`, `pyramid`, `journal`, `session_log`, `codegraph_index`, `git_history`, `qa` |
 | webfold | this repo | `postings` (BM25), `crawl_index`, `rrf`, `doctree`, `search/`, `corpus/`, MCP server, WARC |
-| sdirstat | `Ptyktos/sdirstat` | standalone, zero dependencies, own walker; MIT OR Apache-2.0 |
+| sdirstat | `webfold-ai/sdirstat` | standalone, zero dependencies, own walker; MIT OR Apache-2.0 |
 
 ## xerj engine crates against ours
 
@@ -33,7 +33,7 @@ into this repository. `xerj-org/xerj` was read at its default branch on 2026-10-
 | `xerj-autoindex` | zero-config folder indexing | `webfold folder-search <dir> <query>` and MCP `webfold_folder_search` (BM25 passages; saved under the user cache dir; only files whose size or mtime changed are re-read), `--regex` / `regex:true` for exact line matches via apeiron's `tregex`; `swalk` for name search | partial: JSON cache that is rewritten whole on any change, text files only (no PDFs/logs/CSV), embedding arm via an external endpoint (below), no in-process vector index |
 | `xerj-mcp` (`def`, `map`, token budget) | MCP code search, go-to-definition | `webfold-mcp` (now 40 tools); memoryfold `codegraph_index` | partial: no code search or `def` over a folder |
 | `xerj-api` / `xerj-server` | Elasticsearch-compatible HTTP API | none | missing, and out of scope unless wanted |
-| `xerj-cluster` | multi-node | `iotadb::gossip`, `partition` | partial, unverified |
+| `xerj-cluster` | multi-node | `iotadb::gossip`, `partition` | partial, not run |
 | `xerj-logs` | log ingestion | iotadb `otlp`, `trace_sink` | partial |
 | `xerj-ai` | embeddings, RAG | memoryfold `qa`, `judge_llm`; webfold `llm`, `corpus::ask` types | partial: corpus `ask` handlers do not exist yet |
 | `xerj-hub` | corpus hub | `webfold-ai/corpusforge` (not inspected) | unknown |

@@ -1,6 +1,6 @@
 # darkweb-iocs.yaml — `webfold-scanner` fingerprint pack for dark-web / CTI IOC
 # detection content. Companion to `cti.yaml` (which fingerprints the TOOLS
-# of the CTI space); this pack fingerprints the CONTENT shapes that Ptyktos
+# of the CTI space); this pack fingerprints the CONTENT shapes that Webfold
 # tools can recognise, extract, and redact.
 #
 # Heuristic only: each tool is recognised by what its repo ships (rule files,

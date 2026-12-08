@@ -45,20 +45,20 @@ The first full run had 85 failures. All but one are resolved (second full run: *
 
 * `webfold scrape <url> --json` prints Markdown, not one JSON object, so `bench/docs/cli-examples.md` example 1 fails (`--json` works for files). Not fixed.
 * `getComputedStyle(document.body).display` is `inline` in webfold and `block` in Chrome (the one js-expr-parity difference). Not fixed.
-* faultbox: the proxy forwarded nothing, so every echo test passed against it. Fixed in Ptyktos/faultbox#3 with a regression test that fails on the old code. The workspace-level `cargo test` also fails to build (`k8s-openapi` needs a Kubernetes version feature).
+* faultbox: the proxy forwarded nothing, so every echo test passed against it. Fixed in webfold-ai/faultbox#3 with a regression test that fails on the old code. The workspace-level `cargo test` also fails to build (`k8s-openapi` needs a Kubernetes version feature).
 * `bench/competitive/README.md` names `bench/scripts/run_parsers.py`, which does not exist.
 * superdocuments-bench's `tesseract-direct` target OCRs only page 1 (`-f 1 -l 1`), so it understates multi-page documents.
 
 ## Not repeatable from a clean checkout here
 
-* **Seven of the eight webfold Rust harnesses do not build**: `document-h2h`, `document-vs-incumbents`, `document-throughput`, `document-cache-h2h`, `structured-h2h` and `serp-vs-openserp` pin a webfold revision whose `transport` dependency pulls `hashtrinity` from a private GitLab host (`gitlab.tas.twn.network`) that is not reachable; `ocr-vs-incumbents` uses `path =` dependencies under a developer's home directory. Their committed results (2026-09-24 to 2026-10-14) are therefore not reproduced and not contradicted. Only `calamine-h2h` builds (not run).
+* **Seven of the eight webfold Rust harnesses do not build**: `document-h2h`, `document-vs-incumbents`, `document-throughput`, `document-cache-h2h`, `structured-h2h` and `serp-vs-openserp` pin a webfold revision whose `transport` dependency pulls `hashtrinity` from a private GitLab host that is not reachable; `ocr-vs-incumbents` uses `path =` dependencies under a developer's home directory. Their committed results (2026-09-24 to 2026-10-14) are therefore not reproduced and not contradicted. Only `calamine-h2h` builds (not run).
 * The `serp-vs-openserp` / `competitive/openserp` lane needs the pinned third-party Go checkout and runs its tests; not run (it also overwrites committed evidence under `raw/`).
 
 ## Not run, and what was wrongly listed here
 
 An earlier version listed Crawl4AI, Maxun, Steel and Firecrawl as not run. They were run on 2026-09-15 and are reported in `bench/competitive/RESULTS.md`; they were not *re-run* in this verification. The accurate status of every peer is in `bench/docs/BENCHMARK-CATALOG.md`. New in this update: Scrapling (`bench/scrapling-h2h`) and xerj (`bench/xerj-h2h`) were added and run.
 
-Still not run: ptyktos-qa (private dependency pins, a transitive GPL-3.0 crate; large build), caretaker's QA gate against a real report, glossa, the spbench entry points, the official MPDocBench-Parse scorer (it executes unreviewed external code; the environment declined), the 16 other OCR-harness targets (they need servers or CLIs not installed), Firecrawl's full stack (blocked: restricted eval), NEEDLE (stub), DevDex (no API key), the k6 robustness lane, the docker chaos stack, tas-media-proxy, the WARC micro-benchmark, browser-use (only its CDP library `cdp-use` is exercised), and every search, social, index, news-crawl and MCP tool that needs the live network.
+Still not run: webfold-qa (private dependency pins, a transitive GPL-3.0 crate; large build), caretaker's QA gate against a real report, glossa, the spbench entry points, the official MPDocBench-Parse scorer (it executes unreviewed external code; the environment declined), the 16 other OCR-harness targets (they need servers or CLIs not installed), Firecrawl's full stack (blocked: restricted eval), NEEDLE (stub), DevDex (no API key), the k6 robustness lane, the docker chaos stack, tas-media-proxy, the WARC micro-benchmark, browser-use (only its CDP library `cdp-use` is exercised), and every search, social, index, news-crawl and MCP tool that needs the live network.
 
 ## Feature index
 

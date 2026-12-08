@@ -95,5 +95,5 @@ sign-off, not engineering-decided facts:
   system packages per this workspace's floor rules) — see `bench/docs/BREAKING-IT.md` for what
   *is* available (Docker-capped container tests, toxiproxy) and what still needs sourcing.
 - **Remote-vs-local latency** — blocked on SSH access to the intended remote test host
-  (`10.0.63.10`); no measured number exists yet for "how much slower is a remote session than
+  (the build box); no measured number exists yet for "how much slower is a remote session than
   a local one."

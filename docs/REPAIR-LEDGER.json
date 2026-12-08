@@ -3800,7 +3800,7 @@
     "detached_boundary": "Not reachable from built crate; re-audit before activation.",
     "evidence_boundary": "Workload/provenance/scope limits the claim; no source fix follows automatically.",
     "policy_or_external": "Needs independent annotation, rights decision or external state.",
-    "historical_unverified": "Dated/external report lacks current source verification.",
+    "historical_unconfirmed": "Dated/external report lacks current source verification.",
     "unmeasured": "No qualifying evidence exists."
   },
   "source_findings": [
@@ -6436,7 +6436,7 @@
       "re_review": {
         "recorded_digest_replaced": "8a9928ebab5175ee47b5583a8388892eefb79e03ce91ea006c5644ff55505dbc",
         "current_digest": "82f8688db08a2266e7b3987e65858255024fe16e186798603e2d497b46105502",
-        "move": "The reviewed digest is recoverable: 8a9928eb is this path's blob at a33d87b2 and 82f8688d is its blob at 3affc74e (\"Delegate document and HTML conversion to superdocuments; pin deps to GitHub\"), a six-line change that only re-anchors the binary - the hardcoded /home/ctown/.local/bin/webfold-mcp became std::env::var(\"WEBFOLD_MCP_BIN\") with a \"webfold-mcp\" fallback at :15-21. Every cited construct is byte-identical across that commit, so the clause read is unchanged; the recorded line 33 named `let _ = child.wait();` at a33d87b2 and that line is 35 now.",
+        "move": "The reviewed digest is recoverable: 8a9928eb is this path's blob at a33d87b2 and 82f8688d is its blob at 3affc74e (\"Delegate document and HTML conversion to superdocuments; pin deps to GitHub\"), a six-line change that only re-anchors the binary - the hardcoded /home/user/.local/bin/webfold-mcp became std::env::var(\"WEBFOLD_MCP_BIN\") with a \"webfold-mcp\" fallback at :15-21. Every cited construct is byte-identical across that commit, so the clause read is unchanged; the recorded line 33 named `let _ = child.wait();` at a33d87b2 and that line is 35 now.",
         "clauses": {
           "ignores_child_status": "still reproduces: :35 is `let _ = child.wait();`, discarding the ExitStatus, and the OK/else decision at :38 is taken on response text alone, so a child that writes a line and then exits non-zero is reported as a successful fetch",
           "last_line_substring_presence_as_success": "still reproduces: :37 takes out.lines().last() and :38 accepts `resp.contains(\"itemSummaries\") || resp.contains(\"markdown\")`; the example never checks the JSON-RPC error member nor that the line carries id 2, so an error body containing `markdown` prints MCP fetch OK - the row's counterexample, verbatim",
@@ -6948,7 +6948,7 @@
       "impact": "",
       "counterexample": null,
       "closure_gate": "Add a focused real-caller fixture for the cited counterexample, then inject a finite fault that makes the assertion fail and rerun the restored clean gate.",
-      "evidence_grade": "GitHub provisioning updated separately; hosted execution unverified.",
+      "evidence_grade": "GitHub provisioning updated separately; hosted execution not run.",
       "source_receipt": "benchmarks/review/cli-harness-audit.json",
       "source_receipt_sha256": "83ada93a9cb67a1a1228da07fb2a3bf224799dc084d595af365eccda3cdbc32b",
       "source_id": "CLI-14",
@@ -7364,7 +7364,7 @@
       "status": "open_current",
       "priority": "P2",
       "title": "Build and benchmark provenance is not fully relocatable",
-      "impact": "Lockfile and local clean-copy metadata are repaired, but not all manifest Git references/build identities are pinned; hosted reproduction is unverified.",
+      "impact": "Lockfile and local clean-copy metadata are repaired, but not all manifest Git references/build identities are pinned; hosted reproduction has not been run.",
       "evidence": "Review/manuscript boundary.",
       "sources": [
         "docs/ADVERSARIAL-REVIEW.md",
@@ -7542,14 +7542,14 @@
     {
       "id": "COMP-01",
       "category": "competitive",
-      "status": "historical_unverified",
+      "status": "historical_unconfirmed",
       "priority": "P2",
       "title": "standalone-build-missing-ruler-modules",
-      "impact": "Results using /home/ctown/projects/.agent-work/cargo-target/release/webfold and webfold-mcp are labelled supplied dirty Fold binaries, not release upstream Webfold.",
+      "impact": "Results using /home/user/projects/.agent-work/cargo-target/release/webfold and webfold-mcp are labelled supplied dirty Fold binaries, not release upstream Webfold.",
       "evidence": "BLOCKED",
       "sources": [
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/BUILD.md",
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/BUILD-PROVENANCE.json"
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/BUILD.md",
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/BUILD-PROVENANCE.json"
       ],
       "closure_gate": "Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract.",
       "owner_role": "role-based owner for affected path",
@@ -7564,8 +7564,8 @@
       "impact": "Do not call the benchmark binary a clean release upstream build, and do not transfer its numbers to the standalone checkout without a clean-source rebuild.",
       "evidence": "BOUNDARY",
       "sources": [
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/BUILD.md",
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/BUILD-PROVENANCE.json",
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/BUILD.md",
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/BUILD-PROVENANCE.json",
         "benchmarks/competitive/capabilities/summary.json"
       ],
       "closure_gate": "Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract.",
@@ -7575,32 +7575,32 @@
     {
       "id": "COMP-03",
       "category": "competitive",
-      "status": "historical_unverified",
+      "status": "historical_unconfirmed",
       "priority": "P2",
       "title": "bedrock-htmlfold-enospc",
       "impact": "No PDF timing, layout, artifact, page-count, or visual-quality comparison is measured. WeasyPrint capability is source-documented only for this programme.",
       "evidence": "BLOCKED",
       "sources": [
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/results/20260914T140910.286676Z-p1/result.json",
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/RUN-REPORT.md",
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/VIDEO-RUNBOOK.md"
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/results/20260914T140910.286676Z-p1/result.json",
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/RUN-REPORT.md",
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/VIDEO-RUNBOOK.md"
       ],
       "closure_gate": "Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract.",
       "owner_role": "role-based owner for affected path",
-      "boundary": "The p1 result is BLOCKED with reason \"Build or configure executable: /home/ctown/projects/.agent-work/cargo-target/release/htmlfold\". The runbook records the attempted Bedrock build as ENOSPC."
+      "boundary": "The p1 result is BLOCKED with reason \"Build or configure executable: /home/user/projects/.agent-work/cargo-target/release/htmlfold\". The runbook records the attempted Bedrock build as ENOSPC."
     },
     {
       "id": "COMP-04",
       "category": "competitive",
-      "status": "historical_unverified",
+      "status": "historical_unconfirmed",
       "priority": "P2",
       "title": "wayback-http-429",
-      "impact": "Historical replay is UNVERIFIED. Do not describe the 429 as a Webfold fetch failure or infer a reset time.",
+      "impact": "Historical replay was not run. Do not describe the 429 as a Webfold fetch failure or infer a reset time.",
       "evidence": "BLOCKED",
       "sources": [
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/results/20260914T140900.863619Z-w6/result.json",
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/results/wayback-diagnostic/result.json",
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/WAYBACK-DIAGNOSIS.md"
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/results/20260914T140900.863619Z-w6/result.json",
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/results/wayback-diagnostic/result.json",
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/WAYBACK-DIAGNOSIS.md"
       ],
       "closure_gate": "Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract.",
       "owner_role": "role-based owner for affected path",
@@ -7609,14 +7609,14 @@
     {
       "id": "COMP-05",
       "category": "competitive",
-      "status": "historical_unverified",
+      "status": "historical_unconfirmed",
       "priority": "P2",
       "title": "heritrix-host-constraints",
       "impact": "There is no Heritrix throughput result or crawler-versus-Webfold speed claim.",
       "evidence": "BLOCKED_THEN_MEASURED_LOOPBACK",
       "sources": [
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/HERITRIX.md",
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/results/20260914T140900.863619Z-w6/result.json"
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/HERITRIX.md",
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/results/20260914T140900.863619Z-w6/result.json"
       ],
       "closure_gate": "Repeat only when making this peer claim, with matched workload/build, full denominator and independent quality contract.",
       "owner_role": "role-based owner for affected path",
@@ -7663,7 +7663,7 @@
       "status": "fixed_verified",
       "priority": "P2",
       "title": "full-suite-plain-text-hang",
-      "impact": "Full-suite status is UNVERIFIED/FAILURE-RECORDED until the hang is reproduced with retained command, stdout, stderr, duration, and exit signal. No claim of passing the full suite is permitted.",
+      "impact": "Full-suite status is NOT-RUN/FAILURE-RECORDED until the hang is reproduced with retained command, stdout, stderr, duration, and exit signal. No claim of passing the full suite is permitted.",
       "evidence": "FAILURE_RECORDED",
       "sources": [
         "Coordinator execution note supplied for this audit; no raw stdout/stderr artifact was retained in the assigned checkout"
@@ -7851,7 +7851,7 @@
     {
       "id": "LEGACY-WA-01",
       "category": "dated-requirement",
-      "status": "historical_unverified",
+      "status": "historical_unconfirmed",
       "priority": "P3",
       "title": "CLI search adapter and normalized SERP output",
       "impact": "The 2026-09-08 catalogue cites session evidence not retained here; its proposed architecture and targets are not current verified product defects.",
@@ -7866,7 +7866,7 @@
     {
       "id": "LEGACY-WA-02",
       "category": "dated-requirement",
-      "status": "historical_unverified",
+      "status": "historical_unconfirmed",
       "priority": "P3",
       "title": "Blocked-versus-empty acquisition classification",
       "impact": "The 2026-09-08 catalogue cites session evidence not retained here; its proposed architecture and targets are not current verified product defects.",
@@ -7881,7 +7881,7 @@
     {
       "id": "LEGACY-WA-03",
       "category": "dated-requirement",
-      "status": "historical_unverified",
+      "status": "historical_unconfirmed",
       "priority": "P3",
       "title": "Static-to-browser/challenge escalation",
       "impact": "The 2026-09-08 catalogue cites session evidence not retained here; its proposed architecture and targets are not current verified product defects.",
@@ -7896,7 +7896,7 @@
     {
       "id": "LEGACY-WA-04",
       "category": "dated-requirement",
-      "status": "historical_unverified",
+      "status": "historical_unconfirmed",
       "priority": "P3",
       "title": "High-volume identity and rotating egress",
       "impact": "The 2026-09-08 catalogue cites session evidence not retained here; its proposed architecture and targets are not current verified product defects.",
@@ -7911,7 +7911,7 @@
     {
       "id": "LEGACY-WA-05",
       "category": "dated-requirement",
-      "status": "historical_unverified",
+      "status": "historical_unconfirmed",
       "priority": "P3",
       "title": "Per-domain pacing and retry governance",
       "impact": "The 2026-09-08 catalogue cites session evidence not retained here; its proposed architecture and targets are not current verified product defects.",
@@ -7926,7 +7926,7 @@
     {
       "id": "LEGACY-WA-06",
       "category": "dated-requirement",
-      "status": "historical_unverified",
+      "status": "historical_unconfirmed",
       "priority": "P3",
       "title": "Content-addressed fetch cache",
       "impact": "The 2026-09-08 catalogue cites session evidence not retained here; its proposed architecture and targets are not current verified product defects.",
@@ -7941,7 +7941,7 @@
     {
       "id": "LEGACY-WA-07",
       "category": "dated-requirement",
-      "status": "historical_unverified",
+      "status": "historical_unconfirmed",
       "priority": "P3",
       "title": "User-agent and TLS fingerprint strategy",
       "impact": "The 2026-09-08 catalogue cites session evidence not retained here; its proposed architecture and targets are not current verified product defects.",
@@ -7956,7 +7956,7 @@
     {
       "id": "LEGACY-WA-08",
       "category": "dated-requirement",
-      "status": "historical_unverified",
+      "status": "historical_unconfirmed",
       "priority": "P3",
       "title": "Geo/market controls",
       "impact": "The 2026-09-08 catalogue cites session evidence not retained here; its proposed architecture and targets are not current verified product defects.",
@@ -7971,7 +7971,7 @@
     {
       "id": "LEGACY-WA-09",
       "category": "dated-requirement",
-      "status": "historical_unverified",
+      "status": "historical_unconfirmed",
       "priority": "P3",
       "title": "CLI proxy/profile wiring",
       "impact": "The 2026-09-08 catalogue cites session evidence not retained here; its proposed architecture and targets are not current verified product defects.",
@@ -7986,7 +7986,7 @@
     {
       "id": "LEGACY-WA-10",
       "category": "dated-requirement",
-      "status": "historical_unverified",
+      "status": "historical_unconfirmed",
       "priority": "P3",
       "title": "Scrape output limits and structured selection",
       "impact": "The 2026-09-08 catalogue cites session evidence not retained here; its proposed architecture and targets are not current verified product defects.",
@@ -8074,52 +8074,52 @@
   "closure_rule": "Close only after the named current-source real-path gate and finite negative control pass, followed by clean restored gate. Recheck changed-source rows first. External and evidence boundaries close only through the listed decision or measurement.",
   "unavailable_references": [
     {
-      "reference": ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/BUILD-PROVENANCE.json",
-      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unverified."
+      "reference": ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/BUILD-PROVENANCE.json",
+      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unconfirmed."
     },
     {
-      "reference": ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/BUILD.md",
-      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unverified."
+      "reference": ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/BUILD.md",
+      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unconfirmed."
     },
     {
-      "reference": ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/HERITRIX.md",
-      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unverified."
+      "reference": ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/HERITRIX.md",
+      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unconfirmed."
     },
     {
-      "reference": ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/RUN-REPORT.md",
-      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unverified."
+      "reference": ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/RUN-REPORT.md",
+      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unconfirmed."
     },
     {
-      "reference": ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/VIDEO-RUNBOOK.md",
-      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unverified."
+      "reference": ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/VIDEO-RUNBOOK.md",
+      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unconfirmed."
     },
     {
-      "reference": ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/WAYBACK-DIAGNOSIS.md",
-      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unverified."
+      "reference": ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/WAYBACK-DIAGNOSIS.md",
+      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unconfirmed."
     },
     {
-      "reference": ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/results/20260914T140900.863619Z-w6/result.json",
-      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unverified."
+      "reference": ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/results/20260914T140900.863619Z-w6/result.json",
+      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unconfirmed."
     },
     {
-      "reference": ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/results/20260914T140910.286676Z-p1/result.json",
-      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unverified."
+      "reference": ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/results/20260914T140910.286676Z-p1/result.json",
+      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unconfirmed."
     },
     {
-      "reference": ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/results/wayback-diagnostic/result.json",
-      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unverified."
+      "reference": ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/results/wayback-diagnostic/result.json",
+      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unconfirmed."
     },
     {
       "reference": "Coordinator execution note supplied for this audit; no raw stdout/stderr artifact was retained in the assigned checkout",
-      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unverified."
+      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unconfirmed."
     },
     {
       "reference": "benchmarks/competitive/robustness/load/vendor/k6",
-      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unverified."
+      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unconfirmed."
     },
     {
       "reference": "benchmarks/competitive/robustness/load/vendor/k6-v1.7.1-checksums.txt",
-      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unverified."
+      "reason": "Not present in this checkout or is a coordinator note rather than a retained file; receipt claims remain historical/unconfirmed."
     }
   ],
   "current_capture_pins": {

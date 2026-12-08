@@ -1,6 +1,6 @@
 # kleis key rotation — SRE runbook
 
-> Owner: Platform team. Pairs with `/home/ctown/projects/kleis/README.md`
+> Owner: Platform team. Pairs with `/home/user/projects/kleis/README.md`
 > and the kleis source. The kleis credential plane is the auth
 > substrate for the platform: kleis's `kv` face holds the API keys;
 > kleis's `rel` face holds the policy graph; kleis's `seal` face
@@ -10,7 +10,7 @@
 ## Kleis identity + seal + kvlog model
 
 The kleis credential plane is one engine on three faces of the
-iotadb substrate. From `/home/ctown/projects/kleis/src/lib.rs:1-50`:
+iotadb substrate. From `/home/user/projects/kleis/src/lib.rs:1-50`:
 
 ```text
 //! kleis — the credential plane on iotadb. (κλείς, "key")
@@ -250,4 +250,4 @@ the terminal state for a per-path revoke.
 |---|---|---|
 | **quality** | Each section has file:line refs | This runbook cites `kleis/src/lib.rs:1-50` (the engine), `:32-37` (the seal stance), `:72-74` (Seal struct), `:107-122` (seal function), `kleis/src/seal.rs:107` (keystream + MAC), `kleis/src/fold.rs:18-32` (rate limit), `kleis/src/rel.rs` (policy graph), `kleis/src/kvlog.rs:1-10` (AOF format). |
 | **speed** | 8-12 minute read | This runbook is ~250 lines; the negative-control section is the slowest part by design (the revoke-vs-rotate distinction is the security claim's evidence). |
-| **baseline** | kleis README at `/home/ctown/projects/kleis/README.md` | The README names the three faces: `kv` (keyed records), `rel` (policy graph), `seal` (secrets), `fold` (ratelimit). This runbook is the SRE-facing runbook for the rotation procedure over those faces. |
+| **baseline** | kleis README at `/home/user/projects/kleis/README.md` | The README names the three faces: `kv` (keyed records), `rel` (policy graph), `seal` (secrets), `fold` (ratelimit). This runbook is the SRE-facing runbook for the rotation procedure over those faces. |

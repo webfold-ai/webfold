@@ -12,7 +12,7 @@ Other bench repositories:
 - iotadb-bench: https://github.com/webfold-ai/iotadb-bench
 - hashtrinity-bench: now in-tree in apeiron, https://github.com/webfold-ai/apeiron/tree/main/src/map/hashtrinity (standalone repo archived)
 - memorybench: https://github.com/webfold-ai/memorybench
-- spbench: https://github.com/Ptyktos/spbench
+- spbench: https://github.com/webfold-ai/spbench
 
 Tests and gates that read these paths need them present at the repository root. Run
 

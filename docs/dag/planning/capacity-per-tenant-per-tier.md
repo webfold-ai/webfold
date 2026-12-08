@@ -38,7 +38,7 @@ operator installs at signup; the rel face answers the per-request
 | **Embedding cache (memoryfold)** | 100 MB | 1 GB | 10 GB | 100 GB+ |
 
 The hard limits are enforced by `kleis::fold::ratelimit`
-(`/home/ctown/projects/kleis/src/fold.rs:18-32`) at the QPS line,
+(`/home/user/projects/kleis/src/fold.rs:18-32`) at the QPS line,
 by `kleis::kv` row-count limits at the storage line, and by
 `kleis::rel` graph limits at the policy-graph line. A request
 that exceeds a limit is rejected with a `kleis::LimitExceeded`

@@ -2,7 +2,7 @@
 
 Ranked by **detection-surface risk**: how likely a real anti-bot system is to
 catch this specific gap, and how many downstream capabilities it blocks.
-Every item cites the exact line(s) in `/home/ctown/projects/webfold/src/stealth.rs`
+Every item cites the exact line(s) in `/home/user/projects/webfold/src/stealth.rs`
 (or the calling code) and the measurement in `bench/stealth/RESULTS.md` that
 established it. "Effort" is a rough shape-of-fix estimate, not a schedule.
 
@@ -71,7 +71,7 @@ of bug can't regress silently again.
 fetch_via_transport(...) }` — only the curl branch touches
 `TlsProfile::curl_args()` (`headless.rs:607-613`). The default (no-proxy)
 branch uses the `transport` crate's `native` feature, which is rustls 0.23 +
-ring (`/home/ctown/projects/transport/Cargo.toml:13,25,35`) — a TLS stack
+ring (`/home/user/projects/transport/Cargo.toml:13,25,35`) — a TLS stack
 with a fixed, small, non-Chrome-shaped cipher list and no GREASE, entirely
 outside `TlsProfile`'s control. **Every no-proxy webfold request today
 presents a trivially-non-Chrome TLS fingerprint**, independent of any

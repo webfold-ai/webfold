@@ -48,7 +48,7 @@ The decision this document recommends:
 | **OPEN PR** | A pull request exists and is not merged. |
 | **LOCAL ONLY** | Work exists in a developer workspace and is not on the remote. I could not read it. |
 | **PROPOSAL** | Designed here. Nothing exists. |
-| **UNVERIFIED** | A claim from a document that I did not re-check. |
+| **NOT RE-CHECKED** | A claim from a document that I did not re-check. |
 
 "Merged is not delivered": a merge into a side branch or an undeployed default is not a deployment, and I have
 labelled each row accordingly.
@@ -64,7 +64,7 @@ labelled each row accordingly.
 | meshd: pkarr relay plus authoritative DNS zone | **SHIPPED as a binary**; a container reportedly runs on LXC 5466 `webfold-mesh`. | `src/bin/meshd.rs`; `webfold-saas-api/docs/deployment.md` (checked 2026-11-22, **not re-checked today**). |
 | Authenticated encrypted peer channel | **SHIPPED** (framed streams only) | `src/native.rs:1-40`; the plaintext `raw_halves()` caveat is quoted in 3.3. |
 | Default-deny per-peer grants and one-time enrolment tokens | **SHIPPED**, in-memory | `src/bastion.rs:60-160`. |
-| Edge: hostname layer, SNI routing, connector pool | **SHIPPED as code**; live status **UNVERIFIED**. | `src/edge.rs:1-20`, `src/edge_proxy.rs` (`sni_route` :118, `decide_passthrough` :131, `ConnectorPool` :221); README says `edge-lb` implements HTTP, tunnel and SNI forwarding. |
+| Edge: hostname layer, SNI routing, connector pool | **SHIPPED as code**; live status **NOT RE-CHECKED**. | `src/edge.rs:1-20`, `src/edge_proxy.rs` (`sni_route` :118, `decide_passthrough` :131, `ConnectorPool` :221); README says `edge-lb` implements HTTP, tunnel and SNI forwarding. |
 | NAT hole punching, QUIC state machine, bastion-as-VPN | **Not built**, stated by the crate itself. | `README.md` "What it does not do". |
 | Fleet control plane with signed requests, closed enrolment, signed config push | **SHIPPED** | `relayfold` `relayfold-control/README.md`. |
 | Per-agent identity broker (SPIFFE subject, RFC 8693 `act` chain, short TTL) | **SHIPPED as a repo**; not wired to agents. | `webfold-ai/aim` README. Orca item 30 says per-agent identity is "not started" and owned by the managed-agents API lane. |
@@ -262,7 +262,7 @@ From `webfold-saas-api/docs/deployment.md` and `webfold-lan-topology.md` (labels
 - Planned: `cdn.webfold.ai` is the meshd relay; the path allow-list is "the relay only its key paths; the discovery
   DNS listener is never routed". The documented missing piece for public ingress is **L4 SNI passthrough** in the
   transport/relayfold edge. transport has `sni_route` and `decide_passthrough`, and the README says `edge-lb`
-  implements SNI forwarding; whether that closes the gap live is **UNVERIFIED**.
+  implements SNI forwarding; whether that closes the gap live is **NOT RE-CHECKED**.
 - The edge is a hand-built Traefik host with hardening items still open (as of
   2026-11-08). The mesh must not add a second hand-built edge.
 - The LAN-only reality constrains Stage 1: the relay on LXC 5466 is not reachable from a device away from

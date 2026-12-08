@@ -1,5 +1,5 @@
 # TEMPLATE. Not submitted to any tap. Not tested with `brew install --build-from-source`.
-# Blockers before use: (1) the Ptyktos git dependencies are private, so Homebrew's build sandbox
+# Blockers before use: (1) the Webfold git dependencies are private, so Homebrew's build sandbox
 # cannot fetch them; (2) url and sha256 are placeholders for a tagged release that does not exist yet.
 # Homebrew's `rust` may not match rust-toolchain.toml (1.97.0); if the build uses a different
 # toolchain, switch to a rustup-based build.

@@ -1,6 +1,6 @@
 # net-chaos
 
-Network robustness lane: webfold's WebSocket and EventSource under [faultbox](https://github.com/Ptyktos/faultbox) toxics.
+Network robustness lane: webfold's WebSocket and EventSource under [faultbox](https://github.com/webfold-ai/faultbox) toxics.
 Rust port of the former `bench/tests/net-chaos/run.py` (the Python original is deleted; see "Parity").
 
 ```
@@ -22,7 +22,7 @@ server, two faultbox proxies and a webfold, drives the page over CDP and exits n
 | CDP events | | `Network.webSocket*` and `eventSourceMessageReceived` are emitted |
 
 Faultbox applies its toxic stack to connections opened after the toxic is added, so each scenario opens a new socket or stream.
-**The faultbox binary must include the proxy forwarding fix** (Ptyktos/faultbox `470320c`; at `ae0b6ee` the proxy forwards nothing and
+**The faultbox binary must include the proxy forwarding fix** (webfold-ai/faultbox `470320c`; at `ae0b6ee` the proxy forwards nothing and
 every echo check would be vacuous). Build it with `CARGO_TARGET_DIR=<dir> cargo build --release -p faultbox-cli` in the faultbox checkout.
 
 First run found a webfold bug (`close()` while CONNECTING was ignored until the handshake finished), fixed with a unit test.

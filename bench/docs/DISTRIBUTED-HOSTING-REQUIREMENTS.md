@@ -2,7 +2,7 @@
 
 **Status:** revised 2026-09-20 to match the REAL platform, superseding the earlier draft
 (which speculated GCP/AWS/Wasabi as targets — wrong, see below). Source of truth:
-`/home/ctown/Downloads/how do i setup the most cost effective way for a r.md`, a 4-round
+`/home/user/Downloads/how do i setup the most cost effective way for a r.md`, a 4-round
 research conversation that landed on a concrete, sovereignty-constrained architecture for
 this exact product (a Rust Chromium-replacement scraping API — webfold's own headless/CDP
 engine fits this description).
@@ -88,7 +88,7 @@ before it's added to this document.
    and BinaryLane nodes, no topology-specific change needed.
 2. **Elastic concurrency** — `Autoscaler`'s `Provisioner` trait now has exactly two real,
    in-scope implementations to build: `BinaryLane` (its REST API for server create/destroy —
-   still unbuilt) and `Pve` (should call into `Ptyktos/pvefold`'s existing crates —
+   still unbuilt) and `Pve` (should call into `webfold-ai/pvefold`'s existing crates —
    vmfold/storagefold/netfold/backupfold/qemufold — rather than a new Proxmox client, per the
    original draft's own note, now the *only* two provisioners worth building).
 3. **Geo-distributed placement** — the source research specifies a real scoring function,

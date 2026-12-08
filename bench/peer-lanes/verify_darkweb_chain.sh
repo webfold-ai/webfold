@@ -21,9 +21,9 @@ PACK="$SCRIPT_DIR/packs/darkweb-iocs.yaml"
 REPOS_DIR="${WEBFOLD_SCANNER_REPOS_DIR:-$(cd "$SCRIPT_DIR/../../../" && pwd)}"
 
 REPOS=(
-    "Ptyktos/sangsec"
-    "Ptyktos/corpusforge"
-    "Ptyktos/domain-ontologies"
+    "webfold-ai/sangsec"
+    "webfold-ai/corpusforge"
+    "webfold-ai/domain-ontologies"
 )
 
 # The expected classes per repo. The darkweb-iocs pack classifies
@@ -59,7 +59,7 @@ fail=0
 
 check_repo() {
     local repo_name="$1"
-    local repo_dir="$REPOS_DIR/${repo_name#Ptyktos/}"
+    local repo_dir="$REPOS_DIR/${repo_name#Webfold/}"
     local expected_classes_var="$2"
     local -a expected=("${!expected_classes_var}")
 
@@ -120,9 +120,9 @@ echo "verify_darkweb_chain: webfold-scanner + darkweb-iocs pack"
 echo "                     pack: $PACK"
 echo "                     repos dir: $REPOS_DIR"
 
-check_repo "Ptyktos/sangsec"             expected_sangsec
-check_repo "Ptyktos/corpusforge"         expected_corpusforge
-check_repo "Ptyktos/domain-ontologies"   expected_domain_ontologies
+check_repo "webfold-ai/sangsec"             expected_sangsec
+check_repo "webfold-ai/corpusforge"         expected_corpusforge
+check_repo "webfold-ai/domain-ontologies"   expected_domain_ontologies
 
 echo
 echo "verify_darkweb_chain: $pass passed, $fail failed"

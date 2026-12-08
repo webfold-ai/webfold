@@ -15,10 +15,10 @@ from pathlib import Path
 from typing import Any
 
 
-DEFAULT_MCP = "/home/ctown/.local/bin/webfold-mcp"
+DEFAULT_MCP = "/home/user/.local/bin/webfold-mcp"
 DEFAULT_URL = "https://example.com/"
 DEFAULT_QUERY = "example domain"
-DEFAULT_INDEX_DIR = "/home/ctown/projects/.agent-work/webfold-index"
+DEFAULT_INDEX_DIR = "/home/user/projects/.agent-work/webfold-index"
 
 REQUIRED_TOOLS = {
     "webfold_fetch_json",

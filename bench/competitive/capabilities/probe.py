@@ -5,7 +5,7 @@ import socket, subprocess, sys, threading, time
 import websocket
 
 ROOT=pathlib.Path(__file__).resolve().parent
-PROJECTS=pathlib.Path(os.environ.get('PTYKTOS_PROJECTS','/home/ctown/projects'))
+PROJECTS=pathlib.Path(os.environ.get('WEBFOLD_PROJECTS','/home/user/projects'))
 WEB=pathlib.Path(os.environ.get('WEBFOLD_BIN',str(PROJECTS/'.agent-work/cargo-target/release/webfold')))
 MCP=pathlib.Path(os.environ.get('WEBFOLD_MCP_BIN',str(PROJECTS/'.agent-work/cargo-target/release/webfold-mcp')))
 helper=PROJECTS/'bench/webfold/scripts/mcp-smoke.py'

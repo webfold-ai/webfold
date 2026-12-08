@@ -2,7 +2,7 @@
   "schema": 1,
   "track": "T1 component timing only",
   "arm": "webfold",
-  "binary": "/home/ctown/projects/.agent-work/cargo-target/release/examples/content_demo_bench",
+  "binary": "/home/user/projects/.agent-work/cargo-target/release/examples/content_demo_bench",
   "binary_sha256": "a613f4f643d28e931f4da243b564b7caa9227474e663aad791346b461929ca36",
   "timing_boundary": "Rust to_blocks + render only; file reads, process orchestration, and JSON serialization are excluded",
   "results": [

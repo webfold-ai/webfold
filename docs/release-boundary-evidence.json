@@ -18,7 +18,7 @@
   "source_access_scope": "Anonymous GitHub commit API only; no clone, Cargo resolution, dependency installation or build. hosting-runtime probe is the removed baseline helper, not a candidate input.",
   "anonymous_pin_observations": [
     {
-      "repo": "Ptyktos/caretaker",
+      "repo": "webfold-ai/caretaker",
       "sha": "d993c1e657241e90e1f5df8a873cd6545b4e77f0",
       "scope": [
         "iotadb"
@@ -26,7 +26,7 @@
       "anonymous_http": 200
     },
     {
-      "repo": "Ptyktos/modelfold",
+      "repo": "webfold-ai/modelfold",
       "sha": "6f07ff837d6c639991cc2e38250c7434e701c495",
       "scope": [
         "iotadb"
@@ -34,7 +34,7 @@
       "anonymous_http": 200
     },
     {
-      "repo": "Ptyktos/verdict",
+      "repo": "webfold-ai/verdict",
       "sha": "e37dee4843c4feebfbfb89712f6212b1b0bf5e5f",
       "scope": [
         "iotadb"
@@ -236,7 +236,7 @@
       "anonymous_http": 200
     },
     {
-      "repo": "Ptyktos/caretaker",
+      "repo": "webfold-ai/caretaker",
       "sha": "b8cda7e4590c8aa6576d834c6363a6266ae5b9d8",
       "scope": [
         "candidate webfold Nix"
