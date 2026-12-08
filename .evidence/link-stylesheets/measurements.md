@@ -91,3 +91,18 @@ Expected `after.png` probe: `sheets:2`, `heroBg:"rgb(225, 29, 72)"`, `heroColor:
 `h1Size:"56px"`, `resources` containing `style.css`; histogram matching `inline.png` above.
 The product-path screenshot (the Webfold remote browser through the Computers gateway on
 CT 5465) needs the owner's sign-in and is run by the coordinator.
+
+## After render (coordinator run on the build box, branch-built binary)
+Binary: `webfold` built `--release` from this branch at 296f832d (own target dir), not the
+workstation prebuilt. Gate: `cargo test --release -p webfold --test render_page` = 13 passed, 0 failed.
+Same protocol, same pages, 1200x800:
+
+| image | white | hero red | card blue | page cream |
+|---|---|---|---|---|
+| `external.png` (before) | 99.512% | 0% | 0% | 0% |
+| `external-after.png` | 0.382% | **30.973%** | **8.933%** | 59.175% |
+| `inline-after.png` (control) | 0.381% | 30.991% | 8.933% | 59.175% |
+
+The externally-linked page now renders identically to the inline control: the hero colour, the
+card colour and the page background are all present, and the before image was 99.5% white.
+Lane: Home (Hubert, chat c6c15d96); Orca item 302.
