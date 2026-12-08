@@ -568,6 +568,75 @@ impl Engine {
         .await
     }
 
+    /// Fetch the text of every `<link rel="stylesheet">` in the installed document and store it on the
+    /// document (`Document::linked_styles`), so layout, computed style and `document.styleSheets` all
+    /// see it. A browser blocks scripts on a pending style sheet; this runs before the document's
+    /// scripts are scheduled for the same reason. An enforced CSP that refuses a URL records a
+    /// violation and skips it.
+    fn document_stylesheet_texts(&mut self, page_id: u64, url: &str, enforce: bool) {
+        let links: Vec<(usize, String)> = self
+            .with_document(page_id, |doc| {
+                doc.elements
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(idx, el)| {
+                        if !el.tag_name.eq_ignore_ascii_case("link") {
+                            return None;
+                        }
+                        let rel = el.attr("rel")?;
+                        if !rel
+                            .split_ascii_whitespace()
+                            .any(|t| t.eq_ignore_ascii_case("stylesheet"))
+                        {
+                            return None;
+                        }
+                        let href = el.attr("href")?.trim();
+                        (!href.is_empty()).then(|| (idx, href.to_string()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        for (idx, href) in links {
+            let Some(target) = url::Url::parse(url)
+                .ok()
+                .and_then(|base| base.join(&href).ok())
+            else {
+                continue;
+            };
+            if !matches!(target.scheme(), "http" | "https") {
+                continue;
+            }
+            if enforce {
+                let refused = self
+                    .pages
+                    .get(&page_id)
+                    .and_then(|p| crate::csp::check_style(&p.csp, target.as_str(), url));
+                if let Some(v) = refused {
+                    if let Some(p) = self.pages.get_mut(&page_id) {
+                        p.csp_violations.push(v);
+                    }
+                    continue;
+                }
+            }
+            let req = crate::cdp::SubReq {
+                url: target.to_string(),
+                method: "GET".to_string(),
+                headers: Vec::new(),
+                body: None,
+                credentials: crate::cdp::Credentials::Include,
+                redirect: crate::cdp::RedirectMode::Follow,
+                referrer: url.to_string(),
+                resource_type: "Stylesheet",
+            };
+            if let Ok(fetched) = self.net_fetch(&req) {
+                if fetched.status < 400 {
+                    let text = String::from_utf8_lossy(&fetched.body).into_owned();
+                    self.with_document_mut(page_id, |doc| doc.linked_styles.push((idx, text)));
+                }
+            }
+        }
+    }
+
     /// The script texts a document runs, in document order. An external script is fetched through the connection's
     /// network context (and its cache) when the connection lent one; without one, or under an enforced Content-Security-
     /// Policy that refuses them, external scripts are not run.
@@ -829,6 +898,10 @@ impl Engine {
             page.csp_violations.extend(refused);
             (items, enforce)
         };
+
+        // External stylesheets, before the document's scripts are scheduled (a browser blocks
+        // script on a pending style sheet).
+        self.document_stylesheet_texts(page_id, url, enforce);
 
         // Run each script through `evaluate_once` — the SAME per-statement lift→(DOM-syscall or
         // fold)→eval dispatch `evaluate_async`/`Runtime.evaluate` uses, rather than composing

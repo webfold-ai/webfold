@@ -6,6 +6,22 @@ use super::host::arg;
 use super::value::*;
 use super::world::Tgt;
 
+/// Append the style sheet a document element contributes: a `<style>` element's text, or the fetched
+/// text of a loaded `<link rel="stylesheet">`. The `bool` marks a `<style>` element, the only owner
+/// whose `textContent` is its sheet's CSS.
+fn push_style_sheet(
+    d: &crate::dom::Document,
+    idx: usize,
+    e: &crate::dom::Element,
+    out: &mut Vec<(usize, String, bool)>,
+) {
+    if e.tag_name.eq_ignore_ascii_case("style") {
+        out.push((idx, d.inner_text(idx), true));
+    } else if let Some(css) = d.linked_style(idx) {
+        out.push((idx, css.to_string(), false));
+    }
+}
+
 impl Interp<'_> {
     pub(super) fn window_singleton(&mut self, key: &str, mk: impl FnOnce() -> V) -> V {
         if let Some(v) = self.get_expando(&Tgt::Window, key) {
@@ -326,24 +342,24 @@ impl Interp<'_> {
         }
     }
 
-    /// `document.styleSheets`: one sheet per `<style>` element, parsed from its current text.
+    /// `document.styleSheets`: one sheet per `<style>` element and per loaded
+    /// `<link rel="stylesheet">`, in document order, parsed from their current text.
     pub(super) fn document_style_sheets(&mut self) -> V {
-        let styles: Vec<(usize, String)> = self
+        let styles: Vec<(usize, String, bool)> = self
             .with_doc(|d| {
                 let mut out = Vec::new();
                 if let Some(root) = d.document_element {
-                    d.walk_children(root, &mut |idx, e| {
-                        if e.tag_name.eq_ignore_ascii_case("style") {
-                            out.push((idx, d.inner_text(idx)));
-                        }
-                    });
+                    if let Some(e) = d.elements.get(root) {
+                        push_style_sheet(d, root, e, &mut out);
+                    }
+                    d.walk_children(root, &mut |idx, e| push_style_sheet(d, idx, e, &mut out));
                 }
                 out
             })
             .unwrap_or_default();
         let sheets: Vec<V> = styles
             .into_iter()
-            .map(|(idx, css)| {
+            .map(|(idx, css, is_style)| {
                 let s = V::object(vec![
                     ("%sheet", V::Bool(true)),
                     ("disabled", V::Bool(false)),
@@ -351,7 +367,10 @@ impl Interp<'_> {
                     ("ownerNode", V::host(Host::Element(idx))),
                 ]);
                 self.sheet_set_css(&s, css);
-                s.set_own("%style_el", V::Num(idx as f64));
+                // Only a `<style>` element's textContent is the sheet's CSS; a link's is not.
+                if is_style {
+                    s.set_own("%style_el", V::Num(idx as f64));
+                }
                 s
             })
             .collect();

@@ -271,3 +271,32 @@ fn layout_metrics_match_the_screenshot() {
     assert_eq!(m.layout_viewport, (800, 600));
     assert_eq!(m.visual_viewport, (0.0, 0.0, 800.0, 600.0));
 }
+
+#[test]
+fn a_fetched_link_stylesheet_is_applied_at_its_document_position() {
+    // The page loader stores a fetched `<link rel=stylesheet>` text on the document
+    // (`Document::linked_styles`); layout must read it interleaved with the `<style>` blocks.
+    let html = r#"<html><head>
+        <style>.hero{background:#00ff00}</style>
+        <link rel="stylesheet" href="site.css">
+        </head><body><div class="hero" style="height:20px">x</div></body></html>"#;
+    let o = opts(100, 50);
+    // Negative control: with no fetched text, only the `<style>` block applies.
+    let plain = decode_png(
+        &webfold::render::render_page(&doc(html), None, &o)
+            .unwrap()
+            .bytes,
+    );
+    assert_eq!(plain.px(10, 10), [0, 255, 0, 255]);
+    // The link sits after the `<style>`, so its rule wins on source order.
+    let mut d = doc(html);
+    let link = d
+        .elements
+        .iter()
+        .position(|e| e.tag_name.eq_ignore_ascii_case("link"))
+        .expect("the link element");
+    d.linked_styles
+        .push((link, ".hero{background:#e11d48}".to_string()));
+    let styled = decode_png(&webfold::render::render_page(&d, None, &o).unwrap().bytes);
+    assert_eq!(styled.px(10, 10), [0xe1, 0x1d, 0x48, 255]);
+}

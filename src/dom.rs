@@ -358,6 +358,10 @@ pub struct Document {
     pub target: Option<String>,
     /// Custom properties registered with `CSS.registerProperty` (those from `@property` live in the stylesheet).
     pub registered_props: Vec<crate::css::PropertyDef>,
+    /// The fetched text of each `<link rel="stylesheet">`, by element index. A link's CSS is
+    /// interleaved with the `<style>` blocks at the link's document position by
+    /// `css::collected_css`, so the cascade sees one sheet in true source order.
+    pub linked_styles: Vec<(usize, String)>,
 }
 
 impl Document {
@@ -374,7 +378,16 @@ impl Document {
             document_element: None,
             target: base_uri.split_once('#').map(|(_, f)| f.to_string()),
             registered_props: Vec::new(),
+            linked_styles: Vec::new(),
         }
+    }
+
+    /// The fetched CSS of the `<link rel="stylesheet">` element at `idx`, if it loaded.
+    pub fn linked_style(&self, idx: usize) -> Option<&str> {
+        self.linked_styles
+            .iter()
+            .find(|(i, _)| *i == idx)
+            .map(|(_, css)| css.as_str())
     }
 
     /// Create an element (collapse of Lightpanda's ×10 createElement/createElementNS/createTextNode).

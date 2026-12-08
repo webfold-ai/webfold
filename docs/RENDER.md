@@ -43,8 +43,9 @@ pub struct LayoutMetrics { pub layout_viewport: (u32, u32),
     pub visual_viewport: (f64, f64, f64, f64), pub content_size: (u32, u32) }
 ```
 
-`sheet` is an *extra* author stylesheet (e.g. a fetched `<link rel=stylesheet>`); the document's
-own `<style>` blocks are always collected and sort after it. `ImageSource::fetch(url)` receives
+`sheet` is an *extra* author stylesheet that sorts before everything the document carries: its
+`<style>` blocks and the fetched text of its `<link rel=stylesheet>` elements, collected in
+document order by `css::collected_css`. `ImageSource::fetch(url)` receives
 absolute URLs (resolved against `Document::base_uri`) and returns encoded bytes; `data:` URLs
 never reach it.
 

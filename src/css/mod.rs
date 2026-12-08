@@ -22,8 +22,9 @@
 //!   - Pseudo-elements (`::before`), `:has()`, CSS nesting (`&`) — such selectors fail to parse
 //!     and are recorded in `Stylesheet::dropped_selectors`; nested rules inside a declaration
 //!     block are discarded.
-//!   - `@supports`, `@container`, `@scope`, `@import`, and external stylesheets — only inline
-//!     `<style>` blocks are collected by [`collect_stylesheet`].
+//!   - `@supports`, `@container`, `@scope`, `@import` (including one inside a fetched
+//!     stylesheet) — [`collect_stylesheet`] reads `<style>` blocks and the fetched text of
+//!     `<link rel="stylesheet">` elements, nothing more.
 //!   - Sub-layer ordering relative to siblings (nested layers are ordered by first appearance).
 //!   - `layout.rs` consumes [`cascade_declarations`] but then applies the inline `style=""`
 //!     attribute last, so there an author `!important` rule cannot beat a *normal* inline
@@ -437,29 +438,34 @@ pub fn parse_stylesheet_with_origin(css: &str, origin: Origin) -> Stylesheet {
     }
 }
 
-/// Walk the whole document for every `<style>` element's text content, concatenate it in
-/// document order, and parse it as one stylesheet — so a rule's `source_order` (and therefore
-/// its tiebreak position in the cascade) reflects true document position across multiple
-/// `<style>` blocks, not just position within its own block. No external stylesheets: a
-/// `<link rel="stylesheet">` contributes nothing (see module doc).
-pub fn collect_stylesheet(doc: &Document) -> Stylesheet {
-    let mut css = String::new();
-    if let Some(root) = doc.document_element {
-        if doc
-            .elements
-            .get(root)
-            .is_some_and(|el| el.tag_name.eq_ignore_ascii_case("style"))
-        {
-            css.push_str(&doc.inner_text(root));
+/// The document's author CSS text in document order: each `<style>` element's text content and
+/// the fetched text of each `<link rel="stylesheet">` (stored on the document when the link
+/// loaded, see `Document::linked_styles`). Interleaving by document position is what makes a
+/// rule's `source_order` (and therefore its tiebreak position in the cascade) true across
+/// mixed `<style>` and `<link>` sources.
+pub fn collected_css(doc: &Document) -> String {
+    fn push(doc: &Document, idx: usize, el: &crate::dom::Element, css: &mut String) {
+        if el.tag_name.eq_ignore_ascii_case("style") {
+            css.push_str(&doc.inner_text(idx));
+            css.push('\n');
+        } else if let Some(text) = doc.linked_style(idx) {
+            css.push_str(text);
             css.push('\n');
         }
-        doc.walk_children(root, &mut |idx, el| {
-            if el.tag_name.eq_ignore_ascii_case("style") {
-                css.push_str(&doc.inner_text(idx));
-                css.push('\n');
-            }
-        });
     }
+    let mut css = String::new();
+    if let Some(root) = doc.document_element {
+        if let Some(el) = doc.elements.get(root) {
+            push(doc, root, el, &mut css);
+        }
+        doc.walk_children(root, &mut |idx, el| push(doc, idx, el, &mut css));
+    }
+    css
+}
+
+/// [`collected_css`] parsed as one stylesheet.
+pub fn collect_stylesheet(doc: &Document) -> Stylesheet {
+    let css = collected_css(doc);
     let mut sheet = parse_stylesheet(&css);
     sheet
         .properties

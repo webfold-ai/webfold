@@ -107,7 +107,10 @@ pub(super) fn flatten_media(css: &str, m: &MediaFeatures) -> String {
 pub(super) fn with_media_applied<'a>(doc: &'a Document, m: &MediaFeatures) -> Cow<'a, Document> {
     let uses_media = doc.elements.iter().enumerate().any(|(i, e)| {
         e.tag_name.eq_ignore_ascii_case("style") && doc.inner_text(i).contains("@media")
-    });
+    }) || doc
+        .linked_styles
+        .iter()
+        .any(|(_, css)| css.contains("@media"));
     if !uses_media {
         return Cow::Borrowed(doc);
     }
@@ -129,6 +132,10 @@ pub(super) fn with_media_applied<'a>(doc: &'a Document, m: &MediaFeatures) -> Co
             let flat = flatten_media(&d.nodes[t].node_value, m);
             d.nodes[t].node_value = flat;
         }
+    }
+    for (_, css) in &mut d.linked_styles {
+        let flat = flatten_media(css.as_str(), m);
+        *css = flat;
     }
     Cow::Owned(d)
 }

@@ -424,10 +424,10 @@ impl Interp<'_> {
         let _ = self.dispatch_event_world(super::world::Tgt::Element(e), &ev);
     }
 
-    /// A `<link rel="stylesheet" href>` that has just become part of the document: the stylesheet is fetched, then `load`
-    /// (or `error`: a failed request, a non-2xx status, a scheme that is not http or https) fires on the element. Page
-    /// code waits for it (Vite's preload helper does, before it runs a route's module). The fetched CSS is not applied
-    /// to layout here: only `<style>` elements are (a gap, see docs/engine-gaps/).
+    /// A `<link rel="stylesheet" href>` that has just become part of the document: the stylesheet is fetched and stored
+    /// on the document (`Document::linked_styles`), then `load` (or `error`: a failed request, a non-2xx status, a scheme
+    /// that is not http or https) fires on the element. Page code waits for it (Vite's preload helper does, before it
+    /// runs a route's module). Layout, computed style and `document.styleSheets` all read the stored text.
     fn maybe_load_link(&mut self, e: usize) {
         let info = self.with_doc(|d| {
             let el = d.elements.get(e)?;
@@ -452,8 +452,15 @@ impl Interp<'_> {
         }
         self.set_expando(super::world::Tgt::Element(e), "%started", V::Bool(true));
         let target = crate::cdp::input::resolve_url(&self.env.url, &href);
-        let loaded = (target.starts_with("http://") || target.starts_with("https://"))
-            && self.fetch_resource_text(&target, "Stylesheet").is_some();
+        let css = if target.starts_with("http://") || target.starts_with("https://") {
+            self.fetch_resource_text(&target, "Stylesheet")
+        } else {
+            None
+        };
+        let loaded = css.is_some();
+        if let Some(text) = css {
+            self.mutate(|d| d.linked_styles.push((e, text)));
+        }
         let ev = self.make_event(if loaded { "load" } else { "error" }, false, false, vec![]);
         ev.set_own("isTrusted", V::Bool(true));
         let _ = self.dispatch_event_world(super::world::Tgt::Element(e), &ev);
