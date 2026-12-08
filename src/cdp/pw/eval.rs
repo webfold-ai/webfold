@@ -485,10 +485,20 @@ impl<'a> Interp<'a> {
         }
         let saved_strict = std::mem::replace(&mut self.strict, def.strict);
         if self.trace & 2 != 0 {
-            let name = def.name.as_deref().filter(|n| !n.is_empty()).unwrap_or("<anonymous>");
+            let name = def
+                .name
+                .as_deref()
+                .filter(|n| !n.is_empty())
+                .unwrap_or("<anonymous>");
             let depth = self.depth;
             let at = self.stack_frames();
-            let at = at.lines().nth(1).unwrap_or("").trim().trim_start_matches("at ").to_string();
+            let at = at
+                .lines()
+                .nth(1)
+                .unwrap_or("")
+                .trim()
+                .trim_start_matches("at ")
+                .to_string();
             self.trace_event(2, &format!("call {name} depth={depth} from {at}"));
         }
         self.fn_stack.push(callee_this.0.clone());

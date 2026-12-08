@@ -168,7 +168,7 @@ pub fn check_role(doc: &Document, el_idx: usize) -> Option<RoleCheck> {
 }
 
 /// [`check_role`] applied to every element in `doc` that has a `role` attribute at all — the
-/// bulk-scan entry point for an audit pass (mirrors the shape of `ptyktos-qa`'s existing
+/// bulk-scan entry point for an audit pass (mirrors the shape of `webfold-qa`'s existing
 /// `audit_html` invariant checks: one call, every violation back).
 pub fn validate_all_roles(doc: &Document) -> Vec<RoleCheck> {
     let mut out = Vec::new();

@@ -408,11 +408,10 @@ impl<'a> Interp<'a> {
                 self.call_pos.get(d).copied()
             };
             let at = match pos {
-                Some((tag, line)) if tag != 0 => match self
-                    .world
-                    .as_ref()
-                    .and_then(|w| w.script_names.get(tag.wrapping_sub(SCRIPT_TAG_BASE) as usize))
-                {
+                Some((tag, line)) if tag != 0 => match self.world.as_ref().and_then(|w| {
+                    w.script_names
+                        .get(tag.wrapping_sub(SCRIPT_TAG_BASE) as usize)
+                }) {
                     Some(name) => format!(" ({name}:{})", line + 1),
                     None => format!(" (script {tag}:{})", line + 1),
                 },

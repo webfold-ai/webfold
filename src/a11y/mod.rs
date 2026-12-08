@@ -1,6 +1,6 @@
 //! webfold accessibility (a11y): computed-render accessibility primitives and a WCAG rule engine.
 //!
-//! `ptyktos-qa`'s first-generation audit (`agent::invariant::audit_html`) is a regex over markup.
+//! `webfold-qa`'s first-generation audit (`agent::invariant::audit_html`) is a regex over markup.
 //! This module answers the same questions from webfold's real pipeline: the parsed DOM
 //! ([`crate::dom::Document`]), the CSS cascade with states and media ([`crate::css`]) and the
 //! layout engine ([`crate::layout`]). It is a pure Rust API; the CDP layer can wrap
@@ -89,9 +89,9 @@ pub fn effective_colors(doc: &Document, sheet: &Stylesheet, el_idx: usize) -> (C
 }
 
 /// WCAG 2.1 relative-luminance contrast ratio between two colors — range `[1.0, 21.0]`, higher is
-/// more contrast. `ptyktos-qa`'s `agent::invariant` module already implements this exact formula
+/// more contrast. `webfold-qa`'s `agent::invariant` module already implements this exact formula
 /// as `contrast_ratio(fg: (u8,u8,u8), bg: (u8,u8,u8)) -> f32`; it is duplicated here (webfold does
-/// not, and should not, depend on ptyktos-qa) purely so this module's contrast primitives are
+/// not, and should not, depend on webfold-qa) purely so this module's contrast primitives are
 /// independently testable. A caller already wired to that sibling function can pass
 /// `(fg.0, fg.1, fg.2)`/`(bg.0, bg.1, bg.2)` from [`effective_colors`]'s result into it
 /// interchangeably — same formula, same output.
@@ -277,7 +277,7 @@ pub struct FocusStop {
 
 /// The result of [`drive_tab_traversal`]: the stop-by-stop trace plus a heuristic keyboard-trap
 /// signal. This module makes the trace; it deliberately does NOT make a pass/fail call on it (see
-/// the module doc comment) — a consumer like ptyktos-qa does that, e.g. by diffing before/after
+/// the module doc comment) — a consumer like webfold-qa does that, e.g. by diffing before/after
 /// focus-ring screenshots per [`FocusStop`].
 #[derive(Debug, Clone)]
 pub struct TabTrace {

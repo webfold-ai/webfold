@@ -267,10 +267,10 @@ fn main() {
     println!();
     println!("| contract (what the bench proves) | substrate theorem | path |");
     println!("|---|---|---|");
-    println!("| body bytes round-trip byte-identical on write→read | `Federation.lean::reseed_round_trip` — broadcast a term, project back from any federation member, identity | `Ptyktos/sanguine/proof/Substrate/Algebra/Navigation/Federation.lean` |");
-    println!("| O(1) streaming append in `BufWriter` matches full re-scan | `Market.lean::pop_undoes_push` — streaming ingest equals incremental value of fresh re-scan | `Ptyktos/song/Song/Market.lean` |");
-    println!("| `Webfold-Body-SHA256-B64` is the dedup key for the CDX sidecar | `hashtrinity::Table<K,V>` merge face — the merge is order-free per `push_commutes` | `Ptyktos/hashtrinity` |");
-    println!("| WARC headers are `(name, value)` tuples over body bytes | `bedrock::ontology` generic header-metadata shape — `WarcMeta` mirrors the same triple layout | `Ptyktos/bedrock` |");
+    println!("| body bytes round-trip byte-identical on write→read | `Federation.lean::reseed_round_trip` — broadcast a term, project back from any federation member, identity | `webfold-ai/sanguine/proof/Substrate/Algebra/Navigation/Federation.lean` |");
+    println!("| O(1) streaming append in `BufWriter` matches full re-scan | `Market.lean::pop_undoes_push` — streaming ingest equals incremental value of fresh re-scan | `webfold-ai/song/Song/Market.lean` |");
+    println!("| `Webfold-Body-SHA256-B64` is the dedup key for the CDX sidecar | `hashtrinity::Table<K,V>` merge face — the merge is order-free per `push_commutes` | `webfold-ai/hashtrinity` |");
+    println!("| WARC headers are `(name, value)` tuples over body bytes | `bedrock::ontology` generic header-metadata shape — `WarcMeta` mirrors the same triple layout | `webfold-ai/bedrock` |");
     println!();
     println!("The Rust tests in `webfold::warc::tests` + `tests_reader` are the");
     println!("runtime witnesses to these theorems. webfold::warc is the application-");

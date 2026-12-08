@@ -1,4 +1,4 @@
-// Copyright 2024 — Ptyktos Holdings
+// Copyright 2026 TWN Group Pty Ltd
 //! The bundled font set and the font policy.
 //!
 //! # Font policy

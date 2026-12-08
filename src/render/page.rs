@@ -1,4 +1,4 @@
-// Copyright 2024 — Ptyktos Holdings
+// Copyright 2026 TWN Group Pty Ltd
 //! The page renderer: `Document` -> deterministic PNG/JPEG.
 //!
 //! [`render_page`] is the one entry point a CDP `Page.captureScreenshot` (or any caller) needs:

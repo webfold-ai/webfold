@@ -56,7 +56,9 @@ mod objects;
 mod observers;
 mod parse;
 mod perf_timeline;
-pub(crate) use coverage::{eval_module_script, eval_script, parse_ms, script_coverage, set_coverage, unused_bytes};
+pub(crate) use coverage::{
+    eval_module_script, eval_script, parse_ms, script_coverage, set_coverage, unused_bytes,
+};
 pub(crate) use perf_timeline::{clock_reads, forced_layouts, user_timeline};
 mod platform;
 mod profile;
@@ -1345,7 +1347,12 @@ pub(in crate::cdp) fn run_scripts(
         let mut it = Interp::new(engine, env);
         let scope = it.global.clone();
         let mut out: Vec<Option<ScriptOutcome>> = (0..scripts.len()).map(|_| None).collect();
-        let kind_of = |n: usize| kinds.get(n).cloned().unwrap_or(crate::engine::ScriptKind::Classic);
+        let kind_of = |n: usize| {
+            kinds
+                .get(n)
+                .cloned()
+                .unwrap_or(crate::engine::ScriptKind::Classic)
+        };
         // classic scripts run as the parser reaches them; module scripts are deferred until the document is parsed, so
         // they run after every classic one, in document order
         let order: Vec<usize> = (0..scripts.len())

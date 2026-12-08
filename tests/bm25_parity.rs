@@ -6,10 +6,17 @@
 //! corpus in `tests/data/bm25-corpus/` with the fixed query set in `tests/data/bm25_queries.txt`, and compares the
 //! result, bit for bit, with the recorded dump in `tests/data/bm25_parity_expected.tsv`.
 //!
-//! The dump in `tests/data/bm25_parity_pre.tsv` is the ONE the scorers produced BEFORE the tokeniser was
-//! consolidated. The second half of this test pins the difference between the two dumps: it is confined to the two
-//! pipelines that indexed with the old (byte-counting) tokeniser, and inside those it is the score bits alone --
-//! the items and their ranks are the same.
+//! The corpus is the repository's own documentation as published on 2026-12-08 (the ten files were re-frozen from
+//! `docs/` after the publication scrub, Orca item 59), and `bm25_parity_expected.tsv` was recorded over it with the
+//! current scorers (`cargo run --locked --example bm25_parity_webfold -- tests/data/bm25-corpus
+//! tests/data/bm25_queries.txt`).
+//!
+//! The pair `bm25_parity_pre.tsv` / `bm25_parity_post.tsv` is the record of the tokeniser consolidation that came
+//! before that re-freeze (PR #279), over the corpus as it was then: `pre` is what the scorers produced with the old
+//! byte-counting tokeniser and `post` with the one tokeniser. The second test pins the difference between those two
+//! recorded files: it is confined to the two pipelines that indexed with the old tokeniser, and inside those it is
+//! the score bits alone -- the items and their ranks are the same. It reads files only; the live comparison is the
+//! first test.
 //!
 //! # The negative control
 //!
@@ -35,7 +42,13 @@ fn pre() -> String {
         .expect("the pre-move dump must be present")
 }
 
-/// The recorded dump, after the tokeniser was consolidated.
+/// The recorded dump after the tokeniser was consolidated, over the corpus as it was before the 2026-12-08 re-freeze.
+fn post() -> String {
+    std::fs::read_to_string(fixture("bm25_parity_post.tsv"))
+        .expect("the post-consolidation dump must be present")
+}
+
+/// The recorded dump over the re-frozen corpus: what the live scorers must produce today.
 fn expected() -> String {
     std::fs::read_to_string(fixture("bm25_parity_expected.tsv"))
         .expect("the expected dump must be present")
@@ -84,15 +97,16 @@ fn every_bm25_scorer_still_ranks_the_same() {
     );
 }
 
-/// The recorded delta: the two pipelines that indexed with the old byte-counting tokeniser, and nothing else.
+/// The recorded delta of the tokeniser consolidation: the two pipelines that indexed with the old byte-counting
+/// tokeniser, and nothing else.
 ///
 /// This is the row that makes the change VISIBLE. The old tokeniser admitted a one-character non-ASCII run as a
-/// term; the one rule counts characters, so it does not. The corpus carries such a run, so the documents that hold
+/// term; the one rule counts characters, so it does not. The corpus carried such a run, so the documents that hold
 /// it changed length, the length normalisation moved every score a little, and the ranking did not move at all.
 #[test]
 fn the_recorded_delta_is_confined_to_the_two_pipelines_that_changed() {
     let pre = rows(&pre());
-    let post = rows(&expected());
+    let post = rows(&post());
 
     let mut changed: Vec<&str> = Vec::new();
     for (pipeline, pre_rows) in &pre {

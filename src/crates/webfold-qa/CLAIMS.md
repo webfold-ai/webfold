@@ -1,6 +1,6 @@
-# CLAIMS.md: claims ledger for ptyktos-qa
+# CLAIMS.md: claims ledger for webfold-qa
 
-Every externally observable claim about `ptyktos-qa` (README, docs, PR descriptions, pitches)
+Every externally observable claim about `webfold-qa` (README, docs, PR descriptions, pitches)
 must appear here first, with the evidence grade it needs and the harness that produces it. A
 claim not in this ledger is not authorised. Grades follow the repository standard:
 
@@ -9,7 +9,7 @@ claim not in this ledger is not authorised. Grades follow the repository standar
   a baseline measured the same way. A number without a measured baseline is a wish.
 * **anchor**: a citation of someone else's published result. Never presented as our own.
 
-Status words: `tested`, `measured`, `asserted` (typed by hand, no evidence), `unverified`
+Status words: `tested`, `measured`, `asserted` (typed by hand, no evidence), `unchecked`
 (implemented but not exercised against the real thing), `not implemented`.
 
 ## 1. Ledger
@@ -25,17 +25,17 @@ Status words: `tested`, `measured`, `asserted` (typed by hand, no evidence), `un
 | C7 | `DiffConfig::threshold` is not pixelmatch's scale; pixelmatch 0.1 is about 0.0054 | tested | `visual_diff_tests::pixelmatch_threshold_*`, `raw_threshold_is_far_more_lenient_*` | tested (analytic formula, plus one pixel pair) |
 | C8 | Baselines are content-addressed, per branch, keyed by name, viewport, theme and locale, with accept/reject/pending, default-branch fallback, hash verification and atomic writes | tested | `tests/baseline_store_tests.rs` | tested; no cross-process locking (one writer per branch) |
 | C9 | The webfold backend renders a local file or an http(s) page with `webfold::render::render_page` to a PNG at the requested viewport, honouring `full_page` (content height, capped), device pixel ratio, and `light`/`dark` `prefers-color-scheme` and `@media` width/height rules (the a11y audit reads the same resolved markup), and warns about the options and resources it knows it cannot honour (JavaScript, external stylesheets and images, locale, unknown themes). Claim scope: stable webfold-rendered regression | tested | `tests/capture_tests.rs::webfold_*`, `capture::inprocess::tests` | tested; the scope is webfold's renderer, **not** Chrome. CSS outside webfold's subset (flexbox, grid, floats, `calc()`, pseudo-elements) is laid out differently without any warning |
-| C10 | The CDP backend implements navigate / emulate / screenshot / full-page / console+network capture over WebSocket | tested against a scripted endpoint and webfold's own CDP server (viewport, DPR and dark scheme reach webfold's renderer) | `tests/capture_tests.rs::cdp_*` | tested against those two; **unverified against a real Chromium** (none in the sandbox) |
+| C10 | The CDP backend implements navigate / emulate / screenshot / full-page / console+network capture over WebSocket | tested against a scripted endpoint and webfold's own CDP server (viewport, DPR and dark scheme reach webfold's renderer) | `tests/capture_tests.rs::cdp_*` | tested against those two; **unchecked against a real Chromium** (none in the sandbox) |
 | C11 | `visual run` compares against baselines, writes diff images, JUnit, JSON and HTML, and exits 0 / 1 / 2 as documented | tested | `tests/visual_run_tests.rs`, `tests/cli_tests.rs` | tested with the webfold backend |
 | C12 | The HTML report is self-contained (no external fetches) and passes this repository's own accessibility audit | tested | `visual_run_tests::html_report_is_self_contained_*`, `html_report_passes_the_repos_own_accessibility_audit` | tested by string checks and `audit_html` / `audit_rendered`; **not opened in a real browser, not checked with axe** |
 | C13 | The evidence manifest (BLAKE3 per file, root hash) detects modified, missing and unlisted files | tested | `cert::tests::verify_detects_*`, `visual_run_tests::evidence_manifest_*`, `cli_tests::visual_verify_*` | tested |
 | C14 | JUnit XML is correctly escaped | tested | `cert::tests::junit_escapes_names_and_messages` | tested (was broken before this change) |
 | C15 | `compare_images` is faster than pixelmatch on the 800x600 benchmark pair | measured | `spbench-qa --baselines-dir bench/baselines` | **measured: false** (about 1.7x slower); the claim is forbidden, see section 2 |
-| C16 | `ptyktos-qa visual` CLI wall time vs odiff on the same pair | measured | `bench/baselines/cli_wall.sh` | **measured: odiff is faster** (section 2) |
+| C16 | `webfold-qa visual` CLI wall time vs odiff on the same pair | measured | `bench/baselines/cli_wall.sh` | **measured: odiff is faster** (section 2) |
 | C17 | The anti-aliasing filter reduces false positives | measured on a corpus with ground truth | none | **asserted**: no corpus, no measurement. The filter exists; its effect is unquantified |
 | C18 | The HTML audit covers WCAG 2.x conformance | measured against a shared corpus (axe-core, Hercules) | none | **not claimed**. It is a rule subset; coverage versus any other tool is unmeasured |
 | C19 | Speed ratios versus Hercules, Unleash, Keploy, Postgres-backed stacks, LiteLLM, Portkey, Bifrost | measured (incumbent run on the same machine) | none | **asserted and withdrawn**: those tools could not be run; their figures are labelled ASSERTED and carry no ratio |
-| C20 | Memory footprint, allocation counts, dollar savings, uptime | measured | none | **asserted**: figures that sat in table cells with ratios were withdrawn; the rest of the dollar and footprint prose in `docs/` is covered by each file's ASSERTED banner, not individually removed. `ptyktos-qa gate` now records the real VmRSS instead of constants |
+| C20 | Memory footprint, allocation counts, dollar savings, uptime | measured | none | **asserted**: figures that sat in table cells with ratios were withdrawn; the rest of the dollar and footprint prose in `docs/` is covered by each file's ASSERTED banner, not individually removed. `webfold-qa gate` now records the real VmRSS instead of constants |
 
 ## 2. Measured results
 
@@ -53,23 +53,23 @@ pixels):
 | pixelmatch 8.0.0 | 2.50 ms (100 runs, PNG decode excluded, no diff image, threshold 0.1) | |
 | `compare_images` | 4.32 ms (p50 4.02 ms, p99 8.64 ms, 100 runs) | threshold = `pixelmatch_threshold(0.1)`; also BLAKE3-hashes both inputs and clusters regions |
 
-Result: **ptyktos-qa is about 1.7x slower than pixelmatch here (ratio 0.58)**. Three repeated
+Result: **webfold-qa is about 1.7x slower than pixelmatch here (ratio 0.58)**. Three repeated
 runs gave ratios 0.50 to 0.73. The old documents claimed "7.0x faster than pixelmatch" from an
 asserted 42 ms; the measurement points the other way. (Before the identical-pixel and
 identical-row shortcuts added in this change the same measurement was ratio 0.22.) There is
 headroom: the BLAKE3 fingerprints and region clustering are extra work pixelmatch does not do.
 
-**C16, end-to-end CLI** (`bench/baselines/cli_wall.sh target/release/ptyktos-qa 40`, two repeats;
+**C16, end-to-end CLI** (`bench/baselines/cli_wall.sh target/release/webfold-qa 40`, two repeats;
 process start + PNG decode + compare + exit):
 
 | Command | Mean wall time per run |
 |---|---|
 | odiff 4.5.0, native binary | 10.9 to 11.4 ms |
-| `ptyktos-qa visual -b -c` (no diff image) | 12.3 to 13.8 ms |
-| `ptyktos-qa visual -b -c --diff-out` | 17.7 to 21.7 ms |
+| `webfold-qa visual -b -c` (no diff image) | 12.3 to 13.8 ms |
+| `webfold-qa visual -b -c --diff-out` | 17.7 to 21.7 ms |
 | odiff 4.5.0 via its Node wrapper | 54.5 to 57.2 ms |
 
-Result: odiff is faster than `ptyktos-qa` end to end on this pair (about 1.1x without a diff image,
+Result: odiff is faster than `webfold-qa` end to end on this pair (about 1.1x without a diff image,
 about 1.6x to 2x with one). Not measured: larger images, many pairs per process, memory.
 
 **Not measured** (tool could not be run here): Hercules, Unleash, Keploy, Argos/Lost Pixel hosted

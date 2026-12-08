@@ -7,7 +7,7 @@
 # `axiom` of the same statement. `lake build` still succeeds (an axiom
 # type-checks without a proof term), so this mutation is invisible to the
 # build gate by design — it is caught by the independent 0-axiom grep gate,
-# exactly as AGENTS.md Pillar 3 / ptyktos-governance-check (b) requires.
+# exactly as AGENTS.md Pillar 3 / webfold-governance-check (b) requires.
 # Restoring the clean source MUST return the grep gate to GREEN.
 set -euo pipefail
 

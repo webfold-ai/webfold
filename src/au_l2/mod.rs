@@ -34,7 +34,7 @@
 //! ## Evidence labels
 //!
 //! `V` read by me on 2026-10-10. `T` taken from a sibling document or
-//! common knowledge; re-verify on adoption. [?] unverified. `N` not
+//! common knowledge; re-verify on adoption. [?] not re-checked. `N` not
 //! directly readable (server error / probe failed).
 
 pub mod dc_mapper;

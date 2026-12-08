@@ -26,7 +26,7 @@ pub const SCHEMA_VERSION: &str = "1";
 /// that will not answer a non-browser client produces an inconclusive row and a
 /// note, not a forged hit.
 pub const WEBFOLD_UA: &str =
-    "Mozilla/5.0 (compatible; webfold/0.1; +https://github.com/Ptyktos/webfold)";
+    "Mozilla/5.0 (compatible; webfold/0.1; +https://github.com/webfold-ai/webfold)";
 
 /// Why an OSINT operation failed, and the process exit code it carries.
 ///

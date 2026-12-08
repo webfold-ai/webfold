@@ -1,4 +1,4 @@
-// Copyright 2024 — Ptyktos Holdings
+// Copyright 2026 TWN Group Pty Ltd
 //! The painter: executes a list of [`PaintOp`]s onto a [`Canvas`].
 //!
 //! Ops are applied strictly in order into one pixel buffer. Nothing here is order-dependent on

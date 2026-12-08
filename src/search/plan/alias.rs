@@ -68,10 +68,7 @@ impl AliasDict {
 
             let canonical = parts[0].trim();
             if canonical.is_empty() {
-                panic!(
-                    "alias_v1.tsv:{}: empty canonical term",
-                    line_num + 1
-                );
+                panic!("alias_v1.tsv:{}: empty canonical term", line_num + 1);
             }
 
             let canonical_lower = canonical.to_lowercase();
@@ -179,7 +176,11 @@ mod tests {
     fn v1_loads_and_has_entries() {
         let dict = AliasDict::v1();
         assert!(!dict.is_empty(), "dictionary should not be empty");
-        assert!(dict.len() >= 100, "should have ~150 entries, got {}", dict.len());
+        assert!(
+            dict.len() >= 100,
+            "should have ~150 entries, got {}",
+            dict.len()
+        );
     }
 
     #[test]
@@ -187,7 +188,9 @@ mod tests {
         let dict = AliasDict::v1();
         let alts = dict.alternatives("GRPO");
         assert!(!alts.is_empty(), "GRPO should have alternatives");
-        assert!(alts.iter().any(|a| a.eq_ignore_ascii_case("Group Relative Policy Optimization")));
+        assert!(alts
+            .iter()
+            .any(|a| a.eq_ignore_ascii_case("Group Relative Policy Optimization")));
         // Canonical itself should not be in alternatives
         assert!(!alts.iter().any(|a| a.eq_ignore_ascii_case("GRPO")));
     }
@@ -198,9 +201,13 @@ mod tests {
         let alts = dict.alternatives("Group Relative Policy Optimization");
         assert!(!alts.is_empty(), "alternative should resolve to siblings");
         assert!(alts.iter().any(|a| a.eq_ignore_ascii_case("GRPO")));
-        assert!(alts.iter().any(|a| a.eq_ignore_ascii_case("Group-Relative Policy Optimization")));
+        assert!(alts
+            .iter()
+            .any(|a| a.eq_ignore_ascii_case("Group-Relative Policy Optimization")));
         // The queried alternative should not be in the returned list
-        assert!(!alts.iter().any(|a| a.eq_ignore_ascii_case("Group Relative Policy Optimization")));
+        assert!(!alts
+            .iter()
+            .any(|a| a.eq_ignore_ascii_case("Group Relative Policy Optimization")));
     }
 
     #[test]
@@ -227,8 +234,12 @@ mod tests {
         for term in ["GRPO", "LoRA", "PPO", "RLHF", "BERT", "Transformer", "Adam"] {
             let alts = dict.alternatives(term);
             for alt in alts {
-                assert_ne!(alt.to_lowercase(), term.to_lowercase(),
-                    "alternatives for '{}' should not contain itself", term);
+                assert_ne!(
+                    alt.to_lowercase(),
+                    term.to_lowercase(),
+                    "alternatives for '{}' should not contain itself",
+                    term
+                );
             }
         }
     }
@@ -237,14 +248,27 @@ mod tests {
     fn bidirectional_consistency() {
         let dict = AliasDict::v1();
         // For each canonical we can find, verify all its alternatives resolve back
-        let tested = ["GRPO", "LoRA", "PPO", "RLHF", "BERT", "Transformer", "Adam", "Mixture of Experts"];
+        let tested = [
+            "GRPO",
+            "LoRA",
+            "PPO",
+            "RLHF",
+            "BERT",
+            "Transformer",
+            "Adam",
+            "Mixture of Experts",
+        ];
         for canonical in tested {
             let alts = dict.alternatives(canonical);
             for alt in alts {
                 let alt_alts = dict.alternatives(&alt);
                 // The alternative's alternatives should include the canonical
-                assert!(alt_alts.iter().any(|a| a.eq_ignore_ascii_case(canonical)),
-                    "alternative '{}' should resolve back to canonical '{}'", alt, canonical);
+                assert!(
+                    alt_alts.iter().any(|a| a.eq_ignore_ascii_case(canonical)),
+                    "alternative '{}' should resolve back to canonical '{}'",
+                    alt,
+                    canonical
+                );
             }
         }
     }
@@ -276,22 +300,34 @@ mod parse_failure_tests {
         }));
         assert!(result.is_err(), "expected parse to panic");
         let err = result.unwrap_err();
-        let msg = err.downcast_ref::<String>()
+        let msg = err
+            .downcast_ref::<String>()
             .map(|s| s.as_str())
             .or_else(|| err.downcast_ref::<&str>().copied())
             .unwrap_or_default();
-        assert!(msg.contains(expected_fragment), "panic message '{}' should contain '{}'", msg, expected_fragment);
+        assert!(
+            msg.contains(expected_fragment),
+            "panic message '{}' should contain '{}'",
+            msg,
+            expected_fragment
+        );
     }
 
     #[test]
     fn malformed_wrong_column_count() {
-        assert_parse_panic("GRPO\tGroup Relative Policy Optimization\textra", "expected 2 tab-separated columns");
+        assert_parse_panic(
+            "GRPO\tGroup Relative Policy Optimization\textra",
+            "expected 2 tab-separated columns",
+        );
         assert_parse_panic("GRPO", "expected 2 tab-separated columns");
     }
 
     #[test]
     fn empty_canonical() {
-        assert_parse_panic("\tGroup Relative Policy Optimization", "empty canonical term");
+        assert_parse_panic(
+            "\tGroup Relative Policy Optimization",
+            "empty canonical term",
+        );
     }
 
     #[test]
@@ -314,7 +350,8 @@ mod parse_failure_tests {
 
     #[test]
     fn alternative_collides_with_another_alternative() {
-        let tsv = "GRPO\tGroup Relative Policy Optimization\nPPO\tGroup Relative Policy Optimization";
+        let tsv =
+            "GRPO\tGroup Relative Policy Optimization\nPPO\tGroup Relative Policy Optimization";
         assert_parse_panic(tsv, "collides with entry");
     }
 }

@@ -36,7 +36,7 @@ fn base_for(engine: &str) -> &'static str {
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().collect();
     let root = PathBuf::from(args.get(1).cloned().unwrap_or_else(||
-        "/home/ctown/projects/.agent-work/webfold-competitive/openserp/upstream".to_string()));
+        "/home/user/projects/.agent-work/webfold-competitive/openserp/upstream".to_string()));
     let out = PathBuf::from(args.get(2).cloned().unwrap_or_else(||
         "serp-vs-openserp.json".to_string()));
 
@@ -101,7 +101,7 @@ fn main() -> Result<(), String> {
 
     let total_secs = total_ns as f64 / 1e9;
     let report = json!({
-        "webfold_release_binary": "/home/ctown/.cache/cargo-target/release/webfold",
+        "webfold_release_binary": "/home/user/.cache/cargo-target/release/webfold",
         "openserp_upstream_root": root,
         "configurations": [
             "webfold_in_process: webfold::serp::normalize(engine, html, base)",

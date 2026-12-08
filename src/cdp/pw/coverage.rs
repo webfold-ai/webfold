@@ -153,7 +153,11 @@ pub(crate) fn eval_module_script(
     super::stack::on_big_stack(|| {
         let mut it = Interp::new(engine, env);
         if let Some(e) = element {
-            it.set_expando(super::world::Tgt::Element(e), "%started", super::value::V::Bool(true));
+            it.set_expando(
+                super::world::Tgt::Element(e),
+                "%started",
+                super::value::V::Bool(true),
+            );
         }
         it.reset_budget();
         it.w().script_stack.push(None);
@@ -176,7 +180,11 @@ fn push_current_script(engine: &mut Engine, page: u64, element: Option<usize>) {
     let env = super::page_env(engine, page);
     let mut it = Interp::new(engine, env);
     if let Some(e) = element {
-        it.set_expando(super::world::Tgt::Element(e), "%started", super::value::V::Bool(true));
+        it.set_expando(
+            super::world::Tgt::Element(e),
+            "%started",
+            super::value::V::Bool(true),
+        );
     }
     it.w().script_stack.push(element);
 }

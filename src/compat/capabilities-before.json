@@ -1,5 +1,5 @@
 {
- "_comment": "Hand-derived from the dispatch() match arms of Ptyktos/webfold main a82bef8 (src/cdp.rs), before any change. Used only to classify the BEFORE measurement; later builds report their own capabilities via webfold.getCapabilities.",
+ "_comment": "Hand-derived from the dispatch() match arms of webfold-ai/webfold main a82bef8 (src/cdp.rs), before any change. Used only to classify the BEFORE measurement; later builds report their own capabilities via webfold.getCapabilities.",
  "wildcard": true,
  "implemented": [
   "Browser.getVersion",

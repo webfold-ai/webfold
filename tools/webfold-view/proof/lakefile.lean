@@ -13,7 +13,7 @@ package webfoldViewProof where
 -- Lean package; this is a local-checkout path for the proof TOOLCHAIN itself
 -- (AGENTS.md §8's sibling-checkout-path rule governs Cargo product
 -- dependencies, not the verification tool this repo builds proofs with).
-require aeneas from "/home/ctown/Workspace/aeneas/backends/lean"
+require aeneas from "/home/user/Workspace/aeneas/backends/lean"
 
 @[default_target]
 lean_lib WebfoldViewProofs where

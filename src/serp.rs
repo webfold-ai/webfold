@@ -120,7 +120,10 @@ pub fn serp_kind(engine: &str) -> Option<SerpKind> {
 fn kind(engine: &str) -> Result<SerpKind, String> {
     match serp_kind(engine) {
         Some(k) => Ok(k),
-        None => Err(format!("unsupported SERP engine: {}", engine.to_ascii_lowercase())),
+        None => Err(format!(
+            "unsupported SERP engine: {}",
+            engine.to_ascii_lowercase()
+        )),
     }
 }
 
@@ -291,36 +294,35 @@ fn result_roots(k: SerpKind, doc: &crate::dom::Document) -> Vec<usize> {
                         })
                 }
                 SerpKind::Brave => {
-                    element.has_class("snippet")
-                        && element.attr("data-type").is_some()
+                    element.has_class("snippet") && element.attr("data-type").is_some()
                 }
-                SerpKind::Qwant => {
-                    element.tag_name == "article" || element.tag_name == "li"
-                }
+                SerpKind::Qwant => element.tag_name == "article" || element.tag_name == "li",
                 SerpKind::Naver => element.tag_name == "li" && element.has_class("bx"),
                 SerpKind::Yahoo => element.has_class("algo"),
                 SerpKind::Seznam => element.has_class("Serp-item") || element.has_class("result"),
                 SerpKind::Mojeek => {
                     element.tag_name == "li"
-                        && subtree(doc, *idx).iter().any(|child| {
-                            doc.elements[*child].has_class("title")
-                        })
+                        && subtree(doc, *idx)
+                            .iter()
+                            .any(|child| doc.elements[*child].has_class("title"))
                 }
                 SerpKind::Startpage => element.has_class("w-gl__result"),
                 SerpKind::Marginalia => element.has_class("search-result"),
                 SerpKind::Generic => {
-                    matches!(element.tag_name.as_str(), "div" | "li" | "article" | "section")
-                        && subtree(doc, *idx).iter().any(|child_idx| {
-                            let child = &doc.elements[*child_idx];
-                            matches!(child.tag_name.as_str(), "h2" | "h3")
-                                && subtree(doc, *child_idx).iter().any(|link_idx| {
-                                    let link = &doc.elements[*link_idx];
-                                    link.tag_name == "a"
-                                        && link.attr("href").is_some_and(|h| {
-                                            h.starts_with("http://") || h.starts_with("https://")
-                                        })
-                                })
-                        })
+                    matches!(
+                        element.tag_name.as_str(),
+                        "div" | "li" | "article" | "section"
+                    ) && subtree(doc, *idx).iter().any(|child_idx| {
+                        let child = &doc.elements[*child_idx];
+                        matches!(child.tag_name.as_str(), "h2" | "h3")
+                            && subtree(doc, *child_idx).iter().any(|link_idx| {
+                                let link = &doc.elements[*link_idx];
+                                link.tag_name == "a"
+                                    && link.attr("href").is_some_and(|h| {
+                                        h.starts_with("http://") || h.starts_with("https://")
+                                    })
+                            })
+                    })
                 }
             }
         })
@@ -598,7 +600,8 @@ mod tests {
             <li class="b_algo"><h2><a href="https://bing.test/a">Bing</a></h2>
             <div class="b_caption">A snippet.</div></li>
         </body></html>"#;
-        let google = normalize_kind(SerpKind::Google, "google", html, "https://google.test").unwrap();
+        let google =
+            normalize_kind(SerpKind::Google, "google", html, "https://google.test").unwrap();
         assert_eq!(google.results.len(), 1);
         assert_eq!(google.results[0].url, "https://google.test/a");
         let bing = normalize_kind(SerpKind::Bing, "bing", html, "https://bing.test").unwrap();

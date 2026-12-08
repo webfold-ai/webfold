@@ -6,7 +6,8 @@ use common::*;
 use serde_json::json;
 use webfold::engine::{parse_js_trace, Engine, JS_TRACE_CALLS, JS_TRACE_THROW};
 
-const PAGE: &str = r#"<!doctype html><html><body><script type="module" src="/m.js"></script></body></html>"#;
+const PAGE: &str =
+    r#"<!doctype html><html><body><script type="module" src="/m.js"></script></body></html>"#;
 const MODULE: &str = r#"function inner() { throw new Error("swallowed"); }
 function outer() { inner(); }
 try { outer(); } catch (e) {}
@@ -46,12 +47,18 @@ fn routes(module: &str) -> Vec<(&'static str, &'static str, String)> {
 async fn the_exception_trace_shows_swallowed_errors_rejections_and_thrown_values() {
     let lines = trace_lines(JS_TRACE_THROW, routes(MODULE)).await;
     let all = lines.join("\n");
-    assert!(all.contains("caught Error: swallowed\n    at inner ("), "{all}");
+    assert!(
+        all.contains("caught Error: swallowed\n    at inner ("),
+        "{all}"
+    );
     assert!(all.contains("    at outer ("), "{all}");
     assert!(all.contains("promise rejected: Error: rejected"), "{all}");
     assert!(all.contains("throw 42"), "{all}");
     assert!(all.contains("caught 42"), "{all}");
-    assert!(!all.contains("call inner"), "calls are traced only on request: {all}");
+    assert!(
+        !all.contains("call inner"),
+        "calls are traced only on request: {all}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -60,18 +67,28 @@ async fn the_call_trace_lists_calls_with_depth_and_caller() {
     let all = lines.join("\n");
     assert!(all.contains("call outer depth=1"), "{all}");
     assert!(all.contains("call inner depth=2 from outer ("), "{all}");
-    assert!(!all.contains("caught"), "exceptions are traced only on request: {all}");
+    assert!(
+        !all.contains("caught"),
+        "exceptions are traced only on request: {all}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_module_that_fails_to_evaluate_is_traced() {
     let mut r = routes("import { nope } from \"./leaf.js\";\n");
-    r.push(("/leaf.js", "text/javascript", "export const x = 1;".to_string()));
+    r.push((
+        "/leaf.js",
+        "text/javascript",
+        "export const x = 1;".to_string(),
+    ));
     let _ = BROKEN;
     let lines = trace_lines(JS_TRACE_THROW, r).await;
     let all = lines.join("\n");
     assert!(all.contains("module "), "{all}");
-    assert!(all.contains("does not provide an export named 'nope'"), "{all}");
+    assert!(
+        all.contains("does not provide an export named 'nope'"),
+        "{all}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -84,7 +101,10 @@ fn trace_flags_parse() {
     assert_eq!(parse_js_trace(None), 0);
     assert_eq!(parse_js_trace(Some("throw")), JS_TRACE_THROW);
     assert_eq!(parse_js_trace(Some("calls")), JS_TRACE_CALLS);
-    assert_eq!(parse_js_trace(Some("throw,calls")), JS_TRACE_THROW | JS_TRACE_CALLS);
+    assert_eq!(
+        parse_js_trace(Some("throw,calls")),
+        JS_TRACE_THROW | JS_TRACE_CALLS
+    );
     assert_eq!(parse_js_trace(Some("all")), JS_TRACE_THROW | JS_TRACE_CALLS);
     assert_eq!(parse_js_trace(Some("nonsense")), 0);
 }

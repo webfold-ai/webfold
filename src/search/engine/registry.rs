@@ -48,7 +48,11 @@ mod tests {
     fn no_engine_name_appears_twice() {
         let mut seen = BTreeSet::new();
         for engine in all_engines() {
-            assert!(seen.insert(engine.name), "duplicate engine name {}", engine.name);
+            assert!(
+                seen.insert(engine.name),
+                "duplicate engine name {}",
+                engine.name
+            );
         }
     }
 
@@ -80,7 +84,11 @@ mod tests {
     fn the_registry_resolves_to_the_enabled_engines_of_a_tab() {
         let registry = default_registry();
         let general = registry.enabled_for_tab(EngineTab::General);
-        assert!(general.len() >= 30, "the general tab is thin: {}", general.len());
+        assert!(
+            general.len() >= 30,
+            "the general tab is thin: {}",
+            general.len()
+        );
         assert!(general.iter().any(|e| e.name == "bing"));
         assert!(general.iter().any(|e| e.name == "google"));
         let code = registry.enabled_for_tab(EngineTab::Code);

@@ -223,7 +223,7 @@ fn country_suffix(target: &GeoTarget) -> String {
     }
 }
 
-/// `-zip-<code>` for a ZIP target, empty otherwise. UNVERIFIED against each provider's current docs: the form is the
+/// `-zip-<code>` for a ZIP target, empty otherwise. Not checked against each provider's current docs: the form is the
 /// username-suffix pattern Bright Data and Smartproxy document for geo targeting.
 fn zip_suffix(target: &GeoTarget) -> String {
     match target {

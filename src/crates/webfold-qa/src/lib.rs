@@ -7,9 +7,9 @@
 //!
 //! Parity with Argos, Lost Pixel, Hercules, Keploy and Unleash is partial by
 //! design; `CLAIMS.md` at the repository root states exactly which claim is
-//! `tested`, `measured`, `asserted` or `unverified`, and with which harness.
+//! `tested`, `measured`, `asserted` or `unchecked`, and with which harness.
 //!
-//! Ported from `Ptyktos/webfold-qa` (2026-11-19), which is archived.
+//! Ported from `webfold-ai/webfold-qa` (2026-11-19), which is archived.
 
 pub mod agent;
 pub mod capture;

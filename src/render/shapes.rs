@@ -1,4 +1,4 @@
-// Copyright 2024 — Ptyktos Holdings
+// Copyright 2026 TWN Group Pty Ltd
 //! Geometry and shading primitives: anti-aliased rounded rectangles, gradients, blurred
 //! shadows, thick polylines.
 //!

@@ -180,7 +180,7 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("AGENT_TOKEN_BUDGET", "ai_readiness", "warn", false, "The page is larger than an agent token budget"),
     ("AGENT_UA_BLOCKED", "ai_readiness", "warn", false, "The site blocks an agent user agent that the audit requested"),
     ("AGENT_WEBMCP_INVALID", "ai_readiness", "warn", false, "A WebMCP tool declaration is invalid"),
-    ("AGENT_WEBMCP_UNVERIFIED", "ai_readiness", "warn", false, "HTML claims WebMCP but no successful renderer observation records imperative tool registration"),
+    ("AGENT_WEBMCP_UNOBSERVED", "ai_readiness", "warn", false, "HTML claims WebMCP but no successful renderer observation records imperative tool registration"),
     ("AGENT_WELL_KNOWN_INVALID", "ai_readiness", "warn", false, "A well-known agent discovery document is invalid"),
     ("AI_CRAWLER_BLOCKED", "ai_readiness", "warn", false, "robots.txt disallows … from the site root"),
     ("AI_LLMS_TXT_MISSING", "ai_readiness", "warn", true, "No /llms.txt is served at the site root"),
@@ -845,7 +845,7 @@ pub fn remediation(code: &str) -> Option<Remediation> {
             "Fetch metadata and auth.md from their deployment origins, validate HTTPS resource/issuer identities and issuer binding, then test least-privilege success, denial and revocation using an isolated fixture. For OAuth, inspect the 401 WWW-Authenticate resource_metadata hint.",
             "The native probe checks published JSON identity fields, not token acceptance, issuer ownership or authorisation. Missing optional OAuth services are not failures.",
         ),
-        "AGENT_WEBMCP_INVALID" | "AGENT_WEBMCP_UNVERIFIED" => (
+        "AGENT_WEBMCP_INVALID" | "AGENT_WEBMCP_UNOBSERVED" => (
             "Review existing interactive actions and the current WebMCP proposal. Expose real bounded actions using the browser-supported registration API with typed schemas and accurate side-effect hints. Keep ordinary controls and server authorisation authoritative; documentation mentions and legacy form attributes are insufficient execution evidence.",
             "In a browser that actually supports WebMCP, observe registered tools and invoke an allowed read action plus malformed input; verify returned data, cancellation and denial. Record unsupported runtime as unavailable, not failed registration.",
             "Static HTML checks cannot establish native tool registration, schema conformance or successful execution. A shim or source-string match is not native-browser acceptance.",

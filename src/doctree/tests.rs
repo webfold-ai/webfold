@@ -477,7 +477,7 @@ fn walk_uses_tree_optimize_costs() {
 // ── real document ───────────────────────────────────────────────────────────────────────
 
 /// Builds a tree from the real 151-page Sony help-guide tree in
-/// `/home/ctown/projects/.pageindex/docs/pi-7c48ef6a16c8437eb121cee98cf5abbf/pages.json`,
+/// `/home/user/projects/.pageindex/docs/pi-7c48ef6a16c8437eb121cee98cf5abbf/pages.json`,
 /// joining the per-page markdown with the `<!-- page N -->` markers the input contract
 /// expects.
 ///

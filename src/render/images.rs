@@ -1,4 +1,4 @@
-// Copyright 2024 — Ptyktos Holdings
+// Copyright 2026 TWN Group Pty Ltd
 //! Image sources, decoding and sampling.
 //!
 //! Webfold's `Document` carries no image bytes, so the caller hands the renderer an

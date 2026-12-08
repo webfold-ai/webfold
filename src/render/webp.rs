@@ -1,4 +1,4 @@
-// Copyright 2024 — Ptyktos Holdings
+// Copyright 2026 TWN Group Pty Ltd
 //! WebP **lossless** (VP8L) decoder.
 //!
 //! Follows the "WebP Lossless Bitstream" specification: prefix codes, LZ77 backward references,

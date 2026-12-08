@@ -40,10 +40,10 @@ pub struct ArchiveRef {
     pub payload_digest: String,
 }
 
-/// Why a citation did not verify. A closed set: an unverified citation is
-/// reported as one of these, never softened into "probably fine".
+/// Why a citation did not verify. A closed set: a citation that fails
+/// `verify_against` is reported as one of these, never softened into "probably fine".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unverified {
+pub enum Mismatch {
     /// The requested range is empty.
     EmptyRange,
     /// The range runs past the end of the text, or starts after it ends.
@@ -55,7 +55,7 @@ pub enum Unverified {
     ArchiveUnverifiable,
 }
 
-impl Unverified {
+impl Mismatch {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::EmptyRange => "empty_range",
@@ -68,19 +68,19 @@ impl Unverified {
 
 /// Verify a citation against the text it claims to quote. Pure, offline, and
 /// the only way this crate will ever certify a citation.
-pub fn verify_against(c: &Citation, text: &str) -> Result<(), Unverified> {
+pub fn verify_against(c: &Citation, text: &str) -> Result<(), Mismatch> {
     let (start, end) = c.byte_range;
     if start >= end {
-        return Err(Unverified::EmptyRange);
+        return Err(Mismatch::EmptyRange);
     }
     if end > text.len() {
-        return Err(Unverified::RangeOutOfBounds);
+        return Err(Mismatch::RangeOutOfBounds);
     }
     // Byte-exact: no trimming, no case folding, no containment test. A
     // paraphrase is not a citation.
     match text.get(start..end) {
         Some(slice) if slice == c.quote => Ok(()),
-        _ => Err(Unverified::QuoteMismatch),
+        _ => Err(Mismatch::QuoteMismatch),
     }
 }
 
@@ -141,7 +141,7 @@ mod tests {
         // upstream model would accept this, because the quote is CONTAINED in
         // the slice. Ours must not: the slice must EQUAL the quote.
         let c = citation((4, 16), "quick brown");
-        assert_eq!(verify_against(&c, text), Err(Unverified::QuoteMismatch));
+        assert_eq!(verify_against(&c, text), Err(Mismatch::QuoteMismatch));
     }
 
     #[test]
@@ -149,7 +149,7 @@ mod tests {
         let c = citation((4, 900), "quick brown");
         assert_eq!(
             verify_against(&c, "the quick brown fox"),
-            Err(Unverified::RangeOutOfBounds)
+            Err(Mismatch::RangeOutOfBounds)
         );
     }
 
@@ -158,7 +158,7 @@ mod tests {
         let c = citation((4, 4), "");
         assert_eq!(
             verify_against(&c, "the quick brown fox"),
-            Err(Unverified::EmptyRange)
+            Err(Mismatch::EmptyRange)
         );
     }
 

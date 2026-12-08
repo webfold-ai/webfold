@@ -32,7 +32,6 @@ pub struct FetchedResponse {
     pub ttfb_ms: Option<u64>,
 }
 
-
 /// Byte and time bounds for one acquisition envelope.
 ///
 /// The pinned transport caps a single streamed chunk at 64 KiB but not the total

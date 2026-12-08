@@ -13,11 +13,11 @@ use webfold::{chunk_markdown, links, render, to_blocks, Template};
 mod acquisition_cli;
 #[path = "cli/arxiv/mod.rs"]
 mod cli_arxiv;
+#[path = "cli/ask.rs"]
+mod cli_ask;
 #[cfg(feature = "platform-auth")]
 #[path = "cli/auth.rs"]
 mod cli_auth;
-#[path = "cli/ask.rs"]
-mod cli_ask;
 #[path = "cli/dataset.rs"]
 mod cli_dataset;
 #[path = "dns/cli.rs"]
@@ -142,7 +142,7 @@ WARC & batch:
               [--no-gzip]
               Fetch one URL through the native backend into WARC + .cdx.
               Tor is not available in this binary; its retained adapter
-              is an unverified opt-in in the separate integrations package.
+              is an untested opt-in in the separate integrations package.
   dataset-url <query>
               Print the Google Dataset Search URL for a person to open (no API; not fetched).
   dataset-extract <file.html> [--url <page-url>]
@@ -1370,7 +1370,7 @@ fn capture_cmd(args: &[String]) {
     };
     if backend != "native" {
         let reason = if backend == "tor" {
-            "Tor is available only through the separate, unverified webfold-integrations opt-in"
+            "Tor is available only through the separate, untested webfold-integrations opt-in"
         } else {
             "expected `native`"
         };

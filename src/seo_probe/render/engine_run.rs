@@ -194,7 +194,11 @@ fn run_engine(
             engine.find_script_element(pid, &mut script_cursor, text, None, run.is_module);
         let result = if run.is_module {
             // a module script: strict, its own scope, its imports fetched through the audit's backend
-            let module_base = if run.url.is_empty() { base } else { run.url.as_str() };
+            let module_base = if run.url.is_empty() {
+                base
+            } else {
+                run.url.as_str()
+            };
             eval_module_script(
                 &mut engine,
                 pid,

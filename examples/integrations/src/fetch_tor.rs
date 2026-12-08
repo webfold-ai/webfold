@@ -76,7 +76,7 @@ impl TorFetchOptions {
 /// The optional Tor fetch backend. Construct one per worker; share via `Arc`.
 /// `new()` stores an empty client and `fetch()` refuses until a client is set.
 /// `bootstrap()` uses Arti's default configuration; the requested state-dir
-/// metadata is not yet applied to that configuration. Live behavior is unverified.
+/// metadata is not yet applied to that configuration. Live behavior has not been exercised.
 pub struct TorFetcher {
     inner: Arc<TorInner>,
 }

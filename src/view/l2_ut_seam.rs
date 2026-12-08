@@ -114,7 +114,7 @@ impl<S: UtSeam> UtSeamClient<S> {
 
 /// UT-seam backed by `webfold`'s `Engine::evaluate` (the
 /// universal-translation layer for SPA rendering; `SPEC.md` §5.1, owned by
-/// Lucas 'Paperboy' Rose-Winters and shipped in `Ptyktos/webfold` main).
+/// Lucas 'Paperboy' Rose-Winters and shipped in `webfold-ai/webfold` main).
 ///
 /// One `Engine` instance per seam, holding a single page created via
 /// [`WebfoldEngineSeam::new`]. Access is gated by a `Mutex` because

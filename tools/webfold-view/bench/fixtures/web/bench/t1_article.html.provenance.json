@@ -3,7 +3,7 @@
   "kind": "vendored/webfold-bench/competitive/firecrawl_maxun",
   "authored_by": "webfold-bench maintainers (firecrawl_maxun competitive track)",
   "license": "Apache-2.0 (vendored from webfold-bench)",
-  "source": "vendored from /home/ctown/projects/webfold-bench/bench/competitive/firecrawl_maxun/fixtures/t1_article.html; originally a markdown-rendering parity fixture",
+  "source": "vendored from /home/user/projects/webfold-bench/bench/competitive/firecrawl_maxun/fixtures/t1_article.html; originally a markdown-rendering parity fixture",
   "date_collected": "2026-09-30",
   "size_bytes": 0,
   "sha256": "",

@@ -626,7 +626,12 @@ impl Engine {
                     }
                     if enforce {
                         let refused = self.pages.get(&page_id).and_then(|p| {
-                            crate::csp::check_external(&p.csp, target.as_str(), url, nonce.as_deref())
+                            crate::csp::check_external(
+                                &p.csp,
+                                target.as_str(),
+                                url,
+                                nonce.as_deref(),
+                            )
                         });
                         if let Some(v) = refused {
                             if let Some(p) = self.pages.get_mut(&page_id) {
@@ -1087,7 +1092,9 @@ impl Engine {
 
     /// The navigation or form submission a page script requested since the last take, if any.
     pub(crate) fn take_nav_request(&mut self, page_id: u64) -> Option<NavRequest> {
-        self.pages.get_mut(&page_id).and_then(|p| p.nav_request.take())
+        self.pages
+            .get_mut(&page_id)
+            .and_then(|p| p.nav_request.take())
     }
 
     /// `history.pushState` and fragment changes: a new entry in the same document.

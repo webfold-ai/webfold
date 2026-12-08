@@ -127,7 +127,11 @@ fn clone_deep(d: &mut Document, c: ChildRef, deep: bool) -> ChildRef {
                         n.node_name.clone(),
                     )
                 })
-                .unwrap_or((String::new(), crate::dom::NodeType::Text, "#text".to_string()));
+                .unwrap_or((
+                    String::new(),
+                    crate::dom::NodeType::Text,
+                    "#text".to_string(),
+                ));
             let n = d.create_text_node(&v);
             if let Some(x) = d.nodes.get_mut(n) {
                 x.connected = false;
@@ -458,7 +462,13 @@ impl Interp<'_> {
 
     /// A `<script type="module">` that has just become part of the document: its module (and what it imports) runs, and
     /// `load` or `error` follows on the element. Module code sees `document.currentScript === null`.
-    fn run_inserted_module(&mut self, e: usize, src: Option<String>, nonce: Option<String>, text: String) {
+    fn run_inserted_module(
+        &mut self,
+        e: usize,
+        src: Option<String>,
+        nonce: Option<String>,
+        text: String,
+    ) {
         if src.is_none() && text.trim().is_empty() {
             return;
         }
@@ -489,7 +499,8 @@ impl Interp<'_> {
                 let k = self.w().inline_modules;
                 self.w().inline_modules += 1;
                 self.w().script_stack.push(None);
-                let r = self.run_module_script(&format!("{doc_url}#module-{k}"), &doc_url, Some(&text));
+                let r =
+                    self.run_module_script(&format!("{doc_url}#module-{k}"), &doc_url, Some(&text));
                 self.w().script_stack.pop();
                 r
             }

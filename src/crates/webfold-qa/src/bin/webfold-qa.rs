@@ -13,7 +13,7 @@ use webfold_qa::visual::diff::{
 
 #[derive(Parser)]
 #[command(name = "webfold-qa")]
-#[command(author = "Ptyktos / TWN")]
+#[command(author = "Webfold")]
 #[command(version = "0.1.0")]
 #[command(
     about = "QA toolkit: visual regression (capture + diff + reports), HTML accessibility audit, feature flags, API mock replay"
@@ -476,7 +476,7 @@ async fn real_main() -> anyhow::Result<()> {
             <body>
                 <h1>Sovereign Testing Suite</h1>
                 <h2>Gate sample page</h2>
-                <img src="/logo.png" alt="Ptyktos Logo" />
+                <img src="/logo.png" alt="Webfold Logo" />
                 <button type="button">Submit Action</button>
             </body>
             </html>

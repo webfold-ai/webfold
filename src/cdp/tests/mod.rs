@@ -762,7 +762,7 @@ async fn cdp_recorded_transcript_replays_10_actions_over_websocket() {
     }
     let mut responses: std::collections::HashMap<u64, Value> = Default::default();
     // 8s deadline matches the original test's budget — the 14-command sequence
-    // fits inside 2s on the build box (ctown-admin@10.0.63.45). The
+    // fits inside 2s on the build box. The
     // `navigateToHistoryEntry` path falls back to `goto_history_entry_local` for
     // unresolvable test URLs, which is the longest single handler in the
     // sequence. A past bump to 20s was needed only when the test ran under

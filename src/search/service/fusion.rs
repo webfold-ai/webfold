@@ -110,7 +110,10 @@ pub fn fuse(lists: &[Vec<SearchResult>], query: &str, n: usize) -> Fused {
                 None => {
                     let id = candidates.len();
                     index.insert(row.url.clone(), id);
-                    candidates.push(Candidate { url: row.url.clone(), ..Candidate::default() });
+                    candidates.push(Candidate {
+                        url: row.url.clone(),
+                        ..Candidate::default()
+                    });
                     id
                 }
             };
@@ -122,8 +125,11 @@ pub fn fuse(lists: &[Vec<SearchResult>], query: &str, n: usize) -> Fused {
                 candidate.snippet = row.snippet.clone();
             }
             candidate.engines.insert(row.engine.clone());
-            candidate.freshness_secs =
-                candidate.freshness_secs.into_iter().chain(row.freshness_secs).min();
+            candidate.freshness_secs = candidate
+                .freshness_secs
+                .into_iter()
+                .chain(row.freshness_secs)
+                .min();
             if seen.insert(id as u64) {
                 arm.push(id as u64);
             }
@@ -163,7 +169,12 @@ pub fn fuse(lists: &[Vec<SearchResult>], query: &str, n: usize) -> Fused {
             url: candidate.url.clone(),
             title: candidate.title.clone(),
             snippet: candidate.snippet.clone(),
-            engine: candidate.engines.iter().cloned().collect::<Vec<_>>().join("+"),
+            engine: candidate
+                .engines
+                .iter()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("+"),
             // The exact fixed-point score: 2^20 is one point, and the integer is
             // exactly representable, so nothing is rounded on the way out.
             score: score as f64,
@@ -171,7 +182,11 @@ pub fn fuse(lists: &[Vec<SearchResult>], query: &str, n: usize) -> Fused {
         });
         scores.push(score);
     }
-    Fused { results, scores, report }
+    Fused {
+        results,
+        scores,
+        report,
+    }
 }
 
 /// Fuse the lists and rank them. The query is used: the reranker's list is one
@@ -203,7 +218,10 @@ mod tests {
     fn independent_votes_add_but_cache_copies_do_not() {
         let fused = fuse(
             &[
-                vec![hit("crossref", "https://a.test", "A", "B"), hit("crossref", "https://a.test", "A", "B")],
+                vec![
+                    hit("crossref", "https://a.test", "A", "B"),
+                    hit("crossref", "https://a.test", "A", "B"),
+                ],
                 vec![hit("openalex", "https://a.test", "A", "B")],
                 vec![hit("webfold-index", "https://a.test", "A", "B")],
             ],
@@ -227,18 +245,42 @@ mod tests {
     fn the_query_changes_the_order() {
         let lists = vec![
             vec![
-                hit("a", "https://x.test", "cooking fusion cuisine", "a pan and a stove"),
-                hit("a", "https://y.test", "rust ownership", "the borrow checker"),
+                hit(
+                    "a",
+                    "https://x.test",
+                    "cooking fusion cuisine",
+                    "a pan and a stove",
+                ),
+                hit(
+                    "a",
+                    "https://y.test",
+                    "rust ownership",
+                    "the borrow checker",
+                ),
             ],
             vec![
-                hit("b", "https://y.test", "rust ownership", "the borrow checker"),
-                hit("b", "https://x.test", "cooking fusion cuisine", "a pan and a stove"),
+                hit(
+                    "b",
+                    "https://y.test",
+                    "rust ownership",
+                    "the borrow checker",
+                ),
+                hit(
+                    "b",
+                    "https://x.test",
+                    "cooking fusion cuisine",
+                    "a pan and a stove",
+                ),
             ],
         ];
         let without = fuse(&lists, "", 10);
         let with = fuse(&lists, "rust borrow checker", 10);
         let order = |f: &Fused| f.results.iter().map(|r| r.url.clone()).collect::<Vec<_>>();
-        assert_ne!(order(&without), order(&with), "the query did not reach the ranking");
+        assert_ne!(
+            order(&without),
+            order(&with),
+            "the query did not reach the ranking"
+        );
         assert_eq!(order(&without), vec!["https://x.test", "https://y.test"]);
         assert_eq!(order(&with), vec!["https://y.test", "https://x.test"]);
     }
@@ -247,8 +289,14 @@ mod tests {
     #[test]
     fn the_scores_are_the_exact_integers() {
         let lists = vec![
-            vec![hit("a", "https://x.test", "x", "x"), hit("a", "https://y.test", "y", "y")],
-            vec![hit("b", "https://y.test", "y", "y"), hit("b", "https://x.test", "x", "x")],
+            vec![
+                hit("a", "https://x.test", "x", "x"),
+                hit("a", "https://y.test", "y", "y"),
+            ],
+            vec![
+                hit("b", "https://y.test", "y", "y"),
+                hit("b", "https://x.test", "x", "x"),
+            ],
         ];
         let fused = fuse(&lists, "y", 10);
         // The first result is first in one arm, second in the other and first in
@@ -305,8 +353,14 @@ mod tests {
     #[test]
     fn the_fusion_is_deterministic() {
         let lists = vec![
-            vec![hit("a", "https://x.test", "x", "x"), hit("a", "https://y.test", "y", "y")],
-            vec![hit("b", "https://y.test", "y", "y"), hit("b", "https://x.test", "x", "x")],
+            vec![
+                hit("a", "https://x.test", "x", "x"),
+                hit("a", "https://y.test", "y", "y"),
+            ],
+            vec![
+                hit("b", "https://y.test", "y", "y"),
+                hit("b", "https://x.test", "x", "x"),
+            ],
         ];
         let first = fuse(&lists, "rust", 10);
         let second = fuse(&lists, "rust", 10);

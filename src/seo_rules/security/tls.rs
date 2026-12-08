@@ -146,7 +146,7 @@ mod tests {
     }
 
     #[test]
-    fn unverified_chain_fails() {
+    fn untrusted_chain_fails() {
         let f = run(tls(Some(100), false, "TLSv1.3"));
         assert!(f
             .iter()

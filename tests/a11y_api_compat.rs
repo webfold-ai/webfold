@@ -1,4 +1,4 @@
-//! Source-compatibility guard for the downstream crate `ptyktos-qa` (`src/agent/rendered.rs`).
+//! Source-compatibility guard for the downstream crate `webfold-qa` (`src/agent/rendered.rs`).
 //! Every symbol it imports from `webfold::a11y` / `webfold::css` is pinned here by exact
 //! function signature; a signature change fails to compile, a behaviour regression fails the
 //! assertions.
@@ -32,7 +32,7 @@ fn downstream_signatures_are_unchanged() {
 
 #[test]
 fn downstream_usage_patterns_still_behave() {
-    // The `resolved_position` pattern from ptyktos-qa: last cascaded `position` wins.
+    // The `resolved_position` pattern from webfold-qa: last cascaded `position` wins.
     let doc = build_dom_tree(
         r#"<html><head><style>.a{position:sticky} #x{position:fixed}</style></head><body><header id="x" class="a">h</header><button id="b">Go</button></body></html>"#,
         "http://t/",
