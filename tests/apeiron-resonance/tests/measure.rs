@@ -4,7 +4,7 @@ use std::time::Instant;
 
 fn log(line: &str) {
     let mut f = std::fs::OpenOptions::new()
-        .create(true).append(true).open("/home/ctown/projects/worktrees/webfold-scanner/apeiron-measure.log")
+        .create(true).append(true).open("/home/user/projects/worktrees/webfold-scanner/apeiron-measure.log")
         .unwrap();
     writeln!(f, "{}", line).unwrap();
     println!("{}", line);
@@ -23,7 +23,7 @@ fn rss_kb() -> u64 {
 #[test]
 fn measure_corpus_build() {
     log("=== Apeiron resonance measurement (KGRAM=8) ===");
-    let path = std::path::Path::new("/home/ctown/projects/pii-svc/benchmarks/corpus/corpus.jsonl");
+    let path = std::path::Path::new("/home/user/projects/pii-svc/benchmarks/corpus/corpus.jsonl");
     let text = std::fs::read_to_string(path).expect("read corpus");
     let bytes = text.as_bytes();
     let rss0 = rss_kb();

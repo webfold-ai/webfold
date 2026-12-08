@@ -157,7 +157,7 @@ Round 3 (review fixes on top of round 2, commits after `77e1714`):
   finished shortly before the binary's mtime.
 - Embedded build identity: `strings` on the binary shows `release git HEAD: 2492ebeccbd7e86ac6bd48ae065bfba9fbc51bdf`,
   and `webfold doctor --json` reports the same `git_head`, the release build profile and the pinned dependency revisions.
-  Neither the binary nor `doctor` says whether the source tree was dirty at build time, so that part is unverified.
+  Neither the binary nor `doctor` says whether the source tree was dirty at build time, so that part was not checked.
 - Not checked: a byte-level check of the binary against the source. The build worktree is gone, and a rebuild does not
   fit on the disk. The sha256 above lets a later build be compared.
 - Invocation: `webfold scrape <file> <base> --json`, reading `markdown` (base = the page URL on WebMainBench,

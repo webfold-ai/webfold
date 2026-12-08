@@ -424,7 +424,7 @@ adapter = Adapter.new(payload)
 
 # ---- Binding gate 1/2: HTTP identity of the endpoint, verbatim.
 if cdp_port.zero? || expect_product.empty?
-  emit_infra("binding gate: cdp_port and expect_product are required (refusing to run unverified)", binding_info, 0, 0)
+  emit_infra("binding gate: cdp_port and expect_product are required (refusing to run unbound)", binding_info, 0, 0)
   exit 0
 end
 version_info = begin
@@ -437,7 +437,7 @@ http_product = (version_info["Browser"] || version_info["Product"] || "").to_s
 http_ua = (version_info["User-Agent"] || "").to_s
 binding_info["http_product"] = http_product
 if http_product != expect_product || (!expect_ua.empty? && http_ua != expect_ua)
-  emit_infra("binding gate: endpoint on port #{cdp_port} reports product=#{http_product.inspect} ua=#{http_ua.inspect}; expected product=#{expect_product.inspect} — refusing to run against an unverified engine", binding_info, 0, 0)
+  emit_infra("binding gate: endpoint on port #{cdp_port} reports product=#{http_product.inspect} ua=#{http_ua.inspect}; expected product=#{expect_product.inspect} — refusing to run against an engine that has not identified itself", binding_info, 0, 0)
   exit 0
 end
 ws_from_version = version_info["webSocketDebuggerUrl"].to_s

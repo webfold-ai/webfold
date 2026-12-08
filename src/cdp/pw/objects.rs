@@ -369,7 +369,15 @@ impl Interp<'_> {
             let out = self.call_proto_method(proto, name, snap.clone(), args)?;
             if matches!(
                 name,
-                "push" | "pop" | "shift" | "unshift" | "splice" | "sort" | "reverse" | "fill" | "copyWithin"
+                "push"
+                    | "pop"
+                    | "shift"
+                    | "unshift"
+                    | "splice"
+                    | "sort"
+                    | "reverse"
+                    | "fill"
+                    | "copyWithin"
             ) {
                 let after = snap.array_items().unwrap_or_default();
                 for (i, v) in after.iter().enumerate() {
@@ -381,7 +389,11 @@ impl Interp<'_> {
                     self.set_member(&receiver, "length", V::Num(after.len() as f64))?;
                 }
             }
-            return Ok(if strict_eq(&out, &snap) { receiver } else { out });
+            return Ok(if strict_eq(&out, &snap) {
+                receiver
+            } else {
+                out
+            });
         }
         let receiver = if matches!(kind, "Number" | "String" | "Boolean") {
             Self::unwrap_primitive(&receiver)

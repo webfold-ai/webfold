@@ -325,7 +325,10 @@ pub const REFUSAL_THRESHOLD: u16 = 2;
 impl EngineState {
     /// The state of an engine that has not refused.
     pub fn fresh() -> Self {
-        Self { last_refusal_ms: 0, consecutive_refusals: 0 }
+        Self {
+            last_refusal_ms: 0,
+            consecutive_refusals: 0,
+        }
     }
 
     /// Whether the engine is currently being skipped.
@@ -374,7 +377,11 @@ impl EngineRegistry {
             .iter()
             .map(|e| (e.name.to_string(), EngineState::fresh()))
             .collect();
-        Self { engines, config: BTreeMap::new(), state }
+        Self {
+            engines,
+            config: BTreeMap::new(),
+            state,
+        }
     }
 
     /// Every engine in the registry, in table order.
@@ -384,7 +391,9 @@ impl EngineRegistry {
 
     /// One engine by name.
     pub fn get(&self, name: &str) -> Option<&EngineSpec> {
-        self.engines.iter().find(|e| e.name.eq_ignore_ascii_case(name))
+        self.engines
+            .iter()
+            .find(|e| e.name.eq_ignore_ascii_case(name))
     }
 
     /// One engine by name, resolving the aliases webfold accepts.
@@ -419,9 +428,15 @@ impl EngineRegistry {
         let enabled = config
             .and_then(|c| c.enabled)
             .unwrap_or(spec.enabled_by_default);
-        let weight = config.and_then(|c| c.weight).unwrap_or(spec.capabilities.weight);
-        let timeout = config.and_then(|c| c.timeout_ms).unwrap_or(spec.capabilities.timeout_ms);
-        let retries = config.and_then(|c| c.retries).unwrap_or(spec.capabilities.retries);
+        let weight = config
+            .and_then(|c| c.weight)
+            .unwrap_or(spec.capabilities.weight);
+        let timeout = config
+            .and_then(|c| c.timeout_ms)
+            .unwrap_or(spec.capabilities.timeout_ms);
+        let retries = config
+            .and_then(|c| c.retries)
+            .unwrap_or(spec.capabilities.retries);
         (enabled, weight, timeout, retries)
     }
 
@@ -436,23 +451,27 @@ impl EngineRegistry {
 
     /// The engines that should run, in table order.
     pub fn enabled(&self) -> Vec<&EngineSpec> {
-        self.engines.iter().filter(|e| self.effective(e).0).collect()
+        self.engines
+            .iter()
+            .filter(|e| self.effective(e).0)
+            .collect()
     }
 
     /// The engines whose names the caller asked for, in table order.
     pub fn select(&self, names: &[String]) -> Vec<&EngineSpec> {
         self.engines
             .iter()
-            .filter(|e| {
-                names.iter().any(|n| n.eq_ignore_ascii_case(e.name))
-            })
+            .filter(|e| names.iter().any(|n| n.eq_ignore_ascii_case(e.name)))
             .filter(|e| self.effective(e).0)
             .collect()
     }
 
     /// The engine's runtime state.
     pub fn state(&self, name: &str) -> EngineState {
-        self.state.get(&name.to_ascii_lowercase()).copied().unwrap_or_else(EngineState::fresh)
+        self.state
+            .get(&name.to_ascii_lowercase())
+            .copied()
+            .unwrap_or_else(EngineState::fresh)
     }
 
     /// Whether the engine is currently being skipped after refusing.
@@ -548,7 +567,11 @@ pub fn json_path<'a>(value: &'a serde_json::Value, path: &str) -> Vec<&'a serde_
         };
         let mut next: Vec<&serde_json::Value> = Vec::new();
         for item in current {
-            let child = if name.is_empty() { Some(item) } else { item.get(name) };
+            let child = if name.is_empty() {
+                Some(item)
+            } else {
+                item.get(name)
+            };
             let Some(child) = child else { continue };
             match index {
                 Some(i) => {
@@ -620,24 +643,36 @@ pub fn parse_json(shape: JsonShape, document: &serde_json::Value) -> Vec<SerpRow
             return;
         }
         let rank = rows.len() + 1;
-        rows.push(SerpRow { rank, absolute_rank: rank, url, title, snippet, ad: false });
+        rows.push(SerpRow {
+            rank,
+            absolute_rank: rank,
+            url,
+            title,
+            snippet,
+            ad: false,
+        });
     };
     match shape {
         JsonShape::Items | JsonShape::Results | JsonShape::Hits | JsonShape::Docs => {
-            for (i, item) in json_path(document, "items").into_iter().chain(
-                json_path(document, "results").into_iter().chain(
-                    json_path(document, "hits").into_iter().chain(
-                        json_path(document, "response.docs").into_iter(),
+            for (i, item) in json_path(document, "items")
+                .into_iter()
+                .chain(
+                    json_path(document, "results").into_iter().chain(
+                        json_path(document, "hits")
+                            .into_iter()
+                            .chain(json_path(document, "response.docs").into_iter()),
                     ),
-                ),
-            ).enumerate()
+                )
+                .enumerate()
             {
                 let url = json_string(item, "url")
                     .or_else(|| json_string(item, "html_url"))
                     .or_else(|| json_string(item, "link"))
                     .or_else(|| json_string(item, "id"))
                     .unwrap_or_default();
-                let title = json_string(item, "title").or_else(|| json_string(item, "name")).unwrap_or_default();
+                let title = json_string(item, "title")
+                    .or_else(|| json_string(item, "name"))
+                    .unwrap_or_default();
                 let snippet = json_string(item, "snippet")
                     .or_else(|| json_string(item, "description"))
                     .or_else(|| json_string(item, "abstract"))
@@ -724,7 +759,13 @@ mod tests {
             engine("google", EngineTab::General, &["google"]),
         ]);
         assert_eq!(registry.enabled().len(), 2);
-        registry.set_config("google", EngineConfig { enabled: Some(false), ..Default::default() });
+        registry.set_config(
+            "google",
+            EngineConfig {
+                enabled: Some(false),
+                ..Default::default()
+            },
+        );
         assert_eq!(registry.enabled().len(), 1);
         assert_eq!(registry.enabled()[0].name, "bing");
     }
@@ -772,8 +813,14 @@ mod tests {
         });
         let docs = json_path(&document, "response.docs");
         assert_eq!(docs.len(), 2);
-        assert_eq!(json_string(&document, "response.docs[0].title").as_deref(), Some("a"));
-        assert_eq!(json_strings(&document, "response.docs[].title"), vec!["a", "b"]);
+        assert_eq!(
+            json_string(&document, "response.docs[0].title").as_deref(),
+            Some("a")
+        );
+        assert_eq!(
+            json_strings(&document, "response.docs[].title"),
+            vec!["a", "b"]
+        );
         assert!(json_path(&document, "nope.nothing").is_empty());
     }
 
@@ -801,7 +848,10 @@ mod tests {
         });
         let rows = parse_json(JsonShape::SearchResults, &document);
         assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].url, "https://en.wikipedia.org/wiki/Rust_(programming_language)");
+        assert_eq!(
+            rows[0].url,
+            "https://en.wikipedia.org/wiki/Rust_(programming_language)"
+        );
         assert_eq!(rows[0].snippet, "self-hosting compiler \"x\"");
         assert_eq!(rows[1].url, "https://en.wikipedia.org/wiki/Rust");
     }
@@ -847,6 +897,8 @@ mod tests {
             Capabilities::default(),
         );
         assert!(spec.parser.is_none());
-        assert!(spec.parse(200, "<html></html>", "https://example.test").is_err());
+        assert!(spec
+            .parse(200, "<html></html>", "https://example.test")
+            .is_err());
     }
 }

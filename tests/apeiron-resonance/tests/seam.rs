@@ -23,9 +23,9 @@ fn kgram_threshold_respected() {
 
 #[test]
 fn corpus_round_trip() {
-    // pii-svc corpus exists at /home/ctown/projects/pii-svc/benchmarks/corpus/corpus.jsonl
+    // pii-svc corpus exists at /home/user/projects/pii-svc/benchmarks/corpus/corpus.jsonl
     // Skip the corpus check if it's missing — the smoke test still proves the seam works.
-    let path = std::path::Path::new("/home/ctown/projects/pii-svc/benchmarks/corpus/corpus.jsonl");
+    let path = std::path::Path::new("/home/user/projects/pii-svc/benchmarks/corpus/corpus.jsonl");
     if !path.exists() {
         eprintln!("corpus missing, skipping (seam smoke test passed above)");
         return;

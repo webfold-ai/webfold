@@ -3,7 +3,7 @@
 //! The webfold `bench_warc` function in `src/main.rs` reads Common Crawl
 //! WARCs (`.warc.gz`) for benchmarking. The other half — *writing*
 //! WARCs from `FetchResponse` — was the documented gap in
-//! [`webfold-bench/peer-lanes/CTI-LANE.md §7`]("https://github.com/Ptyktos/webfold-bench/blob/main/peer-lanes/CTI-LANE.md").
+//! [`webfold-bench/peer-lanes/CTI-LANE.md §7`]("https://github.com/webfold-ai/webfold-bench/blob/main/peer-lanes/CTI-LANE.md").
 //! This module closes it.
 //!
 //! # Substrate correspondence
@@ -14,10 +14,10 @@
 //!
 //! | webfold::warc contract                  | substrate theorem                                  | path |
 //! |---|---|---|
-//! | `write_response(body)` then `read_all(bytes)` → payload bytes equal | `Federation.lean::reseed_round_trip` — broadcast a term to all members of a federation, project back from any one member, identity. The body bytes (the `Term`) round-trip through the wire (`UniverseHom`) losslessly. | `Ptyktos/sanguine/proof/Substrate/Algebra/Navigation/Federation.lean` |
-//! | O(1) streaming append in `BufWriter` matches full re-scan       | `Market.lean::pop_undoes_push` — streaming ingest equals incremental value of fresh re-scan. The writer's accumulator is the streaming law in substrate form. | `Ptyktos/song/Song/Market.lean` |
-//! | `Webfold-Body-SHA256-B64` carries the integrity tag                | `apeiron::map::hashtrinity::Table<K,V>` — the merge face; the hash is the dedup key. | `Ptyktos/apeiron` |
-//! | Header shape (Fields, value tuples) over WARC body bytes         | `bedrock::ontology` — the generic header-metadata shape; our `WarcMeta` mirrors the same `(name, value, content)` triple layout. | `Ptyktos/bedrock` |
+//! | `write_response(body)` then `read_all(bytes)` → payload bytes equal | `Federation.lean::reseed_round_trip` — broadcast a term to all members of a federation, project back from any one member, identity. The body bytes (the `Term`) round-trip through the wire (`UniverseHom`) losslessly. | `webfold-ai/sanguine/proof/Substrate/Algebra/Navigation/Federation.lean` |
+//! | O(1) streaming append in `BufWriter` matches full re-scan       | `Market.lean::pop_undoes_push` — streaming ingest equals incremental value of fresh re-scan. The writer's accumulator is the streaming law in substrate form. | `webfold-ai/song/Song/Market.lean` |
+//! | `Webfold-Body-SHA256-B64` carries the integrity tag                | `apeiron::map::hashtrinity::Table<K,V>` — the merge face; the hash is the dedup key. | `webfold-ai/apeiron` |
+//! | Header shape (Fields, value tuples) over WARC body bytes         | `bedrock::ontology` — the generic header-metadata shape; our `WarcMeta` mirrors the same `(name, value, content)` triple layout. | `webfold-ai/bedrock` |
 //!
 //! `webfold::warc` is the application-level runtime. The substrate
 //! stays the proof: every test in `src/warc.rs::tests` is the Rust

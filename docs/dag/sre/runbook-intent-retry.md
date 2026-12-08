@@ -11,7 +11,7 @@
 The intent retry protocol is the loop the `intent` agent uses to
 make an LLM call (or a tool call) resilient to transient failures.
 The configuration is in
-`/home/ctown/orca/workspaces/intent/o8-floating-deps/crates/intent-core/src/settings/tuning.rs:18-30`:
+`/home/user/orca/workspaces/intent/o8-floating-deps/crates/intent-core/src/settings/tuning.rs:18-30`:
 
 ```text
 pub struct Tuning {
@@ -32,7 +32,7 @@ method (`tuning.rs:54-60`) returns the configured value when enabled,
 or 0 when disabled — the budget is a single source of truth.
 
 The retry mechanics are in the `generate` function at
-`/home/ctown/orca/workspaces/intent/o8-floating-deps/crates/intent-core/src/llm.rs:165-175`:
+`/home/user/orca/workspaces/intent/o8-floating-deps/crates/intent-core/src/llm.rs:165-175`:
 
 ```text
 /// retries transient failures with backoff.
@@ -212,4 +212,4 @@ never silently loses a response.
 |---|---|---|
 | **quality** | Each section has file:line refs | This runbook cites `intent-core/src/settings/tuning.rs:18-30` (Tuning struct), `:54-60` (retry_effective_max_retries), `intent-core/src/llm.rs:165-175` (generate). |
 | **speed** | 8-12 minute read | This runbook is ~250 lines; the state machine and the negative-control section are the slowest parts by design. |
-| **baseline** | intent CLI README at `/home/ctown/projects/intent/README.md` | The README names the layout: `intent-core` (the method as pure Rust: schedule, history, components, selection, config, LLM client), `intent-agent` (the evolvable harness: agent-loop + host + policy), `intent-cli` (the `intent` binary), `intent-harness` (the constraint-harness engine). This runbook is the SRE-facing runbook for the retry protocol the method exposes. |
+| **baseline** | intent CLI README at `/home/user/projects/intent/README.md` | The README names the layout: `intent-core` (the method as pure Rust: schedule, history, components, selection, config, LLM client), `intent-agent` (the evolvable harness: agent-loop + host + policy), `intent-cli` (the `intent` binary), `intent-harness` (the constraint-harness engine). This runbook is the SRE-facing runbook for the retry protocol the method exposes. |

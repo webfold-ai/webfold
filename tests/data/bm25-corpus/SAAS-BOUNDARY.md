@@ -66,7 +66,7 @@ what we take from it, and what we rewrite in Rust — is
 |---|---|---|
 | `webfold-ai/webfold` (this repo) | The engine: fetch, extract, crawl, index, workflow, headless/CDP, MCP, CLI. The destination policy (`src/net_policy.rs`). (The event wire contract and audit chain, `computer-audit`, moved to `webfold-saas-api` `crates/computer/` in item 267.) | Yes — the whole thing |
 | `webfold-ai/webfold-saas-api` | The HTTP API **and** the billing plane. Tenancy (the API key's tenant), Stripe, OpenMeter, entitlements, usage events, the GUI's session. | Yes, in the no-billing build (§2) |
-| `webfold-ai/webfold-gui` (currently `ptyktos-webgui`) | The SaaS console. Marketing pages, operator screens, account screens. | **No** — the console is the SaaS |
+| `webfold-ai/webfold-gui` (currently `webfold-webgui`) | The SaaS console. Marketing pages, operator screens, account screens. | **No** — the console is the SaaS |
 
 Two things follow that are worth stating plainly:
 
@@ -275,7 +275,7 @@ That one line is the whole "share it without duplicating it" mechanism.
 
 | Test | Asserts | Fails when |
 |---|---|---|
-| `the_engine_does_not_depend_on_the_control_plane` | No manifest in the tree names `saas-api`, `ptyktos-api`, `hosting-runtime`, `tasmanian-cloud`, `openmeter`, `stripe` or `meteroid`. | The engine takes a dependency on the control plane. |
+| `the_engine_does_not_depend_on_the_control_plane` | No manifest in the tree names `saas-api`, `webfold-api`, `hosting-runtime`, `tasmanian-cloud`, `openmeter`, `stripe` or `meteroid`. | The engine takes a dependency on the control plane. |
 | `the_engine_knows_nothing_about_billing` | No source under `src/` (including `src/crates/`) mentions `OPENMETER_*`, `STRIPE_*` or `meteroid`. | A billing concern leaks into the engine. |
 | `the_shared_primitives_are_not_duplicated` | The `webhook-signature` wire contract is implemented nowhere in the engine (its one implementation, `computer-audit`, moved to `webfold-saas-api` in item 267); `enum DestinationClass` is defined exactly once, in `src/net_policy.rs`. | A second signer or a second destination policy appears. |
 | `the_self_host_surface_is_still_declared` | The `webfold` CLI and the `webfold-mcp` binary are still in the build. | The self-host surfaces are renamed or dropped out of the build. |
@@ -285,7 +285,7 @@ That one line is the whole "share it without duplicating it" mechanism.
 
 ## 8. Open decisions for the owner
 
-1. **Rename `webfold-saas-api` → `webfold-api` (and the package `ptyktos-api` →
+1. **Rename `webfold-saas-api` → `webfold-api` (and the package `webfold-api` →
    `webfold-api`).** It is both the SaaS API and the self-host API; the current name
    says otherwise. Already on the board under GA-M2 — this document only records that
    the rename is on the critical path for the self-host story.

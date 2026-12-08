@@ -17,10 +17,10 @@
 
 use std::borrow::Cow;
 
-use super::BackendCompiler;
 use super::types::{
     CompileError, CompiledQuery, Concept, Filters, PlanError, PlannedSearch, QueryPlan, Relax,
 };
+use super::BackendCompiler;
 
 /// The longest term a compiler accepts.
 pub const MAX_TERM_LEN: usize = 120;
@@ -66,11 +66,8 @@ fn concepts_for<'a>(plan: &'a QueryPlan, search: &PlannedSearch) -> Vec<&'a Conc
     match search.relax {
         Relax::Strict => named,
         Relax::DropLowestOptional => {
-            let mut optional: Vec<&Concept> = named
-                .iter()
-                .copied()
-                .filter(|c| !c.required)
-                .collect();
+            let mut optional: Vec<&Concept> =
+                named.iter().copied().filter(|c| !c.required).collect();
             optional.sort_by(|a, b| a.weight.total_cmp(&b.weight));
             let drop_count = optional.len().saturating_sub(1);
             let dropped: Vec<u8> = optional
@@ -105,7 +102,11 @@ fn split_slashes(surface: &str) -> Vec<String> {
         .map(|part| part.trim().to_owned())
         .filter(|part| !part.is_empty())
         .collect();
-    if parts.len() > 1 { parts } else { vec![surface.to_owned()] }
+    if parts.len() > 1 {
+        parts
+    } else {
+        vec![surface.to_owned()]
+    }
 }
 
 /// One concept as a boolean group: its surface OR-ed with its alternatives.
@@ -135,11 +136,7 @@ fn filter_terms(filters: &Filters, arxiv: bool) -> Result<Vec<String>, CompileEr
             field: "category".to_owned(),
             value: category.clone(),
         })?;
-        terms.push(if arxiv {
-            format!("cat:{}", term)
-        } else {
-            term
-        });
+        terms.push(if arxiv { format!("cat:{}", term) } else { term });
     }
     if let Some((from, _)) = &filters.date_from {
         let term = sanitize_term(from).ok_or(CompileError::InvalidFilter {
@@ -166,7 +163,11 @@ fn exclusion_terms(filters: &Filters, arxiv: bool) -> Result<Vec<String>, Compil
             field: "excluded".to_owned(),
             value: excluded.clone(),
         })?;
-        terms.push(if arxiv { format!("ANDNOT {term}") } else { format!("-{term}") });
+        terms.push(if arxiv {
+            format!("ANDNOT {term}")
+        } else {
+            format!("-{term}")
+        });
     }
     Ok(terms)
 }
@@ -338,10 +339,16 @@ pub fn as_plan_error(error: CompileError) -> PlanError {
 mod tests {
     use super::*;
     use crate::search::plan::types::{
-        Filters, Lang, Origin, PlannerId, PlannedSearch, QueryKind, TraceStep, POLICY_VERSION,
+        Filters, Lang, Origin, PlannedSearch, PlannerId, QueryKind, TraceStep, POLICY_VERSION,
     };
 
-    fn concept(id: u8, surface: &str, alternatives: &[&str], required: bool, weight: f32) -> Concept {
+    fn concept(
+        id: u8,
+        surface: &str,
+        alternatives: &[&str],
+        required: bool,
+        weight: f32,
+    ) -> Concept {
         Concept {
             id,
             surface: surface.to_owned(),
@@ -369,7 +376,10 @@ mod tests {
 
     #[test]
     fn a_term_is_quoted_and_a_quote_inside_it_is_escaped() {
-        assert_eq!(sanitize_term("reward normalization").as_deref(), Some("\"reward normalization\""));
+        assert_eq!(
+            sanitize_term("reward normalization").as_deref(),
+            Some("\"reward normalization\"")
+        );
         assert_eq!(sanitize_term("a\"b").as_deref(), Some("\"a\\\"b\""));
         assert_eq!(sanitize_term("   "), None);
         assert_eq!(sanitize_term(""), None);
@@ -380,8 +390,20 @@ mod tests {
     fn an_arxiv_expression_groups_the_alternatives_of_one_concept() {
         let plan = plan_with(
             vec![
-                concept(0, "GRPO", &["Group Relative Policy Optimization"], true, 1.0),
-                concept(1, "reward normalization", &["reward normalisation"], false, 0.5),
+                concept(
+                    0,
+                    "GRPO",
+                    &["Group Relative Policy Optimization"],
+                    true,
+                    1.0,
+                ),
+                concept(
+                    1,
+                    "reward normalization",
+                    &["reward normalisation"],
+                    false,
+                    0.5,
+                ),
             ],
             vec![PlannedSearch {
                 id: 0,
@@ -390,10 +412,14 @@ mod tests {
                 max_results: 10,
             }],
         );
-        let compiled = ArxivCompiler.compile(&plan, &plan.searches[0]).expect("compiled");
+        let compiled = ArxivCompiler
+            .compile(&plan, &plan.searches[0])
+            .expect("compiled");
         assert_eq!(compiled.backend, "arxiv");
         assert!(compiled.text.contains("\"GRPO\""));
-        assert!(compiled.text.contains("\"Group Relative Policy Optimization\""));
+        assert!(compiled
+            .text
+            .contains("\"Group Relative Policy Optimization\""));
         assert!(compiled.text.contains(" OR "));
         assert!(compiled.text.contains(" AND "));
     }
@@ -409,13 +435,18 @@ mod tests {
                 max_results: 5,
             }],
         );
-        let compiled = ArxivCompiler.compile(&plan, &plan.searches[0]).expect("compiled");
+        let compiled = ArxivCompiler
+            .compile(&plan, &plan.searches[0])
+            .expect("compiled");
         // The hostile text stays inside its quoted term: the inner quote is
         // escaped, so it cannot end the term and start a field expression, and
         // the expression as a whole stays balanced.
         assert!(compiled.text.contains("x\\"));
         assert!(is_balanced(&compiled.text));
-        assert_eq!(compiled.text.matches('(').count(), compiled.text.matches(')').count());
+        assert_eq!(
+            compiled.text.matches('(').count(),
+            compiled.text.matches(')').count()
+        );
     }
 
     #[test]
@@ -433,7 +464,9 @@ mod tests {
                 max_results: 5,
             }],
         );
-        let compiled = ArxivCompiler.compile(&plan, &plan.searches[0]).expect("compiled");
+        let compiled = ArxivCompiler
+            .compile(&plan, &plan.searches[0])
+            .expect("compiled");
         assert!(compiled.text.contains("anchor"));
         assert!(!compiled.text.contains("low"));
         assert!(compiled.text.contains("high"));
@@ -450,16 +483,25 @@ mod tests {
                 max_results: 5,
             }],
         );
-        plan.filters.categories.push(("cs.LG".to_owned(), crate::search::plan::types::FilterSource::Flag));
+        plan.filters.categories.push((
+            "cs.LG".to_owned(),
+            crate::search::plan::types::FilterSource::Flag,
+        ));
         plan.filters.date_from = Some((
             "2024-01-01".to_owned(),
             crate::search::plan::types::FilterSource::Flag,
         ));
-        let compiled = ArxivCompiler.compile(&plan, &plan.searches[0]).expect("compiled");
+        let compiled = ArxivCompiler
+            .compile(&plan, &plan.searches[0])
+            .expect("compiled");
         assert!(compiled.text.contains("cat:\"cs.LG\""));
-        assert!(compiled.text.contains("submittedDate:[\"2024-01-01\" TO *]"));
+        assert!(compiled
+            .text
+            .contains("submittedDate:[\"2024-01-01\" TO *]"));
 
-        let web = WebCompiler.compile(&plan, &plan.searches[0]).expect("compiled");
+        let web = WebCompiler
+            .compile(&plan, &plan.searches[0])
+            .expect("compiled");
         assert!(web.params.iter().any(|(k, v)| k == "cat" && v == "cs.LG"));
     }
 
@@ -474,7 +516,9 @@ mod tests {
                 max_results: 5,
             }],
         );
-        let compiled = ArxivCompiler.compile(&plan, &plan.searches[0]).expect("compiled");
+        let compiled = ArxivCompiler
+            .compile(&plan, &plan.searches[0])
+            .expect("compiled");
         // The query language has no `/`, so the slash becomes an OR.
         assert!(compiled.text.contains("\"LoRA\""));
         assert!(compiled.text.contains("\"QloRA\""));

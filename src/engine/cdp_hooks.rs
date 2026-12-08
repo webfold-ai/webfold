@@ -1431,7 +1431,10 @@ impl Engine {
     }
 
     /// How each of the scripts `take_pending_scripts` returned runs, in the same order.
-    pub(crate) fn take_pending_script_kinds(&mut self, page_id: u64) -> Vec<crate::engine::ScriptKind> {
+    pub(crate) fn take_pending_script_kinds(
+        &mut self,
+        page_id: u64,
+    ) -> Vec<crate::engine::ScriptKind> {
         self.pages
             .get_mut(&page_id)
             .map(|p| std::mem::take(&mut p.pending_script_kinds))

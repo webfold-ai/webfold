@@ -1,7 +1,7 @@
 # webfold container image (Alpine, musl)
 
-Status: **unverified.** The Dockerfile has not been built. The authoring environment could not
-fetch the private `Ptyktos/*` git dependencies, so no image has been produced or run. Syntax of
+Status: **not built.** The authoring environment could not
+fetch the private `Webfold/*` git dependencies, so no image has been produced or run. Syntax of
 the Dockerfile and the context ignore file has not been linted with hadolint either.
 
 What the image runs: `/usr/local/bin/flaresolverr`, the flaresolverr-compatible HTTP service
@@ -13,17 +13,14 @@ service. The stdio MCP server (`webfold-mcp`) and the one-shot CLIs are not in t
 Run from the repository root. BuildKit is required for `--secret`.
 
 ```sh
-export CARGO_SUBSTRATE_TOKEN=...   # same secret the CI uses; read access to the Ptyktos GitHub org
-
-DOCKER_BUILDKIT=1 docker build \
-  -f deploy/docker/Dockerfile \
-  --secret id=cargo_substrate_token,env=CARGO_SUBSTRATE_TOKEN \
-  -t webfold-flaresolverr:dev .
+DOCKER_BUILDKIT=1 docker build -f deploy/docker/Dockerfile -t webfold-flaresolverr:dev .
 ```
 
-The secret is mounted at `/run/secrets/cargo_substrate_token` for the single build step only. It
-is not passed as `ARG` or `ENV`, and the build does not write `~/.gitconfig`, so it does not
-appear in `docker history` or in any layer. Do not use `--build-arg` for the token.
+The git dependencies are public, so no credential is needed. To lift GitHub's API rate limit, add
+`--secret id=cargo_substrate_token,env=CARGO_SUBSTRATE_TOKEN` (the CI's secret): it is mounted at
+`/run/secrets/cargo_substrate_token` for the single build step only, is not passed as `ARG` or
+`ENV`, and the build does not write `~/.gitconfig`, so it does not appear in `docker history` or in
+any layer. Do not use `--build-arg` for the token.
 
 To pin a different toolchain or base image:
 

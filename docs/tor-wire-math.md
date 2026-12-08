@@ -1,7 +1,7 @@
 # Tor-without-Tor — wire-math binding for `webfold::fetch_tor`
 
 This document is the **sister-spec** to the Lean theorems that govern
-web-onion routing in `Ptyktos/sanguine`. It maps every wire-math theorem
+web-onion routing in `webfold-ai/sanguine`. It maps every wire-math theorem
 that touches `TorFetcher` to the Rust code that honours it, so the Rust
 implementation and the Lean verification posture can be audited
 together.
@@ -11,10 +11,10 @@ together.
 | File | Theorem | Repository path |
 |---|---|---|
 | `TorWire.lean` | `Frictionless`, `frictionless_transports`, `frictionless_comp`, `friction_detected`, `relay_egress_is_the_relays`, `fusion_round_trips` | `../.agent-work/sanguine-network-adapters/lean-extract/TorWire.lean` (extracted) |
-| `Wire.lean` | `Wire`, `Frictionless`, `friction`, `frictionless_transports`, `fusion_round_trips`, `foreign_contact_contained` (the upstream proofs) | `Ptyktos/sanguine/proof/Substrate/Algebra/Web/Wire.lean` |
-| `Federation.lean` (sang-data branch) | `relay_egress_is_the_relays`, `relay_frictionless`, `zoning_trichotomy` (the upstream proofs) | `Ptyktos/sanguine/proof/Substrate/Algebra/Federation.lean` (in the `sang-data` branch, ported from `os/Substrate/Algebra/`) |
-| `WebCipher.lean` | `routing_is_lossless` (the headline VPN/Tor-routing theorem) | `Ptyktos/sanguine/proof/Closures/Applied/WebCipher.lean` |
-| `SangNet.lean` | The runtime implementation of the wire (BSD socket shim + HTTP-mimic + boundary gateway) | `Ptyktos/sanguine/proof/Runtime/SangNet.lean` |
+| `Wire.lean` | `Wire`, `Frictionless`, `friction`, `frictionless_transports`, `fusion_round_trips`, `foreign_contact_contained` (the upstream proofs) | `webfold-ai/sanguine/proof/Substrate/Algebra/Web/Wire.lean` |
+| `Federation.lean` (sang-data branch) | `relay_egress_is_the_relays`, `relay_frictionless`, `zoning_trichotomy` (the upstream proofs) | `webfold-ai/sanguine/proof/Substrate/Algebra/Federation.lean` (in the `sang-data` branch, ported from `os/Substrate/Algebra/`) |
+| `WebCipher.lean` | `routing_is_lossless` (the headline VPN/Tor-routing theorem) | `webfold-ai/sanguine/proof/Closures/Applied/WebCipher.lean` |
+| `SangNet.lean` | The runtime implementation of the wire (BSD socket shim + HTTP-mimic + boundary gateway) | `webfold-ai/sanguine/proof/Runtime/SangNet.lean` |
 
 The `TorWire.lean` extraction is the binding contract for
 `webfold::fetch_tor`. The full proofs at the paths above are the

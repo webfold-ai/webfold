@@ -1,7 +1,7 @@
 # Webfold recording status
 
 Evidence cut: 2026-09-15 Australia/Hobart. The latest retained demo run is
-under `/home/ctown/projects/.agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/results/` with UTC prefix `20260914T140...`.
+under `/home/user/projects/.agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/results/` with UTC prefix `20260914T140...`.
 
 The pack writes an asciinema-v2-compatible `terminal.cast` from emitted output;
 its README explicitly says this is not a PTY recording. The latest seven Webfold
@@ -36,18 +36,18 @@ run with an acceptance result:
 | Face | Status | Required recording evidence |
 |---|---|---|
 | p1 Bedrock `htmlfold` versus WeasyPrint | `BLOCKED` | Build/configure the declared Bedrock binary, then retain the three matched fixture PDFs, `pdfinfo`, text diagnostics, page PNGs, resource lines and visual review |
-| p2 PDF input to Markdown/chunks | `UNVERIFIED` | Known PDF, `pdffold` binary/hash, chunk count, non-empty text sentinels, JSONL and timing |
+| p2 PDF input to Markdown/chunks | `NOT-RUN` | Known PDF, `pdffold` binary/hash, chunk count, non-empty text sentinels, JSONL and timing |
 | p3 headless navigation/DOM/CDP | `PARTIAL` recipe | Per-operation JSON for navigation, title, selector, click, fill, evaluate and content on an owned loopback fixture |
 | p4 CDP screenshot/print | `UNSUPPORTED` probe result | Retain the negative `-32601` methods now; positive recording requires implementing and testing the methods first |
-| p5 sitemap map | `UNVERIFIED` | Current launcher, sitemap/index hashes, URL metadata, recursion and duplicate suppression; page bodies must remain unfetched |
-| p6 batch/streaming crawl | `UNVERIFIED` | Fixture directory or current MCP call, event stream, counts, failures, retries, wall time and RSS |
-| p7 social routes | `UNVERIFIED` | Platform registry plus one owned/public read/search/crawl result with auth/friction outcome and raw response |
-| p8 proxy/FlareSolverr-compatible service | `UNVERIFIED` | Owned loopback request, service status, interception log, stop result; no CAPTCHA bypass claim |
-| p9 SEO/structured/brand/diff | `UNVERIFIED` | Current launcher, deterministic fixture outputs, and separate provider/model/configuration for LLM extraction |
-| p10 change watch | `UNVERIFIED` | Two snapshots, old/new hashes, classified diff, notification artifact and watcher lifecycle |
+| p5 sitemap map | `NOT-RUN` | Current launcher, sitemap/index hashes, URL metadata, recursion and duplicate suppression; page bodies must remain unfetched |
+| p6 batch/streaming crawl | `NOT-RUN` | Fixture directory or current MCP call, event stream, counts, failures, retries, wall time and RSS |
+| p7 social routes | `NOT-RUN` | Platform registry plus one owned/public read/search/crawl result with auth/friction outcome and raw response |
+| p8 proxy/FlareSolverr-compatible service | `NOT-RUN` | Owned loopback request, service status, interception log, stop result; no CAPTCHA bypass claim |
+| p9 SEO/structured/brand/diff | `NOT-RUN` | Current launcher, deterministic fixture outputs, and separate provider/model/configuration for LLM extraction |
+| p10 change watch | `NOT-RUN` | Two snapshots, old/new hashes, classified diff, notification artifact and watcher lifecycle |
 | p11 RSS/Atom/JSON Feed | `PLANNED` separate Bedrock surface | Configured fetcher plus explicit Bedrock command and wire-format result |
 | p12 Office/XLSX/DOCX/PPTX and OCR | `PLANNED` | Named connector, fixture, output contract and current CLI/MCP entrypoint; source comments are not execution evidence |
-| p13 standalone `pdfcn`/`htmlfold` source | `UNVERIFIED` source-only | Export/build a current executable and retain its command contract before recording |
+| p13 standalone `pdfcn`/`htmlfold` source | `NOT-RUN` source-only | Export/build a current executable and retain its command contract before recording |
 
 The competitive robustness faces also have no recording: malformed inputs,
 timeouts, retry/backoff storms, isolation, cancellation, restart/recovery,

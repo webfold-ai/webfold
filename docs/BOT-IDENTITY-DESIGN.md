@@ -19,7 +19,7 @@ a mode webfold doesn't currently have.
 
 ### What Lightpanda actually does, and why it's worth copying
 
-Read directly from `/home/ctown/projects/lightpanda` source (not the
+Read directly from `/home/user/projects/lightpanda` source (not the
 README's framing — the enforcement code):
 
 - `Config.validateUserAgent` (`src/Config.zig:707-716`) rejects any
@@ -195,7 +195,7 @@ Chrome. `signing: Some(...)` is the full guarantee.
 ## Open questions for implementation
 
 1. Which Ed25519 crate/primitive is already vendored somewhere in the
-   Ptyktos stack (transport? apeiron?) before adding a new dependency.
+   Webfold stack (transport? apeiron?) before adding a new dependency.
 2. Whether `BotIdentityConfig` belongs on `BrowserConfig` (headless.rs,
    alongside `stealth: StealthConfig`) as a parallel field, an enum swap,
    or a separate top-level API entry point (`webfold identify <url>` as a

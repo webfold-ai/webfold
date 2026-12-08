@@ -37,7 +37,10 @@ pub struct RerankDoc {
 impl RerankDoc {
     /// A document with its text and its URL.
     pub fn new(text: impl Into<String>, url: impl Into<String>) -> Self {
-        Self { text: text.into(), url: url.into() }
+        Self {
+            text: text.into(),
+            url: url.into(),
+        }
     }
 }
 
@@ -96,7 +99,11 @@ impl TfidfVectorizer {
             })
             .collect();
 
-        Self { vocabulary, term_index, idf }
+        Self {
+            vocabulary,
+            term_index,
+            idf,
+        }
     }
 
     /// Vectorize a text into a dense TF-IDF vector.
@@ -151,18 +158,14 @@ pub fn rerank(query: &str, docs: &[RerankDoc], limit: usize) -> Vec<(usize, f32)
         .iter()
         .enumerate()
         .map(|(index, doc)| {
-            let similarity = TfidfVectorizer::cosine_similarity(
-                &query_vector,
-                &vectorizer.vectorize(&doc.text),
-            );
+            let similarity =
+                TfidfVectorizer::cosine_similarity(&query_vector, &vectorizer.vectorize(&doc.text));
             (index, similarity)
         })
         .collect();
     // A stable order: better score first, and the earlier document first on a
     // tie, so two runs over the same candidates give the same answer.
-    scored.sort_by(|a, b| {
-        b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0))
-    });
+    scored.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     scored.truncate(limit);
     scored
 }
@@ -204,11 +207,10 @@ mod tests {
         ];
         let v = TfidfVectorizer::new(&corpus);
         let q = v.vectorize("stellar quantum mechanics");
-        let sim_physics = TfidfVectorizer::cosine_similarity(
-            &q,
-            &v.vectorize("quantum mechanics stellar cores"),
-        );
-        let sim_cooking = TfidfVectorizer::cosine_similarity(&q, &v.vectorize("cooking fusion cuisine"));
+        let sim_physics =
+            TfidfVectorizer::cosine_similarity(&q, &v.vectorize("quantum mechanics stellar cores"));
+        let sim_cooking =
+            TfidfVectorizer::cosine_similarity(&q, &v.vectorize("cooking fusion cuisine"));
         assert!(
             sim_physics > sim_cooking,
             "physics should rank higher than cooking"

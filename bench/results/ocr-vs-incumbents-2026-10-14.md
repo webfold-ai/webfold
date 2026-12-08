@@ -23,7 +23,7 @@ is wrong. Its failure counts for superdocuments were therefore wrong and are wit
 ```toml
 superdocuments = { git = "https://github.com/webfold-ai/superdocuments", rev = "786e8bd30a94e31c31867ff158249e68c69f8505" }
 [patch."https://github.com/webfold-ai/superdocuments"]
-apeiron = { git = "https://github.com/Ptyktos/apeiron", rev = "a2b50938679888cba22e5174e8dce92dfb6414cc" }
+apeiron = { git = "https://github.com/webfold-ai/apeiron", rev = "a2b50938679888cba22e5174e8dce92dfb6414cc" }
 ```
 
 ## Result: median wall time and character error rate (CER, lower is better)

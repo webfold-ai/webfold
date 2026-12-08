@@ -10,7 +10,7 @@
 //! components or algorithms; that's out of scope for what this module exists to do.
 //!
 //! Crypto/encoding primitives are `apeiron`'s (`ed25519_*`, `sha256`, `base64`) per the
-//! Ptyktos standard-library directive — no new crate for this.
+//! Webfold standard-library directive — no new crate for this.
 
 use apeiron::map::hashtrinity::base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use apeiron::map::hashtrinity::crypto::{ed25519_pubkey, ed25519_sign, ed25519_verify, sha256};

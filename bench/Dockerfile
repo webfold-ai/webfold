@@ -1,6 +1,7 @@
 # Runtime-only image — copies in a host-built release binary rather than building from
-# source in-container. webfold's Cargo.toml pulls four private gitlab.tas.twn.network repos
-# over HTTPS; a container build sandbox has no git credentials for that by default. See
+# source in-container. webfold's Cargo.toml pulls several git dependencies pinned by revision
+# over HTTPS (public repositories under github.com/webfold-ai); a sandbox without network
+# access cannot fetch them. See
 # Dockerfile.source for the from-source path (BuildKit secret-mounted credentials, CI use).
 #
 # Build (from bench/, after `cargo build --release` in ../webfold):

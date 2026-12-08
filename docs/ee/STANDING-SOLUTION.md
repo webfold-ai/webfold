@@ -1,7 +1,7 @@
 # The standing solution: where the core ends, and how that stays true
 
 2026-10-05. This supersedes the one-move-at-a-time framing. The extraction is done
-(`webfold-ai/webfold` PR #26, `Ptyktos/webfold-ee` main `1b92ccd`); this document is about what holds
+(`webfold-ai/webfold` PR #26, `webfold-ai/webfold-ee` main `1b92ccd`); this document is about what holds
 afterwards, because the failure mode of a split like this is not a bad first cut — it is slow erosion
 back into the core, one convenient `use` at a time.
 
@@ -9,7 +9,7 @@ back into the core, one convenient `use` at a time.
 
 | What | Where | Ref |
 |---|---|---|
-| Enterprise Edition crate | `github.com/Ptyktos/webfold-ee`, branch `main` | `1b92ccd` |
+| Enterprise Edition crate | `github.com/webfold-ai/webfold-ee`, branch `main` | `1b92ccd` |
 | Core, with the extraction | `github.com/webfold-ai/webfold`, branch `yokoszn/ee-extract` | `702a43b`, PR #26 |
 | Boundary spec + doctrine | `webfold-ee/docs/EE-SCOPE.md` | in `main` |
 | Citation-graph spec (the other half of this) | `webfold` branch `yokoszn/citation-graph`, `docs/CITATION-GRAPH-SPEC.md` | `e69c468` |

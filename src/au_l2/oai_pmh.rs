@@ -189,7 +189,7 @@ impl OaiPmhClient {
             http,
             rights,
             ua: format!(
-                "webfold/{} au-l2/0.1 (+https://github.com/Ptyktos/webfold)",
+                "webfold/{} au-l2/0.1 (+https://github.com/webfold-ai/webfold)",
                 env!("CARGO_PKG_VERSION"),
             ),
             rate: Duration::from_millis(1_200),

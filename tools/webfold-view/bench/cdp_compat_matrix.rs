@@ -209,7 +209,7 @@ const MATRIX: &[Row] = &[
         notes: "`Engine.syscalls` is public and `SyscallTable::register(name, \
                 fn(&[String]) -> Result<String, String>)` accepts a handler, \
                 but nothing at the pinned rev shows a page script reaching a \
-                host-registered name (unverified), so no credit.",
+                host-registered name (not re-checked), so no credit.",
     },
     // ── DOM ───────────────────────────────────────────────────────────
     Row {

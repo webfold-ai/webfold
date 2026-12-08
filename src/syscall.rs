@@ -289,7 +289,7 @@ fn storage_set(args: &[String], _origin: &str) -> Result<String, String> {
 // What this does NOT close: nothing on the `engine.rs`/`lift.rs` side yet
 // hex-encodes a real fetched WASM binary and calls `wasm.instantiate` with it
 // — `Engine::wasm_sandbox` still takes a bare `&str` "module" identifier, not
-// bytes. That's a separate, unverified change (it touches how `fetch()` +
+// bytes. That's a separate, untested change (it touches how `fetch()` +
 // `WebAssembly.instantiate()` compose in the JS engine) and isn't done here.
 // This closes the half that was a guaranteed no-op regardless of what fed it.
 // ─────────────────────────────────────────────────────────────────────────────

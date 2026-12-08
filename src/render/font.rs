@@ -1,4 +1,4 @@
-// Copyright 2024 — Ptyktos Holdings
+// Copyright 2026 TWN Group Pty Ltd
 //! A small, safe TrueType reader and a deterministic glyph rasteriser.
 //!
 //! This module never touches the host: it parses a `&'static [u8]` it is handed (the

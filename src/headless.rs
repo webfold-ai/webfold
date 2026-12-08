@@ -1690,12 +1690,11 @@ fn build_dom_tree_impl(
                             depth_exceeded = true;
                             overflow_depth = 1;
                         } else if is_style || json_ld || kept_script {
-                            let el_idx =
-                                doc.create_element(if json_ld || kept_script {
-                                    "script"
-                                } else {
-                                    "style"
-                                });
+                            let el_idx = doc.create_element(if json_ld || kept_script {
+                                "script"
+                            } else {
+                                "style"
+                            });
                             if let Some(ns) =
                                 foreign_namespace(&doc, &mut stack, &tag_lower, attr_region)
                             {
@@ -2740,7 +2739,7 @@ mod bot_identity_thread_tests {
     }
 
     fn bot_config() -> BotIdentityConfig {
-        BotIdentityConfig::new("PtyktosTestBot/1.0", "https://example.com/bots")
+        BotIdentityConfig::new("WebfoldTestBot/1.0", "https://example.com/bots")
             .unwrap()
             .with_signing(test_signing_key())
     }

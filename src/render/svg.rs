@@ -1,4 +1,4 @@
-// Copyright 2024 — Ptyktos Holdings
+// Copyright 2026 TWN Group Pty Ltd
 //! A small, deterministic SVG rasteriser for the common static subset.
 //!
 //! Supported: `svg` (`width`/`height`/`viewBox`, `preserveAspectRatio` meet/none), `g`, `rect`

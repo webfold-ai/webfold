@@ -3,7 +3,7 @@
   "kind": "vendored/webfold-bench/competitive/crawl4ai",
   "authored_by": "webfold-bench maintainers (crawl4ai hermetic-v1 block-04)",
   "license": "Apache-2.0 (vendored from webfold-bench)",
-  "source": "vendored from /home/ctown/projects/webfold-bench/bench/competitive/crawl4ai/fixtures/hermetic-v1/block-04/page_37.html",
+  "source": "vendored from /home/user/projects/webfold-bench/bench/competitive/crawl4ai/fixtures/hermetic-v1/block-04/page_37.html",
   "date_collected": "2026-09-30",
   "size_bytes": 0,
   "sha256": "",

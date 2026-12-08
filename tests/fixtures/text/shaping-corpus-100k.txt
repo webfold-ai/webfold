@@ -395,15 +395,15 @@ score remain scoped as stated above.
 
 ## Research and paper foundation
 
-The [GitHub research repository](https://github.com/Ptyktos/research) contains
+The [GitHub research repository](https://github.com/webfold-ai/research) contains
 the draft
-[Twenty-Four Architectures, One Primitive](https://github.com/Ptyktos/research/blob/8a141a90f21ce5a54e10b078744827d62fa6bac6/drafts/fold-architectures/paper.md),
+[Twenty-Four Architectures, One Primitive](https://github.com/webfold-ai/research/blob/8a141a90f21ce5a54e10b078744827d62fa6bac6/drafts/fold-architectures/paper.md),
 plus other research drafts. This is adjacent accumulator research, not a
 Webfold correctness or benchmark authority. No Webfold paper was found in the
 inspected research/default tree or benchmark main/paper branch trees.
 
-The [public paper catalogue](https://research.ptyktos.com/papers/) currently
-says “Coming soon.” Anonymous GitLab research-project discovery returned no
+The research paper catalogue is not yet published; it
+currently says “Coming soon.” Anonymous GitLab research-project discovery returned no
 visible projects and the configured authenticated API returned 401. GitLab
 coverage is incomplete. No external publication was modified.
 
@@ -420,7 +420,7 @@ manifest currently contains zero collected pages.
 |---|---|---|
 | `src/html_extract.rs`, `src/html_extract/scan.rs`, `tests/parser_review.rs` | Hidden containment, quoted delimiters, ASCII tag case and raw-text closing boundaries. `cargo test --locked --test parser_review`, 180 s. | Baseline CLI 0/4, repaired CLI 4/4. Six injected faults fail assertions. |
 | `src/html_extract.rs`, `tests/parser_review.rs` | Root-relative path joining, query references and explicit schemes. Same focused gate, 180 s. | Baseline three failures, repaired eight tests pass. Three injected faults fail assertions. |
-| `.gitignore`, `Cargo.lock`, `.github/workflows/ci.yml` | Locked build metadata and formal-tool provisioning. | Clean-copy offline metadata passes; deleting lockfile fails. CI syntax checked; hosted provisioning unverified. |
+| `.gitignore`, `Cargo.lock`, `.github/workflows/ci.yml` | Locked build metadata and formal-tool provisioning. | Clean-copy offline metadata passes; deleting lockfile fails. CI syntax checked; hosted provisioning not run. |
 | `proof/WebfoldProofs.lean`, `proof/audit.py`, `proof/controls.py` | Left identity and bounded associativity required by the audit. | Audit finds 105 declarations with empty axiom sets. Deleting bounded associativity fails the gate. Full modular/map proof open. |
 | `src/lift.rs`, `src/engine.rs`, `tests/runtime_parser_review.rs` | Explicit malformed-delimiter errors before evaluation; four public engine callers adapted. | Four focused regressions plus lift/engine tests pass; finite acceptance mutant fails assertions. |
 | `src/main.rs`, `tests/cli_review.rs`, `tools/webfold/cli_controls.py` | Real curl failures return CLI errors; reporting states observed work/RSS. | Three focused tests pass; ignored-status mutant fails assertions. |
@@ -466,11 +466,11 @@ Benchmark, review and dataset evidence no longer lives in this repository. It mo
 
 Other bench repositories:
 
-- superdocuments-bench: https://github.com/Ptyktos/superdocuments-bench
+- superdocuments-bench: https://github.com/webfold-ai/superdocuments-bench
 - iotadb-bench: https://github.com/webfold-ai/iotadb-bench
-- hashtrinity-bench: https://github.com/Ptyktos/hashtrinity-bench
-- memorybench: https://github.com/Ptyktos/memorybench
-- spbench: https://github.com/Ptyktos/spbench
+- hashtrinity-bench: https://github.com/webfold-ai/hashtrinity-bench
+- memorybench: https://github.com/webfold-ai/memorybench
+- spbench: https://github.com/webfold-ai/spbench
 
 Tests and gates that read these paths need them present at the repository root. Run
 
@@ -506,7 +506,7 @@ a mode webfold doesn't currently have.
 
 ### What Lightpanda actually does, and why it's worth copying
 
-Read directly from `/home/ctown/projects/lightpanda` source (not the
+Read directly from `/home/user/projects/lightpanda` source (not the
 README's framing — the enforcement code):
 
 - `Config.validateUserAgent` (`src/Config.zig:707-716`) rejects any
@@ -682,7 +682,7 @@ Chrome. `signing: Some(...)` is the full guarantee.
 ## Open questions for implementation
 
 1. Which Ed25519 crate/primitive is already vendored somewhere in the
-   Ptyktos stack (transport? hashtrinity?) before adding a new dependency.
+   Webfold stack (transport? hashtrinity?) before adding a new dependency.
 2. Whether `BotIdentityConfig` belongs on `BrowserConfig` (headless.rs,
    alongside `stealth: StealthConfig`) as a parallel field, an enum swap,
    or a separate top-level API entry point (`webfold identify <url>` as a
@@ -927,7 +927,7 @@ Summary: PASS 49, NO-OP-ACKNOWLEDGED 9 (58 methods exercised).
 # Citation graphs: citations that cite citations (webfold)
 
 Status: spec, 2026-10-05. Operately parent `sentence-level-citation-EzacMetGQ3Prh0sYNqzwMG`
-(Ptyktos) + the webfold tasks cut from §6. Companion spec in flight:
+(Webfold) + the webfold tasks cut from §6. Companion spec in flight:
 `memoryfold/docs/SEED-CITATION-SPEC.md` (agent `ctx_d43d00c6f829`).
 
 ## 0. Why this is a webfold change and not a new subsystem
@@ -1290,7 +1290,7 @@ Lean, and a Lake package proves refinement. The pipeline is documented in
   `superdocuments::epub::read` and `extract_text` in three places. `cargo check --lib` and
   `cargo test --lib` missed this because neither compiles binaries. The gate must include
   `cargo check --bins` (see `docs/BUILD-PATCH-GATE.md`).
-- **Evidence:** `superdocuments@786e8bd` declares `apeiron = { path = "/home/ctown/orca/apeiron" }`
+- **Evidence:** `superdocuments@786e8bd` declares `apeiron = { path = "/home/user/orca/apeiron" }`
   and uses `apeiron::Map` in `src/epub.rs` for the EPUB manifest. Webfold carries a local
   `[patch]` to work around the path. `apeiron` also arrives transitively through hashtrinity at
   `a2b5093`.
@@ -1300,7 +1300,7 @@ Lean, and a Lake package proves refinement. The pipeline is documented in
      This change is formally verified in Lean and Aeneas before it lands.
   3. Webfold pins the new superdocuments commit and its `[patch]` is removed.
   4. `cargo check --bins`, `cargo check --lib` and `cargo test --lib` all exit 0 without the patch.
-- **Owner:** `Ptyktos/superdocuments` (upstream), then webfold.
+- **Owner:** `webfold-ai/superdocuments` (upstream), then webfold.
 
 ## G13. CI supply-chain checks
 
@@ -1346,7 +1346,7 @@ Lean, and a Lake package proves refinement. The pipeline is documented in
   figures from that run are not a result.
 
 - **Evidence:** no performance gate has been re-run after this branch's changes. `spbench`
-  (`Ptyktos/spbench`) is a persona-driven benchmark runner. `superdocuments-bench` holds conversion
+  (`webfold-ai/spbench`) is a persona-driven benchmark runner. `superdocuments-bench` holds conversion
   and latency benches. The poppler tools (`pdfinfo`, `pdftotext`, `pdftoppm`) are installed here.
 - **DoD:**
   1. The existing gates in `docs/PERFORMANCE.md` pass on the branch, measured with the same
@@ -1364,7 +1364,7 @@ Named so they can be closed, not left implicit.
 
 - **Lean, Aeneas, Charon:** not installed here; built from source at `apeiron/proof/patches/PINS`.
 - **cargo-deny, cargo-audit, qpdf:** not installed here.
-- **ruler:** `Cargo.toml` carries a `[patch]` for `gitlab.tas.twn.network/twn/ptyktos/ruler.git`,
+- **ruler:** `Cargo.toml` carries a `[patch]` for ruler's retired private GitLab mirror.
   a private mirror. A clean checkout outside the private network cannot resolve it.
 - **calamine-apeiron:** pinned fork; `apeiron` is a transitive git dependency of both calamine and
   hashtrinity.
@@ -1403,7 +1403,7 @@ Named so they can be closed, not left implicit.
 - **Performance gate:** throughput and latency are recorded only for files that pass DoD 1.
 - **Formal:** the xref and object-stream offset arithmetic is a candidate for Charon and Aeneas
   extraction (G15); until then this line is OPEN.
-- **Owner:** `Ptyktos/superdocuments` (`src/pdf/parser/`). Webfold consumes it, so the fix lands
+- **Owner:** `webfold-ai/superdocuments` (`src/pdf/parser/`). Webfold consumes it, so the fix lands
   there first, then the pin in webfold is bumped.
 
 ## Order of work
@@ -1425,7 +1425,7 @@ Operately: `webfold-ee-extract-the-of-EtYfRPYpxrNjgH8pd0uyTU`.
 
 | Capability | Home | Gate |
 |---|---|---|
-| OSINT face (GhostTrack port: ip, phone, username, sites, calibrate) | `Ptyktos/webfold-ee` | gone from `src/` and `tests/`; asserted absent |
+| OSINT face (GhostTrack port: ip, phone, username, sites, calibrate) | `webfold-ai/webfold-ee` | gone from `src/` and `tests/`; asserted absent |
 | tor transport (`fetch_tor.rs`) | `integrations` package, opt-in `tor` feature | asserted present there, never in the root crate, never a default feature |
 | scan (target planning, SYN build) | core, `scan` feature | opt-in |
 | scan-raw (raw socket send/recv, CAP_NET_RAW) | core, `scan-raw` feature | opt-in, unix-narrowed gate |
@@ -1458,7 +1458,7 @@ on it.
 Run from this worktree with the consolidation cargo shim
 (`/var/tmp/consolidation-bin/cargo`, `CARGO_PROFILE_DEV_DEBUG=0`,
 `CARGO_PROFILE_TEST_DEBUG=0`, `CARGO_INCREMENTAL=0`, `-j 4`). `--locked` cannot
-be used on this machine: the global `/home/ctown/.cargo/config.toml` `[patch]`
+be used on this machine: the global `/home/user/.cargo/config.toml` `[patch]`
 entries make every cargo invocation want to add `[[patch.unused]]` to
 `Cargo.lock`, so the runs below use `--offline` and the shim strips the entries
 afterwards.
@@ -1511,7 +1511,7 @@ returns nothing, so there is no admission surface to probe yet.
 This document describes how `webfold fetch` and `webfold scrape` extract the
 body text of an EPUB, whether the EPUB arrives directly or behind an HTML
 viewer page. The substrate is `superdocuments::epub` (see
-`Ptyktos/superdocuments/src/epub.rs`); this document is the *client* half:
+`webfold-ai/superdocuments/src/epub.rs`); this document is the *client* half:
 when the walk kicks in, how it finds the EPUB, and what it falls through
 to when it can't.
 

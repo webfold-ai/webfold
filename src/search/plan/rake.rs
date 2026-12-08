@@ -24,32 +24,237 @@ use super::types::{Concept, Lang, Origin};
 
 /// The English stop list. Words that end a candidate phrase.
 pub(crate) const STOPWORDS: &[&str] = &[
-    "a", "about", "above", "after", "again", "against", "all", "am", "an", "and", "any", "are", "as",
-    "at", "be", "because", "been", "before", "being", "below", "between", "both", "but", "by", "can",
-    "did", "do", "does", "doing", "down", "during", "each", "few", "for", "from", "further", "had",
-    "has", "have", "having", "he", "her", "here", "hers", "herself", "him", "himself", "his", "how",
-    "i", "if", "in", "into", "is", "it", "its", "itself", "just", "me", "more", "most", "my", "myself",
-    "no", "nor", "not", "now", "of", "off", "on", "once", "only", "or", "other", "ought", "our", "ours",
-    "ourselves", "out", "over", "own", "same", "she", "should", "so", "some", "such", "than", "that",
-    "the", "their", "theirs", "them", "themselves", "then", "there", "these", "they", "this", "those",
-    "through", "to", "too", "under", "until", "up", "very", "was", "we", "were", "what", "when", "where",
-    "which", "while", "who", "whom", "why", "with", "would", "you", "your", "yours", "yourself",
+    "a",
+    "about",
+    "above",
+    "after",
+    "again",
+    "against",
+    "all",
+    "am",
+    "an",
+    "and",
+    "any",
+    "are",
+    "as",
+    "at",
+    "be",
+    "because",
+    "been",
+    "before",
+    "being",
+    "below",
+    "between",
+    "both",
+    "but",
+    "by",
+    "can",
+    "did",
+    "do",
+    "does",
+    "doing",
+    "down",
+    "during",
+    "each",
+    "few",
+    "for",
+    "from",
+    "further",
+    "had",
+    "has",
+    "have",
+    "having",
+    "he",
+    "her",
+    "here",
+    "hers",
+    "herself",
+    "him",
+    "himself",
+    "his",
+    "how",
+    "i",
+    "if",
+    "in",
+    "into",
+    "is",
+    "it",
+    "its",
+    "itself",
+    "just",
+    "me",
+    "more",
+    "most",
+    "my",
+    "myself",
+    "no",
+    "nor",
+    "not",
+    "now",
+    "of",
+    "off",
+    "on",
+    "once",
+    "only",
+    "or",
+    "other",
+    "ought",
+    "our",
+    "ours",
+    "ourselves",
+    "out",
+    "over",
+    "own",
+    "same",
+    "she",
+    "should",
+    "so",
+    "some",
+    "such",
+    "than",
+    "that",
+    "the",
+    "their",
+    "theirs",
+    "them",
+    "themselves",
+    "then",
+    "there",
+    "these",
+    "they",
+    "this",
+    "those",
+    "through",
+    "to",
+    "too",
+    "under",
+    "until",
+    "up",
+    "very",
+    "was",
+    "we",
+    "were",
+    "what",
+    "when",
+    "where",
+    "which",
+    "while",
+    "who",
+    "whom",
+    "why",
+    "with",
+    "would",
+    "you",
+    "your",
+    "yours",
+    "yourself",
     // Verbs that end a phrase. RAKE cuts candidates at stopwords, and a phrase
     // that swallows a verb is a phrase about the act, not about the subject.
-    "achieve", "achieves", "allow", "allows", "analyze", "analyses", "apply", "applies",
-    "build", "builds", "compare", "compares", "consider", "considers", "contain", "contains",
-    "define", "defines", "deliver", "delivers", "demonstrate", "demonstrates", "describe",
-    "describes", "design", "designs", "develop", "develops", "discuss", "discusses", "enable",
-    "enables", "ensure", "ensures", "evaluate", "evaluates", "examine", "examines", "explore",
-    "explores", "extend", "extends", "give", "gives", "improve", "improves", "include", "includes",
-    "introduce", "introduces", "investigate", "investigates", "make", "makes", "measure",
-    "measures", "obtain", "obtains", "present", "presents", "produce", "produces", "propose",
-    "proposes", "provide", "provides", "report", "reports", "require", "requires", "show", "shows",
-    "solve", "solves", "study", "studies", "support", "supports", "take", "takes", "test", "tests",
-    "train", "trains", "treat", "treats",
+    "achieve",
+    "achieves",
+    "allow",
+    "allows",
+    "analyze",
+    "analyses",
+    "apply",
+    "applies",
+    "build",
+    "builds",
+    "compare",
+    "compares",
+    "consider",
+    "considers",
+    "contain",
+    "contains",
+    "define",
+    "defines",
+    "deliver",
+    "delivers",
+    "demonstrate",
+    "demonstrates",
+    "describe",
+    "describes",
+    "design",
+    "designs",
+    "develop",
+    "develops",
+    "discuss",
+    "discusses",
+    "enable",
+    "enables",
+    "ensure",
+    "ensures",
+    "evaluate",
+    "evaluates",
+    "examine",
+    "examines",
+    "explore",
+    "explores",
+    "extend",
+    "extends",
+    "give",
+    "gives",
+    "improve",
+    "improves",
+    "include",
+    "includes",
+    "introduce",
+    "introduces",
+    "investigate",
+    "investigates",
+    "make",
+    "makes",
+    "measure",
+    "measures",
+    "obtain",
+    "obtains",
+    "present",
+    "presents",
+    "produce",
+    "produces",
+    "propose",
+    "proposes",
+    "provide",
+    "provides",
+    "report",
+    "reports",
+    "require",
+    "requires",
+    "show",
+    "shows",
+    "solve",
+    "solves",
+    "study",
+    "studies",
+    "support",
+    "supports",
+    "take",
+    "takes",
+    "test",
+    "tests",
+    "train",
+    "trains",
+    "treat",
+    "treats",
     // Prepositions and particles.
-    "across", "against", "along", "among", "around", "behind", "beyond", "despite", "except",
-    "inside", "outside", "past", "throughout", "toward", "towards", "upon", "within", "without",
+    "across",
+    "against",
+    "along",
+    "among",
+    "around",
+    "behind",
+    "beyond",
+    "despite",
+    "except",
+    "inside",
+    "outside",
+    "past",
+    "throughout",
+    "toward",
+    "towards",
+    "upon",
+    "within",
+    "without",
 ];
 
 /// A word, with the byte range it came from.
@@ -102,7 +307,12 @@ pub(crate) fn tokenize(q: &str, spans: &[ProtectedSpan]) -> Vec<Token> {
         }
         let text = q[start..end].to_lowercase();
         let is_stop = STOPWORDS.contains(&text.as_str());
-        tokens.push(Token { start, end, text, is_stop });
+        tokens.push(Token {
+            start,
+            end,
+            text,
+            is_stop,
+        });
         i = j;
     }
     tokens
@@ -194,11 +404,7 @@ pub fn concepts(q: &str, lang: Lang, protected: &[ProtectedSpan]) -> Vec<Concept
             Some((d / freq, candidate))
         })
         .collect();
-    scored.sort_by(|a, b| {
-        b.0
-            .total_cmp(&a.0)
-            .then_with(|| a.1.start.cmp(&b.1.start))
-    });
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.start.cmp(&b.1.start)));
 
     // The protected spans come first and always: an acronym, a quoted phrase, a
     // hyphenated term, a name and version and a known method are concepts
@@ -246,10 +452,7 @@ pub fn concepts(q: &str, lang: Lang, protected: &[ProtectedSpan]) -> Vec<Concept
             Some((d / freq, candidate))
         })
         .collect();
-    scored.sort_by(|a, b| {
-        b.0.total_cmp(&a.0)
-            .then_with(|| a.1.start.cmp(&b.1.start))
-    });
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.start.cmp(&b.1.start)));
 
     let total: f64 = scored
         .iter()
@@ -324,7 +527,10 @@ mod tests {
             "the words must be the words"
         );
         for token in &tokens {
-            assert_eq!(&question[token.start..token.end], &question[token.start..token.end]);
+            assert_eq!(
+                &question[token.start..token.end],
+                &question[token.start..token.end]
+            );
             assert!(question.is_char_boundary(token.start));
             assert!(question.is_char_boundary(token.end));
         }
@@ -342,7 +548,11 @@ mod tests {
         }];
         let tokens = tokenize(question, &spans);
         let words: Vec<&str> = tokens.iter().map(|t| t.text.as_str()).collect();
-        assert_eq!(words, vec!["which", "paper", "improves", "upon", "GRPO"], "{words:?}");
+        assert_eq!(
+            words,
+            vec!["which", "paper", "improves", "upon", "GRPO"],
+            "{words:?}"
+        );
     }
 
     /// A question with a typographic quote must not panic on a byte boundary, and the
@@ -362,7 +572,6 @@ mod tests {
             assert!(question.is_char_boundary(token.end), "{token:?}");
         }
     }
-
 
     use super::*;
     use crate::search::plan::protect::protected_spans;

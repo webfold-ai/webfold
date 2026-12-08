@@ -46,19 +46,28 @@ impl ParsedQuery {
     /// The required clauses.
     #[must_use]
     pub fn must(&self) -> Vec<&Clause> {
-        self.clauses.iter().filter(|c| c.occur == Occur::Must).collect()
+        self.clauses
+            .iter()
+            .filter(|c| c.occur == Occur::Must)
+            .collect()
     }
 
     /// The optional clauses.
     #[must_use]
     pub fn should(&self) -> Vec<&Clause> {
-        self.clauses.iter().filter(|c| c.occur == Occur::Should).collect()
+        self.clauses
+            .iter()
+            .filter(|c| c.occur == Occur::Should)
+            .collect()
     }
 
     /// The excluded clauses.
     #[must_use]
     pub fn must_not(&self) -> Vec<&Clause> {
-        self.clauses.iter().filter(|c| c.occur == Occur::MustNot).collect()
+        self.clauses
+            .iter()
+            .filter(|c| c.occur == Occur::MustNot)
+            .collect()
     }
 
     /// Whether the query has nothing to search for.
@@ -74,7 +83,11 @@ impl ParsedQuery {
 /// [`Occur::Should`] for an any-terms one. A `-term` is always an exclusion.
 #[must_use]
 pub fn parse(query: &str, default: Occur) -> ParsedQuery {
-    let default = if default == Occur::MustNot { Occur::Should } else { default };
+    let default = if default == Occur::MustNot {
+        Occur::Should
+    } else {
+        default
+    };
     let mut clauses: Vec<Clause> = Vec::new();
     let chars: Vec<char> = query.chars().collect();
     let mut i = 0;
@@ -90,7 +103,11 @@ pub fn parse(query: &str, default: Occur) -> ParsedQuery {
         let mut occur = default;
         let mut explicit = false;
         if chars[i] == '+' || chars[i] == '-' {
-            occur = if chars[i] == '+' { Occur::Must } else { Occur::MustNot };
+            occur = if chars[i] == '+' {
+                Occur::Must
+            } else {
+                Occur::MustNot
+            };
             explicit = true;
             i += 1;
         }
@@ -118,14 +135,23 @@ pub fn parse(query: &str, default: Occur) -> ParsedQuery {
             continue;
         }
         // A phrase is one term, kept whole; a bare word is one term.
-        let terms = if phrase { vec![text.to_owned()] } else { vec![text.to_owned()] };
+        let terms = if phrase {
+            vec![text.to_owned()]
+        } else {
+            vec![text.to_owned()]
+        };
         // A phrase is required: it is one phrase, not several words.
         let occur = if phrase && occur == Occur::Should && explicit {
             Occur::Must
         } else {
             occur
         };
-        clauses.push(Clause { terms, phrase, occur, explicit });
+        clauses.push(Clause {
+            terms,
+            phrase,
+            occur,
+            explicit,
+        });
     }
     ParsedQuery { clauses }
 }
@@ -165,7 +191,10 @@ mod tests {
         let parsed = parse("\"named entity recognition\" GRPO", Occur::Should);
         assert_eq!(parsed.clauses.len(), 2);
         assert!(parsed.clauses[0].phrase);
-        assert_eq!(parsed.clauses[0].terms, vec!["named entity recognition".to_owned()]);
+        assert_eq!(
+            parsed.clauses[0].terms,
+            vec!["named entity recognition".to_owned()]
+        );
     }
 
     #[test]

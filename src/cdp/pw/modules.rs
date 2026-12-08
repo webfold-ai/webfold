@@ -54,9 +54,12 @@ enum Resolved {
 /// The URL a specifier names relative to `base`, or why it is not one (a bare specifier needs an import map).
 pub(super) fn resolve_specifier(spec: &str, base: &str) -> Result<String, String> {
     let relative = spec.starts_with("./") || spec.starts_with("../") || spec.starts_with('/');
-    let absolute = spec
-        .split_once(':')
-        .is_some_and(|(scheme, _)| !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c)));
+    let absolute = spec.split_once(':').is_some_and(|(scheme, _)| {
+        !scheme.is_empty()
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+    });
     if !relative && !absolute {
         return Err(format!(
             "Failed to resolve module specifier '{spec}'. Relative references must start with either \"/\", \"./\", or \"../\"."
@@ -246,7 +249,9 @@ impl Interp<'_> {
                     rec.scope.declare(&imp.local, ns);
                 }
                 ImportKind::Named(name) => match self.resolve_export(&dep, name, &mut Vec::new()) {
-                    Some(Resolved::Var(scope, target)) => rec.scope.alias(&imp.local, scope, &target),
+                    Some(Resolved::Var(scope, target)) => {
+                        rec.scope.alias(&imp.local, scope, &target)
+                    }
                     Some(Resolved::Value(v)) => rec.scope.declare(&imp.local, v),
                     None => {
                         return throw(
@@ -316,7 +321,13 @@ impl Interp<'_> {
     }
 
     /// Every exported name of `rec`, `export *` followed, `default` not re-exported by `*`.
-    fn export_names(&self, rec: &Rc<ModRec>, out: &mut Vec<Rc<str>>, seen: &mut Vec<String>, star: bool) {
+    fn export_names(
+        &self,
+        rec: &Rc<ModRec>,
+        out: &mut Vec<Rc<str>>,
+        seen: &mut Vec<String>,
+        star: bool,
+    ) {
         if seen.contains(&rec.key) {
             return;
         }
@@ -346,9 +357,12 @@ impl Interp<'_> {
         let mut props: Vec<(Rc<str>, V)> = Vec::new();
         for n in names {
             let v = match self.resolve_export(rec, &n, &mut Vec::new()) {
-                Some(Resolved::Var(scope, target)) => {
-                    scope.vars.borrow().get(&*target).cloned().unwrap_or(V::Undef)
-                }
+                Some(Resolved::Var(scope, target)) => scope
+                    .vars
+                    .borrow()
+                    .get(&*target)
+                    .cloned()
+                    .unwrap_or(V::Undef),
                 Some(Resolved::Value(v)) => v,
                 None => V::Undef,
             };

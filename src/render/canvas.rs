@@ -1,4 +1,4 @@
-// Copyright 2024 — Ptyktos Holdings
+// Copyright 2026 TWN Group Pty Ltd
 //! Premultiplied-RGBA8 pixel layers and exact integer compositing.
 //!
 //! Every blend is integer arithmetic (`div255` is the exact rounded `x / 255`), so a canvas is a

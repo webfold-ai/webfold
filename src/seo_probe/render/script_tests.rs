@@ -312,7 +312,11 @@ fn document_current_script_is_the_running_script_element() {
 }
 
 fn has(f: &RenderFacts, needle: &str) {
-    assert!(f.rendered_html.contains(needle), "missing {needle}: {}", f.rendered_html);
+    assert!(
+        f.rendered_html.contains(needle),
+        "missing {needle}: {}",
+        f.rendered_html
+    );
 }
 
 #[test]
@@ -512,7 +516,10 @@ fn calling_an_array_element_or_a_computed_property_that_holds_a_function() {
     );
     let (f, _) = render_with(&html, &[], &live());
     assert_ran(&f);
-    has(&f, "data-call=\"Atrue|arrow|Atrue|Atrue|mtrue|2|TypeError\"");
+    has(
+        &f,
+        "data-call=\"Atrue|arrow|Atrue|Atrue|mtrue|2|TypeError\"",
+    );
 }
 
 #[test]
@@ -629,7 +636,10 @@ fn comment_nodes_are_comments() {
     let (f, _) = render_with(&html, &[], &live());
     assert_ran(&f);
     assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
-    has(&f, "data-cm=\"true|false|false|true|true|8|#comment|note|<!--note-->txt|txt|function\"");
+    has(
+        &f,
+        "data-cm=\"true|false|false|true|true|8|#comment|note|<!--note-->txt|txt|function\"",
+    );
 }
 
 #[test]
@@ -652,7 +662,10 @@ fn array_methods_work_on_a_proxy_of_an_array_and_a_handler_may_omit_traps() {
     let (f, _) = render_with(&html, &[], &live());
     assert_ran(&f);
     assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
-    has(&f, "data-px=\"3|2+4+6+0|4|2|2|2,3,0|4|5|9|set:4,set:length|2|9,0,3,2,1\"");
+    has(
+        &f,
+        "data-px=\"3|2+4+6+0|4|2|2|2,3,0|4|5|9|set:4,set:length|2|9,0,3,2,1\"",
+    );
 }
 
 #[test]
@@ -674,7 +687,10 @@ fn markup_given_to_the_dom_by_script_keeps_whitespace_text_and_comments() {
     let (f, _) = render_with(&html, &[], &live());
     assert_ran(&f);
     assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
-    has(&f, "data-ws=\"3,1,3,8c,3,1,8c,3|3,1,3,8,3,1,8,3|3|&quot;\\n&quot;|true\"");
+    has(
+        &f,
+        "data-ws=\"3,1,3,8c,3,1,8c,3|3,1,3,8,3,1,8,3|3|&quot;\\n&quot;|true\"",
+    );
 }
 
 #[test]
@@ -739,7 +755,10 @@ fn a_data_property_descriptor_has_no_get_or_set() {
     let (f, _) = render_with(&html, &[], &live());
     assert_ran(&f);
     assert!(f.js_errors.is_empty(), "{:?}", f.js_errors);
-    has(&f, "data-desc=\"undefined,undefined,1,function,function,false\"");
+    has(
+        &f,
+        "data-desc=\"undefined,undefined,1,function,function,false\"",
+    );
 }
 
 #[test]

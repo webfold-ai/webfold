@@ -1,4 +1,5 @@
-// Ported from Ptyktos/memoryfold `src/doctree.rs` (rev bec19e1, MIT OR Apache-2.0), itself adopted from
+// Ported from the in-house `memoryfold` crate's `src/doctree.rs` (rev bec19e1, MIT OR Apache-2.0; memoryfold
+// is now the `memory` module of webfold-ai/iotadb), itself adopted from
 // github.com/VectifyAI/PageIndex (MIT). Changes: `PageIndexImportError` and `from_pageindex_json` are
 // dropped (they need memoryfold's `json_compat`), the tokeniser is the repository's ONE tokeniser
 // (`crate::lexical`) rather than memoryfold's local copy, and the tests that exercised the import are

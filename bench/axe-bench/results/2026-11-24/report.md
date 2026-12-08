@@ -6,8 +6,8 @@ Generated from `results.json.gz` by `run_bench.py`. Nothing in this file is edit
 
 - Rules compared: **105** (axe-core 4.14.0's own rule list, the one webfold's port implements)
 - Pages: **210** — one page per rule built to break that rule, and one that satisfies it
-- axe-core: 4.14.0 under `axe-bench/.tools/` (npm), in /home/ctown-admin/.cache/puppeteer/chrome/linux-139.0.7258.66/chrome-linux64/chrome
-- webfold: the port's own runner (`/home/ctown-admin/factory/wfb-axe-bench/axe-bench/.tools/bin/axe_dump`, sha256 1cc174da09b48e67…) — cargo build --release --example axe_dump -p webfold --no-default-features --features native,osint,secrets,bundled-fonts webfold 0.2.0, branch yokoszn/axe-100, commit 4c8e9c10 (the axe port's tree) built on the build box (ctown-admin@10.0.63.10), 2026-11-24
+- axe-core: 4.14.0 under `axe-bench/.tools/` (npm), in /home/user/.cache/puppeteer/chrome/linux-139.0.7258.66/chrome-linux64/chrome
+- webfold: the port's own runner (`/home/user/factory/wfb-axe-bench/axe-bench/.tools/bin/axe_dump`, sha256 1cc174da09b48e67…) — cargo build --release --example axe_dump -p webfold --no-default-features --features native,osint,secrets,bundled-fonts webfold 0.2.0, branch yokoszn/axe-100, commit 4c8e9c10 (the axe port's tree) built on the build box, 2026-11-24
 - Transport: plain HTTP on 127.0.0.1. axe-core fetched each fixture page once (measured at the fixture server: 213 page requests over 210 pages). webfold's runner is the product's own pipeline — the one the Lighthouse route runs — so it fetched the page 11140 times over 210 pages and asked the server for 16419 paths in all (its crawl, its probes, its render)
 - Run at: 2026-11-24T23:31:57+00:00
 

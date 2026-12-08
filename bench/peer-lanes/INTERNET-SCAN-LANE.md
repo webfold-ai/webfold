@@ -7,7 +7,7 @@ Scope: the OSS engine layer under attack-surface-management and CTI products
 banner/handshake grabbing, mass DNS, service fingerprint databases, TLS
 fingerprinting, GeoIP/ASN annotation, Certificate Transparency ingest, and the
 store+search platforms over the results. This document records that peer family
-as **product-surface heuristics** and maps it to the Ptyktos stack, in the same
+as **product-surface heuristics** and maps it to the Webfold stack, in the same
 shape as [`CTI-LANE.md`](CTI-LANE.md) and [`LANES-EXTENSION.md`](LANES-EXTENSION.md).
 It is about building the collection/enrichment infrastructure, not about
 consuming Shodan or Censys as a data feed.
@@ -96,9 +96,9 @@ Reproduce: `git clone --depth 1 --filter=blob:limit=2m https://github.com/<repo>
 then `webfold-scanner scan <dir> --packs bench/peer-lanes/packs --out <out> --meta <owner/repo>`.
 (`webfold-scanner fetch` returns 403 through this host's proxy; use `git clone`.)
 
-## 2. Surface → Ptyktos component map
+## 2. Surface → Webfold component map
 
-| Stage | OSS reference | Ptyktos component | State |
+| Stage | OSS reference | Webfold component | State |
 |---|---|---|---|
 | Address generation + opt-out blocklist | zmap cyclic permutation | none | **gap** — build on `transport`; blocklist is a policy object like CTI's source policy |
 | Stateless L4 sweep | zmap, masscan | `transport` (raw TCP/UDP, native stack); no stateless SYN engine yet | **gap** |
@@ -136,7 +136,7 @@ Fixtures and a locally-owned target range only; see §0.
 - **Fixture:** a compose of stock service containers on a private bridge
   (nginx/TLS, OpenSSH, redis, postgres, mysql, mongodb) — no public target.
 - **Oracle:** zgrab2's JSON banner/cert per service on the same containers.
-- **Ptyktos path:** `transport` connect + webfold grab for HTTP/TLS;
+- **Webfold path:** `transport` connect + webfold grab for HTTP/TLS;
   gaps recorded for non-HTTP protocols with no module yet.
 - **Columns:** field agreement per protocol; handshake wall-time; RSS.
 - **Negative control:** a closed port must yield an empty grab in both, not a
@@ -146,7 +146,7 @@ Fixtures and a locally-owned target range only; see §0.
 - **Fixture:** a frozen zone served by a local authoritative resolver
   (A/AAAA/MX/TXT/NS/CNAME, including NXDOMAIN and CNAME chains).
 - **Oracle:** zdns output on the same zone.
-- **Ptyktos path:** webfold `dns.rs`.
+- **Webfold path:** webfold `dns.rs`.
 - **Columns:** record-set agreement; queries/sec against the local resolver
   (not the internet); truncation/TCP-fallback correctness.
 - **Negative control:** a deliberately malformed response must be rejected by
@@ -155,7 +155,7 @@ Fixtures and a locally-owned target range only; see §0.
 ### IS-3 — Fingerprint-DB coverage vs recog / nmap-service-probes
 - **Fixture:** the banner/cert corpus recog ships as test data (BSD, local).
 - **Oracle:** recog's own matcher over its own corpus.
-- **Ptyktos path:** webfold `scanner/` pack matcher + `tech_stack.rs`.
+- **Webfold path:** webfold `scanner/` pack matcher + `tech_stack.rs`.
 - **Columns:** match precision/recall; unmatched banners; false matches.
 - **Negative control:** a random-bytes banner must match nothing.
 
@@ -165,7 +165,7 @@ Fixtures and a locally-owned target range only; see §0.
 - **Oracle:** jarm-go (BSD) and JA4 **client** (BSD-3-Clause) only. **JA4+
   server/derived fingerprints are excluded from this lane on licence grounds
   (FoxIO 1.1 competing-use); they are referenced, not reimplemented.**
-- **Ptyktos path:** `transport` TLS + `ssl_chain.rs`; a JARM/JA4-client emitter
+- **Webfold path:** `transport` TLS + `ssl_chain.rs`; a JARM/JA4-client emitter
   is the build item.
 - **Negative control:** two captures of one responder must produce a stable
   JARM; a scorer that reports drift there is broken.
@@ -174,7 +174,7 @@ Fixtures and a locally-owned target range only; see §0.
 - **Fixture:** the MaxMind **GeoLite2 test databases** shipped in
   `maxmind/MaxMind-DB` (test fixtures, redistributable), plus a fixed IP list.
 - **Oracle:** the `geoip2` Python reader on the same DB.
-- **Ptyktos path:** a reader over the mmdb format. **Ship no GeoIP DB in this
+- **Webfold path:** a reader over the mmdb format. **Ship no GeoIP DB in this
   repo; point at the operator-supplied licensed DB at runtime.**
 - **Columns:** field agreement (country/city/ASN/org); lookup throughput.
 - **Negative control:** a private/bogon IP must return no geo, not a guess.
@@ -189,7 +189,7 @@ Fixtures and a locally-owned target range only; see §0.
 - **Fixture:** a frozen set of scan-result JSON (from IS-1/IS-2 on the local
   range).
 - **Oracle:** IVRE ingest + query counts on the same JSON.
-- **Ptyktos path:** iotadb ingest + search (ties to iotadb-bench C1).
+- **Webfold path:** iotadb ingest + search (ties to iotadb-bench C1).
 - **Columns:** ingest completeness; query-result agreement; index size; latency.
 
 ## 4. Out of scope for this harness

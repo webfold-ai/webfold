@@ -451,7 +451,7 @@ pub struct CkanHarvester {
     /// A polite UA — every portal should see one it can identify and
     /// operate against. The brief says "UA string"; this is ours, all
     /// the way to the end. Format: `webfold/<version> au-l0/<tag>
-    /// +https://github.com/Ptyktos/webfold` mirrors the convention
+    /// +https://github.com/webfold-ai/webfold` mirrors the convention
     /// used by the Wayback Machine's own polite crawlers.
     ua: String,
     /// Per-portal polite delay (CKAN's own recommendation in
@@ -471,7 +471,7 @@ impl CkanHarvester {
             http,
             rights,
             ua: format!(
-                "webfold/{} au-l0/0.1 (+https://github.com/Ptyktos/webfold)",
+                "webfold/{} au-l0/0.1 (+https://github.com/webfold-ai/webfold)",
                 env!("CARGO_PKG_VERSION"),
             ),
             rate: Duration::from_millis(1_200),

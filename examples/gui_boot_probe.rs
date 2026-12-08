@@ -101,7 +101,12 @@ async fn main() {
         .await
         .expect("createTarget");
     c.session = Some(format!("WFS-{}", t["targetId"].as_str().expect("targetId")));
-    for m in ["Page.enable", "Runtime.enable", "Network.enable", "Log.enable"] {
+    for m in [
+        "Page.enable",
+        "Runtime.enable",
+        "Network.enable",
+        "Log.enable",
+    ] {
         let _ = c.send(m, json!({}), true).await;
     }
     let nav = c.send("Page.navigate", json!({"url": url}), true).await;
@@ -178,7 +183,10 @@ async fn main() {
     for (i, expr) in args.iter().skip(6).enumerate() {
         println!("read[{i}] {expr}: {}", c.eval(expr).await);
     }
-    if let Ok(s) = c.send("Page.captureScreenshot", json!({"format": "png"}), true).await {
+    if let Ok(s) = c
+        .send("Page.captureScreenshot", json!({"format": "png"}), true)
+        .await
+    {
         let n = s["data"].as_str().map(str::len).unwrap_or(0);
         println!("screenshot: base64 length {n}");
         if let (Some(path), Some(data)) = (args.get(4), s["data"].as_str()) {

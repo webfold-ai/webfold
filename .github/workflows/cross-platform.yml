@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  # Same as ci.yml: the pinned Ptyktos and webfold-ai git dependencies are private and fetched with the git CLI.
+  # Same as ci.yml: the pinned webfold-ai git dependencies are public and fetched with the git CLI.
   CARGO_NET_GIT_FETCH_WITH_CLI: "true"
   CARGO_TERM_COLOR: always
 
@@ -32,20 +32,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Authenticate private dependency fetches
+      - name: Authenticate GitHub git fetches (rate limit; every pinned source is public)
         env:
           SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
           if [ -z "${SUBSTRATE_TOKEN:-}" ]; then
-            echo "CARGO_SUBSTRATE_TOKEN is not configured; private dependency fetches cannot authenticate" >&2
+            echo "CARGO_SUBSTRATE_TOKEN is not configured; GitHub git fetches would be anonymous and rate-limited" >&2
             exit 1
           fi
           git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
-          # A dependency manifest may still name the private gitlab mirror, which runners
-          # cannot reach; the mirror's commits live on github under the same org and rev.
-          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/Ptyktos/".insteadOf "https://gitlab.tas.twn.network/twn/ptyktos/"
 
       - name: Setup Rust toolchain
         # rust-toolchain.toml pins 1.97.0 with rustfmt and clippy; rustup installs it on first cargo use.
@@ -95,18 +92,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Authenticate private dependency fetches
+      - name: Authenticate GitHub git fetches (rate limit; every pinned source is public)
         env:
           SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
           if [ -z "${SUBSTRATE_TOKEN:-}" ]; then
-            echo "CARGO_SUBSTRATE_TOKEN is not configured; private dependency fetches cannot authenticate" >&2
+            echo "CARGO_SUBSTRATE_TOKEN is not configured; GitHub git fetches would be anonymous and rate-limited" >&2
             exit 1
           fi
           git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
-          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/Ptyktos/".insteadOf "https://gitlab.tas.twn.network/twn/ptyktos/"
 
       - name: Install musl toolchain
         run: |

@@ -9,9 +9,9 @@ permissions:
   contents: read
 
 env:
-  # The pinned Ptyktos and webfold-ai git dependencies (wirefold, apeiron, relayfold, ruler, iotadb, superdocuments,
-  # transcode) are private; fetch them with the git CLI so the credential
-  # rewrite in the first step applies.
+  # The pinned webfold-ai git dependencies (wirefold, apeiron, relayfold, ruler, iotadb, superdocuments,
+  # transcode) are public; fetch them with the git CLI so the credential
+  # rewrite in the first step applies (rate limit only).
   CARGO_NET_GIT_FETCH_WITH_CLI: "true"
 
 jobs:
@@ -22,20 +22,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Authenticate private dependency fetches
+      - name: Authenticate GitHub git fetches (rate limit; every pinned source is public)
         env:
           SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
         run: |
           set -euo pipefail
           if [ -z "${SUBSTRATE_TOKEN:-}" ]; then
-            echo "CARGO_SUBSTRATE_TOKEN is not configured; private dependency fetches cannot authenticate" >&2
+            echo "CARGO_SUBSTRATE_TOKEN is not configured; GitHub git fetches would be anonymous and rate-limited" >&2
             exit 1
           fi
           git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
-          # A dependency manifest may still name the private gitlab
-          # mirror, which runners cannot reach; the mirror's commits live on
-          # github under the same org and rev.
-          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/Ptyktos/".insteadOf "https://gitlab.tas.twn.network/twn/ptyktos/"
 
       - name: Free disk space for the pinned Nix build
         uses: jlumbroso/free-disk-space@cf1e78c50ca91e757bab3edc229027eebfc07871 # main
@@ -53,7 +49,7 @@ jobs:
         run: ./tools/webfold/link_bench.sh
 
       - name: Materialize byte-pinned review evidence
-        run: python3 tools/webfold/review_bundle.py --materialize benchmarks/review-bundle --root .
+        run: python3 tools/webfold/review_bundle.py --materialize bench/webfold/benchmarks/review-bundle --root .
 
       - name: Checkout pinned comparator for the locked review adapter
         run: |

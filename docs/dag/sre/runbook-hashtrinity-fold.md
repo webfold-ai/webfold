@@ -10,7 +10,7 @@
 
 `hashtrinity::Table<K, V, KS = Stored<K>>` is the
 content-addressed coord map at
-`/home/ctown/projects/.agent-work/scratch/hashtrinity/src/lib.rs:388`:
+`/home/user/projects/.agent-work/scratch/hashtrinity/src/lib.rs:388`:
 
 ```text
 pub struct Table<K, V, KS = Stored<K>>
@@ -28,7 +28,7 @@ The value type `V` is arbitrary. The `KS = Stored<K>` parameter is
 the key store: `Stored<K>` keeps the `K` next to the coord;
 `Regen<K>` regenerates the `K` from the coord alone (the
 content-addressed variant; see
-`/home/ctown/projects/.agent-work/scratch/hashtrinity/src/lib.rs:505-515`).
+`/home/user/projects/.agent-work/scratch/hashtrinity/src/lib.rs:505-515`).
 
 The content-addressing property: a coord is the BLAKE3 hash of the
 key's content. The same key always hashes to the same coord. Two
@@ -44,7 +44,7 @@ not in substrate.
 ## How folds work
 
 A fold is the `insert_with` method at
-`/home/ctown/projects/.agent-work/scratch/hashtrinity/src/lib.rs:1011`:
+`/home/user/projects/.agent-work/scratch/hashtrinity/src/lib.rs:1011`:
 
 ```text
 pub fn insert_with(&mut self, k: K, new: V, f: impl FnOnce(V, V) -> V) {

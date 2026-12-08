@@ -126,18 +126,128 @@ pub const KNOWN_METHODS: &[&str] = &[
 /// carry a capital because they start a sentence, and a name that follows one of them is a
 /// version number in prose, not a model.
 const NOT_A_NAME: &[&str] = &[
-    "a", "about", "after", "all", "an", "and", "another", "any", "approach", "are", "as", "at",
-    "based", "be", "been", "before", "being", "between", "both", "but", "by", "can", "case",
-    "cases", "chapter", "compare", "compared", "could", "data", "dataset", "definition", "do",
-    "does", "during", "each", "equation", "example", "examples", "experiment", "experiments",
-    "figure", "first", "for", "from", "have", "here", "how", "in", "into", "is", "it", "its", "item",
-    "items", "last", "layer", "lemma", "level", "list", "method", "methods", "model", "models",
-    "next", "no", "not", "of", "on", "only", "or", "our", "over", "paper", "papers", "part",
-    "parts", "phase", "problem", "question", "questions", "result", "results", "section",
-    "should", "show", "so", "stage", "step", "steps", "such", "table", "than", "that", "the",
-    "their", "then", "theorem", "there", "these", "they", "this", "those", "to", "unit", "use",
-    "using", "version", "versions", "was", "we", "were", "what", "when", "where", "which", "while",
-    "who", "why", "will", "with", "would", "you",
+    "a",
+    "about",
+    "after",
+    "all",
+    "an",
+    "and",
+    "another",
+    "any",
+    "approach",
+    "are",
+    "as",
+    "at",
+    "based",
+    "be",
+    "been",
+    "before",
+    "being",
+    "between",
+    "both",
+    "but",
+    "by",
+    "can",
+    "case",
+    "cases",
+    "chapter",
+    "compare",
+    "compared",
+    "could",
+    "data",
+    "dataset",
+    "definition",
+    "do",
+    "does",
+    "during",
+    "each",
+    "equation",
+    "example",
+    "examples",
+    "experiment",
+    "experiments",
+    "figure",
+    "first",
+    "for",
+    "from",
+    "have",
+    "here",
+    "how",
+    "in",
+    "into",
+    "is",
+    "it",
+    "its",
+    "item",
+    "items",
+    "last",
+    "layer",
+    "lemma",
+    "level",
+    "list",
+    "method",
+    "methods",
+    "model",
+    "models",
+    "next",
+    "no",
+    "not",
+    "of",
+    "on",
+    "only",
+    "or",
+    "our",
+    "over",
+    "paper",
+    "papers",
+    "part",
+    "parts",
+    "phase",
+    "problem",
+    "question",
+    "questions",
+    "result",
+    "results",
+    "section",
+    "should",
+    "show",
+    "so",
+    "stage",
+    "step",
+    "steps",
+    "such",
+    "table",
+    "than",
+    "that",
+    "the",
+    "their",
+    "then",
+    "theorem",
+    "there",
+    "these",
+    "they",
+    "this",
+    "those",
+    "to",
+    "unit",
+    "use",
+    "using",
+    "version",
+    "versions",
+    "was",
+    "we",
+    "were",
+    "what",
+    "when",
+    "where",
+    "which",
+    "while",
+    "who",
+    "why",
+    "will",
+    "with",
+    "would",
+    "you",
 ];
 
 /// The words that name a size of a model, and so can be the version of a name.
@@ -275,10 +385,7 @@ fn resolve(candidates: Vec<Candidate>, text: &str) -> Vec<ProtectedSpan> {
         if candidate.range.len() == 0 {
             continue;
         }
-        if taken
-            .iter()
-            .any(|kept| overlaps(*kept, candidate.range))
-        {
+        if taken.iter().any(|kept| overlaps(*kept, candidate.range)) {
             continue;
         }
         taken.push(candidate.range);
@@ -329,7 +436,11 @@ fn quoted_spans(text: &str) -> Vec<Candidate> {
             end: closing,
         };
         let trimmed = trim(text, inner);
-        if trimmed.len() > 0 && text[trimmed.start..trimmed.end].chars().any(char::is_alphanumeric) {
+        if trimmed.len() > 0
+            && text[trimmed.start..trimmed.end]
+                .chars()
+                .any(char::is_alphanumeric)
+        {
             out.push(Candidate {
                 range: trimmed,
                 why: WHY_QUOTED,
@@ -538,7 +649,9 @@ fn is_variant_word(token: &str) -> bool {
 fn has_internal_hyphen(term: &str) -> bool {
     let chars: Vec<char> = term.chars().collect();
     for index in 1..chars.len().saturating_sub(1) {
-        if chars[index] == '-' && chars[index - 1].is_alphanumeric() && chars[index + 1].is_alphanumeric()
+        if chars[index] == '-'
+            && chars[index - 1].is_alphanumeric()
+            && chars[index + 1].is_alphanumeric()
         {
             return true;
         }
@@ -715,7 +828,10 @@ mod tests {
             spans_with(QUESTION, WHY_QUOTED),
             vec!["named entity recognition"]
         );
-        assert_eq!(spans_with(QUESTION, WHY_HYPHENATED), vec!["Chain-of-Thought"]);
+        assert_eq!(
+            spans_with(QUESTION, WHY_HYPHENATED),
+            vec!["Chain-of-Thought"]
+        );
         assert_eq!(spans_with(QUESTION, WHY_NAME_VERSION), vec!["Llama 3.1"]);
     }
 
@@ -729,7 +845,9 @@ mod tests {
         ] {
             let acronyms = spans_with(question, WHY_ACRONYM);
             assert!(
-                acronyms.iter().all(|span| span.chars().filter(|c| c.is_uppercase()).count() >= 2),
+                acronyms
+                    .iter()
+                    .all(|span| span.chars().filter(|c| c.is_uppercase()).count() >= 2),
                 "{question}: {acronyms:?}"
             );
             assert!(!acronyms.contains(&"Does".to_owned()), "{question}");
@@ -739,7 +857,9 @@ mod tests {
         }
         // The word that starts the sentence is not protected, but the acronym in it is.
         assert_eq!(spans_with("Does GRPO work?", WHY_ACRONYM), vec!["GRPO"]);
-        assert!(surfaces("Does GRPO work?").iter().all(|span| span != "Does"));
+        assert!(surfaces("Does GRPO work?")
+            .iter()
+            .all(|span| span != "Does"));
     }
 
     #[test]
@@ -873,7 +993,10 @@ mod tests {
             "Section 3 of the paper",
             "Figure 1 shows the result",
         ] {
-            assert!(spans_with(question, WHY_NAME_VERSION).is_empty(), "{question}");
+            assert!(
+                spans_with(question, WHY_NAME_VERSION).is_empty(),
+                "{question}"
+            );
         }
     }
 
@@ -902,8 +1025,14 @@ mod tests {
         for span in &spans {
             let why = span.why.as_ref();
             assert!(
-                [WHY_ACRONYM, WHY_QUOTED, WHY_HYPHENATED, WHY_NAME_VERSION, WHY_KNOWN_METHOD]
-                    .contains(&why),
+                [
+                    WHY_ACRONYM,
+                    WHY_QUOTED,
+                    WHY_HYPHENATED,
+                    WHY_NAME_VERSION,
+                    WHY_KNOWN_METHOD
+                ]
+                .contains(&why),
                 "{why}"
             );
             let origin = span.origin();

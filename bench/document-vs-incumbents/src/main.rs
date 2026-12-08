@@ -164,7 +164,7 @@ fn run_webfold_cli(
     // canonical location for `cargo install --path webfold --bin webfold`;
     // fall back to PATH lookup if it's not there.
     let webfold_bin = std::env::var("WEBFOLD_BIN")
-        .unwrap_or_else(|_| "/home/ctown/.cargo/bin/webfold".to_string());
+        .unwrap_or_else(|_| "/home/user/.cargo/bin/webfold".to_string());
     let t = Instant::now();
     let peak_rss = read_rss_kib();
     let mut docs = 0u64;

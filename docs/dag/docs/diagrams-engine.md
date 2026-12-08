@@ -304,7 +304,7 @@ This doc is referenced by:
 - B.6 staged merge plan (Operately `EjcbsMj590NPLltPREgV9X`)
 - [`./diagrams.md`](./diagrams.md) (the convention spec)
 - [`../proof/WebfoldDAGProofs.lean`](../proof/WebfoldDAGProofs.lean) (the proof spine)
-- [Apeiron cell implementation](https://github.com/Ptyktos/apeiron) (verify against the pinned revision before relying on this primitive).
+- [Apeiron cell implementation](https://github.com/webfold-ai/apeiron) (verify against the pinned revision before relying on this primitive).
 ---
 
 ## 6. Vector face architecture (proposed; not implemented in docs/dag)
@@ -364,6 +364,6 @@ flowchart TD
 - https://exa.ai/blog/building-web-scale-vector-db (the architecture this section ports)
 - https://exa.ai/blog/composing-a-search-engine (the Canon DAG that calls this face)
 - https://exa.ai/blog/bm25-optimization (the BM25 frequency-grouped postings that pair with this vector layout for hybrid retrieval)
-- [Apeiron](https://github.com/Ptyktos/apeiron) (external algorithm reference; no docs/dag cancellation implementation is claimed).
+- [Apeiron](https://github.com/webfold-ai/apeiron) (external algorithm reference; no docs/dag cancellation implementation is claimed).
 
 ---

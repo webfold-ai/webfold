@@ -52,7 +52,11 @@ pub const ONE: i64 = 1 << SCALE_BITS;
 #[must_use]
 pub fn contribution(k: usize, rank: usize) -> i64 {
     let divisor = (k + rank + 1) as i64;
-    if divisor <= 0 { ONE } else { ONE / divisor }
+    if divisor <= 0 {
+        ONE
+    } else {
+        ONE / divisor
+    }
 }
 
 /// What the fusion did.
@@ -173,15 +177,21 @@ fn rrf_fuse_inner(
     top_k: usize,
     use_bound: bool,
 ) -> (Vec<(u64, i64)>, FusionReport) {
-    let mut report = FusionReport { total: arms.iter().map(|a| a.len()).sum(), ..Default::default() };
+    let mut report = FusionReport {
+        total: arms.iter().map(|a| a.len()).sum(),
+        ..Default::default()
+    };
     if arms.is_empty() || top_k == 0 {
         return (Vec::new(), report);
     }
     // doc -> (lower, upper, discarded).
-    let mut cells: std::collections::HashMap<u64, (i64, i64, bool)> = std::collections::HashMap::new();
+    let mut cells: std::collections::HashMap<u64, (i64, i64, bool)> =
+        std::collections::HashMap::new();
     // The unread tail of each arm: (positions left, best contribution in them).
-    let mut tails: Vec<(usize, i64)> =
-        arms.iter().map(|arm| (arm.len(), contribution(k, 0))).collect();
+    let mut tails: Vec<(usize, i64)> = arms
+        .iter()
+        .map(|arm| (arm.len(), contribution(k, 0)))
+        .collect();
     // The threshold: the k-th best lower channel. It only exists once there are more
     // candidates than the top-k, and it is read in the same block that writes it.
     let mut threshold: i64;
@@ -190,7 +200,11 @@ fn rrf_fuse_inner(
         for (rank, &doc_id) in arm.iter().enumerate() {
             let value = contribution(k, rank);
             let remaining = arm.len() - rank - 1;
-            let next_best = if remaining > 0 { contribution(k, rank + 1) } else { 0 };
+            let next_best = if remaining > 0 {
+                contribution(k, rank + 1)
+            } else {
+                0
+            };
             // What the unread tails of the other arms could still give this document.
             let mut pending: i64 = 0;
             if use_bound {
@@ -203,7 +217,13 @@ fn rrf_fuse_inner(
             }
             let entry = cells.entry(doc_id).or_insert((0, 0, false));
             entry.0 += value;
-            entry.1 = entry.0 + pending + if use_bound { (remaining as i64) * next_best } else { 0 };
+            entry.1 = entry.0
+                + pending
+                + if use_bound {
+                    (remaining as i64) * next_best
+                } else {
+                    0
+                };
             tails[arm_idx] = (remaining, next_best);
             report.scored += 1;
             // The threshold: the k-th best lower channel, a lower bound on the true k-th best.
@@ -350,7 +370,10 @@ mod tests {
         let exhaustive = rrf_fuse_integer(arms, DEFAULT_K);
         let exhaustive_ids: Vec<u64> = exhaustive.iter().take(3).map(|(id, _)| *id).collect();
         let exact_ids: Vec<u64> = exact.iter().map(|(id, _)| *id).collect();
-        assert_eq!(exact_ids, exhaustive_ids, "the pruned fusion changed the answer");
+        assert_eq!(
+            exact_ids, exhaustive_ids,
+            "the pruned fusion changed the answer"
+        );
     }
 
     /// The pruning is exact over many shapes: the answer never changes.
@@ -359,7 +382,9 @@ mod tests {
         // A deterministic pseudo-random generator, so the test never flakes.
         let mut seed: u64 = 0x5eed_1234;
         let mut next = move || {
-            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             (seed >> 33) as usize
         };
         for round in 0..64 {
@@ -374,9 +399,13 @@ mod tests {
             let top_k = 1 + next() % 5;
             let (exact, _) = rrf_fuse_exact(&borrowed, DEFAULT_K, top_k);
             let exhaustive = rrf_fuse_integer(&borrowed, DEFAULT_K);
-            let exhaustive_ids: Vec<u64> = exhaustive.iter().take(top_k).map(|(id, _)| *id).collect();
+            let exhaustive_ids: Vec<u64> =
+                exhaustive.iter().take(top_k).map(|(id, _)| *id).collect();
             let exact_ids: Vec<u64> = exact.iter().map(|(id, _)| *id).collect();
-            assert_eq!(exact_ids, exhaustive_ids, "round {round} changed the answer");
+            assert_eq!(
+                exact_ids, exhaustive_ids,
+                "round {round} changed the answer"
+            );
         }
     }
 
@@ -427,7 +456,11 @@ mod tests {
         let arms: &[&[u64]] = &[&[9, 8, 7, 6, 5, 4, 3, 2, 1, 0], &[0]];
         let exhaustive = rrf_fuse_integer(arms, DEFAULT_K);
         let exhaustive_top: Vec<u64> = exhaustive.iter().take(1).map(|(id, _)| *id).collect();
-        assert_eq!(exhaustive_top, vec![0], "the shared document wins on the sum");
+        assert_eq!(
+            exhaustive_top,
+            vec![0],
+            "the shared document wins on the sum"
+        );
         // With the bound switched off the pruning is wrong and the answer changes.
         let (broken, _) = rrf_fuse_inner(arms, DEFAULT_K, 1, false);
         let broken_ids: Vec<u64> = broken.iter().map(|(id, _)| *id).collect();

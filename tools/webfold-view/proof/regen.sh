@@ -3,12 +3,12 @@
 # proof/extract_tokenizer.rs (M2.2) and proof/extract_layout.rs (M2.4).
 # Mirrors webfold's own proof/regen.sh pattern exactly, pointed at this
 # environment's charon/aeneas build (charon and aeneas are built from source
-# under /home/ctown/Workspace/aeneas -- see AGENTS.md Pillar 3).
+# under /home/user/Workspace/aeneas -- see AGENTS.md Pillar 3).
 set -eu
 
 PROOF_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-CHARON="/home/ctown/Workspace/aeneas/charon/bin/charon"
-AENEAS="/home/ctown/Workspace/aeneas/bin/aeneas"
+CHARON="/home/user/Workspace/aeneas/charon/bin/charon"
+AENEAS="/home/user/Workspace/aeneas/bin/aeneas"
 
 regen_one() {
     crate="$1"

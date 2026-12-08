@@ -73,11 +73,11 @@ NEEDLE) live in [`bench/competitive/`](bench/competitive/) — moved here from
   recog, JARM/JA4, MaxMind GeoIP and IVRE ([INTERNET-SCAN-LANE](bench/peer-lanes/INTERNET-SCAN-LANE.md)) —
   each with a `webfold-scanner` fingerprint pack in `bench/peer-lanes/packs/`.
 - `bench/stealth/` — stealth surface probes, results and the stealth parity plan.
-- `bench/research/` — webfold-specific findings migrated from `Ptyktos/research` (copied, not moved —
+- `bench/research/` — webfold-specific findings migrated from `webfold-ai/research` (copied, not moved —
   see `bench/research/WEBFOLD-FINDINGS.md` for provenance).
 - `docker-compose.yml` — the chaos stack: webfold + `rustfs` (S3 chaos target) + `toxiproxy`
   (network chaos, no host `sudo`/`NET_ADMIN` required — see `bench/docs/BREAKING-IT.md`).
-  [`caretaker-chaos`](https://github.com/Ptyktos/caretaker/tree/main/caretaker-chaos) (the `faultbox` binary, merged from `Ptyktos/faultbox`) is the Ptyktos-native replacement for the
+  [`caretaker-chaos`](https://github.com/webfold-ai/caretaker/tree/main/caretaker-chaos) (the `faultbox` binary, merged from `webfold-ai/faultbox`) is the Webfold-native replacement for the
   toxiproxy container: same `8474` REST shape, so the `BREAKING-IT.md` recipes drop in, plus
   process/container/VM chaos beyond TCP.
 - `Dockerfile` — runtime image; copies in a host-built release binary (see below for why).
@@ -87,10 +87,10 @@ NEEDLE) live in [`bench/competitive/`](bench/competitive/) — moved here from
 
 ## Why two Dockerfiles
 
-webfold's Cargo dependencies are private Ptyktos GitHub repos pinned by revision (superdocuments,
-hashtrinity, apeiron, calamine-apeiron, transcode, ruler, transport). A Docker build has no git
-credentials by default, so an in-container `cargo build` needs a BuildKit secret mount with a
-GitHub token wired to a netrc or `insteadOf` git config — that's `Dockerfile.source`. (`transport`
+webfold's Cargo dependencies are Webfold GitHub repos pinned by revision (superdocuments, apeiron,
+calamine, transcode, ruler, transport, wirefold, `iotadb-bm25`, `kleis`), all public. An in-container
+`cargo build` fetches them over HTTPS; `Dockerfile.source` additionally mounts a GitHub token for a
+build that substitutes a private fork. (`transport`
 still names hashtrinity by the internal gitlab URL; webfold's `[patch]` redirects it, but fresh
 resolution contacts that host until transport is switched.) For everyday local iteration,
 `Dockerfile` copies in a binary you already built on the host — zero build-time credential
@@ -137,26 +137,26 @@ webfold is one of the evidence repos in a small set. Each kind of content has ex
 |---|---|---|
 | [`webfold`](https://github.com/webfold-ai/webfold) | Web acquisition: fetch, crawl, WARC, headless browser + CDP server, SERP/search, proxy, `webfold` CLI and `webfold-mcp` | Anything that touches the network, a browser or an archive |
 | [`superdocuments`](https://github.com/webfold-ai/superdocuments) | Conversion: HTML → Markdown (`to_blocks`/`render`/`Template`), DOCX/PPTX/XLSX/XLSB/ODF/EPUB/RTF/CSV, PDF parsing + OCR fallback, `DocumentGraph` | Any bytes → Markdown/structure code. Webfold re-exports it; only legacy XLS stays in webfold |
-| [`calamine-apeiron`](https://github.com/Ptyktos/calamine-apeiron) | Our calamine fork (Apeiron-backed workbook maps) | Spreadsheet-reader changes; used by webfold's XLS adapter |
-| [`hashtrinity`](https://github.com/Ptyktos/hashtrinity), [`apeiron`](https://github.com/Ptyktos/apeiron) | Base data structures | One pinned revision shared by every crate above |
+| [`calamine-apeiron`](https://github.com/webfold-ai/calamine-apeiron) | Our calamine fork (Apeiron-backed workbook maps) | Spreadsheet-reader changes; used by webfold's XLS adapter |
+| [`hashtrinity`](https://github.com/webfold-ai/hashtrinity), [`apeiron`](https://github.com/webfold-ai/apeiron) | Base data structures | One pinned revision shared by every crate above |
 | [`arxiv-search`](https://github.com/webfold-ai/arxiv-search), [`youtube-transcript-mcp`](https://github.com/webfold-ai/youtube-transcript-mcp) | Public MIT MCP servers for arXiv and YouTube sources | Source-specific retrieval; webfold may consume their `-core` crates, never the reverse |
 
-**Evidence (benchmarks, evals, chaos).** [`ptyktos-evals`](https://github.com/Ptyktos/ptyktos-evals) is the index: its `registry.toml` maps every stack layer to the bench that covers it, the command, the baseline and the pass/fail thresholds. Each bench repo keeps its raw results next to its harness:
+**Evidence (benchmarks, evals, chaos).** [`evaluations-documentation`](https://github.com/webfold-ai/evaluations-documentation) is the index: its `registry.toml` maps every stack layer to the bench that covers it, the command, the baseline and the pass/fail thresholds. Each bench repo keeps its raw results next to its harness:
 
 - [`webfold`](https://github.com/webfold-ai/webfold/tree/main/bench) — web acquisition: competitive runs (Firecrawl, Crawl4AI, OpenSERP, Steel, Maxun), SERP, chaos/load, capacity; also the published conversion write-up (`bench/STRUCTURED-CONVERSION.md`, Tracks A–F)
 - [`superdocuments-bench`](https://github.com/webfold-ai/superdocuments-bench) — conversion and OCR quality/latency (new conversion benchmarks go here)
-- [`caretaker-spbench`](https://github.com/Ptyktos/caretaker/tree/main/caretaker-spbench) (the `spbench` binary, merged from `Ptyktos/spbench`) — the runner behind the conversion tracks (`caretaker-spbench/lanes/webfold-structured/run.sh`) and persona-driven CDP task benchmarks
-- [`caretaker-chaos`](https://github.com/Ptyktos/caretaker/tree/main/caretaker-chaos) (`faultbox`) — fault injection: toxiproxy-compatible TCP chaos proxy plus process/container/VM chaos, used for the failure mode of every layer
-- [`hashtrinity-bench`](https://github.com/Ptyktos/hashtrinity-bench) — base data structures (tables, maps, signature hashing)
+- [`caretaker-spbench`](https://github.com/webfold-ai/caretaker/tree/main/caretaker-spbench) (the `spbench` binary, merged from `webfold-ai/spbench`) — the runner behind the conversion tracks (`caretaker-spbench/lanes/webfold-structured/run.sh`) and persona-driven CDP task benchmarks
+- [`caretaker-chaos`](https://github.com/webfold-ai/caretaker/tree/main/caretaker-chaos) (`faultbox`) — fault injection: toxiproxy-compatible TCP chaos proxy plus process/container/VM chaos, used for the failure mode of every layer
+- [`hashtrinity-bench`](https://github.com/webfold-ai/hashtrinity-bench) — base data structures (tables, maps, signature hashing)
 - [`iotadb-bench`](https://github.com/webfold-ai/iotadb-bench) — iotadb store, ontology CRDT, replication, ClickBench-style analytics
-- [`relayfold-bench`](https://github.com/Ptyktos/relayfold-bench) — proxy load and latency vs nginx and others
+- [`relayfold-bench`](https://github.com/webfold-ai/relayfold-bench) — proxy load and latency vs nginx and others
 - [`memorybench`](https://github.com/webfold-ai/memorybench) — memory, retrieval, long-context
 - [`web-search-bench`](https://github.com/webfold-ai/web-search-bench) — web search and deep-research federation (WANDR, WideSearch, DeepSearchQA, Find-All Company, webarena, …)
-- [`agent-evals`](https://github.com/Ptyktos/agent-evals) — model evals (code, reasoning, safety, vision, …)
+- [`agent-evals`](https://github.com/webfold-ai/agent-evals) — model evals (code, reasoning, safety, vision, …)
 
 **Claims.** Positioning, pitch and investor material is kept outside these repositories; every number it quotes links to a result file in one of the repos above.
 
-Rule of thumb: code lives where its dependencies are lightest, numbers live in a bench repo next to the raw results (indexed by ptyktos-evals), and claims live in that material, pointing at those numbers.
+Rule of thumb: code lives where its dependencies are lightest, numbers live in a bench repo next to the raw results (indexed by evaluations-documentation), and claims live in that material, pointing at those numbers.
 
 The HTML and document conversion tracks in [`bench/STRUCTURED-CONVERSION.md`](bench/STRUCTURED-CONVERSION.md)
 (Tracks A–D) measure code that now lives in superdocuments (webfold re-exports it); new conversion

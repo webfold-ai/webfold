@@ -3,7 +3,7 @@
 //!
 //! The internal `CrawlIndex` already has the postings map; this
 //! module exposes it as a stable, audit-friendly surface that
-//! other crates (iotadb, modelfold, ptyktos-api) can build on
+//! other crates (iotadb, modelfold, webfold-api) can build on
 //! without going through `crawl_index::CrawlIndex` directly.
 //!
 //! # The data shape
@@ -63,7 +63,7 @@ pub struct Posting {
 /// The inverted index: term -> sorted postings. The internal
 /// `BTreeMap` keeps the per-term postings sorted by `doc_id`
 /// automatically; the public API is a stable surface for
-/// iotadb / modelfold / ptyktos-api to build on.
+/// iotadb / modelfold / webfold-api to build on.
 #[derive(Debug, Default, Clone)]
 pub struct Postings {
     inner: BTreeMap<String, Vec<Posting>>,

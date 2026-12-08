@@ -48,7 +48,7 @@ Plus **P0**, before the groups: the five stale tag sets above.
 
 ## The rule of the port, stated once
 
-axe-core's own source is at `/home/ctown/.cache/axe-core-src/axe-core-4.14.0` (the tag `v4.14.0`).
+axe-core's own source is at `/home/user/.cache/axe-core-src/axe-core-4.14.0` (the tag `v4.14.0`).
 For every rule:
 
 - `lib/rules/<id>.json` gives the **id**, the **impact**, the **tags** and the **selector** — the
@@ -156,11 +156,11 @@ is capped at `MemoryMax=3500M`. webfold's dependency tree does not fit in one 3.
 kernel killed the build inside the scope, and the agent with it. Nothing was wrong with the plan;
 the build was in the wrong place.
 
-**The build goes on the build box** (`ctown-admin@10.0.63.10`: 71 GB of RAM, 8 cores, 116 GB free),
+**The build goes on the build box** (the build box: 71 GB of RAM, 8 cores, 116 GB free),
 through the repository's own gate path:
 
 ```sh
-~/.claude/bin/box-run /home/ctown/orca/workspaces/webfold-fresh/axe-100 -- bash axe-test.sh lighthouse::axe
+~/.claude/bin/box-run /home/user/orca/workspaces/webfold-fresh/axe-100 -- bash axe-test.sh lighthouse::axe
 ```
 
 `axe-test.sh` lives at the worktree root and runs the crate's tests on the box. The workstation
@@ -326,7 +326,7 @@ audit, so no Lighthouse number has ever seen them.
 
 - **The metadata is data, not a decision.** `id`, `impact` and `tags` come **verbatim** from
   axe-core's own `lib/rules/<id>.json` (the source is at
-  `/home/ctown/.cache/axe-core-src/axe-core-4.14.0`, the tag `v4.14.0`). The **semantics** come
+  `/home/user/.cache/axe-core-src/axe-core-4.14.0`, the tag `v4.14.0`). The **semantics** come
   from `lib/rules/<id>.js` and `lib/checks/<name>.js`. axe-core is MPL-2.0: read the source,
   **write the Rust yourself**. No upstream code enters the tree.
 - **The check is a function over `AxeCx`** — `{ doc, sheet, rects, viewport }` — and nothing else.

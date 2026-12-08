@@ -2,15 +2,15 @@
 #
 # webfold flaresolverr-compatible HTTP service on Alpine (musl libc).
 #
-# STATUS: UNVERIFIED. This file has not been built. The authoring environment could not reach the
-# private git dependencies (Ptyktos/*), so no image was produced. See docs/PLATFORMS.md.
+# STATUS: not built. No image has been produced from this file. See docs/PLATFORMS.md.
 #
-# Build from the repository root (BuildKit is required for --secret):
+# Build from the repository root (BuildKit is required for the cache mounts):
 #   DOCKER_BUILDKIT=1 docker build -f deploy/docker/Dockerfile \
-#     --secret id=cargo_substrate_token,env=CARGO_SUBSTRATE_TOKEN \
 #     -t webfold-flaresolverr:dev .
+#   (optional: --secret id=cargo_substrate_token,env=CARGO_SUBSTRATE_TOKEN lifts GitHub's API rate limit;
+#   every pinned git dependency is public, so the token is not needed to fetch them)
 #
-# The token is mounted only for the build RUN step and is never written to an image layer.
+# The token, when given, is mounted only for the build RUN step and is never written to an image layer.
 
 ARG RUST_VERSION=1.97.0
 ARG ALPINE_VERSION=3.23
@@ -37,25 +37,22 @@ COPY . .
 # target directory out of the image. The binary is copied to /out inside the same RUN, because the
 # target cache mount is not visible to later steps.
 #
-# The git rewrite mirrors .github/workflows/ci.yml exactly (same credential, same two rules), but
-# passes it through GIT_CONFIG_* environment variables for this one command instead of writing
-# ~/.gitconfig, so nothing lands in a layer.
+# When a token is given, the git rewrite is the one ci.yml uses (rate limit only; every pinned
+# dependency is public), passed through GIT_CONFIG_* environment variables for this one command
+# instead of writing ~/.gitconfig, so nothing lands in a layer.
 RUN --mount=type=secret,id=cargo_substrate_token \
     --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,target=/src/target,sharing=locked \
     set -eu; \
-    token_file=/run/secrets/cargo_substrate_token; \
-    if [ ! -s "$token_file" ]; then \
-      echo "cargo_substrate_token secret is missing or empty" >&2; exit 1; \
-    fi; \
-    token="$(cat "$token_file")"; \
     export CARGO_NET_GIT_FETCH_WITH_CLI=true; \
-    export GIT_CONFIG_COUNT=2; \
-    export GIT_CONFIG_KEY_0="url.https://x-access-token:${token}@github.com/.insteadOf"; \
-    export GIT_CONFIG_VALUE_0="https://github.com/"; \
-    export GIT_CONFIG_KEY_1="url.https://x-access-token:${token}@github.com/Ptyktos/.insteadOf"; \
-    export GIT_CONFIG_VALUE_1="https://gitlab.tas.twn.network/twn/ptyktos/"; \
+    token_file=/run/secrets/cargo_substrate_token; \
+    if [ -s "$token_file" ]; then \
+      token="$(cat "$token_file")"; \
+      export GIT_CONFIG_COUNT=1; \
+      export GIT_CONFIG_KEY_0="url.https://x-access-token:${token}@github.com/.insteadOf"; \
+      export GIT_CONFIG_VALUE_0="https://github.com/"; \
+    fi; \
     cargo build --release --locked -p webfold --bin flaresolverr; \
     install -D -m 0755 target/release/flaresolverr /out/flaresolverr; \
     unset token

@@ -42,7 +42,7 @@ A real, modest win (~12%) at low concurrency — the bigger expected payoff from
 
 ## Investigated and deliberately not pursued: GPU (dp4a/Vulkan)
 
-Real infrastructure exists — `Ptyktos/modelfold`, a hand-rolled Vulkan/SPIR-V runtime (no
+Real infrastructure exists — `webfold-ai/modelfold`, a hand-rolled Vulkan/SPIR-V runtime (no
 ash/vulkano/wgpu, raw `dlopen("libvulkan.so.1")` FFI) with working DP4A-quantized GEMV/GEMM,
 RMSNorm, RoPE, attention kernels. **It's a transformer-decode kernel library, not a general
 GPGPU toolkit** — there is no image/pixel/convolution kernel anywhere in it. Reusing it for

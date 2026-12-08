@@ -113,7 +113,7 @@ fn webmcp_evidence(inputs: &SiteInputs, out: &mut Vec<Finding>) {
         } else {
             "no successful renderer observation is available"
         };
-        out.push(warn("AGENT_WEBMCP_UNVERIFIED",
+        out.push(warn("AGENT_WEBMCP_UNOBSERVED",
             format!("HTML mentions WebMCP, modelContext or a toolname attribute, but {observation}; inspect the existing WebMCP registry and invoke a real tool in a supported runtime before claiming usable browser integration"),
             Some(&page.url), false));
     }
@@ -820,21 +820,21 @@ mod tests {
     fn webmcp_claim_needs_an_observed_registry_not_just_prose_or_forms() {
         use crate::seo_probe::render::{RenderFacts, WebMcpToolFact};
         let mut input = site(vec![page("https://x.test/", "<main>WebMCP support</main>")]);
-        assert!(codes(&input).contains(&"AGENT_WEBMCP_UNVERIFIED"));
+        assert!(codes(&input).contains(&"AGENT_WEBMCP_UNOBSERVED"));
         input.probes.render.push(RenderFacts {
             ran: true,
             ..Default::default()
         });
-        assert!(codes(&input).contains(&"AGENT_WEBMCP_UNVERIFIED"));
+        assert!(codes(&input).contains(&"AGENT_WEBMCP_UNOBSERVED"));
         input.probes.render[0].webmcp_tools.push(WebMcpToolFact {
             name: "read_docs".into(),
             ..Default::default()
         });
-        assert!(!codes(&input).contains(&"AGENT_WEBMCP_UNVERIFIED"));
+        assert!(!codes(&input).contains(&"AGENT_WEBMCP_UNOBSERVED"));
         input.probes.render[0].error = Some("runtime failed".into());
-        assert!(codes(&input).contains(&"AGENT_WEBMCP_UNVERIFIED"));
+        assert!(codes(&input).contains(&"AGENT_WEBMCP_UNOBSERVED"));
         input.pages[0].html = "<main>Ordinary page</main>".into();
-        assert!(!codes(&input).contains(&"AGENT_WEBMCP_UNVERIFIED"));
+        assert!(!codes(&input).contains(&"AGENT_WEBMCP_UNOBSERVED"));
     }
 
     #[test]

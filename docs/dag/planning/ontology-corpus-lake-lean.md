@@ -91,7 +91,7 @@ not more serialisations of the same triples.
 
 ### 1.4 The Open-Ontology spec
 
-operately holds **three copies** of "TraceNode open-ontology spec (T18)" in the Ptyktos space —
+operately holds **three copies** of "TraceNode open-ontology spec (T18)" in the Webfold space —
 three copies of one document is itself a finding: the spec has no single home.
 
 ---
@@ -102,12 +102,12 @@ three copies of one document is itself a finding: the spec has no single home.
 |---|---|---|---|
 | **MemoryFold Context Plane: wire session, project, ontology, and Hermes** (goal: "Make agent context reliable through MemoryFold and ontology state") | Tasmanian Cloud | **outdated** | the project; milestone **M2 — Ontology and project-state projection** |
 | **Project ontology neighbors into context** (`project-ontology-into-Gw3XoRd9SyNA16zDrDzZof`) | Tasmanian Cloud | **not started** | "Use the canonical bedrock OntologyStore to resolve project, task, artifact, blocker, and agent relationships… typed, provenance-bearing neighbors in ContextEnvelope; **no parallel vocabulary**" |
-| **P4 — the ontology turn: entity-typed search with a citation on every edge** (`p4-the-ontology-turn-with-D5gPQ1ZzErQ5e1neOcOOrF`) | Ptyktos | **not started** | FollowTheMoney-shaped statements: an entity query becomes an edge-face reachability query with a citation on every edge; the 13 domain ontologies "stop being bookkeeping and become the query language"; a cycle in the citation edges is refused **at write**, not at read |
-| **G0 durable ontology/Lorelake state** (`g0-durable-ontology-state-HjX2QNEwbeDS6aQgGbPoJx`) | Ptyktos | **not started** | why `.ptyktos/ontology` manifests are empty; commit versions; stop swallowing seal errors. **Blocked on 2026-10-25 because the disk was under 8 GB free — the disk is fine now (95 GB free), so this is unblocked and should be first** |
+| **P4 — the ontology turn: entity-typed search with a citation on every edge** (`p4-the-ontology-turn-with-D5gPQ1ZzErQ5e1neOcOOrF`) | Webfold | **not started** | FollowTheMoney-shaped statements: an entity query becomes an edge-face reachability query with a citation on every edge; the 13 domain ontologies "stop being bookkeeping and become the query language"; a cycle in the citation edges is refused **at write**, not at read |
+| **G0 durable ontology/Lorelake state** (`g0-durable-ontology-state-HjX2QNEwbeDS6aQgGbPoJx`) | Webfold | **not started** | why the ontology store's manifests are empty; commit versions; stop swallowing seal errors. **Blocked on 2026-10-25 because the disk was under 8 GB free — the disk is fine now (95 GB free), so this is unblocked and should be first** |
 | **Absorb Tesseract/fabio-rovai ontology knowledge** (`absorb-tesseract-fabio-CfAIS9ICDDULX4SJv6ZJQf`) | Benchmarking | **not started** | 7 external sources: tesseractsemantics.com (research, use-cases, open-source, foundry-grade-machine-ontologies, biodiversity-register-ontology) and fabio-rovai/{industrial-ontology-crosswalks, open-ontologies}; scope narrowed to curator's notes plus small per-target additions |
 | **Wire opsfold specs (SPEC-CORE-ONTOLOGY, SPEC-FLOW-ACCOUNTING) to fraud/eval outputs** | Tasmanian Cloud | **not started** | opsfold's SPEC-CORE-ONTOLOGY as first-class entities; FraudAssessment is in-memory only |
-| **TraceNode open-ontology spec (T18)** | Ptyktos | document, **3 copies** | needs one home |
-| **B.1 Merge design** (engine/wire/lake/auth/ontology module map) | Ptyktos | document | the merge into one iotadb |
+| **TraceNode open-ontology spec (T18)** | Webfold | document, **3 copies** | needs one home |
+| **B.1 Merge design** (engine/wire/lake/auth/ontology module map) | Webfold | document | the merge into one iotadb |
 
 **The done/not-done summary, honestly:** the *store* is built and rich (the API above). The
 *content* is thin (fifteen domain modules, and the external ontologies unabsorbed). The *turn* —
@@ -143,8 +143,8 @@ walk — the edge face we already have.
 
 ### 4.1 What is on the machine now
 
-- `.ptyktos/ontology/chunks` — **15.2 GB** of ontology chunks.
-- `.ptyktos` — 15.25 GB in total.
+- the ontology store's `chunks/` — **15.2 GB** of ontology chunks.
+- `.webfold` — 15.25 GB in total.
 - `~/.cache` — 15.7 GB (of which `cargo-target` 2.5 GB, `webfold-target-main` 1.1 GB).
 - The durable store has `durable_fs.rs`, `posting_durable.rs`, `resp_durable.rs`, `event_log.rs`,
   `raw_sync.rs` — the durable layer exists.
@@ -305,7 +305,7 @@ corpus and hardware; (e) what, if anything, is *transferable* to us: the cache-k
 
 **What they are:** **Charon** compiles Rust to LLBC (an intermediate representation); **Aeneas**
 translates Rust's MIR into a pure λ-calculus and has backends for **F\***, **Coq**, **HOL4** and
-**Lean**. They live at `/home/ctown/projects/aeneas` (with `charon/`, `charon-pin/`, `backends/`,
+**Lean**. They live at `/home/user/projects/aeneas` (with `charon/`, `charon-pin/`, `backends/`,
 `bin/`, `docs/`).
 
 **The owner's claim — "should be trivial being built from apeiron" — is nearly right, and the

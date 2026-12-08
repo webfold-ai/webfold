@@ -17,21 +17,21 @@
     {
       "id": "standalone-build-missing-ruler-modules",
       "status": "BLOCKED",
-      "surface": "standalone /home/ctown/projects/webfold build",
+      "surface": "standalone /home/user/projects/webfold build",
       "evidence": [
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/BUILD.md",
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/BUILD-PROVENANCE.json"
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/BUILD.md",
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/BUILD-PROVENANCE.json"
       ],
       "observation": "The standalone checkout build is recorded as blocked by missing ruler modules. No standalone release binary was used for the demo evidence.",
-      "consequence": "Results using /home/ctown/projects/.agent-work/cargo-target/release/webfold and webfold-mcp are labelled supplied dirty Fold binaries, not release upstream Webfold."
+      "consequence": "Results using /home/user/projects/.agent-work/cargo-target/release/webfold and webfold-mcp are labelled supplied dirty Fold binaries, not release upstream Webfold."
     },
     {
       "id": "canonical-binary-dirty-fold-dependency-patches",
       "status": "BOUNDARY",
       "surface": "demo Webfold and MCP binaries",
       "evidence": [
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/BUILD.md",
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/BUILD-PROVENANCE.json",
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/BUILD.md",
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/BUILD-PROVENANCE.json",
         "benchmarks/competitive/capabilities/summary.json"
       ],
       "observation": "The canonical measured artifacts came from a dirty Fold checkout with local dependency changes, including the ruler stub/patch used to make that build possible. The recorded binary hashes identify the executables, but HEAD alone cannot reproduce them.",
@@ -42,11 +42,11 @@
       "status": "BLOCKED",
       "surface": "p1 Bedrock htmlfold versus WeasyPrint",
       "evidence": [
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/results/20260914T140910.286676Z-p1/result.json",
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/RUN-REPORT.md",
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/VIDEO-RUNBOOK.md"
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/results/20260914T140910.286676Z-p1/result.json",
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/RUN-REPORT.md",
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/VIDEO-RUNBOOK.md"
       ],
-      "observation": "The p1 result is BLOCKED with reason \"Build or configure executable: /home/ctown/projects/.agent-work/cargo-target/release/htmlfold\". The runbook records the attempted Bedrock build as ENOSPC.",
+      "observation": "The p1 result is BLOCKED with reason \"Build or configure executable: /home/user/projects/.agent-work/cargo-target/release/htmlfold\". The runbook records the attempted Bedrock build as ENOSPC.",
       "consequence": "No PDF timing, layout, artifact, page-count, or visual-quality comparison is measured. WeasyPrint capability is source-documented only for this programme."
     },
     {
@@ -54,20 +54,20 @@
       "status": "BLOCKED",
       "surface": "w6 Wayback availability",
       "evidence": [
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/results/20260914T140900.863619Z-w6/result.json",
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/results/wayback-diagnostic/result.json",
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/WAYBACK-DIAGNOSIS.md"
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/results/20260914T140900.863619Z-w6/result.json",
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/results/wayback-diagnostic/result.json",
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/WAYBACK-DIAGNOSIS.md"
       ],
       "observation": "The availability URL returned HTTP 429, a 117-byte HTML body, server nginx/1.31.3, no Retry-After header, and body SHA-256 ae138caf8767f7be2fe6f47f1663b0e2e28d903264707aa9b6f73bb7b223902c. The Python request and an independent curl reproduced it; webfold_invoked=false and automatic_retries=0.",
-      "consequence": "Historical replay is UNVERIFIED. Do not describe the 429 as a Webfold fetch failure or infer a reset time."
+      "consequence": "Historical replay was not run. Do not describe the 429 as a Webfold fetch failure or infer a reset time."
     },
     {
       "id": "heritrix-host-constraints",
       "status": "BLOCKED_THEN_MEASURED_LOOPBACK",
       "surface": "w6 Heritrix",
       "evidence": [
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/HERITRIX.md",
-        ".agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/results/20260914T140900.863619Z-w6/result.json"
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/HERITRIX.md",
+        ".agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/results/20260914T140900.863619Z-w6/result.json"
       ],
       "observation": "Earlier attempts retained an inotify watch failure and a Berkeley DB DiskLimitException requiring 5 GiB with about 199 MiB available. The latest owned loopback run captured the expected four pages, but elapsed time included JVM startup and no Webfold conversion stage.",
       "consequence": "There is no Heritrix throughput result or crawler-versus-Webfold speed claim."
@@ -105,7 +105,7 @@
         "Coordinator execution note supplied for this audit; no raw stdout/stderr artifact was retained in the assigned checkout"
       ],
       "observation": "The full suite hung at scrape_options::tests::test_plain_text_basic. Ctrl-C was required. Ctrl-C is an interrupted run, not PASS.",
-      "consequence": "Full-suite status is UNVERIFIED/FAILURE-RECORDED until the hang is reproduced with retained command, stdout, stderr, duration, and exit signal. No claim of passing the full suite is permitted."
+      "consequence": "Full-suite status is NOT-RUN/FAILURE-RECORDED until the hang is reproduced with retained command, stdout, stderr, duration, and exit signal. No claim of passing the full suite is permitted."
     },
     {
       "id": "k6-load-not-run",

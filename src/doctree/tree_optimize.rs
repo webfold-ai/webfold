@@ -1,10 +1,10 @@
 //! `tree_optimize` — PageIndex's worst-case-search-cost laws for
-//! Ptyktos's hierarchical tree indices.
+//! Webfold's hierarchical tree indices.
 //!
 //! Adopted from `github.com/VectifyAI/PageIndex` (`tree_optimize.py`,
 //! MIT, 2026-08). The Python reference defines `should_expand` /
 //! `should_merge` as deterministic cost comparisons over a tree of
-//! nodes; this module is the Ptyktos substrate isomorph — pure
+//! nodes; this module is the Webfold substrate isomorph — pure
 //! Rust functions over a fold-native tree.
 //!
 //! ## The four quantities
@@ -41,14 +41,14 @@
 //!
 //! ## What this module does NOT do
 //!
-//! - LLM calls. The consumer (e.g. a `ptyktos-coding-agent` walk,
-//!   or `ptyktos/memorybench::TreeIndexAdapter`) proposes
+//! - LLM calls. The consumer (e.g. a `peregrine-harness` walk,
+//!   or `webfold-ai/memorybench::TreeIndexAdapter`) proposes
 //!   subsections; this module evaluates whether to accept.
 //! - Storage. The tree itself lives in `memoryfold::pyramid` (or
 //!   the consumer's own tree); this module only computes the
 //!   optimisation decisions.
 //! - Cross-language parity. The Python reference uses pages;
-//!   Ptyktos uses rows (memory rows, document chunks, or
+//!   Webfold uses rows (memory rows, document chunks, or
 //!   conversation turns). The math is identical.
 //!
 //! ## Adoption status

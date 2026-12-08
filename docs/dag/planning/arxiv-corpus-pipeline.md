@@ -15,7 +15,7 @@
 
 The owner has named the corpus order: **arXiv now**, then the
 Australian open-data corpus (537 sources, the inventory at
-`/home/ctown/projects/.agent-work/au-corpus-inventory-standalone/docs/corpus-inventory/australian-sources.md`),
+`/home/user/projects/.agent-work/au-corpus-inventory-standalone/docs/corpus-inventory/australian-sources.md`),
 then OpenAlex / HuggingFace / Kaggle as the engine generalises.
 arXiv is the right first corpus because:
 
@@ -91,7 +91,7 @@ streams records into a JSONL file. The cost is a one-time
 ~10 minutes of wall time + a few GB of disk.
 
 The script is reproducible (any researcher can re-run it), uses
-no API key, and is a **Ptyktos-owned** piece of infrastructure
+no API key, and is a **Webfold-owned** piece of infrastructure
 (replaces the manual S3 downloads the team has been doing).
 
 ### 2.2 Commit 2 — embedding generation with an open-source model
@@ -240,7 +240,7 @@ The engine is invariant; only the ingest changes.
 
 | Corpus | Source | Scale | Format | Ingest delta |
 |---|---|---|---|---|
-| **Australian open data** | `/home/ctown/projects/.agent-work/au-corpus-inventory-standalone/docs/corpus-inventory/australian-sources.md` | 537 sources, ~5.37M pages | HTML + CSV + JSON APIs + PDF | One script per source type; same engine. |
+| **Australian open data** | `/home/user/projects/.agent-work/au-corpus-inventory-standalone/docs/corpus-inventory/australian-sources.md` | 537 sources, ~5.37M pages | HTML + CSV + JSON APIs + PDF | One script per source type; same engine. |
 | **OpenAlex** | `https://openalex.org/` (open data dump) | ~250M works | JSONL gzip | Same engine, larger `N`; build U is O(N·d²) — single machine still tractable. |
 | **HuggingFace datasets** | `https://huggingface.co/datasets` (open dataset metadata) | ~200K datasets | JSON metadata + Parquet | Same engine; the embeddings are dataset-card text. |
 | **Kaggle datasets** | `https://www.kaggle.com/datasets` (public dataset metadata) | ~500K datasets | JSON metadata | Same engine. |
@@ -368,7 +368,7 @@ boundary" rule).
 - **Integration report:** `https://github.com/webfold-ai/webfold-research/blob/main/research/webfold-dag/reports/integration-end-to-end.md`
   (the substrate: webfold + memoryfold + intent + kleis + iotaDB).
 - **Australian open data inventory:**
-  `/home/ctown/projects/.agent-work/au-corpus-inventory-standalone/docs/corpus-inventory/australian-sources.md`.
+  `/home/user/projects/.agent-work/au-corpus-inventory-standalone/docs/corpus-inventory/australian-sources.md`.
 - **arXiv bulk data:** `https://arxiv.org/help/bulk_data`.
 - **OAI-PMH interface:** `https://export.arxiv.org/oai2`.
 - **AWS Open Data registry:** `https://registry.opendata.aws/arxiv/`.

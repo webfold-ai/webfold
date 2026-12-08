@@ -4,6 +4,11 @@ Operately: `edition-split-provider-3CXBtJ5JsiP8iAL8Abc4I` · LF1 · LFM1c.
 **Draft source checkpoint, not permission to publish or merge.** Item59/Home owns
 visibility, history/licence clearance and publication; item72 owns iotaDB changes.
 
+Status 2026-12-08 (Orca item 59): this checkpoint is the record at its date. Its source changes merged in PR #265;
+the repository was published afterwards, so the "private" and "blocked by visibility" statements below describe
+the checkpoint, not the current state. The qualification commands in "Exact future acceptance route" were run on the
+build box at publication; their results are in the publication PR.
+
 ## Identities and evidence boundary
 
 - Freshly queried Webfold default `main`: **c7031ddba5727eab315bc4c7503f0429f9b0f162**,
@@ -76,7 +81,7 @@ Pinned source links use
 | Reusable identity/token facilities | `auth/kleis/Cargo.toml`, optional `oidc`, `delegation`, `columnar` | Defaults empty; SHA2 is unconditional; optional JWT/ES256, delegation via aim, typed wire features. These implement generic local identity, not mandatory platform login. | Keep feature behavior. Source resolution still sees optional Git repositories. No assignment to alter iotaDB. |
 | Memory/citations/model facilities | root manifest and `src/memory/{judge_llm,citation,screen}.rs` | Engine root directly depends on model/guard/security libraries. Declared `citations` and `vlm` opt into reqwest; model endpoint configuration is operator-owned. Not evidence that these dependencies are unnecessary. | iotaDB owner must separately reconcile `llm-judge` cfg/documentation against declared root features before claiming it is shipped. No silent feature removal here. |
 | Replication/catalog/simulation workspace | `cluster/Cargo.toml`, `crates/iotadb-catalog/Cargo.toml`, `sim/Cargo.toml` | Cluster depends on local log, Tokio/TLS; not platform cell launcher. Catalog default excludes `pinned-contract`; that optional contract requires `tracing_unstable` and Lakekeeper IO. Simulation uses caretaker-harness, a reusable test dependency. | Retain native mechanisms. Hosted cell/VM/residency policy remains outside core; item72/PR114 owners decide any implementation follow-up. No clustering promise. |
-| Build/dependency closure | `Cargo.lock`, `flake.nix`/lock | Public caretaker helper; **17 locked Git SourceIDs**, all returned200 from anonymous exact-commit API probes, including legacy Ptyktos redirects and Lakekeeper forks. Root repository is still private. | Item59 controls visibility after compliance; item72 validates default/all-feature/catalog/FIPS paths. No anonymous clone or build was attempted. |
+| Build/dependency closure | `Cargo.lock`, `flake.nix`/lock | Public caretaker helper; **17 locked Git SourceIDs**, all returned200 from anonymous exact-commit API probes, including legacy Webfold redirects and Lakekeeper forks. Root repository is still private. | Item59 controls visibility after compliance; item72 validates default/all-feature/catalog/FIPS paths. No anonymous clone or build was attempted. |
 
 Read scope: root/server/Kleis/BM25/cluster/catalog/codeindex/sim manifests; root lock;
 root library, server main/auth/key minting; Kleis lib/OIDC/tenant; selected memory

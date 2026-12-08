@@ -184,7 +184,7 @@ reason = "licence text"
 
 [[rule]]
 class = "h"
-path = "governance/bin/ptyktos-governance-check"
+path = "governance/bin/webfold-governance-check"
 reason = "script"
 
 [[rule]]

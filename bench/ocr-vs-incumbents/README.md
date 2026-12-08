@@ -74,7 +74,7 @@ Tools compared:
 ## Quickstart
 
 ```sh
-# 1. Build (needs working gitlab.tas.twn.network access)
+# 1. Build (needs the retired internal GitLab; not reproducible from public sources)
 cargo build --release --manifest-path bench/ocr-vs-incumbents/Cargo.toml
 
 # 2. Run on the existing superdocuments fixtures

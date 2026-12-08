@@ -1,6 +1,6 @@
 # Independent adversarial review (Claude Sonnet 5.5, fresh context; NOT Codex: quota exhausted until 2026-10-10)
 
-Research review of `memo.md`, not legal advice. Method: only the saved files under `sources/`, read with grep/sed
+Research review of `memo.md`. Method: only the saved files under `sources/`, read with grep/sed
 (no network). Line numbers are file lines in the saved text (HTML entities such as `&#xa0;` ignored). Paths are
 relative to `bench/docs/architecture/voip-customer/regulatory/`. I did not edit memo.md or any other file.
 
@@ -302,7 +302,7 @@ C536, C661, ABB MSA and SFOA, which all end at an END BODY marker after the last
 
 | # | Regime | Rating | Main reason |
 |---|---|---|---|
-| 1 | Carrier licence | CONFIRMED-WITH-CAVEAT | Right law, but omits "owner", s42(2)/(4), s27 aggregation, s29; rests on an unverified "no cables" fact |
+| 1 | Carrier licence | CONFIRMED-WITH-CAVEAT | Right law, but omits "owner", s42(2)/(4), s27 aggregation, s29; rests on an unchecked "no cables" fact |
 | 2 | CSP (s87) | UNSUPPORTED | Never applies s7 `carriage service` / `internet carriage service` or s88(2) to Tasmanian's own IP transit and routed-IP supply; ACMA says ISPs are CSPs |
 | 3 | Intermediary (s87(5)) | UNSUPPORTED | Quote not verbatim; wrong frame (should ask whether it arranges ABB's carriage service to the customer); (d) determination unchecked |
 | 4 | 000 / C536 / Determination | CONFIRMED-WITH-CAVEAT | Determination body not saved; s21 and C536 4.1.1 misdescribed; C536 s1.3.2(c) and Telco Act s109(c) not considered |

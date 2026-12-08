@@ -4,7 +4,7 @@ Scope: the root `webfold` package (`Cargo.toml` `[package]`). The desktop-lane c
 `src/crates/` is not covered here.
 
 **Evidence basis.** Nothing in this document has been compiled for macOS, Windows or musl. The
-authoring environment cannot fetch the private `Ptyktos/*` git dependencies, so `cargo` cannot
+authoring environment cannot fetch the private `Webfold/*` git dependencies, so `cargo` cannot
 resolve the graph there (`cargo metadata --locked --offline` fails). Every status below comes from
 reading the source, `Cargo.toml` and `Cargo.lock`. Grade: `anchor` (structural reading), not
 `tested` or `measured`. The first real evidence is the `cross-platform.yml` run.
@@ -16,17 +16,19 @@ reading the source, `Cargo.toml` and `Cargo.lock`. Grade: `anchor` (structural r
 | **works (by reading)** | No OS-specific code on this path. Expected to build. Not compiled. |
 | **gated off** | Disabled on this target by `cfg`, by a non-default feature, or by a runtime check that returns an error on purpose. |
 | **runtime gap** | Compiles, but needs an external program, file or syscall that this OS does not provide by default. |
-| **unverified** | Depends on a git dependency or native build step that has not been exercised. |
+| **not run** | Depends on a git dependency or native build step that has not been exercised. |
+
+The Linux x86_64 column was measured on 2026-12-08 (Rust 1.97.0): the default `cargo build`, `cargo build --release`, `cargo test -p webfold` and the README quick start ran from a clean checkout. The macOS and Windows columns were not run.
 
 ## 2. Support matrix by target
 
 | Target | Build status | CI coverage | Notes |
 |---|---|---|---|
 | `x86_64-unknown-linux-gnu` | Primary. The only target with tests. | `ci.yml` (fmt, check, clippy, test, Lean proofs) on `ubuntu-latest`; `cross-platform.yml` native job (check, test compile) | `ci.yml` also runs the full workspace, including the desktop-lane crates. |
-| `x86_64-unknown-linux-musl` | Target for the Alpine image. Unverified. | `cross-platform.yml` `musl` job (`cargo check`, lib and bins only); `deploy/docker/Dockerfile` (not run in CI) | See section 6 for musl risks. |
-| `x86_64-apple-darwin` | Unverified. | `cross-platform.yml` native job (`macos-latest` is arm64, so this target is not run in CI) | |
-| `aarch64-apple-darwin` | Unverified. | `cross-platform.yml` native job, `macos-latest` | |
-| `x86_64-pc-windows-msvc` | Unverified. | `cross-platform.yml` native job, `windows-latest` | |
+| `x86_64-unknown-linux-musl` | Target for the Alpine image. Not run. | `cross-platform.yml` `musl` job (`cargo check`, lib and bins only); `deploy/docker/Dockerfile` (not run in CI) | See section 6 for musl risks. |
+| `x86_64-apple-darwin` | Not run. | `cross-platform.yml` native job (`macos-latest` is arm64, so this target is not run in CI) | |
+| `aarch64-apple-darwin` | Not run. | `cross-platform.yml` native job, `macos-latest` | |
+| `x86_64-pc-windows-msvc` | Not run. | `cross-platform.yml` native job, `windows-latest` | |
 
 Tests are not run on macOS or Windows by any workflow in this repository. Only compilation is
 checked there.
@@ -39,7 +41,7 @@ column.
 | Feature or binary | Linux | macOS | Windows | Evidence |
 |---|---|---|---|---|
 | HTML extraction, DOM arena, CSS cascade, Markdown, boilerplate split | works (by reading) | works (by reading) | works (by reading) | `src/html_extract.rs`, `src/dom.rs`, `src/css.rs`, `src/fold.rs`; no `cfg` on target OS, no `libc` |
-| Document conversion (PDF, DOCX, XLSX, CSV) via `superdocuments`, `calamine`, `quick-xml` | unverified | unverified | unverified | `Cargo.toml` git deps `superdocuments`, `calamine` |
+| Document conversion (PDF, DOCX, XLSX, CSV) via `superdocuments`, `calamine`, `quick-xml` | not run | not run | not run | `Cargo.toml` git deps `superdocuments`, `calamine` |
 | `flaresolverr` binary: `POST /v1`, `GET /health`, optional `/metrics` | works (by reading) | works (by reading) | works (by reading) | `src/bin/flaresolverr.rs`, `main`; `src/router.rs`, `serve` binds whatever `HOST:PORT` says |
 | `webfold-mcp` (stdio JSON-RPC) | works (by reading) | works (by reading) | works (by reading) | `src/bin/webfold_mcp.rs`, `main` reads stdin; no listener |
 | `webfold-mcp` test helper `sleep` | runtime gap in tests only | works | runtime gap in tests only | `src/bin/webfold_mcp/tests.rs:65` runs `sleep` |
@@ -52,10 +54,10 @@ column.
 | Landlock sandbox (`sandbox` feature, not default) | Linux only | **gated off** by feature (do not enable) | **gated off** by feature (do not enable) | `src/lib.rs:105`, `src/sandbox/mod.rs:44` (`cfg(feature="sandbox")`, no target gate); `landlock` is Linux-only |
 | Browser profile (`--profile`, `src/profile.rs`) | works | works; `restrict` applies unix mode | works; permission calls are no-ops (`src/profile.rs:265,273`) | `src/profile.rs:260-275` |
 | Profile sealing with `WEBFOLD_PROFILE_SEED` (`secrets` feature) | works | runtime gap: reads `/dev/urandom` | runtime gap: reads `/dev/urandom` | `src/profile.rs:205` (the read is not `cfg`-gated; macOS has `/dev/urandom`, Windows does not) |
-| Secrets and TOTP (`secrets` default feature: `kleis`, apeiron totp) | unverified | unverified | unverified | `Cargo.toml` `kleis` git dep; `src/totp.rs` on `apeiron` |
-| Parquet and Iceberg sink (`src/sink`, default feature `native`) | unverified | unverified | unverified | `Cargo.toml` `parquet`, `iceberg`, `arrow-*` |
+| Secrets and TOTP (`secrets` default feature: `kleis`, apeiron totp) | not run | not run | not run | `Cargo.toml` `kleis` git dep; `src/totp.rs` on `apeiron` |
+| Parquet and Iceberg sink (`src/sink`, default feature `native`) | not run | not run | not run | `Cargo.toml` `parquet`, `iceberg`, `arrow-*` |
 | Bundled fonts for render (`bundled-fonts`) | works | works | works | `assets/fonts/*.ttf` via `include_bytes!`; the renderer never reads host fonts |
-| SQLite cookie store (`rusqlite` bundled) | works (needs a C compiler) | works (needs a C compiler) | unverified (MSVC C build of SQLite) | `Cargo.toml` `rusqlite` bundled |
+| SQLite cookie store (`rusqlite` bundled) | works (needs a C compiler) | works (needs a C compiler) | not run (MSVC C build of SQLite) | `Cargo.toml` `rusqlite` bundled |
 | DNS resolver used by webfold itself | works (reads `/etc/resolv.conf`) | works (reads `/etc/resolv.conf`) | falls back to `1.1.1.1:53` | `src/dns.rs:171-183` (`#[cfg(unix)]` read of `/etc/resolv.conf`, else fixed fallback) |
 | Desktop lane (`computer-*`, `atspi-*`) | moved to `webfold-saas-api` (`crates/computer/`, item 267); not in this repository | - | - | - |
 | `examples/seedbench.rs` | works | **does not build**: uses `posix_fadvise`, which macOS does not provide | **does not build**: uses `std::os::unix` | `examples/seedbench.rs:1382,1396-1408`; not fixed (outside `src/`) |
@@ -67,10 +69,10 @@ column.
 All targets need:
 - Rust 1.97.0. `rust-toolchain.toml` pins it with `rustfmt` and `clippy`. Install `rustup`; cargo
   installs the pinned toolchain on first use.
-- Git, with credentials for the private git dependencies. Cargo fetches them with the git CLI
-  (`CARGO_NET_GIT_FETCH_WITH_CLI=true`). The workflows rewrite `https://github.com/` and the
-  gitlab mirror URL to an authenticated GitHub URL. This is the same rewrite as `ci.yml`, and it uses
-  the same secret, `CARGO_SUBSTRATE_TOKEN`. Locally, use an equivalent `git config --global url.<...>.insteadOf`.
+- Git. Cargo fetches the pinned git dependencies with the git CLI (`CARGO_NET_GIT_FETCH_WITH_CLI=true`).
+  Every pinned source is public, so no credential is needed; the workflows still rewrite
+  `https://github.com/` to an authenticated URL (secret `CARGO_SUBSTRATE_TOKEN`), which only matters
+  for a build that substitutes a private fork. Locally the equivalent is `git config --global url.<...>.insteadOf`.
 - A C compiler (`cc` crate): `ring` 0.17.14, `zstd-sys` 2.1.0 (bundled), `libsqlite3-sys` 0.38.2
   (bundled), `aws-lc-sys` 0.45.0.
 - CMake. `aws-lc-sys` is pulled in by `rustls` through `aws-lc-rs` (see `Cargo.lock`), and its build
@@ -211,4 +213,4 @@ Hits that were **not** changed, and why:
   the graph, so `webfold doctor` reports `OK — 1 apeiron SourceId`.
 - **`examples/seedbench.rs`** (section 7). Decide how to gate or remove it.
 - **Private dependencies in packaging.** The Homebrew formula and winget manifests in `deploy/packaging/`
-  are templates. A public build needs the Ptyktos git dependencies to be public, or vendored.
+  are templates. A public build needs the Webfold git dependencies to be public, or vendored.

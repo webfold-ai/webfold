@@ -13,10 +13,10 @@ it says so.
 
 | Engine | What it actually is | Source used |
 |---|---|---|
-| **webfold (native fetch)** | Plain HTTP fetch + HTML parse, no JS execution. Header-level spoofing only. | `/home/ctown/projects/webfold/src/fetch.rs` |
-| **webfold (headless/CDP)** | webfold's own JS/DOM engine (`lift` term-rewriting interpreter, `src/dom`, `src/layout`, `src/cdp`), exposed over a real CDP websocket. **Not** a Chromium wrapper. | `/home/ctown/projects/webfold/src/headless.rs`, `src/cdp.rs`, `src/engine.rs` |
-| **Lightpanda** | Standalone Zig browser engine, real V8 JS engine, own CDP surface. No built-in anti-detection features. | `/home/ctown/projects/lightpanda` source + a live-run nightly binary, this pass |
-| **Obscura** | Rust headless engine using its own DOM/JS execution ("post-JavaScript DOM" per its own README), TLS impersonation via `wreq`. | `/home/ctown/projects/obscura-benchmark/README.md` |
+| **webfold (native fetch)** | Plain HTTP fetch + HTML parse, no JS execution. Header-level spoofing only. | `/home/user/projects/webfold/src/fetch.rs` |
+| **webfold (headless/CDP)** | webfold's own JS/DOM engine (`lift` term-rewriting interpreter, `src/dom`, `src/layout`, `src/cdp`), exposed over a real CDP websocket. **Not** a Chromium wrapper. | `/home/user/projects/webfold/src/headless.rs`, `src/cdp.rs`, `src/engine.rs` |
+| **Lightpanda** | Standalone Zig browser engine, real V8 JS engine, own CDP surface. No built-in anti-detection features. | `/home/user/projects/lightpanda` source + a live-run nightly binary, this pass |
+| **Obscura** | Rust headless engine using its own DOM/JS execution ("post-JavaScript DOM" per its own README), TLS impersonation via `wreq`. | `/home/user/projects/obscura-benchmark/README.md` |
 | **Chromium-via-CDP baseline** | Real `chromium` 149.0.7827.102 (system package), headless, CDP-driven. Ground truth for "what a real Chrome ClientHello / navigator surface looks like." | live capture, this pass |
 
 ---
@@ -26,7 +26,7 @@ it says so.
 | Engine | Library | Ciphers/curves controllable? | GREASE | Measured JA3 | vs. real Chromium JA3 |
 |---|---|---|---|---|---|
 | webfold, proxy path | curl 8.15.0 / OpenSSL 3.5.6, cipher+curve list from `TlsProfile::chrome_145()` (`stealth.rs:341-347`, applied at `headless.rs:607-613`, only reached when `proxy.is_some()` — `headless.rs:453-475`) | **No — curl refuses to start at all.** See §1a: this exact invocation was reproduced **four separate times** this investigation with byte-identical output; it is not a fluke. | n/a — no ClientHello is ever sent | **n/a — connection never happens.** `bench/stealth/PROBES/tls_curl_stealth_profile.json` is empty. | n/a |
-| webfold, default no-proxy path | `transport` crate, `native` feature = **rustls 0.23 + ring** (`/home/ctown/projects/transport/Cargo.toml:13,25,35`) | Not controllable by `TlsProfile` at all — `TlsProfile`/`curl_args()` are never called on this path (traced `headless.rs:453-479`: the `proxy.is_none()` branch calls `fetch_via_transport`, which never touches `stealth::TlsProfile`) | rustls does not send Chrome-style GREASE | **UNMEASURED** — capturing rustls's actual ClientHello would require reaching this exact function independent of the curl fallback; not attempted this pass | rustls's fixed, small TLS1.3-first cipher list is trivially distinguishable from BoringSSL/Chrome by any JA3-based classifier — a structural mismatch, not one config could fix |
+| webfold, default no-proxy path | `transport` crate, `native` feature = **rustls 0.23 + ring** (`/home/user/projects/transport/Cargo.toml:13,25,35`) | Not controllable by `TlsProfile` at all — `TlsProfile`/`curl_args()` are never called on this path (traced `headless.rs:453-479`: the `proxy.is_none()` branch calls `fetch_via_transport`, which never touches `stealth::TlsProfile`) | rustls does not send Chrome-style GREASE | **UNMEASURED** — capturing rustls's actual ClientHello would require reaching this exact function independent of the curl fallback; not attempted this pass | rustls's fixed, small TLS1.3-first cipher list is trivially distinguishable from BoringSSL/Chrome by any JA3-based classifier — a structural mismatch, not one config could fix |
 | webfold `fetch` CLI | plain curl, zero stealth args (`main.rs:444-457`) | n/a — no spoofing attempted, by design | none | `7587a1ac9a4f17b4e4e5fe226716f4df` | Different from Chrome (expected — this path makes no stealth claim) |
 | Lightpanda | **UNMEASURED** — TLS capture not attempted against the live binary this pass (only its CDP/navigator surface was probed, see §5) | — | — | — | — |
 | Obscura | `wreq` (BoringSSL-based Chrome TLS impersonation per its own design; not independently verified in this pass — see RESULTS.md) | — | — | — | — |
@@ -152,7 +152,7 @@ anti-bot scripts also make routinely (not just stealth.rs's own).
 
 ## 4. webfold's own stealth engine — what's implemented vs. what's live (CONFORMANCE, verified by source read + execution test)
 
-Source: `/home/ctown/projects/webfold/src/stealth.rs` (387 lines, read in full).
+Source: `/home/user/projects/webfold/src/stealth.rs` (387 lines, read in full).
 
 | StealthFlag | Spoof implemented? | Actually reachable in a live run? |
 |---|---|---|
@@ -186,7 +186,7 @@ run <url> --stealth` path, which correctly calls `.stealth(true)` →
 
 ## 5. Lightpanda (MEASURED — live binary run this pass)
 
-Source: `/home/ctown/projects/lightpanda` (Zig checkout, read-only, for
+Source: `/home/user/projects/lightpanda` (Zig checkout, read-only, for
 architecture) + a `1.0.0-nightly.9909+f086b75d5` nightly binary obtained and
 run locally this pass (`bench/stealth/PROBES/results/lightpanda.cdp.json`, CDP
 server started with `lightpanda serve`, driven with the same CDP-probe
@@ -234,7 +234,7 @@ methodology used against bench/webfold/Chromium).
 
 ## 6. Obscura
 
-Source: `/home/ctown/projects/obscura-benchmark/README.md` (Obscura's own
+Source: `/home/user/projects/obscura-benchmark/README.md` (Obscura's own
 source is not checked out locally — only its benchmark harness's
 description of it).
 

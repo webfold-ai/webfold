@@ -624,7 +624,9 @@ impl Interp<'_> {
             Host::ModelContext => Ok(V::Undef),
             Host::Style(i) if this.own("%computed").is_some() => {
                 let cs = self.computed(*i);
-                if matches!(key, "getPropertyValue" | "getPropertyPriority" | "item") || key == "length" {
+                if matches!(key, "getPropertyValue" | "getPropertyPriority" | "item")
+                    || key == "length"
+                {
                     return Ok(if key == "length" {
                         V::Num(crate::css::initial::complete(&cs).len() as f64)
                     } else {

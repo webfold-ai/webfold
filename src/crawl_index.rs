@@ -961,7 +961,7 @@ impl<B: FetchBackend + ?Sized> CrawlIndex<B> {
 
     /// Project the internal postings map to the public
     /// [`crate::postings::Postings`] shape. This is the bridge for
-    /// iotadb, modelfold, and ptyktos-api: those crates consume
+    /// iotadb, modelfold, and webfold-api: those crates consume
     /// the stable public API without depending on
     /// `CrawlIndex`'s internal HashMap<String, Vec<(u32, u32)>>.
     ///

@@ -490,13 +490,21 @@ pub fn id_batches(raw: &[String], size: usize) -> (Vec<Vec<String>>, Vec<String>
     (batches, rejected)
 }
 
-
 /// The longest compiled expression this module accepts.
 pub const MAX_COMPILED_LEN: usize = 1_000;
 
 /// The fields a compiled expression may name.
 const COMPILED_FIELDS: &[&str] = &[
-    "all", "ti", "au", "abs", "co", "jr", "cat", "rn", "id", "submittedDate",
+    "all",
+    "ti",
+    "au",
+    "abs",
+    "co",
+    "jr",
+    "cat",
+    "rn",
+    "id",
+    "submittedDate",
 ];
 
 /// Validates an expression that was compiled elsewhere.
@@ -624,7 +632,12 @@ pub fn build_compiled(
         let bound = date_bound(to, "2359")?;
         q = format!("{q} AND submittedDate:[* TO {bound}]");
     }
-    Ok(ApiQuery { search_query: q, start, max_results, sort })
+    Ok(ApiQuery {
+        search_query: q,
+        start,
+        max_results,
+        sort,
+    })
 }
 
 #[cfg(test)]

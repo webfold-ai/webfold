@@ -1,4 +1,4 @@
-// Copyright 2024 — Ptyktos Holdings
+// Copyright 2026 TWN Group Pty Ltd
 //! Text shaping: one shaped run per text run, shared by measurement
 //! ([`super::FontBook::advance_spaced`]), painting (`paint.rs`) and PDF output (`pdf_out.rs`),
 //! so the pen that measures a run is the pen that draws it.

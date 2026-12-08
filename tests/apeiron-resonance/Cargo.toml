@@ -11,4 +11,4 @@ publish = false
 [workspace]
 
 [dependencies]
-apeiron = { git = "https://gitlab.tas.twn.network/twn/ptyktos/apeiron.git", branch = "main" }
+apeiron = { git = "https://github.com/webfold-ai/apeiron.git", branch = "main" }

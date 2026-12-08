@@ -120,7 +120,7 @@ assert_eq!(markdown, "Hello world");</code></pre>
 
     <footer class="docs-footer">
         <div class="repo-links">
-            <a href="https://github.com/Ptyktos/webfold/edit/main/docs/api/to_blocks.md">
+            <a href="https://github.com/webfold-ai/webfold/edit/main/docs/api/to_blocks.md">
                 Edit this page on GitHub
             </a>
         </div>
@@ -183,7 +183,7 @@ assert_eq!(markdown, "Hello world");</code></pre>
     assert_eq!(dropped, 0); // No template passed, nothing dropped at render level
     assert!(
         !extracted_links.contains(
-            &"https://github.com/Ptyktos/webfold/edit/main/docs/api/to_blocks.md".to_string()
+            &"https://github.com/webfold-ai/webfold/edit/main/docs/api/to_blocks.md".to_string()
         ),
         "Footer links should have been dropped during HTML tree filtering"
     );

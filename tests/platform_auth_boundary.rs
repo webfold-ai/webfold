@@ -94,8 +94,17 @@ fn resolved_root_graph_keeps_local_secrets_without_platform_auth() {
     ] {
         let mut command = Command::new(env!("CARGO"));
         command.current_dir(env!("CARGO_MANIFEST_DIR")).args([
-            "tree", "--offline", "--locked", "-p", "webfold", "--edges", "normal", "--prefix",
-            "none", "--format", "{p}",
+            "tree",
+            "--offline",
+            "--locked",
+            "-p",
+            "webfold",
+            "--edges",
+            "normal",
+            "--prefix",
+            "none",
+            "--format",
+            "{p}",
         ]);
         if !features.is_empty() {
             command.args(["--no-default-features", "--features", features]);

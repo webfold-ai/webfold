@@ -60,9 +60,16 @@ fn handle(mut s: TcpStream, dir: &Path, prefix: &str) {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let dir = PathBuf::from(args.get(1).expect("usage: spa_static <dir> <port> [prefix]"));
+    let dir = PathBuf::from(
+        args.get(1)
+            .expect("usage: spa_static <dir> <port> [prefix]"),
+    );
     let port = args.get(2).expect("port");
-    let prefix = args.get(3).map(String::as_str).unwrap_or("/app").to_string();
+    let prefix = args
+        .get(3)
+        .map(String::as_str)
+        .unwrap_or("/app")
+        .to_string();
     let l = TcpListener::bind(format!("127.0.0.1:{port}")).expect("bind");
     eprintln!("spa_static: {} on 127.0.0.1:{port}{prefix}", dir.display());
     for s in l.incoming().flatten() {

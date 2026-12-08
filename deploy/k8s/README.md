@@ -1,6 +1,6 @@
 # Kubernetes manifests: webfold flaresolverr-compatible service
 
-Status: **unverified.** No manifest has been applied to a cluster. YAML structure was checked with
+Status: **not applied.** YAML structure was checked with
 PyYAML only. `kubectl kustomize`, kubeconform and a real rollout were not run (no cluster and no
 kubectl in the authoring environment).
 
@@ -80,7 +80,7 @@ kubectl label namespace <client-namespace> webfold.dev/ingress-client=true
   listener binds (`src/bin/flaresolverr.rs`, `main`).
 - Resource requests and limits (250m/256Mi request, 2 CPU/1Gi limit) are placeholders, not measured.
 
-## Known gaps and unverified points
+## Known gaps and points not checked
 
 - **Kubelet probes and NetworkPolicy.** Some CNIs do not exempt kubelet probe traffic from
   `default-deny-ingress`. If probes fail after applying the policies, add an ingress rule for the

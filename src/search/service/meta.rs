@@ -151,7 +151,11 @@ impl MetaSearch {
     /// A meta search over the default registry.
     #[must_use]
     pub fn new(policy: MetaPolicy, weights: &BTreeMap<String, f64>) -> Self {
-        Self::with_registry(policy, weights, crate::search::engine::registry::default_registry())
+        Self::with_registry(
+            policy,
+            weights,
+            crate::search::engine::registry::default_registry(),
+        )
     }
 
     /// A meta search over a given registry.
@@ -161,7 +165,11 @@ impl MetaSearch {
         weights: &BTreeMap<String, f64>,
         registry: EngineRegistry,
     ) -> Self {
-        Self { registry: Mutex::new(registry), policy, weights: weights.clone() }
+        Self {
+            registry: Mutex::new(registry),
+            policy,
+            weights: weights.clone(),
+        }
     }
 
     /// The policy this search runs under.
@@ -179,14 +187,20 @@ impl MetaSearch {
     /// `max_engines` of them, and none that is in the registry's cooldown.
     #[must_use]
     pub fn select(&self, requested: &[String], now_ms: u64) -> (Vec<EnginePlan>, Vec<Skipped>) {
-        let registry = self.registry.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let registry = self
+            .registry
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut eligible: Vec<&EngineSpec> = if requested.is_empty() {
             match self.policy.tab {
                 Some(tab) => registry.enabled_for_tab(tab),
                 None => Vec::new(),
             }
         } else {
-            requested.iter().filter_map(|name| registry.resolve(name)).collect()
+            requested
+                .iter()
+                .filter_map(|name| registry.resolve(name))
+                .collect()
         };
         eligible.retain(|spec| registry.effective(spec).0);
         eligible.retain(|spec| self.policy.tab.is_none_or(|tab| spec.tab == tab));
@@ -261,7 +275,8 @@ impl MetaSearch {
         requested: &[String],
         count: usize,
     ) -> Meta {
-        self.search_at(fetcher, query, requested, count, now_ms()).await
+        self.search_at(fetcher, query, requested, count, now_ms())
+            .await
     }
 
     /// The same search, with the clock the caller supplies. The breaker's
@@ -278,13 +293,17 @@ impl MetaSearch {
         let encoded = encode_query(query);
         let mut tasks = tokio::task::JoinSet::new();
         for plan in &plans {
-            let (fetcher, plan, encoded, query) =
-                (fetcher.clone(), plan.clone(), encoded.clone(), query.to_string());
+            let (fetcher, plan, encoded, query) = (
+                fetcher.clone(),
+                plan.clone(),
+                encoded.clone(),
+                query.to_string(),
+            );
             tasks.spawn(async move { attempt(&*fetcher, &plan, &encoded, &query, count).await });
         }
         // The global deadline: whatever the engines do, the search ends here.
-        let deadline = tokio::time::Instant::now()
-            + std::time::Duration::from_millis(self.policy.deadline_ms);
+        let deadline =
+            tokio::time::Instant::now() + std::time::Duration::from_millis(self.policy.deadline_ms);
         let mut attempts: Vec<Attempt> = Vec::new();
         loop {
             let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
@@ -332,12 +351,18 @@ impl MetaSearch {
 
         let mut hits = consensus::consensus(&voters);
         hits.truncate(count);
-        Meta { hits, engines: reports }
+        Meta {
+            hits,
+            engines: reports,
+        }
     }
 
     /// Record what one engine did: a refusal is remembered, an answer clears it.
     fn record(&self, engine: &str, verdict: Verdict, now_ms: u64) {
-        let mut registry = self.registry.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut registry = self
+            .registry
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if verdict.is_failure() {
             registry.record_refusal(engine, now_ms);
         } else {
@@ -404,14 +429,15 @@ async fn attempt<F: FetchBackend>(
             let body = String::from_utf8_lossy(&response.body).into_owned();
             let resp = match plan.spec.parser {
                 Some(EngineParser::Api) => api::normalize_api(&plan.name, response.status, &body),
-                _ => plan.spec.parse(response.status, &body, &url).unwrap_or_else(|e| {
-                    SerpResponse {
+                _ => plan
+                    .spec
+                    .parse(response.status, &body, &url)
+                    .unwrap_or_else(|e| SerpResponse {
                         engine: plan.name.to_ascii_lowercase(),
                         classification: "empty".into(),
                         error: Some(e),
                         results: Vec::new(),
-                    }
-                }),
+                    }),
             };
             Attempt {
                 engine: plan.name.clone(),
@@ -641,7 +667,10 @@ mod tests {
             ("qwant", FAM_GOOGLE),
             ("marginalia", FAM_OTHER),
         ]);
-        let policy = MetaPolicy { tab: Some(EngineTab::General), ..MetaPolicy::default() };
+        let policy = MetaPolicy {
+            tab: Some(EngineTab::General),
+            ..MetaPolicy::default()
+        };
         let search = MetaSearch::with_registry(policy, &Default::default(), registry.clone());
         let (plans, _) = search.select(&[], 0);
         let names: Vec<&str> = plans.iter().map(|p| p.name.as_str()).collect();
@@ -660,11 +689,8 @@ mod tests {
     #[test]
     fn the_callers_list_is_the_whole_world_without_a_tab() {
         let registry = registry_of(&[("bing", FAM_BING), ("google", FAM_GOOGLE)]);
-        let search = MetaSearch::with_registry(
-            MetaPolicy::default(),
-            &Default::default(),
-            registry,
-        );
+        let search =
+            MetaSearch::with_registry(MetaPolicy::default(), &Default::default(), registry);
         assert!(search.select(&[], 0).0.is_empty());
         let (plans, _) = search.select(&["google".to_string()], 0);
         assert_eq!(plans.len(), 1);
@@ -681,7 +707,10 @@ mod tests {
             UrlTemplate::new("https://example.test/?q="),
             Capabilities::default(),
         )]);
-        let policy = MetaPolicy { tab: Some(EngineTab::General), ..MetaPolicy::default() };
+        let policy = MetaPolicy {
+            tab: Some(EngineTab::General),
+            ..MetaPolicy::default()
+        };
         let search = MetaSearch::with_registry(policy, &Default::default(), registry);
         assert!(search.select(&[], 0).0.is_empty());
     }
@@ -757,11 +786,13 @@ mod tests {
             .await;
         let elapsed = started.elapsed();
         assert!(
-            elapsed <= std::time::Duration::from_millis(TEST_GLOBAL_DEADLINE_MS + DEADLINE_MARGIN_MS),
+            elapsed
+                <= std::time::Duration::from_millis(TEST_GLOBAL_DEADLINE_MS + DEADLINE_MARGIN_MS),
             "the search took {elapsed:?}: the global deadline did not hold"
         );
         assert!(
-            elapsed <= std::time::Duration::from_millis(TEST_ENGINE_DEADLINE_MS + DEADLINE_MARGIN_MS),
+            elapsed
+                <= std::time::Duration::from_millis(TEST_ENGINE_DEADLINE_MS + DEADLINE_MARGIN_MS),
             "the search took {elapsed:?}: the engine's own deadline did not end the attempt"
         );
         assert_eq!(m.engines[0].verdict, "timeout");
@@ -783,21 +814,37 @@ mod tests {
         let asked = vec!["hangs".to_string()];
         // The registry's breaker opens after two refusals in a row.
         for _ in 0..2 {
-            let m = search.search_at(fetcher.clone(), "rust", &asked, 5, 1_000).await;
+            let m = search
+                .search_at(fetcher.clone(), "rust", &asked, 5, 1_000)
+                .await;
             assert_eq!(m.engines[0].verdict, "timeout");
         }
         assert_eq!(fetcher.calls(), 2);
         // Inside the cooldown the engine is not asked at all, and the answer says so.
-        let m = search.search_at(fetcher.clone(), "rust", &asked, 5, 1_000).await;
-        assert_eq!(fetcher.calls(), 2, "the engine was asked again inside its cooldown");
+        let m = search
+            .search_at(fetcher.clone(), "rust", &asked, 5, 1_000)
+            .await;
+        assert_eq!(
+            fetcher.calls(),
+            2,
+            "the engine was asked again inside its cooldown"
+        );
         assert_eq!(m.engines[0].verdict, "skipped");
-        assert!(m.engines[0].reason.as_deref().unwrap_or_default().contains("cooldown"));
+        assert!(m.engines[0]
+            .reason
+            .as_deref()
+            .unwrap_or_default()
+            .contains("cooldown"));
         // After the cooldown it is asked again.
         let after = crate::search::engine::REFUSAL_COOLDOWN_MS + 1;
         let m = search
             .search_at(fetcher.clone(), "rust", &asked, 5, 1_000 + after)
             .await;
-        assert_eq!(fetcher.calls(), 3, "the engine was not asked again after its cooldown");
+        assert_eq!(
+            fetcher.calls(),
+            3,
+            "the engine was not asked again after its cooldown"
+        );
         assert_eq!(m.engines[0].verdict, "timeout");
     }
 }

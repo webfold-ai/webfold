@@ -85,8 +85,8 @@ mod tests {
 
     #[test]
     fn an_answer_with_one_bad_citation_is_not_returnable() {
-        // Not trimmed to its good half. That trimming is how an unverified
-        // claim reaches a reader wearing a verified one.
+        // Not trimmed to its good half. That trimming is how a claim that did not
+        // verify reaches a reader wearing a verified one.
         let a = Answer {
             question: "q".into(),
             text: "because".into(),

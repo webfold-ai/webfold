@@ -175,10 +175,8 @@ where
         out.lists.push(own);
     }
     if !shared_cached {
-        let (from_engines, ran) = tokio::join!(
-            meta.search(fetcher.clone(), query, engines, n),
-            providers
-        );
+        let (from_engines, ran) =
+            tokio::join!(meta.search(fetcher.clone(), query, engines, n), providers);
         out.operator_ran = !engines.is_empty() || !ran.is_empty();
         for (engine, result) in ran {
             let (ok, count, error) = match result {
@@ -267,9 +265,7 @@ mod tests {
             cached: false,
             operator_ran: false,
         };
-        let order = |rows: Vec<SearchResult>| {
-            rows.into_iter().map(|r| r.url).collect::<Vec<_>>()
-        };
+        let order = |rows: Vec<SearchResult>| rows.into_iter().map(|r| r.url).collect::<Vec<_>>();
         assert_ne!(
             order(tiered.ranked("rust borrow checker", 10)),
             order(tiered.ranked("", 10)),

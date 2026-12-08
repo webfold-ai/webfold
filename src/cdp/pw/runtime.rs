@@ -84,7 +84,8 @@ impl Interp<'_> {
         if let Some(V::Str(s)) = v.own("stack") {
             return s.to_string();
         }
-        self.to_str(v).unwrap_or_else(|_| "<unprintable>".to_string())
+        self.to_str(v)
+            .unwrap_or_else(|_| "<unprintable>".to_string())
     }
 
     /// Report the promises rejected with no handler after a microtask drain, as a browser does

@@ -2,7 +2,7 @@
   "upstream_repository": "firecrawl/anydoc",
   "upstream_revision": "261fc257d17c3eab0f673be31c408fd9fdc2171a",
   "fixture_subdirectory": "bench/tests/fixtures",
-  "webfold_repository": "/home/ctown/projects/webfold",
+  "webfold_repository": "/home/user/projects/webfold",
   "webfold_native_feature": true,
   "streaming_formats": ["csv", "docx", "xlsx"],
   "fallback_formats": ["docm", "xlsb", "xls", "ods", "pptx", "odt", "odp", "epub", "rtf"],

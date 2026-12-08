@@ -32,7 +32,7 @@ async def run(row,sem):
     elif ident=='977' and all(t in body for t in ['GET /transports/{uid}/','readTransport','lookup_field','RetrievedTransport','TransportMessage']):
         assessment={'class':'operation_markdown_without_source_body_receipts','counts_as_fresh_acquisition':False,'basis':'operation Markdown terms are present, but established http_native contract also requires the fetched page HTML and selected OpenAPI JSON source artifacts; default CLI exposes neither'}
     else:
-        assessment={'class':'nonempty_unverified','counts_as_fresh_acquisition':False,'basis':'nonempty output lacks independently checked requested-body contract'}
+        assessment={'class':'nonempty_unchecked','counts_as_fresh_acquisition':False,'basis':'nonempty output lacks independently checked requested-body contract'}
     rec={'schema':1,'id':ident,'requested_url':row['url'],'final_url':None,'command':command,'action_budget':BUDGET,'timeout_seconds':TIMEOUT,'process_deadline_seconds':DEADLINE,'exit_code':code,'process_timeout':timeout,'wall_seconds':round(wall,3),'stdout':desc(dest/'stdout.bin',stdout),'stderr':desc(dest/'stderr.bin',stderr),'requested_content_assessment':assessment,'output_signal':{'nonempty':bool(stdout.strip()),'bytes':len(stdout),'title_like':next((l[2:].strip() for l in body.splitlines() if l.startswith('# ')),None)},'frozen_input':row.get('input'),'previously_empty':row.get('previously_empty'),'source_review':row.get('source_review')}
     (dest/'receipt.json').write_text(json.dumps(rec,indent=2)+'\n')
     print(json.dumps({'id':ident,'exit_code':code,'bytes':len(stdout),'class':assessment['class'],'wall_seconds':round(wall,3)}),flush=True)

@@ -34,7 +34,7 @@ owned by the root agent.
 The canonical failure details are in
 [FAILURE-LEDGER.json](FAILURE-LEDGER.json). The material boundaries are:
 
-- The standalone `/home/ctown/projects/webfold` build is recorded blocked by missing ruler modules.
+- The standalone `/home/user/projects/webfold` build is recorded blocked by missing ruler modules.
 - The demo binaries came from a dirty Fold checkout with local dependency changes, including the ruler stub/patch; their hashes are known, but they are not clean release-upstream artifacts.
 - p1 Bedrock `htmlfold` is blocked by `ENOSPC`; no PDF timing or visual result exists.
 - Wayback availability returned HTTP 429 with no `Retry-After`; the request stopped before Webfold and was not retried.

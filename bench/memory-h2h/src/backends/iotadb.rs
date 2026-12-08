@@ -1,4 +1,4 @@
-//! iotaDB posting face (BM25) through a real `iotadb-server` process (Ptyktos/iotadb, built from a pinned sha).
+//! iotaDB posting face (BM25) through a real `iotadb-server` process (webfold-ai/iotadb, built from a pinned sha).
 //! Every run starts its own server on a fresh IOTADB_DATA_DIR inside the run's work dir, so no state is shared between
 //! systems or runs. Build = ingest over `POST /<t>/posting/ingest` (NDJSON). Boot = kill -9, restart on the same data
 //! dir and wait until the first query answers (the durable posting log is replayed), so boot latency includes replay.

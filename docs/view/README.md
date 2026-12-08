@@ -3,7 +3,7 @@
 An in-process, embeddable Rust crate that lets a host application acquire a
 document with [`webfold`](https://github.com/webfold-ai/webfold), convert it with
 [`superdocuments`](https://github.com/webfold-ai/superdocuments), and read a
-structured view of it, without shipping a browser. Built on Ptyktos primitives
+structured view of it, without shipping a browser. Built on Webfold primitives
 (`apeiron`, `superdocuments`, `webfold`). Not a standalone
 browser. Not a Chromium embed: no CEF, no Electron.
 
@@ -31,7 +31,7 @@ What it is not:
   two different questions and are never merged.
 - Not a renderer. No pixels, no layout engine, no screenshots.
 - Not a WCAG or accessibility engine. WCAG audit computed from render belongs to
-  `webfold::a11y` (owned by ptyktos-qa). See `SPEC.md` 2.5 and `CLAIMS.md` 2.6.
+  `webfold::a11y` (owned by webfold-qa). See `SPEC.md` 2.5 and `CLAIMS.md` 2.6.
 - Not a JavaScript engine, and no claim of Chromium compatibility or stealth.
 
 A host application can use `acquire`, `convert`, `structured_surface` and
@@ -49,7 +49,7 @@ in isolated workspaces ("Spaces"), with agents reaching real logins and tabs
 through a skill interface. ego-lite ships its own browser and targets macOS
 first. `webfold-view` is the same shared human+agent experience, embedded in
 the host application's own surface instead of shipping a standalone browser,
-built on the Ptyktos stack instead of a bundled Chromium. ego-lite is MIT; its
+built on the Webfold stack instead of a bundled Chromium. ego-lite is MIT; its
 source and public documentation MAY be studied as a reference specification
 under `SPEC.md` 4. This is a design target, not something this crate has
 reproduced (`CLAIMS.md` C11).
@@ -87,7 +87,7 @@ specifications only: public documentation and independently measured
 behavior (`webfold-bench/stealth/SURFACES.md`, the E2 track proposal in
 `web-agents-marketing/.../webfold-vs-crawler-incumbents/GAPS.md`), never
 their source code. Phase 1 re-derives the required semantics in Lean 4;
-Phase 2 implements Rust on Ptyktos primitives against that model. See
+Phase 2 implements Rust on Webfold primitives against that model. See
 `SPEC.md` 4 for the full normative rule.
 
 ## Verify
@@ -105,7 +105,7 @@ cargo run --release --bin provenance_record -- --verify
 ```
 
 The git dependencies (`webfold`, `superdocuments`, `apeiron`,
-`transport` and their own dependencies) resolve from `github.com/Ptyktos/*`, so a build needs
+`transport` and their own dependencies) resolve from `github.com/webfold-ai/*`, so a build needs
 read access to those repositories. CI reads a token from the job environment through a git
 credential helper (`.github/workflows/ci.yml`); no token is written to a URL or a file.
 

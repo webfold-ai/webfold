@@ -34,7 +34,7 @@ resource evidence.
 | Peer | Applicable work | Current status | What is needed |
 |---|---|---|---|
 | Maxun | T3/T4/T7/T8 | **MEASURED CORE + WEBFOLD CONTRACT** | Maxun core: 5/5 exact local click/extract workflows; median 6.08 s and sampled RSS 214,120 KiB. Webfold's Maxun-shaped workflow contract: 5/5 Page 2 results, median 7.92 ms and p95 15.92 ms in the same local fixture. These are different process/browser scopes; full Maxun app stack, whole-stack memory and cost remain open |
-| Firecrawl full stack | T1/T2/T3/T4/T7/T8 | **UNVERIFIED/BLOCKED** | The public scrape-evals workflow requires restricted repository access and credentials; run a self-hosted pinned stack or obtain the authorized eval surface |
+| Firecrawl full stack | T1/T2/T3/T4/T7/T8 | **NOT-RUN/BLOCKED** | The public scrape-evals workflow requires restricted repository access and credentials; run a self-hosted pinned stack or obtain the authorized eval surface |
 | Steel | T3/T8 | **MEASURED** | Cold 5/5 exact workflows, median 1,542.52 ms (p95 1,931.75 ms); warm 5/5, median 204.65 ms; scrape/screenshot/PDF quick actions returned HTTP 200. Server startup, whole-stack memory, cost and independent rendering quality remain open |
 
 ## Webfold capability baseline

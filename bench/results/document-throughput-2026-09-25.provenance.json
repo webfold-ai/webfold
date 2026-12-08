@@ -1,7 +1,7 @@
 {
   "upstream_repository": "firecrawl/anydoc",
   "upstream_revision": "261fc257d17c3eab0f673be31c408fd9fdc2171a",
-  "webfold_repository": "/home/ctown/projects/webfold",
+  "webfold_repository": "/home/user/projects/webfold",
   "streaming_formats": ["csv", "docx", "xlsx"],
   "pool_size": 17,
   "docs_per_worker": 4000,

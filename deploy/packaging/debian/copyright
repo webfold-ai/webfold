@@ -8,7 +8,7 @@ Source: https://github.com/webfold-ai/webfold
 # archive upload.
 
 Files: *
-Copyright: TODO(owner): copyright holder
+Copyright: 2026 TWN Group Pty Ltd
 License: Apache-2.0
  The full licence text is in /usr/share/doc/webfold/LICENSE, and on Debian systems
  in /usr/share/common-licenses/Apache-2.0.

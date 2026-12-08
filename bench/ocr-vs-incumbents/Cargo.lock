@@ -414,7 +414,7 @@ dependencies = [
 [[package]]
 name = "transcode"
 version = "0.1.0"
-source = "git+https://github.com/Ptyktos/transcode?rev=d8dc8ea95a000e8e87cbb3c0d3ce2eb226ba40ae#d8dc8ea95a000e8e87cbb3c0d3ce2eb226ba40ae"
+source = "git+https://github.com/webfold-ai/transcode?rev=d8dc8ea95a000e8e87cbb3c0d3ce2eb226ba40ae#d8dc8ea95a000e8e87cbb3c0d3ce2eb226ba40ae"
 dependencies = [
  "hashtrinity",
 ]
@@ -562,7 +562,7 @@ dependencies = [
 [[patch.unused]]
 name = "ruler"
 version = "0.1.0"
-source = "git+https://gitlab.tas.twn.network/twn/ptyktos/ruler.git?branch=main#bb42d5e698d03cdea5f91f9a2a3e308ed7cb1673"
+source = "git+https://github.com/webfold-ai/ruler.git?branch=main#bb42d5e698d03cdea5f91f9a2a3e308ed7cb1673"
 
 [[patch.unused]]
 name = "iotadb"

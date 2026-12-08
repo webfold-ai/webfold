@@ -20,7 +20,7 @@ What could NOT run on this host, and why:
 
 - `lake build` and every Lean-gated control (m1_1-m1_4, the Lean leg of m2_2): the
   proof lakefile requires Aeneas from the absolute local path
-  `/home/ctown/Workspace/aeneas/backends/lean`, which does not exist here, and Aeneas
+  `/home/user/Workspace/aeneas/backends/lean`, which does not exist here, and Aeneas
   depends on Mathlib. A scratch attempt to fetch Mathlib's cache filled the sandbox disk
   and was aborted and deleted. The three Lean files with no Aeneas import
   (`WebfoldViewArena`, `WebfoldViewLayout`, `WebfoldViewDom`) were elaborated with plain
@@ -62,14 +62,14 @@ its footprint.
 SCOPE:      src/host_api.rs — open()/close() lifecycle, completes when a
             host process can open and close a document without a leak
 REGISTER:   host-api; excludes render, excludes layout
-REFERENCE:  /home/ctown/projects/webfold/src/headless.rs (public API only)
+REFERENCE:  /home/user/projects/webfold/src/headless.rs (public API only)
 GATE:       cargo test -p webfold-view host_api:: (cwd repo root), observed RED:
             "assertion failed: handle.is_valid()", budget 30s
 GRADE:      tested — 4/4 pass after fix, 0/4 before
 ```
 
 **OPERATELY note:** mirror M0's five tasks as work items at
-`projects.tas.twn.network` (Webfold or Ptyktos space) once the MCP surface
+`projects.example.com` (Webfold or Webfold space) once the MCP surface
 for that instance is available. Do not block M0 start on this mirroring.
 
 ---
@@ -84,7 +84,7 @@ components.
 | Task | Files (≤3) | Gate command | Negative mutation control |
 |---|---|---|---|
 | M1.1 `proof/` scaffold + `lakefile.lean` | `proof/lakefile.lean`, `proof/lean-toolchain` | `cd proof && lake build` | Mutate `lakefile.lean` to point at a nonexistent target; `lake build` MUST go RED. |
-| M1.2 Arena-bounds model (L1 tokenizer stack depth) | `proof/EgoArena.lean` | `cd proof && lake build EgoArena` | Introduce an unbounded-recursion lemma with `sorry`; the 0-sorry grep gate in `ptyktos-governance-check` check (b) MUST go RED. |
+| M1.2 Arena-bounds model (L1 tokenizer stack depth) | `proof/EgoArena.lean` | `cd proof && lake build EgoArena` | Introduce an unbounded-recursion lemma with `sorry`; the 0-sorry grep gate in `webfold-governance-check` check (b) MUST go RED. |
 | M1.3 Layout-fold determinism model | `proof/EgoLayout.lean` | `cd proof && lake build EgoLayout` | Weaken the fold's commutativity lemma to an `axiom`; check (b)'s 0-axiom grep MUST go RED. |
 | M1.4 DOM structural-invariant model (tag containment) | `proof/EgoDom.lean` | `cd proof && lake build EgoDom` | Remove the tag-stack containment hypothesis from the containment theorem; a downstream proof consuming it MUST fail to build. |
 | M1.5 Proof-to-spec traceability table | `proof/TRACEABILITY.md` | `grep -c "^|" proof/TRACEABILITY.md` (nonzero) | Delete one row while its theorem still exists; a row-count-vs-theorem-count check script MUST go RED. |
@@ -105,13 +105,13 @@ components.
 SCOPE:      proof/EgoArena.lean — arena stack-depth bound, completes when
             lake build proves the D<=64 bound with 0 axioms 0 sorries
 REGISTER:   formal-verification; excludes Rust implementation (M2)
-REFERENCE:  /home/ctown/projects/webfold/proof/WebfoldProofs.lean (pattern only)
+REFERENCE:  /home/user/projects/webfold/proof/WebfoldProofs.lean (pattern only)
 GATE:       cd proof && lake build EgoArena, observed RED: "sorry" warning
             at line 40, budget 300s
 GRADE:      tested — lake build exit 0, 0 axioms 0 sorries after fix
 ```
 
-**OPERATELY note:** mirror M1's five tasks at `projects.tas.twn.network`
+**OPERATELY note:** mirror M1's five tasks at `projects.example.com`
 once available.
 
 ---
@@ -153,7 +153,7 @@ GRADE:      tested — 12/12 pass; measured — 5MB fixture in 28ms release,
             named hardware TBD at M2 kickoff
 ```
 
-**OPERATELY note:** mirror M2's five tasks at `projects.tas.twn.network`
+**OPERATELY note:** mirror M2's five tasks at `projects.example.com`
 once available.
 
 ---
@@ -198,7 +198,7 @@ GRADE:      measured — CDP method coverage N/M on named hardware, baseline
             Chromium 149.0.7827.102, same fixtures as stealth/SURFACES.md
 ```
 
-**OPERATELY note:** mirror M3's five tasks at `projects.tas.twn.network`
+**OPERATELY note:** mirror M3's five tasks at `projects.example.com`
 once available.
 
 ---

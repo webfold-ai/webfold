@@ -11,7 +11,7 @@ The lake is the durable, content-addressed object store behind
 needs versioned, deduplicated, BLAKE3-addressed blobs. The wire is
 implemented in `iotadb/g4-s3-loop/src/s3_loop.rs` (2316 lines); the
 underlying hashtrinity `Table` is in
-`/home/ctown/projects/.agent-work/scratch/hashtrinity/src/lib.rs:388`
+`/home/user/projects/.agent-work/scratch/hashtrinity/src/lib.rs:388`
 (`pub struct Table<K, V, KS = Stored<K>>`). The lake object namespace:
 
 | key                       | value                                                |

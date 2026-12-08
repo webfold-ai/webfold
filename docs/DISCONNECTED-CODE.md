@@ -24,7 +24,7 @@ The lint is now enforced: `src/lib.rs` no longer allows `dead_code`, every remai
 reason. A new unconnected item therefore breaks `cargo clippy -D warnings` (the `check.sh` gate) instead of piling up.
 
 Connected, each with a test that fails without it:
-- **A caller's `User-Agent` reaches the wire.** The root cause was `Ptyktos/transport` writing `User-Agent:
+- **A caller's `User-Agent` reaches the wire.** The root cause was `webfold-ai/transport` writing `User-Agent:
   bedrock/0.1.0` itself, so webfold refused every custom agent on the direct path and every direct request announced
   `bedrock/0.1.0` (fixed upstream in transport `30fdaf7`; webfold's pin was older). The pin is bumped and the refusals
   are removed. This connects `registry::user_agent_for` (the probe sends the candidate's agent), the crawler's
@@ -35,7 +35,7 @@ Connected, each with a test that fails without it:
   `residential_proxy` was behind an off-by-default `residential-proxy` feature, so it never compiled or ran in tests.
   It is always compiled now, the country and ZIP are in the provider username instead of `all`, `Provider::from_env`
   reads `WEBFOLD_RESIDENTIAL_*`, and a geo target with no provider is refused instead of sent direct. The provider
-  username syntax is UNVERIFIED against each provider's current documentation.
+  username syntax has not been checked against each provider's current documentation.
 
 Superseded, not a gap: `NativeFetcher.client` (every hop now builds its own address-pinned client).
 

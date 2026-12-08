@@ -1,7 +1,7 @@
 # Citation graphs: citations that cite citations (webfold)
 
 Status: spec, 2026-10-05. Operately parent `sentence-level-citation-EzacMetGQ3Prh0sYNqzwMG`
-(Ptyktos) + the webfold tasks cut from §6. Companion spec in flight:
+(Webfold) + the webfold tasks cut from §6. Companion spec in flight:
 `memoryfold/docs/SEED-CITATION-SPEC.md` (agent `ctx_d43d00c6f829`).
 
 ## 0. Why this is a webfold change and not a new subsystem

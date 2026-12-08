@@ -1,5 +1,5 @@
 // Baseline: pii-svc-style flat hashed bit-array resonance (2^28 bits, FibHash).
-// Implementation copied verbatim from /home/ctown/projects/pii-svc/crates/pii-core/src/resonance.rs
+// Implementation copied verbatim from /home/user/projects/pii-svc/crates/pii-core/src/resonance.rs
 // so the only thing that differs from the apeiron test is the carrier.
 use std::io::Write;
 use std::time::Instant;
@@ -38,7 +38,7 @@ impl BitArrayModel {
 
 fn log(line: &str) {
     let mut f = std::fs::OpenOptions::new()
-        .create(true).append(true).open("/home/ctown/projects/worktrees/webfold-scanner/apeiron-measure.log")
+        .create(true).append(true).open("/home/user/projects/worktrees/webfold-scanner/apeiron-measure.log")
         .unwrap();
     writeln!(f, "{}", line).unwrap();
     println!("{}", line);
@@ -58,7 +58,7 @@ fn rss_kb() -> u64 {
 fn measure_baseline_bitarray() {
     log("");
     log("=== Baseline: pii-svc-style flat hashed bit-array (KGRAM=8, 2^28 bits = 32 MB) ===");
-    let path = std::path::Path::new("/home/ctown/projects/pii-svc/benchmarks/corpus/corpus.jsonl");
+    let path = std::path::Path::new("/home/user/projects/pii-svc/benchmarks/corpus/corpus.jsonl");
     let text = std::fs::read_to_string(path).expect("read corpus");
     let bytes = text.as_bytes();
     let rss0 = rss_kb();

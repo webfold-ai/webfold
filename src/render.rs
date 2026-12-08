@@ -1,4 +1,4 @@
-// Copyright 2024 — Ptyktos Holdings
+// Copyright 2026 TWN Group Pty Ltd
 //! Text rendering onto pixel buffers using a built-in 5×7 bitmap font.
 //!
 //! All rendering writes directly into the pixel buffer. The public API is:

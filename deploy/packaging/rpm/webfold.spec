@@ -1,5 +1,5 @@
 # NOT PUBLISHED: no Fedora, EPEL or COPR repository carries this package.
-# UNVERIFIED: this spec has not been built. rpmbuild and a Fedora buildroot were not available.
+# This spec has not been built. rpmbuild and a Fedora buildroot were not available.
 #
 # Offline build: Source0 is the tagged source; Source1 is a `cargo vendor --locked` tree, because
 # Fedora buildroots have no network and webfold has git dependencies. Create Source1 as:

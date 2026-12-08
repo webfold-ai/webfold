@@ -5,7 +5,7 @@
     "webfold_in_process: webfold::serp::normalize(engine, html, base)",
     "openserp_in_process: bench-openserp invokes openserp.ParseHTML(io.Reader)"
   ],
-  "openserp_upstream_root": "/home/ctown/projects/.agent-work/webfold-competitive/openserp/upstream",
+  "openserp_upstream_root": "/home/user/projects/.agent-work/webfold-competitive/openserp/upstream",
   "rows": [
     {
       "bytes": 2295,
@@ -258,5 +258,5 @@
   "total_bytes": 1325836,
   "total_fixtures": 19,
   "total_min_wall_secs_if_sequential": 0.025649244,
-  "webfold_release_binary": "/home/ctown/.cache/cargo-target/release/webfold"
+  "webfold_release_binary": "/home/user/.cache/cargo-target/release/webfold"
 }

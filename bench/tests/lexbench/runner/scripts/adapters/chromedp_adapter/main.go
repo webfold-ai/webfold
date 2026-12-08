@@ -807,7 +807,7 @@ func main() {
 
 	// ---- Binding gate 1/2: HTTP identity of the endpoint, verbatim.
 	if payload.CDPPort == 0 || payload.ExpectProduct == "" {
-		emitInfra("binding gate: cdp_port and expect_product are required (refusing to run unverified)", binding, 0, 0)
+		emitInfra("binding gate: cdp_port and expect_product are required (refusing to run unbound)", binding, 0, 0)
 		return
 	}
 	versionInfo, err := httpJSON(fmt.Sprintf("http://127.0.0.1:%d/json/version", payload.CDPPort), 4*time.Second)
@@ -822,7 +822,7 @@ func main() {
 	httpUA, _ := versionInfo["User-Agent"].(string)
 	binding["http_product"] = httpProduct
 	if httpProduct != payload.ExpectProduct || (payload.ExpectUA != "" && httpUA != payload.ExpectUA) {
-		emitInfra(fmt.Sprintf("binding gate: endpoint on port %d reports product=%q ua=%q; expected product=%q — refusing to run against an unverified engine", payload.CDPPort, httpProduct, httpUA, payload.ExpectProduct), binding, 0, 0)
+		emitInfra(fmt.Sprintf("binding gate: endpoint on port %d reports product=%q ua=%q; expected product=%q — refusing to run against an engine that has not identified itself", payload.CDPPort, httpProduct, httpUA, payload.ExpectProduct), binding, 0, 0)
 		return
 	}
 	if wsFromVersion, _ := versionInfo["webSocketDebuggerUrl"].(string); wsFromVersion != "" && wsFromVersion != payload.BrowserWS {

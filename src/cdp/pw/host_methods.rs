@@ -201,7 +201,9 @@ impl Interp<'_> {
                     // ChildNode on a text or comment node: `node.before(x)`, `node.after(x)`, `node.replaceWith(x)`
                     "before" | "after" | "replaceWith" => {
                         let me = V::host(Host::TextNode(t));
-                        let parent = self.with_doc(|d| d.nodes.get(t).and_then(|n| n.parent)).flatten();
+                        let parent = self
+                            .with_doc(|d| d.nodes.get(t).and_then(|n| n.parent))
+                            .flatten();
                         if let Some(p) = parent {
                             let mut nodes = Vec::new();
                             for a in args {

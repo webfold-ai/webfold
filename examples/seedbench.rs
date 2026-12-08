@@ -1041,7 +1041,7 @@ impl SeedIndex {
         let text_heap: &'static [u8] = secs.section(seed::SEC_TEXT_HEAP);
         // Mark HEADER (section 0) and CHECKSUMS (section 7) as already
         // verified at open (we just ran FNV-1a on them above). Data sections
-        // remain unverified until first touch.
+        // remain unchecked until first touch.
         let mut verified = [0u8; seed::NSEC];
         verified[seed::SEC_HEADER] = 1;
         verified[seed::SEC_CHECKSUMS] = 1;

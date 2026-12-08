@@ -680,7 +680,7 @@ async def amain() -> None:
 
     # ---- Binding gate 1/2: HTTP identity of the endpoint, verbatim.
     if not cdp_port or not expect_product:
-        emit({"ok": False, "error": {"class": "script_error", "message": "binding gate: cdp_port and expect_product are required (refusing to run unverified)"}, "observations": {"binding": binding}, "metrics": {}})
+        emit({"ok": False, "error": {"class": "script_error", "message": "binding gate: cdp_port and expect_product are required (refusing to run unbound)"}, "observations": {"binding": binding}, "metrics": {}})
         return
     try:
         version_info = http_json(f"http://127.0.0.1:{cdp_port}/json/version", 4.0)
@@ -698,7 +698,7 @@ async def amain() -> None:
                     "class": "script_error",
                     "message": (
                         f"binding gate: endpoint on port {cdp_port} reports product={json.dumps(http_product)} "
-                        f"ua={json.dumps(http_ua)}; expected product={json.dumps(expect_product)} — refusing to run against an unverified engine"
+                        f"ua={json.dumps(http_ua)}; expected product={json.dumps(expect_product)} — refusing to run against an engine that has not identified itself"
                     ),
                 },
                 "observations": {"binding": binding},

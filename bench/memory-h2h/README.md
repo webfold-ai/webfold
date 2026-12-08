@@ -30,7 +30,7 @@ must be zero. A harness that quietly dropped the scope fails it.
 
 ## The pin
 
-The iotaDB arm runs against a real `iotadb-server` built from a pinned `Ptyktos/iotadb` commit. `bench/scripts/build_iotadb.sh`
+The iotaDB arm runs against a real `iotadb-server` built from a pinned `webfold-ai/iotadb` commit. `bench/scripts/build_iotadb.sh`
 (local lane) and `bench/scripts/build_iotadb_box.sh` (build box) both write `bin/iotadb-server.pin` = `<source sha> <binary
 sha256>`; `bench/scripts/run_all.sh` refuses to run without a pin that matches `IOTADB_SHA`, and the harness refuses a binary
 whose sha256 differs from the pin.

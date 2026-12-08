@@ -92,7 +92,7 @@ fn is_test_path(rel: &str) -> bool {
 const CONTROL_PLANE_CRATES: &[&str] = &[
     "webfold-saas-api",
     "saas-api",
-    "ptyktos-api",
+    "webfold-api",
     "webfold-api",
     "hosting-runtime",
     "tasmanian-cloud",
@@ -129,7 +129,10 @@ fn the_engine_does_not_depend_on_the_control_plane() {
         .lines()
         .filter_map(|line| line.split_whitespace().next())
         .collect();
-    assert!(packages.len() > 1, "empty/truncated dependency graph: {graph}");
+    assert!(
+        packages.len() > 1,
+        "empty/truncated dependency graph: {graph}"
+    );
     for &name in CONTROL_PLANE_CRATES {
         assert!(
             !packages.iter().any(|&package| {
@@ -245,16 +248,21 @@ fn the_self_host_surface_is_still_declared() {
 ///
 /// Hookdeck's Outpost is the reference implementation of the MCP Events protocol (the
 /// "webhook to AI inbox" contract) and it is Apache-2.0, so copying it would be legal.
-/// It would still be wrong: a Go tree in this repository would bring a second wire
+/// It would still be wrong: a Go tree in the engine would bring a second wire
 /// contract, a second destination policy and a second runtime with it, and the house
 /// style is to lift the algorithm and re-derive it in our own types. See
 /// `docs/EVENT-PLANE-UPSTREAM-REVIEW.md` for what is taken and what is not.
+///
+/// The scan covers the engine tree (`src/`, with `src/crates/` and `src/bin/`). `bench/` is
+/// outside it: it holds the peer benchmark harnesses in several languages (Go adapters for
+/// OpenSERP, Firecrawl and the lexbench chromedp runner, absorbed with the webfold-bench
+/// repository), none of which is a build input or an event plane.
 #[test]
 fn the_engine_does_not_vendor_a_third_party_event_plane() {
-    let go = files_with_extension(".", "go");
+    let go = files_with_extension("src", "go");
     assert!(
         go.is_empty(),
-        "a Go source file appeared in the tree: {go:?}. The event plane is re-derived in \
+        "a Go source file appeared in the engine tree: {go:?}. The event plane is re-derived in \
          Rust; a vendored Go tree would carry a second wire contract and a second \
          destination policy into the build."
     );

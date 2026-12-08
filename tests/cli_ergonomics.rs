@@ -255,7 +255,11 @@ fn scrape_json_emits_exactly_one_json_object_on_stdout() {
 #[test]
 fn scrape_file_json_is_single_line_on_stdout() {
     let out = webfold()
-        .args(["scrape", "examples/fixtures/cli-examples/article.html", "--json"])
+        .args([
+            "scrape",
+            "examples/fixtures/cli-examples/article.html",
+            "--json",
+        ])
         .output()
         .unwrap();
     assert!(

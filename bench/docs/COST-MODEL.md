@@ -23,7 +23,7 @@ per this workspace's floor rule, no number appears without knowing which it is.
   in `bench/docs/SRE-SCALING-RUNBOOK.md` and `bench/docs/BREAKING-IT.md` as blocked on missing
   load-testing tooling this session).
 - **Tasmania PVE**: sunk hardware/power cost per `bench/docs/DISTRIBUTED-HOSTING-REQUIREMENTS.md`
-  — $0 marginal cost per additional worker up to real (unverified) physical headroom,
+  — $0 marginal cost per additional worker up to real (unmeasured) physical headroom,
   documented there as a conservative ~20-worker planning ceiling on this substrate. Not
   included in the table below (which is BinaryLane-only, the tier with real pricing); treat
   the first ~20 workers of any real deployment as free if Tasmania capacity is confirmed

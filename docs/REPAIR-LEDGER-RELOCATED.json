@@ -3,13 +3,12 @@
   "purpose": "Records ledger source files that were moved out of this repository or edited after the ledger froze them. docs/REPAIR-LEDGER.json is not rewritten: each row below keeps the ledger's own digest next to the digest of the moved or edited bytes. tools/webfold/check_repair_ledger.py reads this file.",
   "relocated_sources": [
     {
-      "path": "paper/webfold.md",
-      "ledger_sha256": "03cefbd355f699f7daab9dc42ec7afe7794ab6b9cc278f01b4fc689777bf80e6",
-      "ledger_bytes": 52772,
-      "moved_sha256": "9336ef471e64acc9b6e69d8234818331a239bc7a689082f52df24384af31cb48",
-      "moved_bytes": 52775,
-      "destination": "https://github.com/webfold-ai/webfold-research/blob/main/paper/webfold.md",
-      "moved_in": "webfold-ai/webfold#251 (removal), webfold-ai/webfold-research#70 (add)"
+      "path": ".gitlab-ci.yml",
+      "ledger_sha256": "c89d224ffb7e070fb29b33d21c763d8d720f08602997ced2b0451781a5bb033b",
+      "moved_sha256": "c89d224ffb7e070fb29b33d21c763d8d720f08602997ced2b0451781a5bb033b",
+      "moved_bytes": 5792,
+      "destination": "removed from the tree (Orca item 59, publication clearing PR): GitLab CI for the retired internal GitLab host; GitHub Actions under .github/workflows/ is the repository's CI",
+      "moved_in": "Orca item 59 publication clearing PR"
     },
     {
       "path": "paper/DATASET-TASKS.md",
@@ -19,16 +18,164 @@
       "moved_bytes": 7553,
       "destination": "https://github.com/webfold-ai/webfold-research/blob/main/paper/DATASET-TASKS.md",
       "moved_in": "webfold-ai/webfold#251 (removal), webfold-ai/webfold-research#70 (add)"
+    },
+    {
+      "path": "paper/webfold.md",
+      "ledger_sha256": "03cefbd355f699f7daab9dc42ec7afe7794ab6b9cc278f01b4fc689777bf80e6",
+      "ledger_bytes": 52772,
+      "moved_sha256": "9336ef471e64acc9b6e69d8234818331a239bc7a689082f52df24384af31cb48",
+      "moved_bytes": 52775,
+      "destination": "https://github.com/webfold-ai/webfold-research/blob/main/paper/webfold.md",
+      "moved_in": "webfold-ai/webfold#251 (removal), webfold-ai/webfold-research#70 (add)"
     }
   ],
   "edited_sources": [
     {
+      "path": "Cargo.toml",
+      "ledger_sha256": "050864f65cbbf13626bbfb49f91250eaf6d4966f3890eb57e9cc315399575087",
+      "edited_sha256": "70dba1324114997302d71484b5b858d8ca22398fba20921e23a7f1ecd83508dc",
+      "edited_bytes": 22772,
+      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): iotadb-bm25 and kleis re-pinned from the dead rev 62cf42e (removed by iotadb's history rewrite) to the public main rev deb7b7ad, plus the comment naming the merge; no dependency added or removed"
+    },
+    {
+      "path": "README.md",
+      "ledger_sha256": "6060a0cadd1221b3133072b9c04d4a8ce08f982ce9f62fd7ba52ff79eea55c3b",
+      "edited_sha256": "881697a403c9d89695b5494c01ff4626d84c04c4753259188fec0778252c2e93",
+      "edited_bytes": 5161,
+      "reason": "publication scrub (Orca item 59): status text rewritten to what was measured; dependency-access sentences updated for public sources"
+    },
+    {
       "path": "docs/ADVERSARIAL-REVIEW.md",
       "ledger_sha256": "458aa905f81f1a3f512d42914046513095624bae7fb1540feb21f68d70b9ba00",
-      "ledger_bytes": 18383,
-      "edited_sha256": "74ad9f7ed68baae0fef465c9742a5f2c543cf0018ebee74e86905320df310ad9",
-      "edited_bytes": 18548,
-      "reason": "four links to ../paper/webfold.md and ../paper/DATASET-TASKS.md repointed to webfold-research by webfold#251; no other change"
+      "edited_sha256": "4fe57f2928124fb6337b89e75820ca38d435492237ddaa4073a6499e01eb0ad0",
+      "edited_bytes": 18538,
+      "reason": "publication scrub (Orca item 59): org and host names, home paths; one status word rephrased"
+    },
+    {
+      "path": "docs/REPAIR-LEDGER.md",
+      "ledger_sha256": "74e1e8d3d9b99d64f0d33b23fb39d23d3579cdc65f509780d6052a074f8ffbe4",
+      "edited_sha256": "d0698b918c5dcea520092d76049a701c03e7a2e48e76b428693a61e61cfd3743",
+      "edited_bytes": 86794,
+      "reason": "publication scrub (Orca item 59): the ledger's historical status value renamed `historical_unconfirmed` (JSON, MD and checker together); one phrase rephrased"
+    },
+    {
+      "path": "src/cdp.rs",
+      "ledger_sha256": "0c24ed24a0017bc07aded64e2a0ebd2049d14ddb58703874934b75ffacb02dad",
+      "edited_sha256": "2d9ea2ae1187d70620ec6c7c54ceb9ee617d32bdd5689c8b3352e67bb2473662",
+      "edited_bytes": 22245,
+      "reason": "publication scrub (Orca item 59) and/or cargo fmt --all (rustfmt 1.97.0, pinned toolchain): identifier, string or comment text and/or formatting only; no semantic change"
+    },
+    {
+      "path": "src/crawl_index.rs",
+      "ledger_sha256": "ca6dacc5db78f57b203818fae544057010ef1ef9ec6a53db82718f00fadfd4ed",
+      "edited_sha256": "a1bf1078f16375c491e6934ca7f902218fcf79ad7c92907b5d05077f431209f7",
+      "edited_bytes": 46487,
+      "reason": "publication scrub (Orca item 59): one doc comment (crate name)"
+    },
+    {
+      "path": "src/engine.rs",
+      "ledger_sha256": "dff5e388157a263e9065ab629af239411e341cc44607d454a91704df1c531a0b",
+      "edited_sha256": "5efb3e235c34112e30d29f46415c1c40026840f510401ffd5bc21d74b1388b46",
+      "edited_bytes": 183951,
+      "reason": "publication scrub (Orca item 59) and/or cargo fmt --all (rustfmt 1.97.0, pinned toolchain): identifier, string or comment text and/or formatting only; no semantic change"
+    },
+    {
+      "path": "src/fetch.rs",
+      "ledger_sha256": "864b45037053c5651a46453c27b489d6bdd56b86e70ec421f4dd67d170712a49",
+      "edited_sha256": "981f9c219a9ae54d7b3d5413b6eb22ac667e7150d9e3ec053639a1ef8f5c850a",
+      "edited_bytes": 68729,
+      "reason": "publication scrub (Orca item 59) and/or cargo fmt --all (rustfmt 1.97.0, pinned toolchain): identifier, string or comment text and/or formatting only; no semantic change"
+    },
+    {
+      "path": "src/headless.rs",
+      "ledger_sha256": "51883cb8b0c50c4bc7ad08c8bb2f8cf3e76d553ebb28a3b2ed38739ab85eb135",
+      "edited_sha256": "39daa47c1257d1a0502a581b3c6479c72483d4de1f3f704aa67e2b0a47fc32a0",
+      "edited_bytes": 124246,
+      "reason": "publication scrub (Orca item 59): one test bot identifier"
+    },
+    {
+      "path": "src/lib.rs",
+      "ledger_sha256": "5a73b3ccf7f1aa7599e076f4336e72eb482e3b102ca39919a6622bbe09b37a82",
+      "edited_sha256": "6b0a54ab6f6687348f0d9b604aa631af9ff8ab678280fcbf1c52ca4041544fd2",
+      "edited_bytes": 53393,
+      "reason": "publication scrub (Orca item 59) and/or cargo fmt --all (rustfmt 1.97.0, pinned toolchain): identifier, string or comment text and/or formatting only; no semantic change"
+    },
+    {
+      "path": "src/main.rs",
+      "ledger_sha256": "8d540959e95c186b993f99b1aa337c673226e62ecbf6e764e7918e51f5e3e6f0",
+      "edited_sha256": "98914e29b32c1e6c9ea58af839c82fdc3b599a9283704ddc71bbac8f4577d752",
+      "edited_bytes": 118621,
+      "reason": "publication scrub (Orca item 59): two help strings (a status word rephrased)"
+    },
+    {
+      "path": "src/render.rs",
+      "ledger_sha256": "8b246d1c954b8c2e8d713850d071176654d8f13e84a7b79ea99e32312945c7f1",
+      "edited_sha256": "72fe29d8eb73a8ee6410613405c278f7c2c00da0c75e32db5d005a6c15f6933a",
+      "edited_bytes": 26022,
+      "reason": "publication scrub (Orca item 59): copyright holder line"
+    },
+    {
+      "path": "src/serp.rs",
+      "ledger_sha256": "fc817f1ec5c3e25ed305513c0554e3d972b000ae9e9650f5ead8bde56edfbbb9",
+      "edited_sha256": "51f558901c0b5d9f4d145bc17e4f679a5498f042078a6596c40ad61747f5fb83",
+      "edited_bytes": 30436,
+      "reason": "publication scrub (Orca item 59) and/or cargo fmt --all (rustfmt 1.97.0, pinned toolchain): identifier, string or comment text and/or formatting only; no semantic change"
+    },
+    {
+      "path": "src/syscall.rs",
+      "ledger_sha256": "c73cf97ad1f60d5a26179e5432c95e3da696c0ad8323649f11c4e110432a3e4f",
+      "edited_sha256": "cfa2d4dcb81351be7c9be9d1ae4fb6af6f2bf3366c6618bc7080ff894aa71c85",
+      "edited_bytes": 36666,
+      "reason": "publication scrub (Orca item 59): one comment (a status word rephrased)"
+    },
+    {
+      "path": "tests/real_world_stress.rs",
+      "ledger_sha256": "693c2cdd9c7ae12efe541c77b26e374ada21995f8175dacad036db5ff932d436",
+      "edited_sha256": "7ed4bfff7de88aced21c8c851b4b365a3cc23bf10ddf60c28e1ff5d640b44a48",
+      "edited_bytes": 40943,
+      "reason": "publication scrub (Orca item 59): repository URLs in the test fixture"
+    },
+    {
+      "path": "tools/corpus_review/Cargo.lock",
+      "ledger_sha256": "88a89f710e4100a0065cb290ec23500eef60f1bfb6df4872ce9c4f25a83112fd",
+      "edited_sha256": "677d6f02b1e141cfcaf0e83295ae8e338855902492a6c2d74a8d6cd6dff94e9f",
+      "edited_bytes": 104045,
+      "reason": "publication scrub (Orca item 59): git source URLs renamed from the former org name to github.com/webfold-ai (same commits)"
+    },
+    {
+      "path": "tools/mcp-smoke.py",
+      "ledger_sha256": "8135c0c0e02cf5e2a9652a0e4a7a5c77a871908f2f28a34bb75a3dd72cea44ff",
+      "edited_sha256": "c8b842c00220794778013aa74b4833395f85a775169561e1caa2586709344896",
+      "edited_bytes": 10523,
+      "reason": "publication scrub (Orca item 59) and/or cargo fmt --all (rustfmt 1.97.0, pinned toolchain): identifier, string or comment text and/or formatting only; no semantic change"
+    },
+    {
+      "path": "tools/webfold/check_repair_ledger.py",
+      "ledger_sha256": "c69966cc3750570e4ee540abe3ef1d65fc7b9bd23c6406df46f5fd78d2ff8c4a",
+      "edited_sha256": "50f512ea54b54accccef9418191e850d6db28ec4d1c4f724569002f2b3f79ee2",
+      "edited_bytes": 13078,
+      "reason": "publication scrub (Orca item 59): the ledger's historical status value renamed `historical_unconfirmed`; `.gitlab-ci.yml` stays a required source through the sidecar"
+    },
+    {
+      "path": "Cargo.lock",
+      "ledger_sha256": "875f870c3e6ba4e3873440cb3e95ab06440ead8f7f928b583adb7bd1b3fab3b2",
+      "edited_sha256": "e59cedf11c9ffdd00573c0cd1dc530f39c76bbf0f6b7cac659b5af2d125359a1",
+      "edited_bytes": 130026,
+      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): cargo fetch on the build box re-locked exactly the two iotadb git packages to rev deb7b7ad (two source lines); 517 packages before and after; sha256 e59cedf11c9ffdd00573c0cd1dc530f39c76bbf0f6b7cac659b5af2d125359a1"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "ledger_sha256": "18fe90b8d6d656315fd87c2276c272539b6148ce917eb510fdf997090e779fa6",
+      "edited_sha256": "917d18d48f3bf483c20f0e6b434cc3a30c6757d280a7d878dda68595f5ea2ea5",
+      "edited_bytes": 7132,
+      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): the PR #280 'Maintainer applies' patch applied on-branch over SSH — dead GitLab-mirror credential rewrite removed, Ptyktos/webfold repointed to webfold-ai/webfold, and the review-bundle materialization path fixed to bench/webfold/benchmarks/review-bundle (the path check.sh uses)"
+    },
+    {
+      "path": ".github/workflows/supply-chain.yml",
+      "ledger_sha256": "83773a8040fc943d09a2e797c09aaeb04eeb65709dfbf9efc12d999f6913f47d",
+      "edited_sha256": "15c00c0886d2ff9ea7de20a1e0b4b9505a3a8901614558e4b3345617740463e1",
+      "edited_bytes": 5065,
+      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): the PR #280 'Maintainer applies' patch applied on-branch over SSH — dead GitLab-mirror credential rewrite removed, Ptyktos/caretaker and Ptyktos/webfold repointed to webfold-ai/*; the ptyktos.supply_chain.audit event name kept (caretaker contract)"
     }
   ]
 }

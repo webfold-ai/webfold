@@ -69,7 +69,12 @@ async fn an_external_module_imports_a_graph_and_runs() {
         ),
     ])
     .await;
-    assert_eq!(attr(&mut c, "data-a").await, "42:41:7:default,x,y", "{:?}", exceptions(&c));
+    assert_eq!(
+        attr(&mut c, "data-a").await,
+        "42:41:7:default,x,y",
+        "{:?}",
+        exceptions(&c)
+    );
     let seen = fx.requests.lock().unwrap().clone();
     assert!(seen.iter().any(|r| r.contains("/main.js")), "{seen:?}");
     assert!(seen.iter().any(|r| r.contains("/dep.js")), "{seen:?}");
@@ -84,7 +89,12 @@ async fn dynamic_import_from_a_classic_script_resolves_the_namespace() {
         js("/m.js", "export const n = 41; export default function(){ return 'ok'; }"),
     ])
     .await;
-    assert_eq!(attr(&mut c, "data-dyn").await, "ok:41", "{:?}", exceptions(&c));
+    assert_eq!(
+        attr(&mut c, "data-dyn").await,
+        "ok:41",
+        "{:?}",
+        exceptions(&c)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -180,7 +190,12 @@ async fn a_cycle_between_modules_completes_and_bindings_are_live() {
     ])
     .await;
     // b ran first (a is mid-evaluation, its `a` not yet initialised); a then sees b's updated binding
-    assert_eq!(attr(&mut c, "data-cycle").await, "a0|b1", "{:?}", exceptions(&c));
+    assert_eq!(
+        attr(&mut c, "data-cycle").await,
+        "a0|b1",
+        "{:?}",
+        exceptions(&c)
+    );
     assert_eq!(attr(&mut c, "data-b-saw").await, "undefined");
 }
 
@@ -206,7 +221,12 @@ async fn export_forms_and_reexports() {
         js("/star.js", "export const fromStar = 'S'; export default 'ignored-by-star';"),
     ])
     .await;
-    assert_eq!(attr(&mut c, "data-forms").await, "D,X,S,x,K", "{:?}", exceptions(&c));
+    assert_eq!(
+        attr(&mut c, "data-forms").await,
+        "D,X,S,x,K",
+        "{:?}",
+        exceptions(&c)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -217,11 +237,17 @@ async fn a_missing_export_fails_the_import_before_anything_runs() {
             "/main.js",
             r#"import { nope } from "./dep.js"; document.body.setAttribute("data-ran", "yes");"#,
         ),
-        js("/dep.js", r#"document.body.setAttribute("data-dep", "ran"); export const x = 1;"#),
+        js(
+            "/dep.js",
+            r#"document.body.setAttribute("data-dep", "ran"); export const x = 1;"#,
+        ),
     ])
     .await;
     let errs = exceptions(&c).join("\n");
-    assert!(errs.contains("does not provide an export named 'nope'"), "{errs}");
+    assert!(
+        errs.contains("does not provide an export named 'nope'"),
+        "{errs}"
+    );
     assert_eq!(attr(&mut c, "data-ran").await, "MISSING");
 }
 
@@ -246,7 +272,12 @@ async fn an_inline_module_imports_relative_to_the_document() {
         js("/lib/v.js", "export const v = 'V';"),
     ])
     .await;
-    assert_eq!(attr(&mut c, "data-inline").await, "V", "{:?}", exceptions(&c));
+    assert_eq!(
+        attr(&mut c, "data-inline").await,
+        "V",
+        "{:?}",
+        exceptions(&c)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -274,7 +305,10 @@ async fn an_error_made_in_a_module_names_the_module_and_line() {
     let stack = attr(&mut c, "data-mstack").await;
     let m = fx.url("/m.js");
     assert!(
-        stack.starts_with(&format!("Error: in module|    at boom ({m}:2)|    at <script> ({}:", fx.url("/main.js"))),
+        stack.starts_with(&format!(
+            "Error: in module|    at boom ({m}:2)|    at <script> ({}:",
+            fx.url("/main.js")
+        )),
         "{stack}"
     );
 }
@@ -294,5 +328,10 @@ async fn an_imported_binding_can_be_exported_again() {
         js("/leaf.js", "export function f(){ return 'F'; }"),
     ])
     .await;
-    assert_eq!(attr(&mut c, "data-reexp").await, "function:F:gF", "{:?}", exceptions(&c));
+    assert_eq!(
+        attr(&mut c, "data-reexp").await,
+        "function:F:gF",
+        "{:?}",
+        exceptions(&c)
+    );
 }

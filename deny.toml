@@ -98,7 +98,6 @@ allow = [
     "Unicode-3.0",
     "Unicode-DFS-2016",
     "Zlib",
-    "MPL-2.0", # weak copyleft on file basis — acceptable for server binaries
     "CDLA-Permissive-2.0",
     "CC0-1.0",
     "OpenSSL",
@@ -106,10 +105,9 @@ allow = [
 ]
 confidence-threshold = 0.93
 
-# The pinned transcode 0.2.0 revision has neither a licence expression nor
-# licence text. Do not infer a grant from another revision. cargo-deny must
-# reject this dependency until its owner provides licensed source at the pin
-# or the dependency can be moved to a compatible licensed revision.
+# Every crate in the locked graph declares an SPDX licence expression; transcode at the pinned
+# revision 8e65c5af declares MIT and ships LICENSE-MIT. A crate with no licence expression is
+# rejected here: do not infer a grant from another revision.
 
 [licenses.private]
 ignore = true
@@ -137,10 +135,10 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = []
 
 # Substrate crates resolve from git at their pinned revs: Cargo.toml has no
-# [patch] section mapping git-dep fetches to local paths. The GitHub sources
-# are covered by [sources.allow-org] below; the self-hosted GitLab source is
-# the explicit entry in allow-git above. The allow-registry list above is the
-# crates-io allowlist.
+# [patch] section mapping git-dep fetches to local paths. Every git source in
+# this lockfile is a github.com/webfold-ai repository, covered by
+# [sources.allow-org] below, so allow-git stays empty. The allow-registry list
+# above is the crates-io allowlist.
 
 # caretakers routes release-management through caretaker
 # (forge-neutral maintenance control plane); the webfold-ai forge

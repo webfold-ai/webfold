@@ -1,4 +1,4 @@
-# Examples that tie webfold to other Ptyktos crates (verdict, tcofold). They live in their own
+# Examples that tie webfold to other Webfold crates (verdict, tcofold). They live in their own
 # workspace so their dependency trees (verdict -> modelfold -> guardfold -> ...) are resolved only
 # when someone builds these examples, never on a plain webfold build or test.
 [workspace]
@@ -24,8 +24,8 @@ tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "sy
 
 [dev-dependencies]
 # examples/verdict_escalation.rs — the real computer-use decision loop (verdict/VERDICT-QUICKSTART.md).
-verdict = { git = "https://github.com/Ptyktos/verdict", rev = "0317f35e171a791db3524d0d878ee484b280b9da" }
+verdict = { git = "https://github.com/webfold-ai/verdict", rev = "0317f35e171a791db3524d0d878ee484b280b9da" }
 # examples/cpu_facts.rs — real CPU spec extraction to replace tcofold's invented constants;
 # examples/watch_demo.rs, examples/ebay_au.rs — tcofold price ledger / listing extraction.
-tcofold = { git = "https://github.com/Ptyktos/ai-gateway", rev = "9c4c5cc13a72d11025198173f93279d21be8842f" }
+tcofold = { git = "https://github.com/webfold-ai/ai-gateway", rev = "9c4c5cc13a72d11025198173f93279d21be8842f" }
 futures-lite = "2"

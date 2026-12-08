@@ -15,7 +15,7 @@ was installed or executed beyond confirming what's already present on disk.
 
 ## a. Inventory — webfold's existing WARC surface
 
-**CLI surface**, all in `/home/ctown/projects/webfold/src/main.rs`:
+**CLI surface**, all in `/home/user/projects/webfold/src/main.rs`:
 
 | Command | Dispatch | Function | Behavior |
 |---|---|---|---|
@@ -32,7 +32,7 @@ was installed or executed beyond confirming what's already present on disk.
 `bench/competitive/*warc*` file exists anywhere in this repo (repo-wide grep
 confirmed). The only retained WARC/Common Crawl/Heritrix evidence in this
 program lives in a **sibling checkout**, not in `webfold`:
-`/home/ctown/projects/.agent-work/marketing-checkouts/content-production/ptyktos-webfold-autofold-2026-09-14/`
+`/home/user/projects/.agent-work/marketing-checkouts/content-production/webfold-autofold-2026-09-14/`
 (referenced by `bench/competitive/VALIDATION-BACKLOG.md`'s W5/W6 rows,
 `RECORDING-STATUS.md`'s w5/w6 rows, and `FAILURE-LEDGER.json`'s
 `heritrix-host-constraints` entry, but never copied into this repo).
@@ -76,7 +76,7 @@ the same sibling checkout, read in full this pass):
   warcio's `ArchiveIterator` (`heritrix_demo.py:4,38-42`).
 - **This exact Heritrix 3.17.1 binary is still present and executable on
   this host today**: confirmed
-  `/home/ctown/projects/.agent-work/webfold-demo-reference/heritrix/heritrix-3.17.1/bin/heritrix`
+  `/home/user/projects/.agent-work/webfold-demo-reference/heritrix/heritrix-3.17.1/bin/heritrix`
   exists and is executable (checked this pass). Track A-2 (§c) can reuse it
   directly rather than re-provisioning Heritrix from scratch.
 - Explicitly, per the ledger's `consequence` field: *"No Heritrix throughput

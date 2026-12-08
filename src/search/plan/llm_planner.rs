@@ -26,14 +26,14 @@ use std::borrow::Cow;
 
 use serde_json::Value;
 
+use super::classify::classify;
 use super::compile::{sanitize_term, MAX_EXPRESSION_LEN};
+use super::lang;
 use super::protect::protected_spans;
 use super::types::{
-    Concept, Filters, FilterSource, Lang, Origin, PlanError, PlanRequest, PlannedSearch, PlannerId,
+    Concept, FilterSource, Filters, Lang, Origin, PlanError, PlanRequest, PlannedSearch, PlannerId,
     QueryPlan, Relax, TraceStep, POLICY_VERSION,
 };
-use super::classify::classify;
-use super::lang;
 use super::Planner;
 
 /// The instruction the model is given.
@@ -93,7 +93,10 @@ impl Default for LlmPlanner {
 impl LlmPlanner {
     /// A planner that asks `model`.
     pub fn new(model: &str) -> Self {
-        Self { model: model.to_owned(), ..Default::default() }
+        Self {
+            model: model.to_owned(),
+            ..Default::default()
+        }
     }
 }
 
@@ -118,7 +121,10 @@ impl Planner for LlmPlanner {
         let (detected, source) = lang::detect(&question, req.lang_hint);
         let mut trace: Vec<TraceStep> = Vec::new();
         trace.push(TraceStep::Classified(classified.clone()));
-        trace.push(TraceStep::Lang { lang: Lang::from(detected), source: source.to_owned() });
+        trace.push(TraceStep::Lang {
+            lang: Lang::from(detected),
+            source: source.to_owned(),
+        });
 
         let prompt = PROMPT.replace("BUDGET", &req.budget.to_string());
         let options = crate::llm::ChatOptions {
@@ -135,12 +141,14 @@ impl Planner for LlmPlanner {
             },
             max_tokens: self.max_tokens,
         };
-        let reply = crate::llm::chat_completion(&format!("{prompt}\n\nQuestion: {question}"), &options)
-            .map_err(|e| PlanError::NoConcepts { question: e })?;
+        let reply =
+            crate::llm::chat_completion(&format!("{prompt}\n\nQuestion: {question}"), &options)
+                .map_err(|e| PlanError::NoConcepts { question: e })?;
         trace.push(TraceStep::LlmRaw(reply.clone()));
 
-        let payload = parse_reply(&reply)
-            .ok_or_else(|| PlanError::NoConcepts { question: question.clone() })?;
+        let payload = parse_reply(&reply).ok_or_else(|| PlanError::NoConcepts {
+            question: question.clone(),
+        })?;
 
         let spans = protected_spans(&question);
         let mut concepts: Vec<Concept> = Vec::new();
@@ -185,7 +193,9 @@ impl Planner for LlmPlanner {
                     .and_then(|v| v.as_f64())
                     .unwrap_or(1.0)
                     .clamp(0.0, 1.0) as f32;
-                let protected = spans.iter().any(|s| s.surface.eq_ignore_ascii_case(&surface));
+                let protected = spans
+                    .iter()
+                    .any(|s| s.surface.eq_ignore_ascii_case(&surface));
                 concepts.push(Concept {
                     id: concepts.len() as u8,
                     surface,
@@ -199,7 +209,11 @@ impl Planner for LlmPlanner {
         }
 
         for (surface, why) in refused {
-            trace.push(TraceStep::Refused { field: "concept".to_owned(), value: surface, why });
+            trace.push(TraceStep::Refused {
+                field: "concept".to_owned(),
+                value: surface,
+                why,
+            });
         }
         if concepts.is_empty() {
             return Err(PlanError::NoConcepts { question });
@@ -238,7 +252,12 @@ impl Planner for LlmPlanner {
                     .get("max_results")
                     .and_then(|v| v.as_u64())
                     .unwrap_or(req.max_results as u64) as u16;
-                searches.push(PlannedSearch { id: searches.len() as u8, concepts: ids, relax, max_results });
+                searches.push(PlannedSearch {
+                    id: searches.len() as u8,
+                    concepts: ids,
+                    relax,
+                    max_results,
+                });
             }
         }
         if searches.is_empty() {
@@ -288,7 +307,10 @@ impl Filters {
     pub fn mention(&self, value: &str) -> bool {
         let lower = value.to_lowercase();
         self.authors.iter().any(|(a, _)| a.to_lowercase() == lower)
-            || self.categories.iter().any(|(c, _)| c.to_lowercase() == lower)
+            || self
+                .categories
+                .iter()
+                .any(|(c, _)| c.to_lowercase() == lower)
             || self
                 .date_from
                 .as_ref()
@@ -356,7 +378,12 @@ mod tests {
                         concepts: item
                             .get("concepts")
                             .and_then(|c| c.as_array())
-                            .map(|l| l.iter().filter_map(|v| v.as_u64()).map(|v| v as u8).collect())
+                            .map(|l| {
+                                l.iter()
+                                    .filter_map(|v| v.as_u64())
+                                    .map(|v| v as u8)
+                                    .collect()
+                            })
                             .unwrap_or_default(),
                         relax: Relax::Strict,
                         max_results: 20,
@@ -404,7 +431,9 @@ mod tests {
         let filters = Filters::default();
         assert!(!filters.mention("Jane Doe"));
         let mut filters = Filters::default();
-        filters.authors.push(("Jane Doe".to_owned(), FilterSource::Flag));
+        filters
+            .authors
+            .push(("Jane Doe".to_owned(), FilterSource::Flag));
         assert!(filters.mention("jane doe"));
     }
 

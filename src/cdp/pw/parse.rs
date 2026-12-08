@@ -1750,7 +1750,10 @@ impl Parser {
             exported: "default".into(),
             local: "*default*".into(),
         });
-        Ok(Stmt::Var(vec![(Pat::Ident("*default*".into()), Some(e))], false))
+        Ok(Stmt::Var(
+            vec![(Pat::Ident("*default*".into()), Some(e))],
+            false,
+        ))
     }
 }
 

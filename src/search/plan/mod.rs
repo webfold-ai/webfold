@@ -45,12 +45,12 @@
 //! the modules that own them (T2, T6, T10) and are not declared here.
 
 pub mod alias;
-pub mod classify;
 pub mod chunk;
+pub mod classify;
 pub mod compile;
 pub mod deterministic;
-pub mod llm_planner;
 pub mod lang;
+pub mod llm_planner;
 pub mod parse;
 pub mod protect;
 pub mod rake;

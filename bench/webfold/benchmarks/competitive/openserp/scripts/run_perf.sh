@@ -7,7 +7,7 @@
 # speed ratio.
 set -euo pipefail
 
-root=/home/ctown/projects
+root=/home/user/projects
 bench="$root/webfold/benchmarks/competitive/openserp"
 scratch="$root/.agent-work/webfold-competitive/openserp"
 upstream="$scratch/upstream"
@@ -84,7 +84,7 @@ bench_log="$bench/raw/perf/upstream-parser-bench.txt"
 python3 - <<'PY' > "$bench/raw/perf/summary.json"
 import json, statistics, pathlib
 perf_lines = []
-with open('/home/ctown/projects/webfold/benchmarks/competitive/openserp/raw/perf/webfold-serp-perf.jsonl') as f:
+with open('/home/user/projects/webfold/benchmarks/competitive/openserp/raw/perf/webfold-serp-perf.jsonl') as f:
     for line in f:
         perf_lines.append(json.loads(line))
 
@@ -113,7 +113,7 @@ for engine, items in sorted(by_engine.items()):
     })
 
 print(json.dumps({
-    'webfold_release_binary': '/home/ctown/.cache/cargo-target/release/webfold',
+    'webfold_release_binary': '/home/user/.cache/cargo-target/release/webfold',
     'openserp_revision': '29c7b0fbe09640160efcfc1f1e04e60e0fbe60e9',
     'openserp_bench_log': 'raw/perf/upstream-parser-bench.txt',
     'engines': [r['engine'] for r in per_engine],

@@ -21,9 +21,7 @@
 //! What it deliberately does not do: it does not fetch. The executor is the
 //! caller's, and the pipeline only ever calls it with a compiled query.
 
-use crate::search::plan::types::{
-    Candidate, CompiledQuery, PipelineError, PlanRequest, QueryPlan,
-};
+use crate::search::plan::types::{Candidate, CompiledQuery, PipelineError, PlanRequest, QueryPlan};
 use crate::search::plan::{BackendCompiler, Executor, Planner};
 use crate::search::rerank::{rerank, RerankDoc, RerankQuery};
 
@@ -96,7 +94,10 @@ impl PipelineOutput {
     /// The URLs of the ranked results, in order.
     #[must_use]
     pub fn urls(&self) -> Vec<String> {
-        self.results.iter().map(|(candidate, _)| candidate.url.clone()).collect()
+        self.results
+            .iter()
+            .map(|(candidate, _)| candidate.url.clone())
+            .collect()
     }
 }
 
@@ -286,7 +287,7 @@ pub type PipelineOutputError = PipelineError;
 mod tests {
     use super::*;
     use crate::search::plan::types::{
-        Concept, Filters, Lang, Origin, PlanError, PlannerId, PlannedSearch, QueryKind, Relax,
+        Concept, Filters, Lang, Origin, PlanError, PlannedSearch, PlannerId, QueryKind, Relax,
         TraceStep, POLICY_VERSION,
     };
     use crate::search::plan::{BackendCompiler, Planner};
@@ -324,8 +325,18 @@ mod tests {
                 ],
                 filters: Filters::default(),
                 searches: vec![
-                    PlannedSearch { id: 0, concepts: vec![0, 1], relax: Relax::Strict, max_results: 5 },
-                    PlannedSearch { id: 1, concepts: vec![0], relax: Relax::AnchorOnly, max_results: 5 },
+                    PlannedSearch {
+                        id: 0,
+                        concepts: vec![0, 1],
+                        relax: Relax::Strict,
+                        max_results: 5,
+                    },
+                    PlannedSearch {
+                        id: 1,
+                        concepts: vec![0],
+                        relax: Relax::AnchorOnly,
+                        max_results: 5,
+                    },
                 ],
                 policy_version: POLICY_VERSION.to_owned(),
                 planner: self.id(),
@@ -412,18 +423,18 @@ mod tests {
     #[test]
     fn a_plan_longer_than_the_budget_is_truncated_not_run() {
         let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let exec = CountingExecutor { calls: calls.clone(), fail_on: None };
+        let exec = CountingExecutor {
+            calls: calls.clone(),
+            fail_on: None,
+        };
         let mut req = PlanRequest::new("a question");
         req.budget = 1;
-        let cfg = PipelineConfig { early_stop: false, ..Default::default() };
-        let out = block_on(run(
-            &TwoConceptPlanner,
-            &FixedCompiler,
-            &exec,
-            &req,
-            &cfg,
-        ))
-        .expect("the run");
+        let cfg = PipelineConfig {
+            early_stop: false,
+            ..Default::default()
+        };
+        let out =
+            block_on(run(&TwoConceptPlanner, &FixedCompiler, &exec, &req, &cfg)).expect("the run");
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
         assert_eq!(out.reports.len(), 1);
     }
@@ -431,11 +442,18 @@ mod tests {
     #[test]
     fn a_failed_search_does_not_stop_the_others() {
         let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let exec = CountingExecutor { calls: calls.clone(), fail_on: Some(0) };
+        let exec = CountingExecutor {
+            calls: calls.clone(),
+            fail_on: Some(0),
+        };
         let mut req = PlanRequest::new("a question");
         req.budget = 2;
-        let cfg = PipelineConfig { early_stop: false, ..Default::default() };
-        let out = block_on(run(&TwoConceptPlanner, &FixedCompiler, &exec, &req, &cfg)).expect("the run");
+        let cfg = PipelineConfig {
+            early_stop: false,
+            ..Default::default()
+        };
+        let out =
+            block_on(run(&TwoConceptPlanner, &FixedCompiler, &exec, &req, &cfg)).expect("the run");
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
         assert!(out.reports[0].error.is_some());
         assert!(out.reports[1].error.is_none());
@@ -445,11 +463,18 @@ mod tests {
     #[test]
     fn the_trace_carries_the_compiled_queries() {
         let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let exec = CountingExecutor { calls, fail_on: None };
+        let exec = CountingExecutor {
+            calls,
+            fail_on: None,
+        };
         let mut req = PlanRequest::new("a question");
         req.budget = 2;
-        let cfg = PipelineConfig { early_stop: false, ..Default::default() };
-        let out = block_on(run(&TwoConceptPlanner, &FixedCompiler, &exec, &req, &cfg)).expect("the run");
+        let cfg = PipelineConfig {
+            early_stop: false,
+            ..Default::default()
+        };
+        let out =
+            block_on(run(&TwoConceptPlanner, &FixedCompiler, &exec, &req, &cfg)).expect("the run");
         assert_eq!(out.compiled.len(), 2);
         assert_eq!(out.compiled[0].search, 0);
         assert_eq!(out.compiled[1].search, 1);
@@ -458,7 +483,10 @@ mod tests {
     #[test]
     fn the_reranker_is_one_arm_and_not_the_ranking() {
         let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let exec = CountingExecutor { calls, fail_on: None };
+        let exec = CountingExecutor {
+            calls,
+            fail_on: None,
+        };
         let mut req = PlanRequest::new("anchor");
         req.budget = 2;
         let with = block_on(run(
@@ -466,7 +494,11 @@ mod tests {
             &FixedCompiler,
             &exec,
             &req,
-            &PipelineConfig { rerank: true, early_stop: false, ..Default::default() },
+            &PipelineConfig {
+                rerank: true,
+                early_stop: false,
+                ..Default::default()
+            },
         ))
         .expect("the run");
         let without = block_on(run(
@@ -474,7 +506,11 @@ mod tests {
             &FixedCompiler,
             &exec,
             &req,
-            &PipelineConfig { rerank: false, early_stop: false, ..Default::default() },
+            &PipelineConfig {
+                rerank: false,
+                early_stop: false,
+                ..Default::default()
+            },
         ))
         .expect("the run");
         assert!(!with.results.is_empty());

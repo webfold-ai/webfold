@@ -28,9 +28,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::serp::SerpRow;
 use crate::search::engine::registry::default_registry;
 use crate::search::engine::{EngineParser, EngineRegistry, EngineSpec};
+use crate::serp::SerpRow;
 
 /// The engines webfold could already reach, in registry order.
 ///
@@ -191,7 +191,10 @@ mod tests {
         let spec = spec_of(engine).unwrap_or_else(|| panic!("{engine} is not in the registry"));
         let capture: Capture = read_json(&capture_path(engine))
             .unwrap_or_else(|| panic!("{}: no capture record", capture_path(engine).display()));
-        assert_eq!(capture.engine, engine, "{engine}: the capture is of another engine");
+        assert_eq!(
+            capture.engine, engine,
+            "{engine}: the capture is of another engine"
+        );
         // The request the registry builds for the capture's query is the
         // request the capture was made with. Change the template by one
         // character and this is red, for every engine, refused or not.
@@ -346,10 +349,7 @@ mod tests {
         for name in MIGRATED {
             let spec = spec_of(name).unwrap_or_else(|| panic!("{name} is not in the registry"));
             assert!(spec.parser.is_some(), "{name} has no parser");
-            assert!(
-                capture_path(name).exists(),
-                "{name} has no capture record"
-            );
+            assert!(capture_path(name).exists(), "{name} has no capture record");
         }
     }
 
@@ -381,7 +381,11 @@ mod tests {
             let legacy = crate::search::api::api_url(name, "rust", count)
                 .unwrap_or_else(|| panic!("{name} has no API url"));
             // The API layer adds a contact address when the operator set one.
-            let legacy = legacy.split("&mailto=").next().unwrap_or(&legacy).to_string();
+            let legacy = legacy
+                .split("&mailto=")
+                .next()
+                .unwrap_or(&legacy)
+                .to_string();
             assert_eq!(
                 spec.request_url("rust"),
                 legacy,
@@ -397,7 +401,10 @@ mod tests {
         for name in ["wikipedia", "crossref"] {
             let spec = spec_of(name).unwrap();
             let capture: Capture = read_json(&capture_path(name)).unwrap();
-            let fixture = capture.fixture.clone().expect("a captured answer has a fixture");
+            let fixture = capture
+                .fixture
+                .clone()
+                .expect("a captured answer has a fixture");
             let body = std::fs::read_to_string(fixture_dir().join(fixture)).expect("fixture");
             let document: serde_json::Value = serde_json::from_str(&body).expect("json");
             let shape = spec.json_shape.expect("a JSON engine has a shape");
@@ -412,8 +419,14 @@ mod tests {
 
     #[test]
     fn the_registry_resolves_the_alias_the_cli_accepts() {
-        assert_eq!(registry().resolve("ddg").map(|e| e.name), Some("duckduckgo"));
-        assert_eq!(registry().resolve("DDG").map(|e| e.name), Some("duckduckgo"));
+        assert_eq!(
+            registry().resolve("ddg").map(|e| e.name),
+            Some("duckduckgo")
+        );
+        assert_eq!(
+            registry().resolve("DDG").map(|e| e.name),
+            Some("duckduckgo")
+        );
         assert!(registry().resolve("nope").is_none());
     }
 
@@ -439,9 +452,14 @@ mod tests {
                 let _ = std::fs::remove_file(golden_path(name));
                 continue;
             }
-            let fixture = capture.fixture.clone().expect("a captured answer has a fixture");
+            let fixture = capture
+                .fixture
+                .clone()
+                .expect("a captured answer has a fixture");
             let body = std::fs::read_to_string(fixture_dir().join(&fixture)).expect("fixture");
-            let parsed = spec.parse(capture.status, &body, &capture.url).expect("parsed");
+            let parsed = spec
+                .parse(capture.status, &body, &capture.url)
+                .expect("parsed");
             let golden = Golden {
                 engine: name.to_string(),
                 query: capture.query.clone(),

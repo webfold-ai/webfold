@@ -134,7 +134,7 @@
     "This finite regression result does not close all 184 retained ledger finding IDs",
     "No release acceptance or zero outstanding security/correctness risk claim",
     "No whole-engine proof or universal complexity/resource-bound claim",
-    "Optional integration package remains unverified because its private ai-gateway dependency is not cached"
+    "Optional integration package remains unchecked because its private ai-gateway dependency is not cached"
   ],
   "workspace_reconciliation": {
     "path": "benchmarks/review/repairs/pr6-merge-ready/workspace-reconciliation.json",

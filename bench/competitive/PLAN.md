@@ -63,7 +63,7 @@ Required comparisons are all applicable cells in T1–T8 above. An agent must na
 | T5 | All upstream parser assertions and required normalized fields correct, including block/empty classification | Median paired fixture parsing latency |
 | T6 | Result schema/URLs valid, at least baseline completion; relevance UNMEASURED without independent human labels | Median paired query completion latency, with timeout/failure rates beside it |
 | T7 | Exact expected in-scope URL set and all declared freshness/recovery checks | Correct completed documents per wall second for the whole job |
-| T8 | Each capability proven by an actual acceptance case; source-only is unverified | No aggregate runtime winner; report setup/operator effort separately |
+| T8 | Each capability proven by an actual acceptance case; source-only does not count | No aggregate runtime winner; report setup/operator effort separately |
 
 A performance WIN requires both the quality gate and a paired 95% interval beyond the preregistered 10% advantage threshold on that track's primary metric. Resample independent cases or independent whole-job blocks; never repetitions as new documents. If sample size, quality or interval is insufficient, label DIRECTIONAL or INCONCLUSIVE. Median/p95/throughput secondary observations cannot replace the preselected metric after seeing results. Strict all-axis dominance also requires the other axes in the release gate to pass.
 
@@ -113,4 +113,4 @@ Initial resource limit: at most three setup workers, one timing worker, 8 concur
 
 Title: **Webfold competitive benchmarks and parity**. Description: reproduce available upstream benchmarks, define equal task contracts, measure Webfold against Maxun/OpenSERP/Crawl4AI/Firecrawl/Steel, fix measured gaps, and publish verifiable results. Status: planning until M0 review passes. Milestones: M0 protocol; M1 upstream inventory/adapters; M2 matched baseline; M3 gap fixes; M4 verified scorecard/demos. The user has authorised creating this project and plan; no separate posting approval is needed.
 
-Connection state: the configured Operately endpoint is `https://projects.tas.twn.network/mcp`, but its tools are not exposed in this session. A newer-protocol initialize request succeeded; direct tool-list requests failed. Further direct probes stopped under the workspace three-attempt rule. Project creation is pending a working MCP session. This does not block local review or benchmark execution.
+Connection state: the configured Operately endpoint is `https://projects.example.com/mcp`, but its tools are not exposed in this session. A newer-protocol initialize request succeeded; direct tool-list requests failed. Further direct probes stopped under the workspace three-attempt rule. Project creation is pending a working MCP session. This does not block local review or benchmark execution.

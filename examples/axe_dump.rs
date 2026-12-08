@@ -103,11 +103,7 @@ fn main() {
     } else {
         &layout.axe
     };
-    let viewport = if desktop {
-        (1350, 940)
-    } else {
-        (412, 823)
-    };
+    let viewport = if desktop { (1350, 940) } else { (412, 823) };
 
     let out = json!({
         "url": url,
