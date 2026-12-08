@@ -162,6 +162,20 @@
       "edited_sha256": "e59cedf11c9ffdd00573c0cd1dc530f39c76bbf0f6b7cac659b5af2d125359a1",
       "edited_bytes": 130026,
       "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): cargo fetch on the build box re-locked exactly the two iotadb git packages to rev deb7b7ad (two source lines); 517 packages before and after; sha256 e59cedf11c9ffdd00573c0cd1dc530f39c76bbf0f6b7cac659b5af2d125359a1"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "ledger_sha256": "18fe90b8d6d656315fd87c2276c272539b6148ce917eb510fdf997090e779fa6",
+      "edited_sha256": "917d18d48f3bf483c20f0e6b434cc3a30c6757d280a7d878dda68595f5ea2ea5",
+      "edited_bytes": 7132,
+      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): the PR #280 'Maintainer applies' patch applied on-branch over SSH — dead GitLab-mirror credential rewrite removed, Ptyktos/webfold repointed to webfold-ai/webfold, and the review-bundle materialization path fixed to bench/webfold/benchmarks/review-bundle (the path check.sh uses)"
+    },
+    {
+      "path": ".github/workflows/supply-chain.yml",
+      "ledger_sha256": "83773a8040fc943d09a2e797c09aaeb04eeb65709dfbf9efc12d999f6913f47d",
+      "edited_sha256": "15c00c0886d2ff9ea7de20a1e0b4b9505a3a8901614558e4b3345617740463e1",
+      "edited_bytes": 5065,
+      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): the PR #280 'Maintainer applies' patch applied on-branch over SSH — dead GitLab-mirror credential rewrite removed, Ptyktos/caretaker and Ptyktos/webfold repointed to webfold-ai/*; the ptyktos.supply_chain.audit event name kept (caretaker contract)"
     }
   ]
 }

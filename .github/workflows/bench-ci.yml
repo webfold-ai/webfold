@@ -30,13 +30,13 @@ jobs:
             echo "have=true" >> "$GITHUB_OUTPUT"
           else
             echo "have=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Not run::This job builds the private Ptyktos/webfold crate, which needs the CARGO_SUBSTRATE_TOKEN secret. The repository's own evidence is checked by the 'Evidence self-check' workflow, which needs no secret."
+            echo "::notice title=Not run::This job builds webfold from source. The CARGO_SUBSTRATE_TOKEN secret is only needed while a dependency is private. The repository's own evidence is checked by the 'Evidence self-check' workflow, which needs no secret."
           fi
       - name: Check out webfold as a sibling
         if: steps.probe.outputs.have == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: Ptyktos/webfold
+          repository: webfold-ai/webfold
           path: webfold-src
           token: ${{ secrets.CARGO_SUBSTRATE_TOKEN || github.token }}
       - name: Place webfold next to this checkout and authenticate private pins
@@ -57,7 +57,7 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         if: steps.probe.outputs.have == 'true'
       # Build webfold + webfold-bench as siblings so the scanner can be
-      # built without the Ptyktos substrate private network. Ptyktos
+      # built without a credential (every pinned source is public). webfold-ai
       # forks the scanner so it builds from public GitHub pins only.
       - name: Install jq
         if: steps.probe.outputs.have == 'true'
@@ -69,7 +69,7 @@ jobs:
         # to do its work.
         run: |
           if [[ ! -d "../webfold" ]]; then
-            git clone --depth 1 https://github.com/Ptyktos/webfold.git ../webfold
+            git clone --depth 1 https://github.com/webfold-ai/webfold.git ../webfold
           fi
           cd ../webfold
           cargo build --manifest-path bench/Cargo.toml --release --bin webfold-scanner

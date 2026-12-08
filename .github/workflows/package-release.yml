@@ -4,8 +4,8 @@
 # pushes to main. Do not merge the two without the owner's decision.
 #
 # NOT PUBLISHED. Artefacts are workflow artefacts only. The publish job is disabled because the
-# publishing host is undecided (R2 bucket vs other). Nothing in this file has run yet: UNVERIFIED
-# until a tag is pushed.
+# publishing host is undecided (R2 bucket vs other). Nothing in this file has run yet;
+# it runs on a `v*` tag or a manual dispatch.
 #
 # Runner note: ubuntu-24.04-arm is a GitHub-hosted arm64 runner. For a private repository it may
 # need a larger-runner plan. The aarch64 build is native, not cross-compiled.
@@ -31,7 +31,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # Ptyktos git dependencies are fetched with the git CLI so the credential rewrite below applies.
+  # The git dependencies are fetched with the git CLI so the credential rewrite below applies (rate limit only).
   CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
 
 jobs:
@@ -72,18 +72,17 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 credential rewrite as .github/workflows/ci.yml (CARGO_SUBSTRATE_TOKEN). The token is only
       # written to the git config of this job, never printed.
-      - name: Authenticate private dependency fetches
+      - name: Authenticate GitHub git fetches (rate limit; every pinned source is public)
         env:
           SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
           if [ -z "${SUBSTRATE_TOKEN:-}" ]; then
-            echo "CARGO_SUBSTRATE_TOKEN is not configured; private dependency fetches cannot authenticate" >&2
+            echo "CARGO_SUBSTRATE_TOKEN is not configured; GitHub git fetches would be anonymous and rate-limited" >&2
             exit 1
           fi
           git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
-          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/Ptyktos/".insteadOf "https://gitlab.tas.twn.network/twn/ptyktos/"
 
       - name: Install native build tools
         shell: bash
@@ -174,18 +173,17 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Authenticate private dependency fetches
+      - name: Authenticate GitHub git fetches (rate limit; every pinned source is public)
         env:
           SUBSTRATE_TOKEN: ${{ secrets.CARGO_SUBSTRATE_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
           if [ -z "${SUBSTRATE_TOKEN:-}" ]; then
-            echo "CARGO_SUBSTRATE_TOKEN is not configured; private dependency fetches cannot authenticate" >&2
+            echo "CARGO_SUBSTRATE_TOKEN is not configured; GitHub git fetches would be anonymous and rate-limited" >&2
             exit 1
           fi
           git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/".insteadOf "https://github.com/"
-          git config --global url."https://x-access-token:${SUBSTRATE_TOKEN}@github.com/Ptyktos/".insteadOf "https://gitlab.tas.twn.network/twn/ptyktos/"
 
       - name: Build and verify the locked gateway
         env:
