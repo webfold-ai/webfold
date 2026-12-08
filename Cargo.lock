@@ -2206,7 +2206,7 @@ dependencies = [
 [[package]]
 name = "iotadb-bm25"
 version = "0.1.0"
-source = "git+https://github.com/webfold-ai/iotadb?rev=62cf42e935b44d9a50cab01828a59d44cdb47eee#62cf42e935b44d9a50cab01828a59d44cdb47eee"
+source = "git+https://github.com/webfold-ai/iotadb?rev=d4c856efc1f01c187ac095d997a9f33f5c00be4f#d4c856efc1f01c187ac095d997a9f33f5c00be4f"
 
 [[package]]
 name = "ipnet"
@@ -2330,7 +2330,7 @@ dependencies = [
 [[package]]
 name = "kleis"
 version = "0.1.0"
-source = "git+https://github.com/webfold-ai/iotadb?rev=62cf42e935b44d9a50cab01828a59d44cdb47eee#62cf42e935b44d9a50cab01828a59d44cdb47eee"
+source = "git+https://github.com/webfold-ai/iotadb?rev=d4c856efc1f01c187ac095d997a9f33f5c00be4f#d4c856efc1f01c187ac095d997a9f33f5c00be4f"
 
 [[package]]
 name = "landlock"
