@@ -1,0 +1,67 @@
+# Attribution
+
+What webfold is built from: the upstream code and designs it adapts, the in-house modules it carries, its
+dependencies and its licence history. `NOTICE` carries the notices that must travel with the source;
+`THIRD-PARTY-NOTICES.md` covers the bundled fonts, the lifted source files and stored third-party data;
+`THIRD-PARTY-LICENSES.md` lists every locked dependency with its licence.
+
+## Upstream code and designs (permissive licences; notices retained)
+
+| what | where in this tree | source | licence |
+|---|---|---|---|
+| Profile lock, atomic cookie-cache write, expired-cookie drop (reworked onto webfold's cookie jar and error style) | `src/profile.rs` | moli, https://github.com/lexmount/moli at commit 1e08c68 (`moli-browser-profile`, `moli-cookie-cache`) | Apache-2.0 OR MIT |
+| Chrome and Firefox cookie-store readers and decryption (adapted; each file names moli in its header) | `src/cookie_import/` | moli at commit 1e08c68 | Apache-2.0 OR MIT |
+| `EventSourceParser` (lifted; only module path and visibility changed) | `src/cdp/live/eventsource.rs` | moli, `moli-renderer-v8/src/network_host/event_source/parser.rs` | Apache-2.0 OR MIT |
+| Login candidate selectors, their preference order and the origin binding that confines a credential to its site (reworked) | `src/cdp/login.rs` | agent-browser, https://github.com/vercel-labs/agent-browser at commit 372ac5c (`cli/src/native/actions.rs`) | Apache-2.0 |
+| PageIndex-shaped document tree and its worst-case-search-cost laws (`should_expand` / `should_merge`) | `src/doctree/` | VectifyAI/PageIndex, https://github.com/VectifyAI/PageIndex (`tree_optimize.py`, MIT) | MIT |
+| Liberation Fonts 2.1.5, twelve subset faces (bundled behind `bundled-fonts`) | `assets/fonts/` | Liberation Fonts, https://github.com/liberationfonts | SIL OFL 1.1 |
+
+The page-script interpreter under `src/cdp/pw/` follows the behaviour of the injected script that ships with
+Playwright; no Playwright source is included. The SSIM in `src/crates/webfold-qa/src/visual/ssim.rs` follows the
+scikit-image defaults (window and constants); no scikit-image source is included.
+
+## In-house modules (same owner, moved between in-house repositories)
+
+| module | where | moved from | evidence |
+|---|---|---|---|
+| `doctree` | `src/doctree/` | the `memoryfold` crate, now the `memory` module of webfold-ai/iotadb | the file header of `src/doctree/mod.rs` (rev bec19e1, MIT OR Apache-2.0) |
+| `webfold-qa` (visual regression and QA) | `src/crates/webfold-qa/` | the former `webfold-ai/webfold-qa` repository, archived 2026-11-19 | the crate doc of `src/crates/webfold-qa/src/lib.rs` |
+| OSINT faces and collection policy, the embedded render/interaction engine, the JSONL/Parquet/Iceberg sinks, the cookie-store import | `src/osint/`, `src/policy.rs`, `src/view/`, `src/sink/`, `src/cookie_import/` | the former crates `webfold-ee`, `webfold-view`, `extract4llm` (auspublic-core, iceberg-sink) | the feature and dependency comments in `Cargo.toml` |
+| Web Bot Auth signing | `src/webbotauth.rs` | primitives from apeiron (`ed25519_*`, `sha256`, `base64`) | the module doc |
+
+## Dependencies
+
+The root lockfile resolves 517 packages: the three workspace members (`webfold`, `webfold-auth`,
+`webfold-qa`) and 514 third-party packages with every feature enabled. The default-feature build compiled
+327 crates. Every third-party package is listed in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) with
+its licence and source, generated from `cargo metadata --locked --all-features --format-version 1` on the
+build box.
+
+No package is under a copyleft-only or non-OSI licence. The only copyleft licence string in the graph is
+`MIT OR Apache-2.0 OR LGPL-2.1-or-later` on `r-efi` 5.3.0 and 6.0.0, satisfied by its MIT and Apache-2.0
+alternatives. `deny.toml` enforces the allow-list and the source list; `cargo deny --locked check licenses
+sources` and `cargo deny --locked --all-features check licenses sources` (cargo-deny 0.20.2) both exit 0.
+
+Git dependencies, all from public repositories under `github.com/webfold-ai`: `apeiron`, `wirefold`,
+`transcode` (MIT), `ruler`, `superdocuments` (which also provides the `calamine` fork), `transport`, and
+`iotadb-bm25` and `kleis` from `iotadb`. The corpus-review tool (`tools/corpus_review/`) and the benchmark
+harnesses (`bench/`) keep their own lockfiles; the harnesses pin older webfold revisions and are described in
+`bench/docs/REPRODUCIBILITY.md`.
+
+## Relicensing history
+
+The repository's first commit is 2026-09-12. It was licensed `MIT` until 2026-09-17 (commit 6736c134,
+"relicense under FSL-1.1-ALv2"), then `FSL-1.1-ALv2` until 2026-11-06 (commits a8ccc9be and d7d04b30,
+"License: Apache-2.0 only"). It is Apache-2.0 now (`LICENSE`, the `license` field of `Cargo.toml`). Because
+of the FSL period, versions of the source under a licence that is not OSI-approved exist in the git history.
+
+## Owner confirmations
+
+- The copyright holder for first-party code is `TWN Group Pty Ltd` (the owner's recorded decision of
+  2026-11-30 on Orca item 59; `NOTICE`, the `src/render/` headers and the packaging metadata carry
+  `Copyright 2026 TWN Group Pty Ltd`). guardfold's and terredactal's `NOTICE` carry the same holder;
+  caretaker's `NOTICE` carries `Copyright 2026 Webfold contributors` instead.
+- Upstream copyright holders, licence texts and attribution for lifted code are retained as published; no
+  first-party holder line replaces them.
+- The contributors to the MIT and FSL-1.1-ALv2 versions agreeing to Apache-2.0 is recorded for guardfold in
+  its own `ATTRIBUTION.md`; no such record exists in this repository.

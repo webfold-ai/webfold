@@ -1,12 +1,28 @@
-webfold incorporates ideas and adapted code from the following projects.
+webfold
+Copyright 2026 TWN Group Pty Ltd
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Dependencies and their licences are listed in THIRD-PARTY-LICENSES.md. Bundled fonts, lifted source files and
+stored third-party data are listed in THIRD-PARTY-NOTICES.md. Provenance of the code and the licence history
+are in ATTRIBUTION.md.
+
+webfold incorporates ideas and adapted code from the following projects. Their notices are retained here.
 
 moli (https://github.com/lexmount/moli, commit 1e08c68)
   Licensed under Apache-2.0 OR MIT; Copyright the moli authors.
-  Used in: src/profile.rs
-    - the exclusive profile lock (from moli-browser-profile/src/profile_lock.rs),
-    - the atomic temp-file-and-rename write (from moli-cookie-cache/src/atomic_file.rs),
-    - the versioned cookie file that drops expired cookies on load (from moli-cookie-cache/src/cache.rs).
-  The code is reworked onto webfold's cookie jar and error style, not copied verbatim.
+  Used in:
+  - src/profile.rs: the exclusive profile lock (from moli-browser-profile/src/profile_lock.rs), the atomic
+    temp-file-and-rename write (from moli-cookie-cache/src/atomic_file.rs), and the versioned cookie file
+    that drops expired cookies on load (from moli-cookie-cache/src/cache.rs). The code is reworked onto
+    webfold's cookie jar and error style, not copied verbatim.
+  - src/cookie_import/ (mod.rs, chrome.rs, crypto.rs, firefox.rs, keyring.rs, tests.rs): the Chrome and
+    Firefox cookie-store readers and their decryption, adapted from moli; each file opens with its own
+    attribution line.
+  - src/cdp/live/eventsource.rs: Moli's EventSourceParser (moli-renderer-v8/src/network_host/event_source/
+    parser.rs), lifted with only its module path and visibility changed. It decodes the Server-Sent Events
+    stream (BOM, CR/LF/CRLF line ends, data/event/id/retry fields, blank-line dispatch) for the page's
+    EventSource.
 
 agent-browser (https://github.com/vercel-labs/agent-browser, commit 372ac5c)
   Licensed under Apache-2.0; Copyright Vercel, Inc. and the agent-browser contributors.
