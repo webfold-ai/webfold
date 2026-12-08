@@ -112,7 +112,7 @@ folding them in is different too. **Nothing below was changed by this slice.**
 
 | what | where |
 |---|---|
-| the crate | `kleis`, from the `webfold-ai/iotadb` workspace at rev `62cf42e9`, an **optional** dependency behind the `secrets` feature (`Cargo.toml:203`) |
+| the crate | `kleis`, from the `webfold-ai/iotadb` workspace at rev `deb7b7ad` (the public main after the history rewrite), an **optional** dependency behind the `secrets` feature (`Cargo.toml:204`) |
 | who calls it | `src/secrets.rs` (TOTP codes from sealed secrets), `src/cdp/login.rs` + `src/cdp.rs` (a sealed login credential), the MCP tools `webfold_totp` and `webfold_login` |
 | durable state | a **sealed credential store on disk**: `WEBFOLD_KLEIS_DIR` (the directory), `WEBFOLD_KLEIS_SEED_FILE` / `WEBFOLD_KLEIS_SEED` (the operator's master seed), `WEBFOLD_KLEIS_TENANT` (the tenant). The store takes an exclusive lock while the server runs (`docs/SELF-HOSTING.md:48`) |
 | is it a service? | **No.** There is no kleis daemon in this repository. It is a library, unsealed in-process, and the sealed directory is the only durable secret state webfold holds |

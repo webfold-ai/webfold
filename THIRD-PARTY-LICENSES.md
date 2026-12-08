@@ -4,7 +4,7 @@ Generated from the committed lockfile with Cargo's own metadata (`cargo metadata
 and rendered by `tools/webfold/third_party_licenses.py`; `cargo deny --locked --all-features check licenses sources`
 (cargo-deny 0.20.2) is the enforcement and exits 0 on the same lockfile.
 
-Lockfile SHA-256 (`Cargo.lock`): `142df4f1eb2106bb57708e105b16cc408bf455a5a95c17048e39380ba60bf56e`.
+Lockfile SHA-256 (`Cargo.lock`): `e59cedf11c9ffdd00573c0cd1dc530f39c76bbf0f6b7cac659b5af2d125359a1`.
 
 517 locked packages = 3 workspace members (webfold, webfold-auth, webfold-qa) + 514 third-party packages below, every feature enabled. The licence column is
 each package's `license` manifest field (SPDX) as its publisher declared it; nothing is inferred. No package is copyleft-only or
@@ -227,7 +227,7 @@ Licences present (package count): MIT OR Apache-2.0 (266); MIT (75); Apache-2.0 
 | inout | 0.1.4 | MIT OR Apache-2.0 | crates.io |
 | integer-encoding | 3.0.4 | MIT | crates.io |
 | inventory | 0.3.24 | MIT OR Apache-2.0 | crates.io |
-| iotadb-bm25 | 0.1.0 | Apache-2.0 | git https://github.com/webfold-ai/iotadb @ 62cf42e9 |
+| iotadb-bm25 | 0.1.0 | Apache-2.0 | git https://github.com/webfold-ai/iotadb @ deb7b7ad |
 | ipnet | 2.12.2 | MIT OR Apache-2.0 | crates.io |
 | is_terminal_polyfill | 1.70.2 | MIT OR Apache-2.0 | crates.io |
 | itertools | 0.13.0 | MIT OR Apache-2.0 | crates.io |
@@ -240,7 +240,7 @@ Licences present (package count): MIT OR Apache-2.0 (266); MIT (75); Apache-2.0 
 | jobserver | 0.1.35 | MIT OR Apache-2.0 | crates.io |
 | js-sys | 0.3.106 | MIT OR Apache-2.0 | crates.io |
 | keyring | 3.6.3 | MIT OR Apache-2.0 | crates.io |
-| kleis | 0.1.0 | Apache-2.0 | git https://github.com/webfold-ai/iotadb @ 62cf42e9 |
+| kleis | 0.1.0 | Apache-2.0 | git https://github.com/webfold-ai/iotadb @ deb7b7ad |
 | landlock | 0.4.7 | MIT OR Apache-2.0 | crates.io |
 | lexical-core | 1.0.6 | MIT/Apache-2.0 | crates.io |
 | lexical-parse-float | 1.0.6 | MIT/Apache-2.0 | crates.io |

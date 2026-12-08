@@ -33,9 +33,9 @@
     {
       "path": "Cargo.toml",
       "ledger_sha256": "050864f65cbbf13626bbfb49f91250eaf6d4966f3890eb57e9cc315399575087",
-      "edited_sha256": "a15e53f20090e51bb8cae0ea6a8cd7d650920ffb45e755397fd548ed0daa5196",
-      "edited_bytes": 22676,
-      "reason": "publication scrub (Orca item 59): comment text only (copyright metadata line, two comments); no dependency change, Cargo.lock unchanged"
+      "edited_sha256": "70dba1324114997302d71484b5b858d8ca22398fba20921e23a7f1ecd83508dc",
+      "edited_bytes": 22772,
+      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): iotadb-bm25 and kleis re-pinned from the dead rev 62cf42e (removed by iotadb's history rewrite) to the public main rev deb7b7ad, plus the comment naming the merge; no dependency added or removed"
     },
     {
       "path": "README.md",
@@ -155,6 +155,13 @@
       "edited_sha256": "50f512ea54b54accccef9418191e850d6db28ec4d1c4f724569002f2b3f79ee2",
       "edited_bytes": 13078,
       "reason": "publication scrub (Orca item 59): the ledger's historical status value renamed `historical_unconfirmed`; `.gitlab-ci.yml` stays a required source through the sidecar"
+    },
+    {
+      "path": "Cargo.lock",
+      "ledger_sha256": "875f870c3e6ba4e3873440cb3e95ab06440ead8f7f928b583adb7bd1b3fab3b2",
+      "edited_sha256": "e59cedf11c9ffdd00573c0cd1dc530f39c76bbf0f6b7cac659b5af2d125359a1",
+      "edited_bytes": 130026,
+      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): cargo fetch on the build box re-locked exactly the two iotadb git packages to rev deb7b7ad (two source lines); 517 packages before and after; sha256 e59cedf11c9ffdd00573c0cd1dc530f39c76bbf0f6b7cac659b5af2d125359a1"
     }
   ]
 }
