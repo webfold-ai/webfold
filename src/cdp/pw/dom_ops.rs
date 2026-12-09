@@ -430,8 +430,12 @@ impl Interp<'_> {
     /// code waits for it (Vite's preload helper does, before it runs a route's module). Layout, computed style and
     /// `document.styleSheets` all read the stored text; a sheet disabled, alternate or non-CSS is stored unapplied.
     fn maybe_load_link(&mut self, e: usize) {
+        let noscript_inert = !self
+            .engine
+            .page_env(self.env.page)
+            .is_some_and(|env| env.scripts_disabled);
         let info = self.with_doc(|d| {
-            if d.is_inert(e) {
+            if d.is_inert(e, noscript_inert) {
                 return None;
             }
             d.elements.get(e).and_then(|el| el.style_sheet_link())

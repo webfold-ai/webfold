@@ -549,6 +549,17 @@ async fn run(
                 continue;
             }
         }
+        // Bound a style sheet before buffering it: the engine also checks after the fact, but an
+        // announced oversized body should not be read at all.
+        if req.resource_type == "Stylesheet" {
+            let announced = headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                .and_then(|(_, v)| v.trim().parse::<usize>().ok());
+            if announced.is_some_and(|n| n > crate::engine::MAX_STYLESHEET_BYTES) {
+                return Err("net::ERR_FAILED style sheet body over the size cap".into());
+            }
+        }
         let bytes = resp.bytes().await;
         return Ok((
             Fetched {

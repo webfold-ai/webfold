@@ -445,16 +445,17 @@ impl Document {
             .map(|(_, s)| s)
     }
 
-    /// True when `idx` is inside an inert subtree - `<template>`, `<noscript>` or an `inert`
-    /// element - whose content is not part of the rendered document.
-    pub fn is_inert(&self, idx: usize) -> bool {
+    /// True when `idx` is inside an inert subtree - `<template>`, an `inert` element, or a
+    /// `<noscript>` when `noscript_inert` (scripting enabled: its content is a fallback, not
+    /// rendered) - whose content is not part of the rendered document.
+    pub fn is_inert(&self, idx: usize, noscript_inert: bool) -> bool {
         let mut current = Some(idx);
         while let Some(i) = current {
             let Some(el) = self.elements.get(i) else {
                 break;
             };
             if el.tag_name.eq_ignore_ascii_case("template")
-                || el.tag_name.eq_ignore_ascii_case("noscript")
+                || (noscript_inert && el.tag_name.eq_ignore_ascii_case("noscript"))
                 || el.attr("inert").is_some()
             {
                 return true;

@@ -126,17 +126,78 @@ pub(crate) const STYLE_DOCUMENT_BUDGET: std::time::Duration = std::time::Duratio
 /// Redirects followed for one style sheet (each one re-checked for CSP and destination).
 const STYLE_MAX_REDIRECTS: usize = 10;
 /// A style sheet body larger than this is refused rather than parsed.
-const MAX_STYLESHEET_BYTES: usize = 4 << 20;
+pub(crate) const MAX_STYLESHEET_BYTES: usize = 4 << 20;
 
-/// A document served from an address the destination policy already permits - a loopback
-/// fixture or a local dev server - may load its subresources from such an address too. A public
-/// document is held to the policy for every style sheet hop.
-fn document_is_local(url: &str) -> bool {
-    crate::fetch::hop_guard::check_url_permitted(
-        url,
-        crate::fetch::hop_guard::DestinationPolicy { loopback: true },
-    )
-    .is_ok()
+/// The same scheme, host and port, by the URL rules the destination policy uses.
+fn same_origin(a: &str, b: &str) -> bool {
+    match (
+        crate::fetch::hop_guard::parse_authority(a),
+        crate::fetch::hop_guard::parse_authority(b),
+    ) {
+        (Ok((sa, ha, pa)), Ok((sb, hb, pb))) => sa == sb && ha == hb && pa == pb,
+        _ => false,
+    }
+}
+
+/// A document served from loopback (a fixture, a local dev server). Its style sheets may
+/// reach loopback too, but not a private address: that policy is applied per hop, never skipped.
+/// Classification reads the authority only - no resolver runs outside the fetch deadline.
+fn document_is_loopback(url: &str) -> bool {
+    let Ok((_, host, _)) = crate::fetch::hop_guard::parse_authority(url) else {
+        return false;
+    };
+    let host = host.trim_matches(['[', ']']);
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// May a style sheet hop from `page_url` to `target` proceed? The document's own origin is
+/// always allowed (an intranet page keeps its own CSS), and every other hop is held to the
+/// destination policy - with loopback permitted when the document itself is on loopback, so a
+/// fixture still loads its own sheets while a loopback page cannot reach a private address.
+fn style_hop_allowed(page_url: &str, target: &str) -> bool {
+    if same_origin(page_url, target) {
+        return true;
+    }
+    let policy = if document_is_loopback(page_url) {
+        crate::fetch::hop_guard::DestinationPolicy { loopback: true }
+    } else {
+        crate::fetch::hop_guard::destination_policy()
+    };
+    crate::fetch::hop_guard::check_url_permitted(target, policy).is_ok()
+}
+
+#[cfg(test)]
+mod style_hop_tests {
+    use super::style_hop_allowed;
+
+    #[test]
+    fn a_private_document_keeps_its_own_origin() {
+        // An intranet page keeps its own CSS instead of rendering unstyled.
+        assert!(style_hop_allowed(
+            "http://10.1.2.3:8080/page",
+            "http://10.1.2.3:8080/a.css"
+        ));
+        // Another private origin is still refused under the default policy.
+        assert!(!style_hop_allowed(
+            "http://10.1.2.3:8080/page",
+            "http://10.9.9.9/a.css"
+        ));
+    }
+
+    #[test]
+    fn a_loopback_document_may_reach_loopback_but_not_a_private_address() {
+        assert!(style_hop_allowed(
+            "http://127.0.0.1:9000/p",
+            "http://127.0.0.1:8000/a.css"
+        ));
+        assert!(!style_hop_allowed(
+            "http://127.0.0.1:9000/p",
+            "http://10.1.2.3/a.css"
+        ));
+    }
 }
 
 impl Engine {
@@ -594,12 +655,17 @@ impl Engine {
     /// scripts are scheduled for the same reason. Each sheet is fetched under its own deadline and
     /// the whole pass under a document budget, so a server that never answers cannot hang the load.
     fn document_stylesheet_texts(&mut self, page_id: u64, url: &str) {
+        // With scripting enabled a <noscript> subtree is a fallback, not rendered; without it, it is.
+        let noscript_inert = !self
+            .pages
+            .get(&page_id)
+            .is_some_and(|p| p.hooks.scripts_disabled());
         let links: Vec<(usize, crate::dom::LinkStyleMeta)> = self
             .with_document(page_id, |doc| {
                 doc.elements
                     .iter()
                     .enumerate()
-                    .filter(|(idx, _)| !doc.is_inert(*idx))
+                    .filter(|(idx, _)| !doc.is_inert(*idx, noscript_inert))
                     .filter_map(|(idx, el)| el.style_sheet_link().map(|m| (idx, m)))
                     .collect()
             })
@@ -641,9 +707,6 @@ impl Engine {
     ) -> Option<String> {
         let deadline = (std::time::Instant::now() + STYLE_SHEET_TIMEOUT).min(budget);
         let mut current = target.to_string();
-        // Only the real transport is held to the destination policy; an embedder-supplied
-        // performer (`page_net`) is the embedder's own decision.
-        let local_document = self.net.is_some() && document_is_local(page_url);
         for _ in 0..=STYLE_MAX_REDIRECTS {
             if std::time::Instant::now() >= deadline {
                 return None;
@@ -651,10 +714,9 @@ impl Engine {
             if !self.csp_allows_external_style(page_id, &current) {
                 return None;
             }
-            if self.net.is_some()
-                && !local_document
-                && crate::fetch::hop_guard::check_url(&current).is_err()
-            {
+            // Only the real transport is held to the destination policy; an embedder-supplied
+            // performer (`page_net`) is the embedder's own decision.
+            if self.net.is_some() && !style_hop_allowed(page_url, &current) {
                 return None;
             }
             let req = crate::cdp::SubReq {
