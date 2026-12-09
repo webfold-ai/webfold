@@ -13,6 +13,32 @@ const USAGE: &str = "usage: webfold auth <login|logout|whoami|status> [--no-brow
   env: WEBFOLD_AUTH_ISSUER (default https://auth.webfold.ai), WEBFOLD_CONFIG_DIR (default ~/.config/webfold)
   nothing is sent to the platform except what you explicitly push (`webfold push`, off by default)";
 
+const LOGIN_USAGE: &str = "usage: webfold auth login [--no-browser] [--issuer URL]
+  Requests a device code, prints the verification URL and user code, polls until the code is
+  approved in the browser, then stores the tokens. Ctrl-C cancels; an expired code is not reused.";
+const LOGOUT_USAGE: &str = "usage: webfold auth logout [--issuer URL]
+  Revokes the stored refresh token at the issuer and deletes the local sign-in.";
+const WHOAMI_USAGE: &str = "usage: webfold auth whoami [--json] [--issuer URL]
+  Prints which account the stored sign-in belongs to (never a token).";
+const STATUS_USAGE: &str = "usage: webfold auth status [--json] [--issuer URL]
+  Prints what is stored (never a token): signed in, scope, expiry, storage backend.";
+
+/// The usage to print when `--help` follows a subcommand. Pure: it reads arguments only, so a
+/// help request can never reach the store, the keyring or the network (and never issues a device
+/// code). `webfold auth --help` without a subcommand keeps the general usage path.
+fn help_requested(args: &[String]) -> Option<&'static str> {
+    if !flag(args, "--help") {
+        return None;
+    }
+    match args.get(2).map(String::as_str) {
+        Some("login") => Some(LOGIN_USAGE),
+        Some("logout") => Some(LOGOUT_USAGE),
+        Some("whoami") => Some(WHOAMI_USAGE),
+        Some("status") => Some(STATUS_USAGE),
+        _ => None,
+    }
+}
+
 fn flag(args: &[String], name: &str) -> bool {
     args.iter().any(|a| a == name)
 }
@@ -41,6 +67,10 @@ fn open_browser(url: &str) {
 }
 
 pub fn run_auth(args: &[String]) -> i32 {
+    if let Some(usage) = help_requested(args) {
+        println!("{usage}");
+        return 0;
+    }
     let mut cfg = Config::from_env();
     if let Some(i) = val(args, "--issuer") {
         cfg.issuer = i.trim_end_matches('/').to_string();
@@ -247,5 +277,58 @@ pub fn run_push(args: &[String]) -> i32 {
             eprintln!("push: {e}");
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(words: &[&str]) -> Vec<String> {
+        words.iter().map(|w| w.to_string()).collect()
+    }
+
+    // Each test reads arguments only: no store is opened, no keyring is touched and no request
+    // is made, which is exactly the guarantee `--help` must keep.
+
+    #[test]
+    fn login_help_names_login_and_starts_no_login() {
+        assert_eq!(
+            help_requested(&args(&["webfold", "auth", "login", "--help"])),
+            Some(LOGIN_USAGE)
+        );
+    }
+
+    #[test]
+    fn logout_help_names_logout_and_revokes_nothing() {
+        assert_eq!(
+            help_requested(&args(&["webfold", "auth", "logout", "--help"])),
+            Some(LOGOUT_USAGE)
+        );
+    }
+
+    #[test]
+    fn whoami_help_names_whoami_and_asks_nobody() {
+        assert_eq!(
+            help_requested(&args(&["webfold", "auth", "whoami", "--help"])),
+            Some(WHOAMI_USAGE)
+        );
+    }
+
+    #[test]
+    fn status_help_names_status_and_reads_nothing() {
+        assert_eq!(
+            help_requested(&args(&["webfold", "auth", "status", "--help"])),
+            Some(STATUS_USAGE)
+        );
+    }
+
+    #[test]
+    fn without_help_the_subcommand_runs() {
+        for sub in ["login", "logout", "whoami", "status"] {
+            assert_eq!(help_requested(&args(&["webfold", "auth", sub])), None);
+        }
+        // The flag belongs to the subcommand: a stray --help elsewhere is not a subcommand help.
+        assert_eq!(help_requested(&args(&["webfold", "auth", "--help"])), None);
     }
 }
