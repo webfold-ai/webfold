@@ -549,8 +549,11 @@ async fn run(
                 continue;
             }
         }
-        // Bound a style sheet before buffering it: the engine also checks after the fact, but an
-        // announced oversized body should not be read at all.
+        // Refuse an announced oversized style sheet body. `RequestBuilder::send` has already
+        // buffered the whole response by the time this runs, so this is a post-transfer refusal,
+        // not a pre-buffer bound: the retained body is bounded by the cap in
+        // `Engine::fetch_stylesheet`. `RequestBuilder::send_streaming` is the follow-up that
+        // would make it a real pre-buffer bound.
         if req.resource_type == "Stylesheet" {
             let announced = headers
                 .iter()
