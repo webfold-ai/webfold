@@ -333,6 +333,60 @@ impl Element {
     }
 }
 
+/// What a `<link>` says it contributes as a style sheet, read from its attributes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkStyleMeta {
+    pub href: String,
+    /// The `media` attribute; empty means every medium.
+    pub media: String,
+    /// `type` is absent, empty or a CSS type (`text/css`, with an optional parameter).
+    pub css_type: bool,
+    /// The element carries `disabled`.
+    pub disabled: bool,
+    /// `rel` names `alternate` as well as `stylesheet`: a browser keeps it disabled until chosen.
+    pub alternate: bool,
+}
+
+impl LinkStyleMeta {
+    /// A sheet is applied only when it is enabled, not an alternate, and is CSS.
+    pub fn applies(&self) -> bool {
+        !self.disabled && !self.alternate && self.css_type
+    }
+}
+
+impl Element {
+    /// The style sheet this `<link>` declares, or `None` when it is not a style sheet link.
+    pub fn style_sheet_link(&self) -> Option<LinkStyleMeta> {
+        if !self.tag_name.eq_ignore_ascii_case("link") {
+            return None;
+        }
+        let rel = self.attr("rel")?;
+        let tokens: Vec<&str> = rel.split_ascii_whitespace().collect();
+        if !tokens.iter().any(|t| t.eq_ignore_ascii_case("stylesheet")) {
+            return None;
+        }
+        let href = self.attr("href")?.trim();
+        if href.is_empty() {
+            return None;
+        }
+        let ty = self.attr("type").unwrap_or("").trim().to_ascii_lowercase();
+        Some(LinkStyleMeta {
+            href: href.to_string(),
+            media: self.attr("media").unwrap_or("").trim().to_string(),
+            css_type: ty.is_empty() || ty == "text/css" || ty.starts_with("text/css;"),
+            disabled: self.attr("disabled").is_some(),
+            alternate: tokens.iter().any(|t| t.eq_ignore_ascii_case("alternate")),
+        })
+    }
+}
+
+/// A fetched `<link rel="stylesheet">` sheet and the attributes that decide whether it applies.
+#[derive(Debug, Clone)]
+pub struct LinkedStyle {
+    pub css: String,
+    pub meta: LinkStyleMeta,
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // §3. DOCUMENT — tree root, Lightpanda's bridge.create* patterns collapsed
 // ─────────────────────────────────────────────────────────────────────────────
@@ -358,10 +412,11 @@ pub struct Document {
     pub target: Option<String>,
     /// Custom properties registered with `CSS.registerProperty` (those from `@property` live in the stylesheet).
     pub registered_props: Vec<crate::css::PropertyDef>,
-    /// The fetched text of each `<link rel="stylesheet">`, by element index. A link's CSS is
-    /// interleaved with the `<style>` blocks at the link's document position by
-    /// `css::collected_css`, so the cascade sees one sheet in true source order.
-    pub linked_styles: Vec<(usize, String)>,
+    /// The fetched text of each `<link rel="stylesheet">`, by element index, with the link's
+    /// attributes. A link's CSS is interleaved with the `<style>` blocks at the link's document
+    /// position by `css::collected_css`, so the cascade sees one sheet in true source order;
+    /// a sheet that is disabled, alternate or non-CSS contributes nothing.
+    pub linked_styles: Vec<(usize, LinkedStyle)>,
 }
 
 impl Document {
@@ -382,12 +437,31 @@ impl Document {
         }
     }
 
-    /// The fetched CSS of the `<link rel="stylesheet">` element at `idx`, if it loaded.
-    pub fn linked_style(&self, idx: usize) -> Option<&str> {
+    /// The fetched style sheet of the `<link rel="stylesheet">` element at `idx`, if it loaded.
+    pub fn linked_style(&self, idx: usize) -> Option<&LinkedStyle> {
         self.linked_styles
             .iter()
             .find(|(i, _)| *i == idx)
-            .map(|(_, css)| css.as_str())
+            .map(|(_, s)| s)
+    }
+
+    /// True when `idx` is inside an inert subtree - `<template>`, `<noscript>` or an `inert`
+    /// element - whose content is not part of the rendered document.
+    pub fn is_inert(&self, idx: usize) -> bool {
+        let mut current = Some(idx);
+        while let Some(i) = current {
+            let Some(el) = self.elements.get(i) else {
+                break;
+            };
+            if el.tag_name.eq_ignore_ascii_case("template")
+                || el.tag_name.eq_ignore_ascii_case("noscript")
+                || el.attr("inert").is_some()
+            {
+                return true;
+            }
+            current = el.node.parent;
+        }
+        false
     }
 
     /// Create an element (collapse of Lightpanda's ×10 createElement/createElementNS/createTextNode).

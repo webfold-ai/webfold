@@ -3,7 +3,7 @@
 
 mod common;
 use common::*;
-use serde_json::json;
+use serde_json::{json, Value};
 
 fn html(body: &str) -> String {
     format!("<!doctype html><html><head><title>t</title></head><body>{body}</body></html>")
@@ -589,4 +589,199 @@ async fn fetch_continue_can_rewrite_the_request_and_fail_aborts_it() {
         .await
         .unwrap();
     assert!(c.events_named("Fetch.requestPaused").is_empty());
+}
+
+// ───────────────────────── external style sheets ─────────────────────────
+
+fn link_page(href: &str) -> String {
+    html(&format!(
+        "<link rel=\"stylesheet\" href=\"{href}\"><p>x</p>"
+    ))
+}
+
+fn sheets() -> Value {
+    json!({"expression": "document.styleSheets.length", "returnByValue": true})
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_style_sheet_that_never_answers_is_a_failed_load_not_a_hang() {
+    let stall = never_answering_server();
+    let (mut c, fx) = start(vec![Route {
+        path: "/doc",
+        status: 200,
+        content_type: "text/html",
+        headers: vec![],
+        body: link_page(&format!("{stall}/x.css")),
+    }])
+    .await;
+    let started = std::time::Instant::now();
+    c.page("Page.navigate", json!({"url": fx.url("/doc")}))
+        .await
+        .unwrap();
+    let took = started.elapsed();
+    assert!(
+        took < std::time::Duration::from_secs(30),
+        "navigation waited {took:?}"
+    );
+    let r = c.page("Runtime.evaluate", sheets()).await.unwrap();
+    assert_eq!(r["result"]["value"], json!(0));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_style_sheet_body_that_stalls_after_headers_is_a_failed_load() {
+    let stall = stalling_server(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/css\r\nContent-Length: 999999\r\n\r\n",
+    );
+    let (mut c, fx) = start(vec![Route {
+        path: "/doc",
+        status: 200,
+        content_type: "text/html",
+        headers: vec![],
+        body: link_page(&format!("{stall}/x.css")),
+    }])
+    .await;
+    let started = std::time::Instant::now();
+    c.page("Page.navigate", json!({"url": fx.url("/doc")}))
+        .await
+        .unwrap();
+    let took = started.elapsed();
+    assert!(
+        took < std::time::Duration::from_secs(30),
+        "navigation waited {took:?}"
+    );
+    let r = c.page("Runtime.evaluate", sheets()).await.unwrap();
+    assert_eq!(r["result"]["value"], json!(0));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_style_sheet_redirect_chain_to_a_black_hole_is_bounded() {
+    let stall = never_answering_server();
+    let (mut c, fx) = start(vec![
+        Route {
+            path: "/doc",
+            status: 200,
+            content_type: "text/html",
+            headers: vec![],
+            body: link_page("/r1"),
+        },
+        Route {
+            path: "/r1",
+            status: 302,
+            content_type: "text/plain",
+            headers: vec![("Location", "/r2".to_string())],
+            body: String::new(),
+        },
+        Route {
+            path: "/r2",
+            status: 302,
+            content_type: "text/plain",
+            headers: vec![("Location", format!("{stall}/x.css"))],
+            body: String::new(),
+        },
+    ])
+    .await;
+    let started = std::time::Instant::now();
+    c.page("Page.navigate", json!({"url": fx.url("/doc")}))
+        .await
+        .unwrap();
+    let took = started.elapsed();
+    assert!(
+        took < std::time::Duration::from_secs(30),
+        "navigation waited {took:?}"
+    );
+    let got = requests(&fx);
+    assert!(
+        got.iter().any(|q| q.starts_with("GET /r1 ")),
+        "r1 not requested"
+    );
+    assert!(
+        got.iter().any(|q| q.starts_with("GET /r2 ")),
+        "r2 not requested"
+    );
+    let r = c.page("Runtime.evaluate", sheets()).await.unwrap();
+    assert_eq!(r["result"]["value"], json!(0));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_style_sheet_redirect_is_checked_on_every_hop() {
+    let forbidden = fixture_with(vec![Route {
+        path: "/evil.css",
+        status: 200,
+        content_type: "text/css",
+        headers: vec![],
+        body: ".x{color:red}".to_string(),
+    }]);
+    let (mut c, fx) = start(vec![
+        Route {
+            path: "/doc",
+            status: 200,
+            content_type: "text/html",
+            headers: vec![("Content-Security-Policy", "style-src 'self'".to_string())],
+            body: link_page("/redir.css"),
+        },
+        Route {
+            path: "/redir.css",
+            status: 302,
+            content_type: "text/plain",
+            headers: vec![("Location", forbidden.url("/evil.css"))],
+            body: String::new(),
+        },
+        Route {
+            path: "/ok.css",
+            status: 200,
+            content_type: "text/css",
+            headers: vec![],
+            body: ".x{color:green}".to_string(),
+        },
+    ])
+    .await;
+    c.page("Page.navigate", json!({"url": fx.url("/doc")}))
+        .await
+        .unwrap();
+    // The first hop (`/redir.css`) is same-origin and allowed; the redirect target is not.
+    assert!(
+        forbidden.requests.lock().unwrap().is_empty(),
+        "the CSP-forbidden redirect target was fetched"
+    );
+    let r = c.page("Runtime.evaluate", sheets()).await.unwrap();
+    assert_eq!(r["result"]["value"], json!(0));
+    // Positive control: a same-origin sheet on the same page is fetched and applied.
+    let insert = "(()=>{const l=document.createElement('link');l.setAttribute('rel','stylesheet');l.setAttribute('href','/ok.css');document.head.appendChild(l);return document.styleSheets.length})()";
+    let r = c
+        .page(
+            "Runtime.evaluate",
+            json!({"expression": insert, "returnByValue": true}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r["result"]["value"], json!(1));
+    assert!(requests(&fx).iter().any(|q| q.starts_with("GET /ok.css ")));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_link_inside_a_template_is_not_fetched() {
+    let (mut c, fx) = start(vec![
+        Route {
+            path: "/doc",
+            status: 200,
+            content_type: "text/html",
+            headers: vec![],
+            body: html("<template><link rel=\"stylesheet\" href=\"/t.css\"></template><p>x</p>"),
+        },
+        Route {
+            path: "/t.css",
+            status: 200,
+            content_type: "text/css",
+            headers: vec![],
+            body: ".x{color:red}".to_string(),
+        },
+    ])
+    .await;
+    c.page("Page.navigate", json!({"url": fx.url("/doc")}))
+        .await
+        .unwrap();
+    assert!(
+        !requests(&fx).iter().any(|q| q.starts_with("GET /t.css ")),
+        "a link in an inert <template> was fetched"
+    );
 }

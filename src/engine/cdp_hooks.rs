@@ -1362,6 +1362,23 @@ impl Engine {
         }
     }
 
+    /// Whether the page's policy lets the style sheet at `url` load (a refusal is kept for the client to see).
+    pub(crate) fn csp_allows_external_style(&mut self, page_id: u64, url: &str) -> bool {
+        let Some(p) = self.pages.get_mut(&page_id) else {
+            return true;
+        };
+        if p.bypass_csp || p.csp.is_empty() {
+            return true;
+        }
+        match crate::csp::check_style(&p.csp, url, &p.url) {
+            Some(v) => {
+                p.csp_violations.push(v);
+                false
+            }
+            None => true,
+        }
+    }
+
     /// What the page's policy refused since the last call.
     pub(crate) fn take_csp_violations(&mut self, page_id: u64) -> Vec<crate::csp::Violation> {
         self.pages

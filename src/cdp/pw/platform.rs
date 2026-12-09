@@ -13,12 +13,12 @@ fn push_style_sheet(
     d: &crate::dom::Document,
     idx: usize,
     e: &crate::dom::Element,
-    out: &mut Vec<(usize, String, bool)>,
+    out: &mut Vec<(usize, String, bool, bool)>,
 ) {
     if e.tag_name.eq_ignore_ascii_case("style") {
-        out.push((idx, d.inner_text(idx), true));
-    } else if let Some(css) = d.linked_style(idx) {
-        out.push((idx, css.to_string(), false));
+        out.push((idx, d.inner_text(idx), true, false));
+    } else if let Some(s) = d.linked_style(idx) {
+        out.push((idx, s.css.clone(), false, !s.meta.applies()));
     }
 }
 
@@ -345,7 +345,7 @@ impl Interp<'_> {
     /// `document.styleSheets`: one sheet per `<style>` element and per loaded
     /// `<link rel="stylesheet">`, in document order, parsed from their current text.
     pub(super) fn document_style_sheets(&mut self) -> V {
-        let styles: Vec<(usize, String, bool)> = self
+        let styles: Vec<(usize, String, bool, bool)> = self
             .with_doc(|d| {
                 let mut out = Vec::new();
                 if let Some(root) = d.document_element {
@@ -359,10 +359,10 @@ impl Interp<'_> {
             .unwrap_or_default();
         let sheets: Vec<V> = styles
             .into_iter()
-            .map(|(idx, css, is_style)| {
+            .map(|(idx, css, is_style, disabled)| {
                 let s = V::object(vec![
                     ("%sheet", V::Bool(true)),
-                    ("disabled", V::Bool(false)),
+                    ("disabled", V::Bool(disabled)),
                     ("type", V::str("text/css")),
                     ("ownerNode", V::host(Host::Element(idx))),
                 ]);

@@ -119,6 +119,26 @@ where
     }
 }
 
+/// Longest a single style sheet may take (fetch, redirects and body together).
+pub(crate) const STYLE_SHEET_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+/// Longest the style sheets of one document may take together.
+pub(crate) const STYLE_DOCUMENT_BUDGET: std::time::Duration = std::time::Duration::from_secs(20);
+/// Redirects followed for one style sheet (each one re-checked for CSP and destination).
+const STYLE_MAX_REDIRECTS: usize = 10;
+/// A style sheet body larger than this is refused rather than parsed.
+const MAX_STYLESHEET_BYTES: usize = 4 << 20;
+
+/// A document served from an address the destination policy already permits - a loopback
+/// fixture or a local dev server - may load its subresources from such an address too. A public
+/// document is held to the policy for every style sheet hop.
+fn document_is_local(url: &str) -> bool {
+    crate::fetch::hop_guard::check_url_permitted(
+        url,
+        crate::fetch::hop_guard::DestinationPolicy { loopback: true },
+    )
+    .is_ok()
+}
+
 impl Engine {
     pub fn new() -> Self {
         let mut syscalls = SyscallTable::new();
@@ -571,70 +591,102 @@ impl Engine {
     /// Fetch the text of every `<link rel="stylesheet">` in the installed document and store it on the
     /// document (`Document::linked_styles`), so layout, computed style and `document.styleSheets` all
     /// see it. A browser blocks scripts on a pending style sheet; this runs before the document's
-    /// scripts are scheduled for the same reason. An enforced CSP that refuses a URL records a
-    /// violation and skips it.
-    fn document_stylesheet_texts(&mut self, page_id: u64, url: &str, enforce: bool) {
-        let links: Vec<(usize, String)> = self
+    /// scripts are scheduled for the same reason. Each sheet is fetched under its own deadline and
+    /// the whole pass under a document budget, so a server that never answers cannot hang the load.
+    fn document_stylesheet_texts(&mut self, page_id: u64, url: &str) {
+        let links: Vec<(usize, crate::dom::LinkStyleMeta)> = self
             .with_document(page_id, |doc| {
                 doc.elements
                     .iter()
                     .enumerate()
-                    .filter_map(|(idx, el)| {
-                        if !el.tag_name.eq_ignore_ascii_case("link") {
-                            return None;
-                        }
-                        let rel = el.attr("rel")?;
-                        if !rel
-                            .split_ascii_whitespace()
-                            .any(|t| t.eq_ignore_ascii_case("stylesheet"))
-                        {
-                            return None;
-                        }
-                        let href = el.attr("href")?.trim();
-                        (!href.is_empty()).then(|| (idx, href.to_string()))
-                    })
+                    .filter(|(idx, _)| !doc.is_inert(*idx))
+                    .filter_map(|(idx, el)| el.style_sheet_link().map(|m| (idx, m)))
                     .collect()
             })
             .unwrap_or_default();
-        for (idx, href) in links {
+        let budget = std::time::Instant::now() + STYLE_DOCUMENT_BUDGET;
+        for (idx, meta) in links {
+            if std::time::Instant::now() >= budget {
+                break;
+            }
             let Some(target) = url::Url::parse(url)
                 .ok()
-                .and_then(|base| base.join(&href).ok())
+                .and_then(|base| base.join(&meta.href).ok())
             else {
                 continue;
             };
             if !matches!(target.scheme(), "http" | "https") {
                 continue;
             }
-            if enforce {
-                let refused = self
-                    .pages
-                    .get(&page_id)
-                    .and_then(|p| crate::csp::check_style(&p.csp, target.as_str(), url));
-                if let Some(v) = refused {
-                    if let Some(p) = self.pages.get_mut(&page_id) {
-                        p.csp_violations.push(v);
-                    }
-                    continue;
-                }
+            if let Some(css) = self.fetch_stylesheet(page_id, url, target.as_str(), budget) {
+                self.with_document_mut(page_id, |doc| {
+                    doc.linked_styles
+                        .push((idx, crate::dom::LinkedStyle { css, meta }))
+                });
+            }
+        }
+    }
+
+    /// Fetch one style sheet through the page's network context, returning its text. CSP is
+    /// checked on every hop (a refusal is recorded and ends the fetch), a redirect is followed
+    /// only after the next target passes the same checks, and the destination policy is applied
+    /// on the real transport for a document that is not itself local. `budget` is the pass's
+    /// deadline; one sheet may use at most [`STYLE_SHEET_TIMEOUT`] of it.
+    pub(crate) fn fetch_stylesheet(
+        &mut self,
+        page_id: u64,
+        page_url: &str,
+        target: &str,
+        budget: std::time::Instant,
+    ) -> Option<String> {
+        let deadline = (std::time::Instant::now() + STYLE_SHEET_TIMEOUT).min(budget);
+        let mut current = target.to_string();
+        // Only the real transport is held to the destination policy; an embedder-supplied
+        // performer (`page_net`) is the embedder's own decision.
+        let local_document = self.net.is_some() && document_is_local(page_url);
+        for _ in 0..=STYLE_MAX_REDIRECTS {
+            if std::time::Instant::now() >= deadline {
+                return None;
+            }
+            if !self.csp_allows_external_style(page_id, &current) {
+                return None;
+            }
+            if self.net.is_some()
+                && !local_document
+                && crate::fetch::hop_guard::check_url(&current).is_err()
+            {
+                return None;
             }
             let req = crate::cdp::SubReq {
-                url: target.to_string(),
+                url: current.clone(),
                 method: "GET".to_string(),
                 headers: Vec::new(),
                 body: None,
                 credentials: crate::cdp::Credentials::Include,
-                redirect: crate::cdp::RedirectMode::Follow,
-                referrer: url.to_string(),
+                redirect: crate::cdp::RedirectMode::Manual,
+                referrer: page_url.to_string(),
                 resource_type: "Stylesheet",
             };
-            if let Ok(fetched) = self.net_fetch(&req) {
-                if fetched.status < 400 {
-                    let text = String::from_utf8_lossy(&fetched.body).into_owned();
-                    self.with_document_mut(page_id, |doc| doc.linked_styles.push((idx, text)));
+            let fetched = self.net_fetch_until(&req, deadline).ok()?;
+            if matches!(fetched.status, 301 | 302 | 303 | 307 | 308) {
+                let location = fetched
+                    .headers
+                    .iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+                    .map(|(_, v)| v.clone())?;
+                let next = crate::cdp::input::resolve_url(&fetched.url, &location);
+                if !(next.starts_with("http://") || next.starts_with("https://")) {
+                    return None;
                 }
+                current = next;
+                continue;
             }
+            if fetched.status >= 400 || fetched.body.len() > MAX_STYLESHEET_BYTES {
+                return None;
+            }
+            return Some(String::from_utf8_lossy(&fetched.body).into_owned());
         }
+        None
     }
 
     /// The script texts a document runs, in document order. An external script is fetched through the connection's
@@ -901,7 +953,7 @@ impl Engine {
 
         // External stylesheets, before the document's scripts are scheduled (a browser blocks
         // script on a pending style sheet).
-        self.document_stylesheet_texts(page_id, url, enforce);
+        self.document_stylesheet_texts(page_id, url);
 
         // Run each script through `evaluate_once` — the SAME per-statement lift→(DOM-syscall or
         // fold)→eval dispatch `evaluate_async`/`Runtime.evaluate` uses, rather than composing
@@ -1153,6 +1205,23 @@ impl Engine {
             Some(ctx) => ctx.fetch(req),
             None => match self.page_net.as_ref() {
                 Some(hook) => hook.call(req),
+                None => Err("net::ERR_INTERNET_DISCONNECTED".to_string()),
+            },
+        }
+    }
+
+    /// [`net_fetch`](Self::net_fetch) bounded by `deadline`: the transport request (redirects and
+    /// body included) or the embedder's answer is abandoned when it passes, and the call fails
+    /// with a network error instead of hanging.
+    pub(crate) fn net_fetch_until(
+        &mut self,
+        req: &crate::cdp::SubReq,
+        deadline: std::time::Instant,
+    ) -> Result<crate::cdp::Fetched, String> {
+        match self.net.as_mut() {
+            Some(ctx) => ctx.fetch_until(req, deadline),
+            None => match self.page_net.as_ref() {
+                Some(hook) => hook.call_until(req, deadline),
                 None => Err("net::ERR_INTERNET_DISCONNECTED".to_string()),
             },
         }

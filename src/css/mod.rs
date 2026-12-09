@@ -444,21 +444,47 @@ pub fn parse_stylesheet_with_origin(css: &str, origin: Origin) -> Stylesheet {
 /// rule's `source_order` (and therefore its tiebreak position in the cascade) true across
 /// mixed `<style>` and `<link>` sources.
 pub fn collected_css(doc: &Document) -> String {
-    fn push(doc: &Document, idx: usize, el: &crate::dom::Element, css: &mut String) {
+    // Element index -> linked sheet, so a document with many links does not make every
+    // element's visit scan the whole list.
+    let linked: std::collections::HashMap<usize, &crate::dom::LinkedStyle> =
+        doc.linked_styles.iter().map(|(i, s)| (*i, s)).collect();
+    fn push(
+        doc: &Document,
+        idx: usize,
+        el: &crate::dom::Element,
+        linked: &std::collections::HashMap<usize, &crate::dom::LinkedStyle>,
+        css: &mut String,
+    ) {
         if el.tag_name.eq_ignore_ascii_case("style") {
             css.push_str(&doc.inner_text(idx));
             css.push('\n');
-        } else if let Some(text) = doc.linked_style(idx) {
-            css.push_str(text);
+            return;
+        }
+        let Some(sheet) = linked.get(&idx) else {
+            return;
+        };
+        if !sheet.meta.applies() {
+            return;
+        }
+        // The `media` attribute becomes an `@media` block, so every consumer evaluates it against
+        // its own (emulated) medium rather than this collector guessing one.
+        if sheet.meta.media.is_empty() {
+            css.push_str(&sheet.css);
             css.push('\n');
+        } else {
+            css.push_str("@media ");
+            css.push_str(&sheet.meta.media);
+            css.push_str(" {\n");
+            css.push_str(&sheet.css);
+            css.push_str("\n}\n");
         }
     }
     let mut css = String::new();
     if let Some(root) = doc.document_element {
         if let Some(el) = doc.elements.get(root) {
-            push(doc, root, el, &mut css);
+            push(doc, root, el, &linked, &mut css);
         }
-        doc.walk_children(root, &mut |idx, el| push(doc, idx, el, &mut css));
+        doc.walk_children(root, &mut |idx, el| push(doc, idx, el, &linked, &mut css));
     }
     css
 }

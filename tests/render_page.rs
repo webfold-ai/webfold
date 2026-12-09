@@ -3,6 +3,7 @@
 
 mod render_common;
 use render_common::*;
+use webfold::dom::{LinkStyleMeta, LinkedStyle};
 use webfold::render::{
     layout_metrics, Background, Clip, MemoryImages, RenderError, RenderLimits, Rgba,
     ScreenshotFormat,
@@ -290,13 +291,80 @@ fn a_fetched_link_stylesheet_is_applied_at_its_document_position() {
     assert_eq!(plain.px(10, 10), [0, 255, 0, 255]);
     // The link sits after the `<style>`, so its rule wins on source order.
     let mut d = doc(html);
-    let link = d
-        .elements
-        .iter()
-        .position(|e| e.tag_name.eq_ignore_ascii_case("link"))
-        .expect("the link element");
-    d.linked_styles
-        .push((link, ".hero{background:#e11d48}".to_string()));
+    let link = link_index(&d);
+    d.linked_styles.push((
+        link,
+        LinkedStyle {
+            css: ".hero{background:#e11d48}".to_string(),
+            meta: link_meta(""),
+        },
+    ));
     let styled = decode_png(&webfold::render::render_page(&d, None, &o).unwrap().bytes);
     assert_eq!(styled.px(10, 10), [0xe1, 0x1d, 0x48, 255]);
+    // And the other order: a link before the style block loses to it.
+    let html = r#"<html><head>
+        <link rel="stylesheet" href="site.css">
+        <style>.hero{background:#00ff00}</style>
+        </head><body><div class="hero" style="height:20px">x</div></body></html>"#;
+    let mut d = doc(html);
+    let link = link_index(&d);
+    d.linked_styles.push((
+        link,
+        LinkedStyle {
+            css: ".hero{background:#e11d48}".to_string(),
+            meta: link_meta(""),
+        },
+    ));
+    let styled = decode_png(&webfold::render::render_page(&d, None, &o).unwrap().bytes);
+    assert_eq!(styled.px(10, 10), [0, 255, 0, 255]);
+}
+
+fn link_index(d: &webfold::dom::Document) -> usize {
+    d.elements
+        .iter()
+        .position(|e| e.tag_name.eq_ignore_ascii_case("link"))
+        .expect("the link element")
+}
+
+fn link_meta(media: &str) -> LinkStyleMeta {
+    LinkStyleMeta {
+        href: "site.css".to_string(),
+        media: media.to_string(),
+        css_type: true,
+        disabled: false,
+        alternate: false,
+    }
+}
+
+#[test]
+fn a_link_sheet_that_does_not_apply_is_stored_but_not_rendered() {
+    let html = r#"<html><head><link rel="stylesheet" href="site.css"></head>
+        <body><div class="hero" style="height:20px">x</div></body></html>"#;
+    let o = opts(100, 50);
+    let rendered = |meta: LinkStyleMeta| {
+        let mut d = doc(html);
+        let link = link_index(&d);
+        d.linked_styles.push((
+            link,
+            LinkedStyle {
+                css: ".hero{background:#e11d48}".to_string(),
+                meta,
+            },
+        ));
+        decode_png(&webfold::render::render_page(&d, None, &o).unwrap().bytes).px(10, 10)
+    };
+    assert_eq!(rendered(link_meta("")), [0xe1, 0x1d, 0x48, 255]);
+    // `media=print` on a screen render.
+    assert_eq!(rendered(link_meta("print")), [255, 255, 255, 255]);
+    let mut disabled = link_meta("");
+    disabled.disabled = true;
+    assert_eq!(rendered(disabled), [255, 255, 255, 255]);
+    // `rel="alternate stylesheet"` stays disabled until chosen.
+    let mut alternate = link_meta("");
+    alternate.alternate = true;
+    assert_eq!(rendered(alternate), [255, 255, 255, 255]);
+    // A `type` that is not CSS.
+    let mut not_css = link_meta("");
+    not_css.css_type = false;
+    assert_eq!(rendered(not_css), [255, 255, 255, 255]);
 }

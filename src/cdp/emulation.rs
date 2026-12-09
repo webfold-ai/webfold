@@ -110,7 +110,7 @@ pub(super) fn with_media_applied<'a>(doc: &'a Document, m: &MediaFeatures) -> Co
     }) || doc
         .linked_styles
         .iter()
-        .any(|(_, css)| css.contains("@media"));
+        .any(|(_, s)| s.css.contains("@media"));
     if !uses_media {
         return Cow::Borrowed(doc);
     }
@@ -133,9 +133,9 @@ pub(super) fn with_media_applied<'a>(doc: &'a Document, m: &MediaFeatures) -> Co
             d.nodes[t].node_value = flat;
         }
     }
-    for (_, css) in &mut d.linked_styles {
-        let flat = flatten_media(css.as_str(), m);
-        *css = flat;
+    for (_, sheet) in &mut d.linked_styles {
+        let flat = flatten_media(&sheet.css, m);
+        sheet.css = flat;
     }
     Cow::Owned(d)
 }

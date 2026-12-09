@@ -316,6 +316,34 @@ impl Fixture {
     }
 }
 
+/// A loopback server that accepts a connection, reads the request, and never answers.
+/// Its threads stay parked for the rest of the test process.
+pub fn never_answering_server() -> String {
+    stalling_server("")
+}
+
+/// A loopback server that writes `head` (full HTTP headers, ending in a blank line) and then
+/// stops: the announced body never arrives. With an empty `head` it never answers at all.
+pub fn stalling_server(head: &'static str) -> String {
+    let listener = StdListener::bind("127.0.0.1:0").expect("stall bind");
+    let port = listener.local_addr().expect("addr").port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 4096];
+                let _ = stream.read(&mut buf);
+                if !head.is_empty() {
+                    let _ = stream.write_all(head.as_bytes());
+                    let _ = stream.flush();
+                }
+                std::thread::sleep(std::time::Duration::from_secs(3600));
+            });
+        }
+    });
+    format!("http://127.0.0.1:{port}")
+}
+
 impl Cdp {
     /// DOM node id of the first match of `selector` (0 when there is none).
     pub async fn node(&mut self, selector: &str) -> u64 {
