@@ -13,7 +13,7 @@ signs IN to the platform, like `claude login` or `codex login`, and then PUSHES 
                                       /login (Kratos session) → /consent: names "Webfold CLI" and the scopes,
                                       Allow / Deny ────────────────────▶ /device/done
  POST /oauth2/token (device_code) every 5 s: authorization_pending … ──▶ access (JWT, 15 min) + refresh + id token
- stores tokens (0600 file) ·  POST /v1/devices (register) ───────────────────────────────────────────────────────▶ device dev_n
+ stores tokens (keyring, else kleis-sealed, else 0600 file) ·  POST /v1/devices (register) ─────────────────────────────▶ device dev_n
  later: webfold push usage|sessions (dry run first) ─────────────────────────────────────────────────────────────▶ /v1/devices/:id/…
 ```
 
@@ -22,12 +22,20 @@ signs IN to the platform, like `claude login` or `codex login`, and then PUSHES 
 | Command | Does |
 |---|---|
 | `webfold auth login [--no-browser] [--issuer URL]` | requests a code, prints the URL and code (and opens the browser when it can), polls until approved, stores the tokens |
-| `webfold auth logout` | revokes the refresh token at the issuer and deletes the local file |
+| `webfold auth logout` | revokes the refresh token at the issuer, removes the stored secret (keyring or kleis entry) and deletes the local `auth.json` |
 | `webfold auth whoami [--json]` | who the stored sign-in is (`/userinfo`); never a token |
 | `webfold auth status [--json]` | signed in or not, scope, seconds until the access token expires; never a token |
+| `webfold sync on\|off\|status` | push opt-in: `on` allows `webfold push --send`, `off` (the default) refuses it, `status` prints the switch, the API and the registered device id |
+| `webfold push usage\|sessions --from FILE [--since YYYY-MM-DD] [--send]` | without `--send` a dry run that prints exactly the JSON that would be sent; `--send` needs `sync on` and a prior login. The first push registers the device (`POST /v1/devices`) and stores its id |
 | `webfold_auth::bearer()` | for telos-hook, conduit and peregrine: a current access token, refreshed under a cross-process lock when it is within 60 s of expiry |
 
 (`webfold login <credential>` is the older, unrelated website-credential login.)
+
+To start a sign-in: `webfold auth login --issuer https://auth.webfold.ai` (the issuer is the default). It prints a URL like
+`https://auth.webfold.ai/oauth2/device/verify?user_code=XXXXXXXX` and an 8-character code; approve them at
+`https://auth.webfold.ai/device`, where the consent screen names Webfold CLI and lists the scopes below. The command polls
+until the code is approved (or expires) and finishes by itself. `--help` (or `-h`) after any subcommand below prints its
+usage and does nothing else.
 
 ## Endpoints (issuer `https://auth.webfold.ai`, Hydra v26.2.0)
 
@@ -56,10 +64,22 @@ JWTs of 15 minutes (verified offline by the API against the issuer's JWKS, audie
 
 ## Token storage
 
-`$WEBFOLD_CONFIG_DIR/auth.json`, else `$XDG_CONFIG_HOME/webfold/auth.json`, else `~/.config/webfold/auth.json`: a 0600 file in
-a 0700 directory, written atomically. Tokens have a redacting `Debug` and are never printed or logged; `status` and `whoami`
-show no token. An OS keyring or a kleis-sealed store would sit behind the same `Store` interface; **neither is wired yet**. A
-file written for another issuer is not offered to this one. Plain `http` is accepted only for a loopback issuer (a local test stack).
+Three backends behind one `Store`, best first:
+
+1. **OS keyring** (macOS Keychain, Windows Credential Manager, Linux Secret Service): the tokens never touch the disk. It is
+   the `keyring` feature, on by default in the `webfold-auth` crate.
+2. **kleis-sealed** store: needs `WEBFOLD_KLEIS_DIR` and `WEBFOLD_KLEIS_SEED_FILE` (or `WEBFOLD_KLEIS_SEED`), the same operator
+   configuration as `webfold secret-put`. It is the `kleis` feature, compiled only when the binary forwards it (the root
+   `webfold` package does through its `secrets` feature, on by default with `platform-auth`).
+3. **plain 0600 file**, the labelled last resort: a 0600 file in a 0700 directory, replaced atomically; `status` says so. It is
+   always compiled, so a build with neither backend still signs in.
+
+`WEBFOLD_AUTH_STORE=keyring|kleis|file` forces one backend (and fails instead of falling back). The metadata file is
+`$WEBFOLD_CONFIG_DIR/auth.json`, else `$XDG_CONFIG_HOME/webfold/auth.json`, else `~/.config/webfold/auth.json`: after the
+first sign-in it exists and says which backend holds the tokens, and only the file backend keeps them in it. Tokens have a
+redacting `Debug`
+and are never printed or logged; `status` and `whoami` show no token. A file written for another issuer is not offered to
+this one. Plain `http` is accepted only for a loopback issuer (a local test stack).
 
 ## Revocation
 
