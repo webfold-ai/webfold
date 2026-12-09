@@ -674,7 +674,7 @@ impl Engine {
                     .iter()
                     .find(|(k, _)| k.eq_ignore_ascii_case("location"))
                     .map(|(_, v)| v.clone())?;
-                let next = crate::cdp::input::resolve_url(&fetched.url, &location);
+                let next = crate::cdp::resolve_url(&fetched.url, &location);
                 if !(next.starts_with("http://") || next.starts_with("https://")) {
                     return None;
                 }
