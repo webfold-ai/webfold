@@ -112,6 +112,17 @@ transient, `8` refused by a local lock (read-only profile, incident freeze,
 `--secure`, an unverifiable approval, or an audit write failure), `9` waiting
 for approval.
 
+## Linking the fork from a service
+
+A service that already has a store depends on the fork without its default feature:
+
+```text
+# Cargo.toml
+proxxx = { git = "ssh://git@github.com/Tasmanian-Cloud/proxxx.git", rev = "<40-hex>", default-features = false, features = ["store-redb"] }
+```
+
+`store-redb` is the house store and pulls no `libsqlite3-sys`. The default `store-sqlite` feature is for the standalone binary and for upstream parity; a service must not enable it, nor leave default features on.
+
 ## What is not sanctioned
 
 - A root SSH key on a Proxmox host used by a script, a CI job or a daemon.
