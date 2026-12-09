@@ -23,11 +23,12 @@ const WHOAMI_USAGE: &str = "usage: webfold auth whoami [--json] [--issuer URL]
 const STATUS_USAGE: &str = "usage: webfold auth status [--json] [--issuer URL]
   Prints what is stored (never a token): signed in, scope, expiry, storage backend.";
 
-/// The usage to print when `--help` follows a subcommand. Pure: it reads arguments only, so a
+/// The usage to print when `--help`/`-h` follows a subcommand. Pure: it reads arguments only, so a
 /// help request can never reach the store, the keyring or the network (and never issues a device
-/// code). `webfold auth --help` without a subcommand keeps the general usage path.
+/// code). `webfold auth --help` without a subcommand prints the general usage and exits 0; an
+/// unknown subcommand keeps the old exit-2 path.
 fn help_requested(args: &[String]) -> Option<&'static str> {
-    if !flag(args, "--help") {
+    if !help_flag(args) {
         return None;
     }
     match args.get(2).map(String::as_str) {
@@ -35,8 +36,14 @@ fn help_requested(args: &[String]) -> Option<&'static str> {
         Some("logout") => Some(LOGOUT_USAGE),
         Some("whoami") => Some(WHOAMI_USAGE),
         Some("status") => Some(STATUS_USAGE),
-        _ => None,
+        Some(s) if !s.starts_with('-') => None,
+        _ => Some(USAGE),
     }
+}
+
+/// `--help` and `-h`, the convention the rest of the CLI uses.
+fn help_flag(args: &[String]) -> bool {
+    args.iter().any(|a| a == "--help" || a == "-h")
 }
 
 fn flag(args: &[String], name: &str) -> bool {
@@ -328,7 +335,41 @@ mod tests {
         for sub in ["login", "logout", "whoami", "status"] {
             assert_eq!(help_requested(&args(&["webfold", "auth", sub])), None);
         }
-        // The flag belongs to the subcommand: a stray --help elsewhere is not a subcommand help.
-        assert_eq!(help_requested(&args(&["webfold", "auth", "--help"])), None);
+        // An unknown subcommand with --help keeps the general usage path (exit 2).
+        assert_eq!(
+            help_requested(&args(&["webfold", "auth", "bogus", "--help"])),
+            None
+        );
+    }
+
+    #[test]
+    fn every_auth_subcommand_accepts_minus_h() {
+        for (sub, usage) in [
+            ("login", LOGIN_USAGE),
+            ("logout", LOGOUT_USAGE),
+            ("whoami", WHOAMI_USAGE),
+            ("status", STATUS_USAGE),
+        ] {
+            assert_eq!(
+                help_requested(&args(&["webfold", "auth", sub, "-h"])),
+                Some(usage),
+                "{sub} -h"
+            );
+        }
+    }
+
+    #[test]
+    fn minus_h_after_another_flag_is_still_help() {
+        assert_eq!(
+            help_requested(&args(&["webfold", "auth", "logout", "--json", "-h"])),
+            Some(LOGOUT_USAGE)
+        );
+    }
+
+    #[test]
+    fn auth_without_a_subcommand_prints_the_general_usage_and_exits_zero() {
+        let a = args(&["webfold", "auth", "--help"]);
+        assert_eq!(help_requested(&a), Some(USAGE));
+        assert_eq!(run_auth(&a), 0);
     }
 }
