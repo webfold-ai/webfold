@@ -103,6 +103,8 @@ Same protocol, same pages, 1200x800:
 | `external-after.png` | 0.382% | **30.973%** | **8.933%** | 59.175% |
 | `inline-after.png` (control) | 0.381% | 30.991% | 8.933% | 59.175% |
 
-The externally-linked page now renders identically to the inline control: the hero colour, the
-card colour and the page background are all present, and the before image was 99.5% white.
+The externally-linked page now renders byte-identically to the inline control with the text
+equalised: the 0.018% hero-red difference is the two HTML files' different paragraph text, not
+styling and not antialiasing. The hero colour, the card colour and the page background are all
+present, and the before image was 99.5% white.
 Lane: Home (Hubert, chat c6c15d96); Orca item 302.
