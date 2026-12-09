@@ -175,6 +175,10 @@ pub fn run_auth(args: &[String]) -> i32 {
 const SYNC_USAGE: &str = "usage: webfold sync <on|off|status>
   Sync is OFF by default. `on` allows `webfold push --send`; nothing is ever pushed without it.";
 
+fn sync_help_requested(args: &[String]) -> Option<&'static str> {
+    help_flag(args).then_some(SYNC_USAGE)
+}
+
 pub fn run_sync(args: &[String]) -> i32 {
     let st = match webfold_auth::store::Store::default_location() {
         Ok(s) => s,
@@ -183,11 +187,20 @@ pub fn run_sync(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let mut p = webfold_auth::push::load(&st);
+    run_sync_in(args, &st)
+}
+
+/// The body of `sync`, with the store injected so a test can prove a help request writes nothing.
+fn run_sync_in(args: &[String], st: &webfold_auth::store::Store) -> i32 {
+    if let Some(usage) = sync_help_requested(args) {
+        println!("{usage}");
+        return 0;
+    }
+    let mut p = webfold_auth::push::load(st);
     match args.get(2).map(String::as_str) {
         Some(v @ ("on" | "off")) => {
             p.sync = v == "on";
-            if let Err(e) = webfold_auth::push::save(&st, &p) {
+            if let Err(e) = webfold_auth::push::save(st, &p) {
                 eprintln!("sync: {e}");
                 return 1;
             }
@@ -217,7 +230,15 @@ const PUSH_USAGE: &str = "usage: webfold push <usage|sessions> --from FILE [--si
   --send needs `webfold sync on` and a prior `webfold auth login`. A title or checkpoint summary is session CONTENT: the
   platform refuses it unless you enabled content sync for this device. Unknown fields in FILE are an error, never dropped.";
 
+fn push_help_requested(args: &[String]) -> Option<&'static str> {
+    help_flag(args).then_some(PUSH_USAGE)
+}
+
 pub fn run_push(args: &[String]) -> i32 {
+    if let Some(usage) = push_help_requested(args) {
+        println!("{usage}");
+        return 0;
+    }
     let kind = args.get(2).map(String::as_str);
     let (Some(kind @ ("usage" | "sessions")), Some(file)) = (kind, val(args, "--from")) else {
         eprintln!("{PUSH_USAGE}");
@@ -371,5 +392,39 @@ mod tests {
         let a = args(&["webfold", "auth", "--help"]);
         assert_eq!(help_requested(&a), Some(USAGE));
         assert_eq!(run_auth(&a), 0);
+    }
+
+    #[test]
+    fn sync_help_changes_nothing_and_writes_no_state() {
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("sync-help-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let st = webfold_auth::store::Store::at(dir.clone());
+        let saved = st.path().with_file_name("platform.json");
+        let a = args(&["webfold", "sync", "on", "--help"]);
+        assert_eq!(sync_help_requested(&a), Some(SYNC_USAGE));
+        assert_eq!(run_sync_in(&a, &st), 0);
+        assert!(!saved.exists(), "sync on --help must not save");
+        // The control: without --help the same call DOES write the state.
+        assert_eq!(run_sync_in(&args(&["webfold", "sync", "on"]), &st), 0);
+        assert!(saved.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn push_help_sends_nothing_and_reads_no_file() {
+        let a = args(&[
+            "webfold",
+            "push",
+            "usage",
+            "--from",
+            "/nonexistent/usage.json",
+            "--send",
+            "--help",
+        ]);
+        assert_eq!(push_help_requested(&a), Some(PUSH_USAGE));
+        // With --send and a missing file, only the help branch can answer 0: no read, no request.
+        assert_eq!(run_push(&a), 0);
     }
 }
