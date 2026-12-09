@@ -506,3 +506,76 @@ async fn geolocation_requires_both_an_override_and_the_permission() {
         .unwrap_err();
     assert_eq!(e["code"], -32602);
 }
+
+async fn style_height(c: &mut Cdp, id: &str) -> serde_json::Value {
+    c.eval_value(&format!(
+        "getComputedStyle(document.getElementById('{id}')).height"
+    ))
+    .await
+}
+
+async fn content_height(c: &mut Cdp) -> i64 {
+    let m = c
+        .page("Page.getLayoutMetrics", json!({}))
+        .await
+        .expect("layout metrics");
+    m["contentSize"]["height"].as_i64().expect("height")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_link_media_attribute_follows_the_emulated_medium_everywhere() {
+    let html = doc(
+        r#"<link rel="stylesheet" media="print" href="/print.css">
+           <link rel="stylesheet" media="screen" href="/screen.css">"#,
+        r#"<div id="pr"></div><div id="sc"></div>"#,
+    );
+    let fx = fixture_with(vec![
+        Route {
+            path: "/p",
+            status: 200,
+            content_type: "text/html",
+            headers: vec![],
+            body: html,
+        },
+        Route {
+            path: "/print.css",
+            status: 200,
+            content_type: "text/css",
+            headers: vec![],
+            body: "#pr{height:123px}".to_string(),
+        },
+        Route {
+            path: "/screen.css",
+            status: 200,
+            content_type: "text/css",
+            headers: vec![],
+            body: "#sc{height:18px}".to_string(),
+        },
+    ]);
+    let addr = start_server().await;
+    let mut c = Cdp::with_page(addr).await;
+    c.page("Page.enable", json!({})).await.unwrap();
+    c.page("Runtime.enable", json!({})).await.unwrap();
+    c.page(
+        "Emulation.setDeviceMetricsOverride",
+        metrics(200, 100, 1.0).await,
+    )
+    .await
+    .unwrap();
+    c.page("Page.navigate", json!({"url": fx.url("/p")}))
+        .await
+        .unwrap();
+
+    // Screen (the default): the print sheet is dropped by computed style AND by layout.
+    assert_ne!(style_height(&mut c, "pr").await, json!("123px"));
+    assert_eq!(style_height(&mut c, "sc").await, json!("18px"));
+    assert_eq!(content_height(&mut c).await, 100);
+
+    // Print emulation: the print sheet applies, the screen one does not, in both views.
+    c.page("Emulation.setEmulatedMedia", json!({"media": "print"}))
+        .await
+        .unwrap();
+    assert_eq!(style_height(&mut c, "pr").await, json!("123px"));
+    assert_ne!(style_height(&mut c, "sc").await, json!("18px"));
+    assert_eq!(content_height(&mut c).await, 139);
+}

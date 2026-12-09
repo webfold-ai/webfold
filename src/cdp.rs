@@ -53,6 +53,12 @@ mod input;
 pub(crate) use input::{
     click_default, parse_postback, plan_postback, plan_submission, postback_form, ClickDefault,
 };
+
+/// Resolve `href` against `base` with the URL rules the Input domain uses (the same function
+/// the pw path calls). A shim: the `input` module stays private to `cdp`.
+pub(crate) fn resolve_url(base: &str, href: &str) -> String {
+    input::resolve_url(base, href)
+}
 mod inspect;
 mod lifecycle;
 #[cfg(feature = "secrets")]

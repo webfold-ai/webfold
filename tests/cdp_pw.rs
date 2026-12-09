@@ -1820,3 +1820,81 @@ async fn typed_array_remote_objects_match_chrome() {
         assert_eq!(got["description"], json!(desc), "{expr}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_script_inserted_link_is_held_to_style_src() {
+    // Before this fix no external sheet was ever applied, so this path had no CSP check to
+    // bypass. With that gap closed, a page must not be able to append a <link> around it.
+    let page = "<!doctype html><html><head></head><body><p>x</p></body></html>";
+    let fx = fixture_with(vec![
+        Route {
+            path: "/guarded",
+            status: 200,
+            content_type: "text/html",
+            headers: vec![("Content-Security-Policy", "style-src 'none'".to_string())],
+            body: page.to_string(),
+        },
+        Route {
+            path: "/open",
+            status: 200,
+            content_type: "text/html",
+            headers: vec![],
+            body: page.to_string(),
+        },
+        Route {
+            path: "/x.css",
+            status: 200,
+            content_type: "text/css",
+            headers: vec![],
+            body: ".x{color:red}".to_string(),
+        },
+    ]);
+    let addr = start_server().await;
+    let mut c = Cdp::with_page(addr).await;
+    c.page("Page.enable", json!({})).await.expect("enable");
+    c.page("Runtime.enable", json!({})).await.expect("enable");
+    let insert = "(()=>{const l=document.createElement('link');l.setAttribute('rel','stylesheet');l.setAttribute('href','/x.css');document.head.appendChild(l);return document.styleSheets.length})()";
+    c.page("Page.navigate", json!({"url": fx.url("/guarded")}))
+        .await
+        .expect("navigate");
+    let r = c
+        .page(
+            "Runtime.evaluate",
+            json!({"expression": insert, "returnByValue": true}),
+        )
+        .await
+        .expect("eval");
+    assert_eq!(
+        r["result"]["value"],
+        json!(0),
+        "style-src 'none' applied a sheet"
+    );
+    assert!(
+        !fx.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|q| q.starts_with("GET /x.css ")),
+        "the CSP-refused sheet was fetched"
+    );
+    // Positive control: the same insertion on a page without the policy loads and applies it.
+    c.page("Page.navigate", json!({"url": fx.url("/open")}))
+        .await
+        .expect("navigate");
+    let r = c
+        .page(
+            "Runtime.evaluate",
+            json!({"expression": insert, "returnByValue": true}),
+        )
+        .await
+        .expect("eval");
+    assert_eq!(r["result"]["value"], json!(1));
+    assert!(
+        fx.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|q| q.starts_with("GET /x.css ")),
+        "the allowed sheet was not fetched"
+    );
+}

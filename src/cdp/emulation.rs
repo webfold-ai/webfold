@@ -102,12 +102,18 @@ pub(super) fn flatten_media(css: &str, m: &MediaFeatures) -> String {
     out
 }
 
-/// `doc` with its `<style>` blocks' `@media` rules resolved against `m`. Borrowed when no style
-/// block uses `@media`.
+/// `doc` with its `<style>` blocks' and linked sheets' `@media` rules resolved against `m`.
+/// A linked sheet's `media` attribute is wrapped as an `@media` block first, so it is resolved
+/// against the same medium as the CSS it guards (layout later re-reads the flattened text with
+/// the default medium, so resolving it here is what makes layout and computed style agree).
+/// Borrowed when nothing uses `@media` and no link carries a `media` attribute.
 pub(super) fn with_media_applied<'a>(doc: &'a Document, m: &MediaFeatures) -> Cow<'a, Document> {
     let uses_media = doc.elements.iter().enumerate().any(|(i, e)| {
         e.tag_name.eq_ignore_ascii_case("style") && doc.inner_text(i).contains("@media")
-    });
+    }) || doc
+        .linked_styles
+        .iter()
+        .any(|(_, s)| !s.meta.media.is_empty() || s.css.contains("@media"));
     if !uses_media {
         return Cow::Borrowed(doc);
     }
@@ -129,6 +135,15 @@ pub(super) fn with_media_applied<'a>(doc: &'a Document, m: &MediaFeatures) -> Co
             let flat = flatten_media(&d.nodes[t].node_value, m);
             d.nodes[t].node_value = flat;
         }
+    }
+    for (_, sheet) in &mut d.linked_styles {
+        let media = std::mem::take(&mut sheet.meta.media);
+        let guarded = if media.is_empty() {
+            sheet.css.clone()
+        } else {
+            format!("@media {media} {{\n{}\n}}", sheet.css)
+        };
+        sheet.css = flatten_media(&guarded, m);
     }
     Cow::Owned(d)
 }

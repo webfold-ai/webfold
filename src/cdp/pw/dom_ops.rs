@@ -424,24 +424,23 @@ impl Interp<'_> {
         let _ = self.dispatch_event_world(super::world::Tgt::Element(e), &ev);
     }
 
-    /// A `<link rel="stylesheet" href>` that has just become part of the document: the stylesheet is fetched, then `load`
+    /// A `<link rel="stylesheet" href>` that has just become part of the document: the stylesheet is fetched (CSP
+    /// checked on every hop, bounded by a deadline) and stored on the document (`Document::linked_styles`), then `load`
     /// (or `error`: a failed request, a non-2xx status, a scheme that is not http or https) fires on the element. Page
-    /// code waits for it (Vite's preload helper does, before it runs a route's module). The fetched CSS is not applied
-    /// to layout here: only `<style>` elements are (a gap, see docs/engine-gaps/).
+    /// code waits for it (Vite's preload helper does, before it runs a route's module). Layout, computed style and
+    /// `document.styleSheets` all read the stored text; a sheet disabled, alternate or non-CSS is stored unapplied.
     fn maybe_load_link(&mut self, e: usize) {
+        let noscript_inert = !self
+            .engine
+            .page_env(self.env.page)
+            .is_some_and(|env| env.scripts_disabled);
         let info = self.with_doc(|d| {
-            let el = d.elements.get(e)?;
-            if !el.tag_name.eq_ignore_ascii_case("link") {
+            if d.is_inert(e, noscript_inert) {
                 return None;
             }
-            let rel = el.attr("rel")?;
-            let is_sheet = rel
-                .split_ascii_whitespace()
-                .any(|t| t.eq_ignore_ascii_case("stylesheet"));
-            let href = el.attr("href")?;
-            (is_sheet && !href.trim().is_empty()).then(|| href.to_string())
+            d.elements.get(e).and_then(|el| el.style_sheet_link())
         });
-        let Some(href) = info.flatten() else {
+        let Some(meta) = info.flatten() else {
             return;
         };
         if self
@@ -451,9 +450,21 @@ impl Interp<'_> {
             return;
         }
         self.set_expando(super::world::Tgt::Element(e), "%started", V::Bool(true));
-        let target = crate::cdp::input::resolve_url(&self.env.url, &href);
-        let loaded = (target.starts_with("http://") || target.starts_with("https://"))
-            && self.fetch_resource_text(&target, "Stylesheet").is_some();
+        let target = crate::cdp::input::resolve_url(&self.env.url, &meta.href);
+        let css = if target.starts_with("http://") || target.starts_with("https://") {
+            let deadline = std::time::Instant::now() + crate::engine::STYLE_SHEET_TIMEOUT;
+            self.engine
+                .fetch_stylesheet(self.env.page, &self.env.url, &target, deadline)
+        } else {
+            None
+        };
+        let loaded = css.is_some();
+        if let Some(text) = css {
+            self.mutate(|d| {
+                d.linked_styles
+                    .push((e, crate::dom::LinkedStyle { css: text, meta }))
+            });
+        }
         let ev = self.make_event(if loaded { "load" } else { "error" }, false, false, vec![]);
         ev.set_own("isTrusted", V::Bool(true));
         let _ = self.dispatch_event_world(super::world::Tgt::Element(e), &ev);

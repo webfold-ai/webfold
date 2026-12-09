@@ -201,6 +201,24 @@ impl NetCtx {
 
     /// Perform `req`, following redirects as its mode says.
     pub(crate) fn fetch(&mut self, req: &SubReq) -> Result<Fetched, String> {
+        self.fetch_inner(req, None)
+    }
+
+    /// [`fetch`](Self::fetch) bounded by `deadline`: the request, its redirects and its body are
+    /// abandoned at the deadline and the call answers a timeout error instead of hanging.
+    pub(crate) fn fetch_until(
+        &mut self,
+        req: &SubReq,
+        deadline: std::time::Instant,
+    ) -> Result<Fetched, String> {
+        self.fetch_inner(req, Some(deadline))
+    }
+
+    fn fetch_inner(
+        &mut self,
+        req: &SubReq,
+        deadline: Option<std::time::Instant>,
+    ) -> Result<Fetched, String> {
         let early = if self.offline {
             Some("net::ERR_INTERNET_DISCONNECTED")
         } else if self.blocked.iter().any(|p| glob(p, &req.url)) {
@@ -262,7 +280,23 @@ impl NetCtx {
         let lang = self.accept_language.clone();
         let outcome = std::thread::scope(|s| {
             s.spawn(|| {
-                crate::headless::net_runtime().block_on(run(jar, &ua, &extra, lang.as_deref(), req))
+                crate::headless::net_runtime().block_on(async {
+                    match deadline {
+                        None => run(jar, &ua, &extra, lang.as_deref(), req).await,
+                        Some(at) => {
+                            let left = at.saturating_duration_since(std::time::Instant::now());
+                            match tokio::time::timeout(
+                                left,
+                                run(jar, &ua, &extra, lang.as_deref(), req),
+                            )
+                            .await
+                            {
+                                Ok(outcome) => outcome,
+                                Err(_) => Err("net::ERR_TIMED_OUT".to_string()),
+                            }
+                        }
+                    }
+                })
             })
             .join()
             .unwrap_or_else(|_| Err("request thread panicked".into()))
@@ -352,6 +386,24 @@ impl PageNet {
 
     /// Ask the embedder for `req` and wait for its answer. An embedder that is gone answers as a disconnected network.
     pub(crate) fn call(&self, req: &SubReq) -> Result<Fetched, String> {
+        self.call_inner(req, None)
+    }
+
+    /// [`call`](Self::call) bounded by `deadline`: an embedder that has not answered by then
+    /// reads as a timed-out network.
+    pub(crate) fn call_until(
+        &self,
+        req: &SubReq,
+        deadline: std::time::Instant,
+    ) -> Result<Fetched, String> {
+        self.call_inner(req, Some(deadline))
+    }
+
+    fn call_inner(
+        &self,
+        req: &SubReq,
+        deadline: Option<std::time::Instant>,
+    ) -> Result<Fetched, String> {
         let (reply, answer) = std::sync::mpsc::channel();
         let call = PageNetCall {
             req: req.clone(),
@@ -361,9 +413,23 @@ impl PageNet {
             return Err("net::ERR_INTERNET_DISCONNECTED".to_string());
         }
         let started = Instant::now();
-        let answered = answer
-            .recv()
-            .unwrap_or_else(|_| Err("net::ERR_INTERNET_DISCONNECTED".to_string()));
+        let answered = match deadline {
+            Some(at) => {
+                let left = at.saturating_duration_since(Instant::now());
+                match answer.recv_timeout(left) {
+                    Ok(a) => a,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        Err("net::ERR_TIMED_OUT".to_string())
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                        Err("net::ERR_INTERNET_DISCONNECTED".to_string())
+                    }
+                }
+            }
+            None => answer
+                .recv()
+                .unwrap_or_else(|_| Err("net::ERR_INTERNET_DISCONNECTED".to_string())),
+        };
         let waited = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
         self.waited_ns
             .fetch_add(waited, std::sync::atomic::Ordering::Relaxed);
@@ -481,6 +547,20 @@ async fn run(
                     body = None;
                 }
                 continue;
+            }
+        }
+        // Refuse an announced oversized style sheet body. `RequestBuilder::send` has already
+        // buffered the whole response by the time this runs, so this is a post-transfer refusal,
+        // not a pre-buffer bound: the retained body is bounded by the cap in
+        // `Engine::fetch_stylesheet`. `RequestBuilder::send_streaming` is the follow-up that
+        // would make it a real pre-buffer bound.
+        if req.resource_type == "Stylesheet" {
+            let announced = headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                .and_then(|(_, v)| v.trim().parse::<usize>().ok());
+            if announced.is_some_and(|n| n > crate::engine::MAX_STYLESHEET_BYTES) {
+                return Err("net::ERR_FAILED style sheet body over the size cap".into());
             }
         }
         let bytes = resp.bytes().await;

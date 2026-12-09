@@ -247,6 +247,23 @@ impl Policy {
         Some(name)
     }
 
+    /// `Some(violated directive)` if this policy refuses to load the stylesheet at `url` into a page at `page_url`.
+    pub fn refuses_style(&self, url: &str, page_url: &str) -> Option<&'static str> {
+        let sources = self
+            .directive("style-src-elem")
+            .or_else(|| self.directive("style-src"))
+            .or_else(|| self.directive("default-src"))?;
+        let name = "style-src-elem";
+        if sources.iter().all(|s| s.eq_ignore_ascii_case("'none'")) {
+            return Some(name);
+        }
+        if sources.iter().any(|s| source_allows(s, url, page_url)) {
+            None
+        } else {
+            Some(name)
+        }
+    }
+
     /// `Some(violated directive)` if this policy refuses to load the script at `url` into a page at `page_url`.
     pub fn refuses_external(
         &self,
@@ -292,6 +309,17 @@ pub fn check_inline(policies: &[Policy], kind: Kind, inline: &Inline<'_>) -> Opt
     })
 }
 
+/// The first violation among `policies` for loading the stylesheet at `url`.
+pub fn check_style(policies: &[Policy], url: &str, page_url: &str) -> Option<Violation> {
+    policies.iter().find_map(|p| {
+        p.refuses_style(url, page_url).map(|d| Violation {
+            directive: d.to_string(),
+            policy: p.raw.clone(),
+            blocked: url.to_string(),
+        })
+    })
+}
+
 /// The first violation among `policies` for loading the script at `url`.
 pub fn check_external(
     policies: &[Policy],
@@ -328,6 +356,23 @@ mod tests {
             None,
         )
         .is_some()
+    }
+
+    fn style_refused(header: &str, url: &str) -> bool {
+        check_style(&Policy::parse_header(header), url, "https://app.test/page").is_some()
+    }
+
+    #[test]
+    fn style_src_governs_a_stylesheet() {
+        assert!(style_refused("style-src 'none'", "https://cdn.test/a.css"));
+        assert!(!style_refused("style-src 'self'", "https://app.test/a.css"));
+        assert!(style_refused("style-src 'self'", "https://cdn.test/a.css"));
+        assert!(style_refused(
+            "default-src 'none'",
+            "https://cdn.test/a.css"
+        ));
+        // Negative control: a policy with no style or default directive allows it.
+        assert!(!style_refused("img-src 'self'", "https://cdn.test/a.css"));
     }
 
     #[test]

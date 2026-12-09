@@ -587,13 +587,8 @@ impl<'a> Cx<'a> {
 /// `;`, `{` and `}` inside parentheses/quotes protected from the declaration splitter so
 /// `url(data:image/png;base64,...)` and `url("a;b.png")` survive intact.
 pub(super) fn rich_stylesheet(doc: &Document) -> crate::css::Stylesheet {
-    let mut css = String::new();
-    for (i, el) in doc.elements.iter().enumerate() {
-        if el.tag_name.eq_ignore_ascii_case("style") {
-            css.push_str(&doc.inner_text(i));
-            css.push('\n');
-        }
-    }
+    // `<style>` blocks and fetched `<link rel=stylesheet>` text, in document order.
+    let css = crate::css::collected_css(doc);
     // `css::parse_declarations` strips `!important` and forgets it; swap the marker for a
     // sentinel it leaves alone so `style::cascade_ordered` can still apply the precedence.
     let css = replace_important(&css);
