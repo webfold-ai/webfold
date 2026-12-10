@@ -36,6 +36,7 @@ Status words: `tested`, `measured`, `asserted` (typed by hand, no evidence), `un
 | C18 | The HTML audit covers WCAG 2.x conformance | measured against a shared corpus (axe-core, Hercules) | none | **not claimed**. It is a rule subset; coverage versus any other tool is unmeasured |
 | C19 | Speed ratios versus Hercules, Unleash, Keploy, Postgres-backed stacks, LiteLLM, Portkey, Bifrost | measured (incumbent run on the same machine) | none | **asserted and withdrawn**: those tools could not be run; their figures are labelled ASSERTED and carry no ratio |
 | C20 | Memory footprint, allocation counts, dollar savings, uptime | measured | none | **asserted**: figures that sat in table cells with ratios were withdrawn; the rest of the dollar and footprint prose in `docs/` is covered by each file's ASSERTED banner, not individually removed. `webfold-qa gate` now records the real VmRSS instead of constants |
+| C21 | Native AXIS arithmetic (composite, goal, category, repeat aggregate, baseline band) matches fixtures derived from `netlify/axis` at `04d79d72` | tested | `cargo test -p webfold-qa --lib axis::tests` | tested: 19 tests; per-capability truth table in `AXIS.md` |
 
 ## 2. Measured results
 
@@ -101,3 +102,15 @@ pitch:
     format has a `steps` list, but `visual run` produces one `load` step per screenshot.
 11. Any claim about the apeiron GPL-3.0-or-later dependency's licensing consequences: it is an
     open question flagged in `deny.toml`.
+
+## 4. AXIS (netlify/axis port)
+
+Native now: the deterministic arithmetic of AXIS scoring over already judged observations --
+composite weighting, goal-achievement criterion weighting, category dimension aggregation with
+the default log-normal calibration, one pair's repeat median/spread/representative/reliability,
+odd run-count validation 1..19, and the composite baseline noise band with its reliability
+override. Not ported: scenario/config loading and validation, the agent runner and lifecycle,
+adapters, transcript normalization and classification, judge prompting/parsing and deep
+evaluation, multi-pair grouping and report projection, and baseline storage, per-metric
+significance or report formats. `AXIS.md` carries the full truth table and the pinned upstream
+revision; the module is `webfold_qa::axis`.

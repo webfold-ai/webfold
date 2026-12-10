@@ -12,6 +12,7 @@
 //! Ported from `webfold-ai/webfold-qa` (2026-11-19), which is archived.
 
 pub mod agent;
+pub mod axis;
 pub mod capture;
 pub mod evidence;
 pub mod flags;
