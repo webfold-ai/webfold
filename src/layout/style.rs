@@ -576,13 +576,84 @@ pub fn parse_style(style: &str) -> BoxStyle {
 /// stylesheet rule regardless of specificity (CSS2 §6.4.1) — putting it last, unconditionally,
 /// is what implements that rule; it's not a specificity comparison at all.
 pub fn resolve_style(doc: &Document, el_idx: usize, sheet: &crate::css::Stylesheet) -> BoxStyle {
-    resolve_style_with(doc, el_idx, sheet, None, has_marks(sheet))
+    resolve_style_with(
+        doc,
+        el_idx,
+        sheet,
+        None,
+        has_marks(sheet),
+        &CustomProps::default(),
+    )
+    .0
 }
 
 /// [`resolve_style`] against a [`LayoutSheet`], whose rule index and importance marks are
-/// computed once for the whole layout instead of per element.
-pub(super) fn resolve_layout_style(doc: &Document, el_idx: usize, sheet: &LayoutSheet) -> BoxStyle {
-    resolve_style_with(doc, el_idx, &sheet.sheet, Some(&sheet.index), sheet.marks)
+/// computed once for the whole layout instead of per element. `parent_vars` are the custom
+/// properties inherited from the element's parent (CSS Custom Properties §2: custom properties
+/// inherit).
+pub(super) fn resolve_layout_style(
+    doc: &Document,
+    el_idx: usize,
+    sheet: &LayoutSheet,
+    parent_vars: &CustomProps,
+) -> (BoxStyle, CustomProps) {
+    resolve_style_with(
+        doc,
+        el_idx,
+        &sheet.sheet,
+        Some(&sheet.index),
+        sheet.marks,
+        parent_vars,
+    )
+}
+
+/// Custom properties (`--x`) in effect on one element: the inherited parent map overridden by
+/// the element's own `--*` declarations in cascade order.
+pub(super) type CustomProps = std::collections::BTreeMap<String, String>;
+
+/// Compute an element's custom-property map from its parent's and its own declarations (in
+/// increasing precedence). A `--*` declaration whose value is the guaranteed-invalid value is
+/// still stored: it becomes invalid only when some `var()` uses it, which is what lets a
+/// fallback apply (CSS Custom Properties §3).
+pub(super) fn custom_properties<'a>(
+    parent: &CustomProps,
+    decls: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> CustomProps {
+    let mut vars = parent.clone();
+    for (p, v) in decls {
+        if p.starts_with("--") {
+            vars.insert(p.trim().to_string(), v.trim().to_string());
+        }
+    }
+    vars
+}
+
+/// Substitute `var()` in every non-custom declaration against `vars` and apply the
+/// invalid-at-computed-value-time rule: when a reference cannot be resolved the declaration is
+/// dropped together with every earlier declaration of the same property, so that property
+/// computes to `unset` (inherit for an inherited property, initial for the rest) instead of to
+/// the previous cascade winner. Returns the surviving declarations in cascade order.
+pub(super) fn substitute_declarations(
+    decls: &[(String, String)],
+    vars: &CustomProps,
+) -> Vec<(String, String)> {
+    use crate::css::computed::substitute_vars;
+    let mut poisoned: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+    for (p, v) in decls {
+        if !p.starts_with("--") && substitute_vars(v, vars, 0).is_none() {
+            poisoned.insert(p.as_str());
+        }
+    }
+    let mut out = Vec::with_capacity(decls.len());
+    for (p, v) in decls {
+        if p.starts_with("--") || poisoned.contains(p.as_str()) {
+            continue;
+        }
+        if let Some(v) = substitute_vars(v, vars, 0) {
+            out.push((p.clone(), v));
+        }
+    }
+    out
 }
 
 fn resolve_style_with(
@@ -591,35 +662,42 @@ fn resolve_style_with(
     sheet: &crate::css::Stylesheet,
     index: Option<&crate::css::RuleIndex>,
     marks: bool,
-) -> BoxStyle {
+    parent_vars: &CustomProps,
+) -> (BoxStyle, CustomProps) {
     let mut s = BoxStyle::default();
+    let mut decls: Vec<(String, String)> = Vec::new();
     if marks {
-        for (prop, val) in cascade_ordered(doc, el_idx, sheet, index) {
-            apply_declaration(&mut s, &prop, &val, None);
+        decls = cascade_ordered(doc, el_idx, sheet, index);
+    } else {
+        let none = match_state();
+        for (prop, val) in
+            crate::css::cascade_declarations_indexed(doc, el_idx, sheet, index, &none)
+        {
+            decls.push((prop.to_string(), val.to_string()));
         }
-        return s;
-    }
-    let none = match_state();
-    for (prop, val) in crate::css::cascade_declarations_indexed(doc, el_idx, sheet, index, &none) {
-        apply_declaration(&mut s, prop, val, None);
-    }
-    if let Some(el) = doc.elements.get(el_idx) {
-        if let Some(style) = el.attr("style") {
-            // Inline `!important` still wins over the (importance-blind) sheet.
-            let mut imp = Vec::new();
-            for (p, v, i) in split_declarations(style) {
-                if i {
-                    imp.push((p, v));
-                } else {
-                    apply_declaration(&mut s, p, v, None);
+        if let Some(el) = doc.elements.get(el_idx) {
+            if let Some(style) = el.attr("style") {
+                // Inline `!important` still wins over the (importance-blind) sheet.
+                let mut imp = Vec::new();
+                for (p, v, i) in split_declarations(style) {
+                    if i {
+                        imp.push((p.to_string(), v.to_string()));
+                    } else {
+                        decls.push((p.to_string(), v.to_string()));
+                    }
                 }
-            }
-            for (p, v) in imp {
-                apply_declaration(&mut s, p, v, None);
+                decls.extend(imp);
             }
         }
     }
-    s
+    let vars = custom_properties(
+        parent_vars,
+        decls.iter().map(|(p, v)| (p.as_str(), v.as_str())),
+    );
+    for (prop, val) in substitute_declarations(&decls, &vars) {
+        apply_declaration(&mut s, &prop, &val, None);
+    }
+    (s, vars)
 }
 
 /// Does `sheet` carry importance sentinels (built by `rich_stylesheet`)?

@@ -1158,3 +1158,111 @@ fn flex_shorthand_and_keywords_parse_to_the_spec_defaults() {
     let col = parse(&[("flex-flow", "column wrap")]);
     assert!(!col.row && col.wrap == flex::Wrap::Yes);
 }
+
+// ── custom properties (var()) reach the painter ────────────────────────────────────────
+
+fn fill_inks(ops: &[PaintOp]) -> Vec<Ink> {
+    ops.iter()
+        .filter_map(|op| match op {
+            PaintOp::FillRect { ink, .. } => Some(*ink),
+            _ => None,
+        })
+        .collect()
+}
+
+fn run_ink(ops: &[PaintOp], word: &str) -> Option<Ink> {
+    ops.iter().find_map(|op| match op {
+        PaintOp::Run { s, ink, .. } if s == word => Some(*ink),
+        _ => None,
+    })
+}
+
+#[test]
+fn var_resolves_on_the_element_and_from_an_ancestor() {
+    let red = Some(Ink::Custom(Color(225, 29, 72)));
+    let blue = Some(Ink::Custom(Color(29, 78, 216)));
+    // Declared on the element itself.
+    assert_eq!(
+        p_ink("<html><body><style>p{--c:#e11d48;color:var(--c)}</style><p>x</p></body></html>"),
+        red
+    );
+    // Inherited from an ancestor (custom properties inherit).
+    assert_eq!(
+        p_ink("<html><body style=\"--c:#e11d48\"><p style=\"color:var(--c)\">x</p></body></html>"),
+        red
+    );
+    // A descendant may override it.
+    assert_eq!(
+        p_ink("<html><body style=\"--c:#e11d48\"><div style=\"--c:#1d4ed8\"><p style=\"color:var(--c)\">x</p></div></body></html>"),
+        blue
+    );
+    // Background, not just text ink.
+    let ops = ops_for(
+        "<html><body style=\"--c:#1d4ed8\"><div style=\"background:var(--c);width:10px;height:10px\"></div></body></html>",
+        400,
+    );
+    assert_eq!(fill_inks(&ops), vec![Ink::Custom(Color(29, 78, 216))]);
+}
+
+#[test]
+fn var_fallback_and_invalid_at_computed_value_time() {
+    // The fallback is used when the name is not defined.
+    assert_eq!(
+        p_ink("<html><body><style>p{color:var(--nope, #00ff00)}</style><p>x</p></body></html>"),
+        Some(Ink::Custom(Color(0, 255, 0)))
+    );
+    // A defined value wins over the fallback.
+    assert_eq!(
+        p_ink("<html><body><style>p{--c:#e11d48;color:var(--c, #00ff00)}</style><p>x</p></body></html>"),
+        Some(Ink::Custom(Color(225, 29, 72)))
+    );
+    // Invalid at computed-value time: the property becomes `unset`, so an EARLIER declaration
+    // of the same property must not survive either: the paint is the same as with no
+    // declaration at all (here the inherited default), never the earlier red.
+    let invalid =
+        p_ink("<html><body><style>p{color:red;color:var(--nope)}</style><p>x</p></body></html>");
+    let none = p_ink("<html><body><style>p{}</style><p>x</p></body></html>");
+    assert_eq!(invalid, none);
+    assert_ne!(invalid, Some(Ink::Custom(Color(255, 0, 0))));
+    // Negative control: without the unresolvable reference the earlier declaration wins.
+    assert_eq!(
+        p_ink("<html><body><style>p{color:red;color:blue}</style><p>x</p></body></html>"),
+        Some(Ink::Custom(Color(0, 0, 255)))
+    );
+    // A self-referential custom property is the guaranteed-invalid value, never a hang/crash.
+    assert_eq!(
+        p_ink("<html><body><style>p{--a:var(--b);--b:var(--a);color:var(--a,#00ff00)}</style><p>x</p></body></html>"),
+        Some(Ink::Custom(Color(0, 255, 0)))
+    );
+}
+
+#[test]
+fn var_resolves_on_the_rich_painter_path() {
+    // `rich_layout` is the path `render::render_page` (the screenshot) uses.
+    let l = rich_layout(
+        "<html><body style=\"--c:#e11d48\"><div style=\"color:var(--c)\">x</div></body></html>",
+        400,
+    );
+    assert_eq!(
+        run_ink(&l.ops, "x"),
+        Some(Ink::Custom(Color(225, 29, 72))),
+        "the rich painter must resolve var(): ops={:?}",
+        l.ops
+    );
+    // Background through a var() on the rich path.
+    let l = rich_layout(
+        "<html><body><div style=\"--c:#1d4ed8;background:var(--c);width:10px;height:10px\"></div></body></html>",
+        400,
+    );
+    assert!(
+        fill_inks(&l.ops).contains(&Ink::Custom(Color(29, 78, 216))),
+        "rich background var(): {:?}",
+        l.ops
+    );
+    // Negative control: the same page with no custom property paints the UA default.
+    let l = rich_layout(
+        "<html><body><div style=\"color:var(--c)\">x</div></body></html>",
+        400,
+    );
+    assert_ne!(run_ink(&l.ops, "x"), Some(Ink::Custom(Color(225, 29, 72))));
+}

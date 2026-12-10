@@ -233,10 +233,14 @@ impl<'a> Cx<'a> {
         };
         let tag = el.tag_name.to_ascii_lowercase();
         if self.rich.is_none() {
+            let (style, vars) =
+                style::resolve_layout_style(self.doc, el_idx, &self.sheet, &parent.vars);
+            let mut own = parent.clone();
+            own.vars = std::rc::Rc::new(vars);
             return Resolved {
-                style: style::resolve_layout_style(self.doc, el_idx, &self.sheet),
+                style,
                 rich: RichStyle::default(),
-                own: parent.clone(),
+                own,
                 display: display_for(&tag),
             };
         }
@@ -251,6 +255,14 @@ impl<'a> Cx<'a> {
             &self.sheet,
             Some(self.sheet.index()),
         ));
+        // Custom properties inherit, then cascade on this element; every other declaration's
+        // `var()` is substituted against the result before it is applied (an unresolvable
+        // reference makes that property compute to `unset`, see `substitute_declarations`).
+        let vars = style::custom_properties(
+            &parent.vars,
+            decls.iter().map(|(p, v)| (p.as_str(), v.as_str())),
+        );
+        let decls = style::substitute_declarations(&decls, &vars);
         // `font-size` first: every other relative length resolves against the element's own.
         let mut own_px = parent.px;
         for (p, v) in &decls {
@@ -300,6 +312,7 @@ impl<'a> Cx<'a> {
         style.font_size_px = Some(own_px.round() as i64);
         let mut own = parent.clone();
         own.px = own_px;
+        own.vars = std::rc::Rc::new(vars);
         if let Some(f) = &rich.family {
             own.family = f.clone();
         }

@@ -127,6 +127,32 @@ pub(crate) const STYLE_DOCUMENT_BUDGET: std::time::Duration = std::time::Duratio
 const STYLE_MAX_REDIRECTS: usize = 10;
 /// A style sheet body larger than this is refused rather than parsed.
 pub(crate) const MAX_STYLESHEET_BYTES: usize = 4 << 20;
+/// Longest one paint subresource (an image) may take, and the whole prefetch pass.
+const PAINT_RESOURCE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+const PAINT_DOCUMENT_BUDGET: std::time::Duration = std::time::Duration::from_secs(20);
+/// Redirects followed for one paint subresource.
+const PAINT_MAX_REDIRECTS: usize = 10;
+/// Most subresources one paint prefetches, and the most bytes it keeps (the painter's own
+/// per-image limit still applies to each).
+const MAX_PAINT_RESOURCES: usize = 64;
+const MAX_PAINT_RESOURCE_BYTES: usize = 32 << 20;
+
+/// Call `f` with the inner text of every `url(...)` token in a CSS value or fragment.
+fn scan_css_urls(css: &str, f: &mut impl FnMut(&str)) {
+    let lower = css.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(rel) = lower[from..].find("url(") {
+        let start = from + rel + 4;
+        let Some(len) = lower[start..].find(')') else {
+            break;
+        };
+        let raw = css[start..start + len]
+            .trim()
+            .trim_matches(|c| c == '"' || c == '\'');
+        f(raw);
+        from = start + len + 1;
+    }
+}
 
 /// The same scheme, host and port, by the URL rules the destination policy uses.
 fn same_origin(a: &str, b: &str) -> bool {
@@ -153,11 +179,12 @@ fn document_is_loopback(url: &str) -> bool {
             .is_ok_and(|ip| ip.is_loopback())
 }
 
-/// May a style sheet hop from `page_url` to `target` proceed? The document's own origin is
-/// always allowed (an intranet page keeps its own CSS), and every other hop is held to the
-/// destination policy - with loopback permitted when the document itself is on loopback, so a
-/// fixture still loads its own sheets while a loopback page cannot reach a private address.
-fn style_hop_allowed(page_url: &str, target: &str) -> bool {
+/// May a subresource hop (style sheet, image) from `page_url` to `target` proceed? The
+/// document's own origin is always allowed (an intranet page keeps its own CSS), and every
+/// other hop is held to the destination policy - with loopback permitted when the document
+/// itself is on loopback, so a fixture still loads its own sheets while a loopback page cannot
+/// reach a private address.
+fn subresource_hop_allowed(page_url: &str, target: &str) -> bool {
     if same_origin(page_url, target) {
         return true;
     }
@@ -170,8 +197,29 @@ fn style_hop_allowed(page_url: &str, target: &str) -> bool {
 }
 
 #[cfg(test)]
+mod paint_url_tests {
+    use super::scan_css_urls;
+
+    #[test]
+    fn css_url_tokens_are_found_with_quotes_and_whitespace_trimmed() {
+        let mut got = Vec::new();
+        scan_css_urls(
+            "background: url( a.png ) no-repeat, url(\"b c.png\"); content: 'x'",
+            &mut |u| got.push(u.to_string()),
+        );
+        assert_eq!(got, vec!["a.png".to_string(), "b c.png".to_string()]);
+        // A value with no url() contributes nothing, and an unterminated url( neither loops
+        // nor invents a token.
+        let mut none = Vec::new();
+        scan_css_urls("color: red", &mut |u| none.push(u.to_string()));
+        scan_css_urls("background: url(", &mut |u| none.push(u.to_string()));
+        assert!(none.is_empty(), "{none:?}");
+    }
+}
+
+#[cfg(test)]
 mod style_hop_tests {
-    use super::style_hop_allowed;
+    use super::subresource_hop_allowed as style_hop_allowed;
 
     #[test]
     fn a_private_document_keeps_its_own_origin() {
@@ -716,7 +764,7 @@ impl Engine {
             }
             // Only the real transport is held to the destination policy; an embedder-supplied
             // performer (`page_net`) is the embedder's own decision.
-            if self.net.is_some() && !style_hop_allowed(page_url, &current) {
+            if self.net.is_some() && !subresource_hop_allowed(page_url, &current) {
                 return None;
             }
             let req = crate::cdp::SubReq {
@@ -747,6 +795,120 @@ impl Engine {
                 return None;
             }
             return Some(String::from_utf8_lossy(&fetched.body).into_owned());
+        }
+        None
+    }
+
+    /// The bytes for every subresource the screenshot painter can ask an `ImageSource` for:
+    /// every `<img src>` and every `url()` in the document's author stylesheet and inline
+    /// styles, resolved against the document base URL (the same resolution the layout does).
+    /// Each is fetched once through the page's network context, under the same destination
+    /// policy and a per-resource deadline. A failure is a missing image (the painter draws its
+    /// deterministic placeholder), never a failed screenshot. `data:` URLs are skipped: the
+    /// painter decodes them itself. Content-Security-Policy is not consulted here; the
+    /// destination policy is.
+    pub(crate) fn paint_images(&mut self, page_id: u64) -> crate::render::images::MemoryImages {
+        let mut images = crate::render::images::MemoryImages::default();
+        let Some((page_url, urls)) = self.with_document(page_id, |doc| {
+            let base = doc.base_uri.clone();
+            let mut urls = std::collections::BTreeSet::new();
+            {
+                let mut push = |raw: &str| {
+                    let raw = raw.trim();
+                    if raw.is_empty() || raw.starts_with('#') || raw.starts_with("data:") {
+                        return;
+                    }
+                    let abs = crate::layout::resolve_url(&base, raw);
+                    if abs.starts_with("http://") || abs.starts_with("https://") {
+                        urls.insert(abs);
+                    }
+                };
+                for el in &doc.elements {
+                    if el.tag_name.eq_ignore_ascii_case("img") {
+                        if let Some(src) = el.attr("src") {
+                            push(src);
+                        }
+                    }
+                    if let Some(st) = el.attr("style") {
+                        scan_css_urls(st, &mut push);
+                    }
+                }
+                let sheet = crate::layout::paint_stylesheet(doc);
+                for rule in &sheet.rules {
+                    for (_, v) in &rule.declarations {
+                        scan_css_urls(v, &mut push);
+                    }
+                }
+            }
+            (base, urls.into_iter().collect::<Vec<String>>())
+        }) else {
+            return images;
+        };
+        let budget = std::time::Instant::now() + PAINT_DOCUMENT_BUDGET;
+        let mut total = 0usize;
+        for url in urls.into_iter().take(MAX_PAINT_RESOURCES) {
+            if std::time::Instant::now() >= budget {
+                break;
+            }
+            if let Some(bytes) = self.fetch_paint_resource(&page_url, &url, budget) {
+                total = total.saturating_add(bytes.len());
+                if total > MAX_PAINT_RESOURCE_BYTES {
+                    break;
+                }
+                images.insert(&url, bytes);
+            }
+        }
+        images
+    }
+
+    /// Fetch one paint subresource (an image), following redirects with every hop re-checked.
+    /// Returns the body only for a 2xx/3xx-final response that fits the image size limit.
+    fn fetch_paint_resource(
+        &mut self,
+        page_url: &str,
+        target: &str,
+        budget: std::time::Instant,
+    ) -> Option<Vec<u8>> {
+        let deadline = (std::time::Instant::now() + PAINT_RESOURCE_TIMEOUT).min(budget);
+        let mut current = target.to_string();
+        for _ in 0..=PAINT_MAX_REDIRECTS {
+            if std::time::Instant::now() >= deadline {
+                return None;
+            }
+            // Only the real transport is held to the destination policy; an embedder-supplied
+            // performer (`page_net`) is the embedder's own decision.
+            if self.net.is_some() && !subresource_hop_allowed(page_url, &current) {
+                return None;
+            }
+            let req = crate::cdp::SubReq {
+                url: current.clone(),
+                method: "GET".to_string(),
+                headers: Vec::new(),
+                body: None,
+                credentials: crate::cdp::Credentials::Include,
+                redirect: crate::cdp::RedirectMode::Manual,
+                referrer: page_url.to_string(),
+                resource_type: "Image",
+            };
+            let fetched = self.net_fetch_until(&req, deadline).ok()?;
+            if matches!(fetched.status, 301 | 302 | 303 | 307 | 308) {
+                let location = fetched
+                    .headers
+                    .iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+                    .map(|(_, v)| v.clone())?;
+                let next = crate::cdp::resolve_url(&fetched.url, &location);
+                if !(next.starts_with("http://") || next.starts_with("https://")) {
+                    return None;
+                }
+                current = next;
+                continue;
+            }
+            if fetched.status >= 400 || fetched.body.len() > crate::render::images::MAX_IMAGE_BYTES
+            {
+                return None;
+            }
+            return Some(fetched.body);
         }
         None
     }

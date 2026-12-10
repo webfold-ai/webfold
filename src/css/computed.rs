@@ -371,7 +371,11 @@ fn normalize_weight(v: &str) -> String {
 
 /// Substitute `var(--name[, fallback])` references. `None` when a reference cannot be resolved
 /// (the declaration is then invalid at computed-value time).
-fn substitute_vars(value: &str, vars: &BTreeMap<String, String>, depth: u8) -> Option<String> {
+pub(crate) fn substitute_vars(
+    value: &str,
+    vars: &BTreeMap<String, String>,
+    depth: u8,
+) -> Option<String> {
     if !value.contains("var(") {
         return Some(value.to_string());
     }
@@ -405,8 +409,13 @@ fn substitute_vars(value: &str, vars: &BTreeMap<String, String>, depth: u8) -> O
             Some((n, f)) => (n.trim(), Some(f.trim())),
             None => (inner.trim(), None),
         };
-        let resolved = match vars.get(name) {
-            Some(v) => substitute_vars(v, vars, depth + 1)?,
+        // A reference whose value is the guaranteed-invalid value (a cycle, an
+        // over-deep chain) takes the fallback: CSS Custom Properties §3.
+        let resolved = match vars
+            .get(name)
+            .and_then(|v| substitute_vars(v, vars, depth + 1))
+        {
+            Some(v) => v,
             None => substitute_vars(fallback?, vars, depth + 1)?,
         };
         out.push_str(&resolved);
