@@ -1,63 +1,75 @@
 # webfold
 
-Webfold is a Rust library, command-line tool, MCP server and HTTP API that searches the web, sites, folders and documents, and turns web pages into Markdown.
-
-## Status
-
-Preview. The crate is not published on crates.io; build it from source. Release packaging is configured (`deploy/packaging/`) but has not been run.
-
-The quick-start commands below were run from a clean checkout on Linux x86_64 with the pinned Rust 1.97.0: `cargo build --release` (12 minutes on a shared 8-core build machine, 4 parallel jobs), then `--help`, `md`, `convert`, `search`, `ask` and `folder-search`, all exit 0 (`search` and `ask` need network access). The test suite is `cargo test -p webfold`; its browser-tier tests (`tests/browser_acquisition_review.rs`) connect to a Chromium you run over CDP (`WEBFOLD_BROWSER_CDP_URL`, see [docs/BROWSER.md](docs/BROWSER.md)) and fail when none is configured. Results are listed under Evidence below; some predate the latest merges.
-
-## What it does
-
-Webfold fetches a page, removes the parts that repeat across a site (menus, footers), and keeps the main content as Markdown. It converts documents (PDF, Word, EPUB and others) to Markdown. It runs web search and, with `ask`, reads the top pages and answers with quoted sources. An LLM is optional for that.
-
-It can also search a single site after crawling it, search a folder on disk with a local index, search arXiv papers, and read some social platforms. It can write and replay WARC web archives. It can render a page through a Chromium that you run and connect to over CDP. Webfold never starts a browser itself.
-
-`webfold-api` is a self-hosted HTTP server with authenticated `/v1/search` and `/v1/crawl`. `webfold-mcp` exposes the same functions as MCP tools. See [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md).
-
-## Quick start
+Webfold is one Rust binary that fetches a page, keeps the content and drops the chrome, converts documents to Markdown, and searches the web, a site or a folder - as a library, a CLI, an MCP server and an HTTP API.
 
 ```sh
 cargo build --release
-./target/release/webfold --help
-./target/release/webfold md saved-page.html            # HTML file to Markdown
-./target/release/webfold convert report.docx           # document to Markdown
-./target/release/webfold search "your query"           # web search
-./target/release/webfold ask "your question"           # answer with cited sources
-./target/release/webfold folder-search . "rotate wal segment" -n 5
+./target/release/webfold md saved-page.html
+./target/release/webfold search "your query"
 ```
 
-No Webfold SaaS account is needed for local use. Platform `auth`, `sync` and `push`
-are optional: build with `--features platform-auth` to enable the existing device-login
-integration. Local credentials and Kleis secrets remain separate from platform login.
-The source's git dependencies are public repositories under [github.com/webfold-ai](https://github.com/webfold-ai)
-(`iotadb-bm25` and `kleis` come from `webfold-ai/iotadb`); nothing needs credentials to build.
+- **The article, with the chrome gone.** `webfold md https://example.com/post` fetches the page and returns its main content as Markdown: menus, footers and boilerplate that repeat across a site are detected by template frequency and removed, so you get the post rather than the site wrapped around it.
+- **One binary, four ways in.** The same engine is the `webfold` CLI, a Rust library, an MCP server (`webfold-mcp`) and an HTTP API (`webfold-api` with `/v1/search` and `/v1/crawl`), so a shell script, an agent and a service all call the same code.
+- **Every document lands as the same Markdown.** `webfold convert report.docx` reads PDF, Word, PowerPoint, Excel, OpenDocument, EPUB, RTF and CSV, so the chunker or index downstream sees one format whatever the input was.
 
-Use `--help` for the full list of commands. More examples: [docs/cli-examples.md](docs/cli-examples.md), [docs/INSTALL.md](docs/INSTALL.md). As a library:
+## What it does
+
+### Fetch and extract
+
+`webfold md <url-or-file>` turns a URL or a saved HTML file into Markdown, and `webfold fetch <url> --dump text|html|links` exposes the stages if you want to build your own pipeline. Extraction is a native Rust tokenizer, DOM arena and CSS cascade, so it runs on a plain server or inside a function with no browser in the loop.
+
+### Convert documents
+
+`webfold convert <path>` handles PDF, DOCX, DOC, ODT, RTF, PPTX, XLSX, XLS, ODS, EPUB and CSV, and `webfold pdf report.pdf --chunk 800` gives the PDF path its own OCR and chunking options. Every input becomes the same Markdown blocks, so one chunker, one index and one prompt format cover web pages and office documents alike.
+
+### Search the web, a site or a folder
+
+```sh
+webfold search "your query"                     # web search across engines
+webfold search "your query" --corpus saved/      # offline index over saved HTML
+webfold folder-search . "rotate wal segment" -n 5   # local index over a folder
+```
+
+`webfold crawl <url>` crawls a site, `arxiv` searches arXiv papers, `social` reads some social platforms, and `folder-search --semantic` ranks a disk folder by meaning as well as by terms.
+
+### Answers with sources
+
+`webfold ask "your question"` searches several engines, reads the top pages, ranks the passages and answers with citations. Without `--llm` the answer is the best sentence quoted verbatim from a source; with `--llm` a model writes it and the sources stay attached.
+
+### Four surfaces, one engine
+
+`webfold-mcp` exposes the engine as MCP tools for any MCP client, and `webfold-api` is a self-hosted HTTP server with authenticated `/v1/search` and `/v1/crawl` routes ([docs/SELF-HOSTING.md](docs/SELF-HOSTING.md)). As a library the core is two calls:
 
 ```rust
 let blocks = webfold::to_blocks("<h1>Hello</h1><p>World</p>", "https://example.com/");
 let (markdown, kept, dropped) = webfold::render(&blocks, None, 1);
 ```
 
-- Benchmarks and results: [docs/BENCHMARKS.md](docs/BENCHMARKS.md), [RESULTS.md](docs/archive/RESULTS.md), [docs/bench-results/](docs/bench-results/) and [proof/verification.json](proof/verification.json). Earlier READMEs cited review folders under `benchmarks/review/`. Those folders are not in this checkout, so their numbers are not repeated here.
-- Counterexamples and open problems: [docs/ADVERSARIAL-REVIEW.md](docs/ADVERSARIAL-REVIEW.md).
-- Lean proofs of selected parts: [proof/BIGINT-PROOF-STATUS.md](proof/BIGINT-PROOF-STATUS.md) and the `.lean` files in [proof/](proof/). They cover extracted models, not the whole program.
-- Check commands: `./tools/webfold/check.sh` and `./tools/webfold/controls.sh`. `check.sh` runs; on 2026-12-08 it was red at several steps that predate the publication (structural file-size ceilings, the frozen repair ledger's `CORE-01`, the Lean builds' timeouts, the corpus-review gates). The publication PR records each step.
+### Capture, replay and render
 
-## Scope and non-goals
+`webfold capture <url> -o page.warc.gz` writes a WARC archive, `webfold replay page.warc.gz --out audit.html` joins it with the canonical extraction into one audit file, and `webfold dump page.warc.gz out/` pulls the records back out. When a page needs JavaScript, point webfold at a Chromium you run over CDP (`WEBFOLD_BROWSER_CDP_URL`, [docs/BROWSER.md](docs/BROWSER.md)); webfold never starts a browser itself, so the browser stays your choice and your sandbox.
 
-- In scope: fetching, extraction, conversion, crawling, search, WARC capture and replay, and the CLI, MCP and API wrappers.
-- Document conversion calls the superdocuments crate. Benchmarks for web acquisition live in webfold-bench.
-- Not built yet: search over screenshot history, `ask` over a local folder, a reranker, an Elasticsearch-compatible API, code go-to-definition. See [docs/SEARCH-ROADMAP.md](docs/SEARCH-ROADMAP.md) and [docs/ENGINE-RECONCILE.md](docs/ENGINE-RECONCILE.md).
-- The in-process DOM and CDP engine implements a subset of CDP. `Page.printToPDF` is not supported.
-- The Tor adapter under `integrations/` is not part of the build and is untested.
+## Status
+
+Status: preview - the crate is not published on crates.io, so build it from source, and the receipts for everything below are linked at the end of this section.
+
+- Build: `cargo build --release`, 12 minutes on a shared 8-core build machine with 4 parallel jobs, on the pinned Rust 1.97.0; from a clean checkout on Linux x86_64, `--help`, `md`, `convert`, `search`, `ask` and `folder-search` all exit 0 (`search` and `ask` need network access)
+- Packaging: `deploy/packaging/` is configured and has not been run
+- Tests: `cargo test -p webfold`; the browser-tier tests in `tests/browser_acquisition_review.rs` connect to a Chromium you run over CDP (`WEBFOLD_BROWSER_CDP_URL`, [docs/BROWSER.md](docs/BROWSER.md)) and fail when none is configured
+- Gates: `./tools/webfold/check.sh` and `./tools/webfold/controls.sh`; on 2026-12-08 `check.sh` was red at several steps that predate the publication (structural file-size ceilings, the frozen repair ledger's `CORE-01`, the Lean builds' timeouts, the corpus-review gates), and the publication PR records each step
+- Browser engine: the in-process DOM and CDP engine implements a subset of CDP, and `Page.printToPDF` is unsupported
+- Tor adapter: the adapter under `integrations/` is outside the build and untested
+- Accounts: no Webfold SaaS account is needed for local use - platform `auth`, `sync` and `push` are optional (`--features platform-auth`), local credentials and Kleis secrets stay separate from platform login, and the git dependencies are public repositories under [github.com/webfold-ai](https://github.com/webfold-ai) (`iotadb-bm25` and `kleis` come from `webfold-ai/iotadb`), so nothing needs credentials to build
+- In scope: fetching, extraction, conversion, crawling, search, WARC capture and replay, and the CLI, MCP and API wrappers; document conversion calls the superdocuments crate, and web-acquisition benchmarks live in webfold-bench
+- Not built yet: search over screenshot history, `ask` over a local folder, a reranker, an Elasticsearch-compatible API, code go-to-definition - see [docs/SEARCH-ROADMAP.md](docs/SEARCH-ROADMAP.md) and [docs/ENGINE-RECONCILE.md](docs/ENGINE-RECONCILE.md)
+- Benchmarks and results: [docs/BENCHMARKS.md](docs/BENCHMARKS.md), [RESULTS.md](docs/archive/RESULTS.md), [docs/bench-results/](docs/bench-results/) and [proof/verification.json](proof/verification.json); earlier READMEs cited review folders under `benchmarks/review/`, which are not in this checkout, so their numbers are not repeated here
+- Counterexamples and open problems: [docs/ADVERSARIAL-REVIEW.md](docs/ADVERSARIAL-REVIEW.md)
+- Lean proofs of selected parts: [proof/BIGINT-PROOF-STATUS.md](proof/BIGINT-PROOF-STATUS.md) and the `.lean` files in [proof/](proof/), covering extracted models rather than the whole program
+- More: [docs/cli-examples.md](docs/cli-examples.md) for CLI examples, [docs/INSTALL.md](docs/INSTALL.md) for install, [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md) for the API and MCP servers
 
 ## Licence
 
 Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Dependencies and their licences are listed in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md), bundled fonts, lifted source files and stored third-party data in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), and provenance in [ATTRIBUTION.md](ATTRIBUTION.md).
-
 
 ## Security contact
 

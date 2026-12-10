@@ -1,0 +1,27 @@
+# Copy voice gate - refused patterns.
+#
+# One rule per line:  kind<TAB>value<TAB>label
+#   phrase          a literal, case-insensitive sentence fragment
+#   regex           a case-insensitive regular expression, any section
+#   regex_benefit   a case-insensitive regular expression, benefit/feature sections only
+#
+# The gate reports the longest match in a sentence, so a specific sentence
+# beats the generic fragment it contains. Edit this file, not the script.
+#
+# Seed set: real sentences from webfold.ai, 2026-12-11.
+phrase	without mistaking a walkthrough for a live swarm controller	walkthrough-vs-live-controller
+phrase	without mistaking	without-mistaking
+phrase	narrower evidence than	narrower-evidence-than
+phrase	Enforced budgets are not claimed	enforced-budgets-not-claimed
+phrase	Reported staging checks	reported-staging-checks
+phrase	remains a private-beta evaluation	remains-private-beta-evaluation
+phrase	does not qualify	does-not-qualify
+phrase	is not a live audit-trail guarantee	not-audit-trail-guarantee
+phrase	not its entire identity	not-entire-identity
+phrase	not claimed	not-claimed
+phrase	not a guarantee	not-a-guarantee
+
+# Disclaimer-form families: the shape of the disease, not just the sentences.
+regex	^\s*It does not\b	disclaimer-form-it-does-not
+regex	\bare not claimed\b	disclaimer-form-are-not-claimed
+regex_benefit	\bis not a\b	negation-in-benefit

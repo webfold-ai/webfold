@@ -118,6 +118,9 @@ jobs:
       - name: Pillar 1 & 5 - Format Check
         run: cargo fmt --all -- --check
 
+      - name: Copy voice - README
+        run: python3 work/bin/copy_voice_gate.py README.md
+
       - name: Workspace compile check
         run: cargo check --workspace --all-targets --all-features --locked
 
