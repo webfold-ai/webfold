@@ -3,7 +3,6 @@
 //! `webfold --help` is the command reference. Extraction timings describe only named workloads;
 //! they do not establish asymptotic bounds.
 
-use std::io::BufRead;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
@@ -1317,6 +1316,7 @@ fn main() {
         "route" => cli_route::route_cmd(&args),
         "search-eval" => search_eval_cmd(&args),
         "arxiv" => cli_arxiv::arxiv_cmd(&args),
+        #[cfg(feature = "sink")]
         "sink" => sink_cmd(&args),
         "verify" => verify_cmd(&args),
         "doctor" => doctor_cmd(&args),
@@ -2166,7 +2166,9 @@ fn social_cmd(args: &[String]) {
 ///   sink parquet --out <path>
 ///   sink iceberg --catalog-uri <uri> --tenant <id> --table <name>
 ///   sink iceberg --catalog-uri <uri> --warehouse <w> --namespace <a.b> --table <name>
+#[cfg(feature = "sink")]
 fn sink_cmd(args: &[String]) {
+    use std::io::BufRead;
     use webfold::sink::{iceberg::IcebergSinkConfig, open, SinkConfig, SinkKind, SinkRecord};
 
     let Some(kind_str) = args.get(2) else {

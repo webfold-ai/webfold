@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 use super::{same_site_name, ImportedCookie, SqliteSnapshot};
 
@@ -14,60 +14,24 @@ pub fn import_firefox_cookies(profile: &Path) -> Result<Vec<ImportedCookie>> {
         return Ok(Vec::new());
     }
     let snapshot = SqliteSnapshot::open(&source, "Firefox cookies")?;
-    let mut statement = snapshot
-        .connection()
-        .prepare(
-            "SELECT name,value,host,path,expiry,isSecure,isHttpOnly,sameSite,originAttributes \
-             FROM moz_cookies",
-        )
-        .context("Firefox cookies database has an unsupported schema")?;
-    let rows = statement.query_map([], |row| {
-        Ok(FirefoxCookieRow {
-            name: row.get(0)?,
-            value: row.get(1)?,
-            host: row.get(2)?,
-            path: row.get(3)?,
-            expiry: row.get(4)?,
-            secure: row.get::<_, i64>(5)? != 0,
-            http_only: row.get::<_, i64>(6)? != 0,
-            same_site: row.get(7)?,
-            origin_attributes: row.get(8)?,
-        })
-    })?;
     let mut cookies = Vec::new();
-    for row in rows {
-        let row = row?;
+    for row in snapshot.rows("moz_cookies")? {
         // Container, private-browsing and partitioned cookies carry origin attributes. Flattening
         // them into the default jar would change their isolation, so they are skipped.
-        if !row.origin_attributes.is_empty() {
+        if !row.text("originAttributes")?.is_empty() {
             continue;
         }
+        let expiry = row.int("expiry")?;
         cookies.push(ImportedCookie {
-            name: row.name,
-            value: row.value,
-            path: row.path,
-            expires: if row.expiry <= 0 {
-                -1.0
-            } else {
-                row.expiry as f64
-            },
-            http_only: row.http_only,
-            secure: row.secure,
-            same_site: same_site_name(row.same_site),
-            domain: row.host.to_ascii_lowercase(),
+            name: row.text("name")?,
+            value: row.text("value")?,
+            path: row.text("path")?,
+            expires: if expiry <= 0 { -1.0 } else { expiry as f64 },
+            http_only: row.int("isHttpOnly")? != 0,
+            secure: row.int("isSecure")? != 0,
+            same_site: same_site_name(row.int("sameSite")?),
+            domain: row.text("host")?.to_ascii_lowercase(),
         });
     }
     Ok(cookies)
-}
-
-struct FirefoxCookieRow {
-    name: String,
-    value: String,
-    host: String,
-    path: String,
-    expiry: i64,
-    secure: bool,
-    http_only: bool,
-    same_site: i64,
-    origin_attributes: String,
 }
