@@ -10,7 +10,7 @@
 //! or on an interval, without inventing new fetch/scheduling machinery.
 //!
 //! Composition, not new analysis logic: every [`CheckKind`] maps directly onto an existing
-//! webfold module (`seo`, `tells`, `pii`, `brand`, `security_headers`, `tech_stack`, `dns`).
+//! webfold module (`tells`, `pii`, `brand`, `security_headers`, `tech_stack`, `dns`).
 //! What's NOT here yet, honestly flagged rather than faked: WHOIS and the SSL/TLS certificate
 //! chain — both real remaining gaps against web-check's check list (see
 //! `docs/SWOT-BROWSERSKILL-WEBCHECK-BROWSERPANE.md`), and screenshots (that one needs the
@@ -22,7 +22,6 @@ use crate::brand::{self, BrandAssets};
 use crate::fetch::{FetchBackend, FetchOptions};
 use crate::pii::{self, PiiFinding};
 use crate::security_headers::{self, SecurityHeadersReport};
-use crate::seo::{self, SeoAnalysis};
 use crate::tech_stack::{self, TechFinding};
 use crate::tells::{self, TellReport};
 use crate::{render, to_blocks};
@@ -37,7 +36,6 @@ use crate::whois::{self, WhoisReport};
 /// One pluggable check a job can run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CheckKind {
-    Seo,
     AiTells,
     Pii,
     Brand,
@@ -51,7 +49,6 @@ pub enum CheckKind {
 impl CheckKind {
     pub fn label(&self) -> &'static str {
         match self {
-            CheckKind::Seo => "seo",
             CheckKind::AiTells => "tells",
             CheckKind::Pii => "pii",
             CheckKind::Brand => "brand",
@@ -65,7 +62,6 @@ impl CheckKind {
 
     pub fn parse(s: &str) -> Option<CheckKind> {
         match s {
-            "seo" => Some(CheckKind::Seo),
             "tells" => Some(CheckKind::AiTells),
             "pii" => Some(CheckKind::Pii),
             "brand" => Some(CheckKind::Brand),
@@ -82,9 +78,8 @@ impl CheckKind {
     /// (`Dns`/`Whois`/`SslChain` don't need the fetch's *body* at all, just the URL's host,
     /// but they compose into the same one-job-many-checks shape rather than needing their own
     /// entry point.)
-    pub fn all() -> [CheckKind; 9] {
+    pub fn all() -> [CheckKind; 8] {
         [
-            CheckKind::Seo,
             CheckKind::AiTells,
             CheckKind::Pii,
             CheckKind::Brand,
@@ -99,7 +94,6 @@ impl CheckKind {
 
 #[derive(Debug, Clone)]
 pub enum CheckResult {
-    Seo(SeoAnalysis),
     AiTells(TellReport),
     Pii(Vec<PiiFinding>),
     Brand(BrandAssets),
@@ -165,7 +159,6 @@ pub async fn run_job<B: FetchBackend + ?Sized>(
     let mut results = Vec::with_capacity(checks.len());
     for &check in checks {
         let result = match check {
-            CheckKind::Seo => CheckResult::Seo(seo::analyze(url, url, &markdown, &html)),
             CheckKind::AiTells => CheckResult::AiTells(tells::scan(&markdown)),
             CheckKind::Pii => CheckResult::Pii(pii::detect(&markdown)),
             CheckKind::Brand => CheckResult::Brand(brand::extract_brand(&html, url)),
@@ -274,15 +267,12 @@ mod tests {
             .await
             .expect("job should succeed");
 
-        assert_eq!(report.results.len(), 9);
+        assert_eq!(report.results.len(), 8);
         let kinds: Vec<CheckKind> = report.results.iter().map(|(k, _)| *k).collect();
         assert_eq!(kinds, CheckKind::all());
 
         for (kind, result) in &report.results {
             match (kind, result) {
-                (CheckKind::Seo, CheckResult::Seo(seo)) => {
-                    assert_eq!(seo.title, "Example");
-                }
                 (CheckKind::Pii, CheckResult::Pii(findings)) => {
                     assert!(
                         findings.iter().any(|f| f.entity == crate::pii::EMAIL),

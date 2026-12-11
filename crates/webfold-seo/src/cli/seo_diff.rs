@@ -6,8 +6,8 @@
 
 use std::path::Path;
 
+use crate::seo_report::{diff, history};
 use serde_json::Value;
-use webfold::seo_report::{diff, history};
 
 const USAGE: &str = "\
 {prog} — compare two SEO audit reports
