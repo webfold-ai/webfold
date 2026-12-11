@@ -532,13 +532,15 @@ pub(super) async fn page_capture_screenshot(session: &mut Session, params: &Valu
     }
     let (vw, vh) = viewport_size(session, id);
     let media = session.page_state(id).emu.media_features(vw, vh);
-    let shot = session
-        .engine
-        .lock()
-        .await
+    let mut engine = session.engine.lock().await;
+    // Prefetch the subresources the painter will ask for (images from `<img>` and CSS
+    // `url()`), so a screenshot is styled *and* illustrated. A failed fetch is a missing
+    // image, not a failed capture.
+    let images = engine.paint_images(id);
+    let shot = engine
         .with_document(id, |doc| {
             let doc = with_media_applied(doc, &media);
-            crate::render::render_page(&doc, None, &opts)
+            crate::render::render_page_with_images(&doc, None, &images, &opts)
         })
         .ok_or((-32000, "no document".to_string()))?
         .map_err(|e| render_error(&e))?;

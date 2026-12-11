@@ -80,6 +80,9 @@ pub struct Inh {
     /// Baseline shift in CSS px (positive = raised), accumulated from `vertical-align`.
     pub shift: i64,
     pub rem: f32,
+    /// Custom properties (`--*`) inherited from the parent and cascaded on this element;
+    /// shared (`Rc`) so a subtree with no `--*` declaration clones a pointer, not a map.
+    pub vars: std::rc::Rc<std::collections::BTreeMap<String, String>>,
 }
 
 impl Default for Inh {
@@ -100,6 +103,7 @@ impl Default for Inh {
             deco: 0,
             shift: 0,
             rem: 16.0,
+            vars: std::rc::Rc::new(std::collections::BTreeMap::new()),
         }
     }
 }

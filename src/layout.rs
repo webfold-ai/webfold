@@ -1643,3 +1643,10 @@ fn layout_children(
 mod shaping_tests;
 #[cfg(all(test, feature = "native"))]
 mod tests;
+
+/// The document's author stylesheet exactly as the paint path sees it (linked sheets plus
+/// `<style>` blocks, with `!important` markers and protected `url()` text intact). Exposed so
+/// the engine can prefetch the subresources the painter is about to ask for.
+pub(crate) fn paint_stylesheet(doc: &Document) -> crate::css::Stylesheet {
+    cx::rich_stylesheet(doc)
+}
