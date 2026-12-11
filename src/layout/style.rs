@@ -629,28 +629,25 @@ pub(super) fn custom_properties<'a>(
 }
 
 /// Substitute `var()` in every non-custom declaration against `vars` and apply the
-/// invalid-at-computed-value-time rule: when a reference cannot be resolved the declaration is
-/// dropped together with every earlier declaration of the same property, so that property
-/// computes to `unset` (inherit for an inherited property, initial for the rest) instead of to
-/// the previous cascade winner. Returns the surviving declarations in cascade order.
+/// invalid-at-computed-value-time rule: when a reference cannot be resolved, that ONE
+/// declaration is invalid. It still behaves like `unset` at its cascade position, so every
+/// earlier declaration of the same property is discarded (the property computes to `unset`,
+/// inherit for an inherited property, initial for the rest, instead of to the previous cascade
+/// winner) while a LATER declaration of that property can win again. Declarations of other
+/// properties are never affected. Returns the surviving declarations in cascade order.
 pub(super) fn substitute_declarations(
     decls: &[(String, String)],
     vars: &CustomProps,
 ) -> Vec<(String, String)> {
     use crate::css::computed::substitute_vars;
-    let mut poisoned: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+    let mut out: Vec<(String, String)> = Vec::with_capacity(decls.len());
     for (p, v) in decls {
-        if !p.starts_with("--") && substitute_vars(v, vars, 0).is_none() {
-            poisoned.insert(p.as_str());
-        }
-    }
-    let mut out = Vec::with_capacity(decls.len());
-    for (p, v) in decls {
-        if p.starts_with("--") || poisoned.contains(p.as_str()) {
+        if p.starts_with("--") {
             continue;
         }
-        if let Some(v) = substitute_vars(v, vars, 0) {
-            out.push((p.clone(), v));
+        match substitute_vars(v, vars, 0) {
+            Some(v) => out.push((p.clone(), v)),
+            None => out.retain(|(q, _)| q != p),
         }
     }
     out

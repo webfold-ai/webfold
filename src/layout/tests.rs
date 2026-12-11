@@ -1237,6 +1237,38 @@ fn var_fallback_and_invalid_at_computed_value_time() {
 }
 
 #[test]
+fn failed_var_invalidates_only_its_own_declaration() {
+    let blue = Some(Ink::Custom(Color(29, 78, 216)));
+    // The failing declaration comes FIRST: it must not poison the later, valid declaration.
+    assert_eq!(
+        p_ink(
+            "<html><body><style>p{color:var(--nope);color:#1d4ed8}</style><p>x</p></body></html>"
+        ),
+        blue
+    );
+    // A failing var() on ANOTHER property does not affect this one.
+    assert_eq!(
+        p_ink("<html><body><style>p{background:var(--nope);color:#1d4ed8}</style><p>x</p></body></html>"),
+        blue
+    );
+    // Mirrored: the failing declaration is LAST, so it still wins over the earlier value and
+    // the property is unset (the same as no declaration at all).
+    let invalid = p_ink(
+        "<html><body><style>p{color:#1d4ed8;color:var(--nope)}</style><p>x</p></body></html>",
+    );
+    assert_eq!(
+        invalid,
+        p_ink("<html><body><style>p{}</style><p>x</p></body></html>")
+    );
+    assert_ne!(invalid, blue);
+    // And a valid declaration after the failed one wins again, in a longer sequence.
+    assert_eq!(
+        p_ink("<html><body><style>p{color:red;color:var(--nope);color:#1d4ed8}</style><p>x</p></body></html>"),
+        blue
+    );
+}
+
+#[test]
 fn var_resolves_on_the_rich_painter_path() {
     // `rich_layout` is the path `render::render_page` (the screenshot) uses.
     let l = rich_layout(
