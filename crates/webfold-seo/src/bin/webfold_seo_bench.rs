@@ -11,16 +11,9 @@
 //!
 //! The `lighthouse` form takes the `webfold lighthouse` arguments (see that command's help).
 
-// The audit code is shared with the CLI by path. This binary calls only `run_audit`, so the
-// rest of the module is unused here.
-#[allow(dead_code)]
-#[path = "../cli/seo_audit.rs"]
-mod seo_audit;
-
-// `lighthouse` routes to the Lighthouse command, which is shared with the shipped CLI by path too.
-#[allow(dead_code)]
-#[path = "../cli/lighthouse.rs"]
-mod lighthouse_cli;
+// The audit code is shared with the CLI through the library. This binary calls only
+// `run_audit`, so the rest of the module is unused here.
+use webfold_seo::cli::{lighthouse as lighthouse_cli, seo_audit};
 
 use webfold::fetch::hop_guard::{set_destination_policy, DestinationPolicy};
 
@@ -39,7 +32,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::seo_audit::{parse_args, Parsed};
+    use webfold_seo::cli::seo_audit::{parse_args, Parsed};
 
     fn s(args: &[&str]) -> Vec<String> {
         args.iter().map(|a| a.to_string()).collect()

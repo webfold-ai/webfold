@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn seo_to_json(a: &seo::SeoAnalysis) -> JsonValue {
+pub fn seo_to_json(a: &seo::SeoAnalysis) -> JsonValue {
     let signals: Vec<JsonValue> = a
         .signals
         .iter()

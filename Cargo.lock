@@ -4638,6 +4638,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "webfold-seo"
+version = "0.2.0"
+dependencies = [
+ "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc)",
+ "chrono",
+ "flate2",
+ "regex",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "transport",
+ "url",
+ "webfold",
+]
+
+[[package]]
 name = "webpki-roots"
 version = "0.26.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"

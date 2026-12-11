@@ -67,22 +67,21 @@ mod login;
 mod network;
 mod page;
 mod pw;
+pub use pw::Js;
+pub use pw::{call_page_function, dispatch_in_world};
+pub use pw::{clock_reads, forced_layouts, user_timeline};
 pub(crate) use pw::{
-    call_page_function, dispatch_in_world, dispatch_window_in_world, resume_dispatch,
-    run_page_script, same_document_traversal, WorldBox,
+    dispatch_window_in_world, resume_dispatch, run_page_script, same_document_traversal, WorldBox,
 };
-pub(crate) use pw::{clock_reads, forced_layouts, user_timeline};
-pub(crate) use pw::{
+pub use pw::{
     eval_module_script, eval_script, parse_ms, script_coverage, set_coverage, unused_bytes,
 };
-pub(crate) use pw::{fire_queued_timers, listeners_on, ListenTarget};
+pub use pw::{fire_queued_timers, listeners_on, ListenTarget};
 pub(crate) use pw::{
-    sw_registration_id, DomEv, IdbData, Js, LiveNote, PauseInfo, PausedDecision, PendingMessage,
-    SwReg,
+    sw_registration_id, DomEv, IdbData, LiveNote, PauseInfo, PausedDecision, PendingMessage, SwReg,
 };
-pub(crate) use subrequest::{
-    Credentials, Fetched, NetCtx, PageNet, PageNetCall, RedirectMode, SubReq, SubresourceCache,
-};
+pub use subrequest::{Credentials, Fetched, PageNet, PageNetCall, RedirectMode, SubReq};
+pub(crate) use subrequest::{NetCtx, SubresourceCache};
 mod runtime;
 mod session;
 mod subrequest;

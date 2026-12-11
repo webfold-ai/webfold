@@ -341,7 +341,7 @@ fn readiness_fix_prompts_are_attached_to_observed_findings_only() {
 #[test]
 fn rules_markdown_file_matches_the_catalogue() {
     let expected = catalogue::to_markdown(&catalogue::entries());
-    let on_disk = include_str!("../../docs/seo/RULES.md");
+    let on_disk = include_str!("../../../../docs/seo/RULES.md");
     assert_eq!(
         on_disk, expected,
         "docs/seo/RULES.md is stale: regenerate it with `webfold seo-rules --format md > docs/seo/RULES.md`"

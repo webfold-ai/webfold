@@ -36,8 +36,6 @@ mod cli_report;
 mod cli_route;
 #[path = "cli/search.rs"]
 mod cli_search;
-#[path = "cli/seo_audit.rs"]
-mod cli_seo_audit;
 #[path = "cli/username.rs"]
 mod cli_username;
 #[path = "cli/warc.rs"]
@@ -104,7 +102,7 @@ Notes & sinks:
   sink <jsonl|parquet|iceberg> [options] < records.ndjson
 
 Jobs & workflows:
-  job run|watch <url> [--checks seo,tells,pii,brand] [--interval secs]
+  job run|watch <url> [--checks tells,pii,brand] [--interval secs]
   workflow <workflow.json> [--timeout N] [--resume]
 
 Browser & network:
@@ -983,7 +981,6 @@ fn main() {
         }
         "gain" => std::process::exit(cli_gain::run_gain(&args)),
         "report" => std::process::exit(cli_report::run_report(&args)),
-        "seo-audit" => std::process::exit(cli_seo_audit::run_seo_audit(&args)),
         "dns" => std::process::exit(cli_dns::run_dns(&args)),
         "dump" => {
             let (Some(warc), Some(out)) = (args.get(2), args.get(3)) else {
@@ -1013,14 +1010,14 @@ fn main() {
             println!("{}", serde_json::to_string(&out).expect("serialize SERP"));
         }
         "job" => {
-            // One fetch, N pluggable checks (seo/tells/pii/brand), one-shot or recurring.
+            // One fetch, N pluggable checks (tells/pii/brand), one-shot or recurring.
             // See src/jobs.rs and webfold-bench's SWOT-BROWSERSKILL-WEBCHECK-BROWSERPANE.md
             // for why this exists — closes the "webfold should be able to run jobs like
             // web-check does" gap, with the one thing web-check itself doesn't do: `watch`
             // re-runs on an interval instead of being request-only.
             let sub = args.get(2).map(String::as_str).unwrap_or("run");
             let url = args.get(3).unwrap_or_else(|| {
-                eprintln!("usage: webfold job run|watch <url> [--checks seo,tells,pii,brand] [--interval secs]");
+                eprintln!("usage: webfold job run|watch <url> [--checks tells,pii,brand] [--interval secs]");
                 std::process::exit(2)
             });
             let checks: Vec<webfold::jobs::CheckKind> = arg_val(&args, "--checks")
@@ -2289,16 +2286,6 @@ fn print_job_report(report: &webfold::jobs::JobReport) {
     println!("job: {}", report.url);
     for (kind, result) in &report.results {
         match result {
-            webfold::jobs::CheckResult::Seo(seo) => {
-                println!(
-                    "  [{}] title={:?} meta_description_len={} h1s={} links={}",
-                    kind.label(),
-                    seo.title,
-                    seo.meta_description.len(),
-                    seo.headings.iter().filter(|h| h.level == 1).count(),
-                    seo.links.len(),
-                );
-            }
             webfold::jobs::CheckResult::AiTells(tells) => {
                 println!(
                     "  [{}] density={:.2}/100w total={} words={}",

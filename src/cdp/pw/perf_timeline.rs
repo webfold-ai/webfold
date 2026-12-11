@@ -237,10 +237,7 @@ impl Interp<'_> {
 }
 
 /// The page's timeline as `(name, kind, start, duration)`, in call order, for the render collector.
-pub(crate) fn user_timeline(
-    engine: &mut Engine,
-    page: u64,
-) -> Vec<(String, &'static str, f64, f64)> {
+pub fn user_timeline(engine: &mut Engine, page: u64) -> Vec<(String, &'static str, f64, f64)> {
     let env = super::page_env(engine, page);
     let mut it = Interp::new(engine, env);
     it.w()
@@ -252,7 +249,7 @@ pub(crate) fn user_timeline(
 
 /// How many times the page's code has read a clock so far: `Date.now()`, `new Date()`, `Date()` and
 /// `performance.now()`, however they were called. A loop that waits for a deadline reads the clock on every pass.
-pub(crate) fn clock_reads(engine: &mut Engine, page: u64) -> u64 {
+pub fn clock_reads(engine: &mut Engine, page: u64) -> u64 {
     let env = super::page_env(engine, page);
     let mut it = Interp::new(engine, env);
     it.w().clock_reads
@@ -261,7 +258,7 @@ pub(crate) fn clock_reads(engine: &mut Engine, page: u64) -> u64 {
 /// The layouts the page's code has forced so far: how many, and the milliseconds they took on webfold's layout
 /// engine. A layout is forced when code reads a box (`offsetWidth`, `getBoundingClientRect()` and the like) while the
 /// layout is out of date: on the first read, and on the first read after each change to the document.
-pub(crate) fn forced_layouts(engine: &mut Engine, page: u64) -> (u64, f64) {
+pub fn forced_layouts(engine: &mut Engine, page: u64) -> (u64, f64) {
     let env = super::page_env(engine, page);
     let mut it = Interp::new(engine, env);
     let w = it.w();

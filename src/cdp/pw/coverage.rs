@@ -68,7 +68,7 @@ pub(super) struct Coverage {
 
 /// The coverage of one page script.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct ScriptCoverage {
+pub struct ScriptCoverage {
     pub script: u32,
     /// True when the script's top-level code ran (it parsed and started).
     pub ran: bool,
@@ -108,7 +108,7 @@ impl Interp<'_> {
 }
 
 /// Turn function coverage on or off for a page. Turning it on starts from an empty record.
-pub(crate) fn set_coverage(engine: &mut Engine, page: u64, on: bool) {
+pub fn set_coverage(engine: &mut Engine, page: u64, on: bool) {
     let env = super::page_env(engine, page);
     let mut it = Interp::new(engine, env);
     let w = it.w();
@@ -117,7 +117,7 @@ pub(crate) fn set_coverage(engine: &mut Engine, page: u64, on: bool) {
 
 /// Run `source` as global code, the way `(0, eval)(source)` runs it, with the functions it defines attributed to page
 /// script `script`. The eval is the one that takes the pending script, so no other code in the call sees it.
-pub(crate) fn eval_script(
+pub fn eval_script(
     engine: &mut Engine,
     page: u64,
     source: &str,
@@ -141,7 +141,7 @@ pub(crate) fn eval_script(
 /// Run `source` as an inline module script of the page (its relative imports resolve against `base`), the way the
 /// document's own `<script type="module">` runs: strict, its own scope, `document.currentScript` null. `key` names the
 /// module in the page's module map. Imports it names are fetched through the page's network context.
-pub(crate) fn eval_module_script(
+pub fn eval_module_script(
     engine: &mut Engine,
     page: u64,
     key: &str,
@@ -170,7 +170,7 @@ pub(crate) fn eval_module_script(
 
 /// Milliseconds the runtime's parser takes on `source`, running nothing and touching no page. `None` when the text
 /// does not parse as a script.
-pub(crate) fn parse_ms(source: &str) -> Option<f64> {
+pub fn parse_ms(source: &str) -> Option<f64> {
     let t = std::time::Instant::now();
     super::parse::parse_program(source).ok()?;
     Some(t.elapsed().as_secs_f64() * 1000.0)
@@ -202,7 +202,7 @@ fn set_pending_script(engine: &mut Engine, page: u64, script: u32) {
 }
 
 /// What coverage recorded, script by script, in script order. Empty when coverage is off or nothing was parsed.
-pub(crate) fn script_coverage(engine: &mut Engine, page: u64) -> Vec<ScriptCoverage> {
+pub fn script_coverage(engine: &mut Engine, page: u64) -> Vec<ScriptCoverage> {
     let env = super::page_env(engine, page);
     let mut it = Interp::new(engine, env);
     let Some(c) = it.w().coverage.as_ref() else {
@@ -244,7 +244,7 @@ pub(crate) fn script_coverage(engine: &mut Engine, page: u64) -> Vec<ScriptCover
 
 /// The bytes of a script inside functions that never ran. Each unused function counts its whole span once: a function
 /// nested in an unused one is inside that span and is not counted again. `functions` and `executed` are byte spans.
-pub(crate) fn unused_bytes(functions: &[(usize, usize)], executed: &[(usize, usize)]) -> usize {
+pub fn unused_bytes(functions: &[(usize, usize)], executed: &[(usize, usize)]) -> usize {
     let ran: HashSet<(usize, usize)> = executed.iter().copied().collect();
     let mut spans: Vec<(usize, usize)> = functions.to_vec();
     // outer before inner: by start, then the longer span first

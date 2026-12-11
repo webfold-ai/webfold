@@ -26,12 +26,6 @@ pub struct ToolSpec {
 
 /// All webfold tools, in registry order.
 pub const TOOL_DEFINITIONS: &[ToolSpec] = &[
-    // ── 1. seo_analyze ───────────────────────────────────────────────────────
-    ToolSpec {
-        name: "seo_analyze",
-        description: "Fetch a URL and return a full structured SEO analysis: title, meta description, headings, OG tags, Twitter cards, JSON-LD schema, word count, link counts, emails, phone numbers, social handles, and quality signals.",
-        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The URL to analyze"}},"required":["url"]}"#,
-    },
     // ── 2. scrape_page ───────────────────────────────────────────────────────
     ToolSpec {
         name: "scrape_page",

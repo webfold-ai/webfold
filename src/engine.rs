@@ -896,7 +896,7 @@ impl Engine {
     /// The arena index of the next classic `<script>` element at or after `*cursor` that matches: one whose `src`
     /// attribute is `src`, or (no `src`) whose trimmed text is `text`. `*cursor` moves past it, so equal scripts are
     /// matched in document order. `None` when there is no such element (an event handler attribute, say).
-    pub(crate) fn find_script_element(
+    pub fn find_script_element(
         &self,
         page_id: u64,
         cursor: &mut usize,
@@ -1290,12 +1290,12 @@ impl Engine {
     }
 
     /// Install (or remove) the performer of page sub-requests for an engine with no network context.
-    pub(crate) fn set_page_net(&mut self, hook: Option<crate::cdp::PageNet>) {
+    pub fn set_page_net(&mut self, hook: Option<crate::cdp::PageNet>) {
         self.page_net = hook;
     }
 
     /// The navigation or form submission a page script requested since the last take, if any.
-    pub(crate) fn take_nav_request(&mut self, page_id: u64) -> Option<NavRequest> {
+    pub fn take_nav_request(&mut self, page_id: u64) -> Option<NavRequest> {
         self.pages
             .get_mut(&page_id)
             .and_then(|p| p.nav_request.take())
@@ -4191,7 +4191,7 @@ fn ctx_storage_key(partition: &str, origin: &str) -> String {
 
 /// A navigation a page script asked for.
 #[derive(Clone, Debug)]
-pub(crate) enum NavRequest {
+pub enum NavRequest {
     Url(String, bool),
     History(i64),
     /// A link with a `download` attribute was activated: the URL and the suggested name.
