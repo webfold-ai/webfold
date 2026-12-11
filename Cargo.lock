@@ -5375,6 +5375,7 @@ dependencies = [
  "uuid",
  "walkdir",
  "webfold-auth",
+ "webfold-core",
  "wirefold 0.1.0 (git+https://github.com/webfold-ai/wirefold?rev=28d875794d4541eb952d23984be411348dc3f1c0)",
  "zip",
 ]
@@ -5390,6 +5391,15 @@ dependencies = [
  "sha2 0.10.9",
  "ureq",
  "url",
+]
+
+[[package]]
+name = "webfold-core"
+version = "0.2.0"
+dependencies = [
+ "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc)",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

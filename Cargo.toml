@@ -24,6 +24,7 @@ members = [
     "src/crates/webfold-auth",
     # Visual regression and QA on the renderer below.
     "src/crates/webfold-qa",
+    "src/crates/webfold-core",
 ]
 
 # Defaults the member crates inherit with `field.workspace = true`. The root package sets
@@ -181,6 +182,7 @@ required-features = ["native"]
 path = "src/lib.rs"
 
 [dependencies]
+webfold-core = { path = "src/crates/webfold-core" }
 memchr = "2"
 # src/folder_ix: the saved folder-search index is mapped read-only and read in place; examples/seedbench.rs maps the search seed file.
 memmap2 = "0.9"

@@ -127,7 +127,7 @@ impl Memory {
     }
 
     pub fn grow(&mut self, additional: usize) {
-        self.bytes.extend(std::iter::repeat(0u8).take(additional));
+        self.bytes.extend(std::iter::repeat_n(0u8, additional));
     }
 
     pub fn size(&self) -> usize {
