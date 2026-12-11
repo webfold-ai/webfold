@@ -59,3 +59,7 @@ Maintainers reproduce and classify a report, prepare a fix, run the affected
 real-path gate and negative control, then publish the fix and disclosure with
 credit if requested. A green formal model or unrelated test suite cannot close
 a runtime security report.
+
+## Contact
+
+Security: security@webfold.ai. Privacy requests: privacy@webfold.ai.
