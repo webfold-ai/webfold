@@ -182,14 +182,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "apeiron"
-version = "0.1.0"
-source = "git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc#85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc"
-dependencies = [
- "libc",
-]
-
-[[package]]
 name = "array-init"
 version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -743,7 +735,7 @@ name = "calamine"
 version = "0.36.1"
 source = "git+https://github.com/webfold-ai/superdocuments?rev=ea1dbe5714a3923136c1dd61e3e4ae4051e13147#ea1dbe5714a3923136c1dd61e3e4ae4051e13147"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
+ "apeiron",
  "atoi_simd",
  "byteorder",
  "codepage",
@@ -3748,13 +3740,13 @@ name = "superdocuments"
 version = "0.9.1"
 source = "git+https://github.com/webfold-ai/superdocuments?rev=ea1dbe5714a3923136c1dd61e3e4ae4051e13147#ea1dbe5714a3923136c1dd61e3e4ae4051e13147"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
+ "apeiron",
  "calamine",
  "encoding_rs",
  "quick-xml",
  "serde",
  "serde_json",
- "wirefold 0.1.0 (git+https://github.com/webfold-ai/wirefold?rev=98df8bfb8051fb24ca43ce3ddc446641684ef8f9)",
+ "wirefold",
  "zip",
 ]
 
@@ -4192,9 +4184,9 @@ source = "git+https://github.com/webfold-ai/transcode?rev=8e65c5afeb8adb96635117
 [[package]]
 name = "transport"
 version = "0.4.0"
-source = "git+https://github.com/webfold-ai/transport?rev=da83e13b408629393bd38e467fd49dba11da037d#da83e13b408629393bd38e467fd49dba11da037d"
+source = "git+https://github.com/webfold-ai/transport?rev=bb71852bae529282e731383e8d3c0f1a3cc0abff#bb71852bae529282e731383e8d3c0f1a3cc0abff"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc)",
+ "apeiron",
  "aws-lc-rs",
  "bytes",
  "flate2",
@@ -4544,7 +4536,7 @@ version = "0.2.0"
 dependencies = [
  "aes",
  "anyhow",
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc)",
+ "apeiron",
  "arrow-array",
  "arrow-schema",
  "async-trait",
@@ -4594,7 +4586,7 @@ dependencies = [
  "uuid",
  "walkdir",
  "webfold-auth",
- "wirefold 0.1.0 (git+https://github.com/webfold-ai/wirefold?rev=28d875794d4541eb952d23984be411348dc3f1c0)",
+ "wirefold",
  "zip",
 ]
 
@@ -4920,17 +4912,9 @@ dependencies = [
 [[package]]
 name = "wirefold"
 version = "0.1.0"
-source = "git+https://github.com/webfold-ai/wirefold?rev=28d875794d4541eb952d23984be411348dc3f1c0#28d875794d4541eb952d23984be411348dc3f1c0"
-dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc)",
-]
-
-[[package]]
-name = "wirefold"
-version = "0.1.0"
 source = "git+https://github.com/webfold-ai/wirefold?rev=98df8bfb8051fb24ca43ce3ddc446641684ef8f9#98df8bfb8051fb24ca43ce3ddc446641684ef8f9"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
+ "apeiron",
 ]
 
 [[package]]

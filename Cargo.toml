@@ -186,6 +186,10 @@ unicode-linebreak = "0.1.5"
 # East Asian Width (F and W are width 2) for rule LB30 on wide opening brackets
 # (src/layout/linebreak.rs). Pure Rust, no unsafe.
 unicode-width = "0.2.2"
+# Canonical URL is webfold-ai/transcode. Ptyktos/transcode is the same repository under its
+# old owner name, but cargo keys a git source by URL: any manifest that names the other URL
+# resolves a second `transcode` SourceId at the same rev (owner ruling 2026-12-09: consume by
+# semver tag once the tag exists).
 transcode = { version = "0.2.0",  git = "https://github.com/webfold-ai/transcode", rev = "8e65c5afeb8adb9663511760b80e19156970207e" }
 ruler = { version = "0.1.0",  git = "https://github.com/webfold-ai/ruler", rev = "6994c74203641fecf16b0d7b147a950f0e1fae06" }
 # Shared document conversion; `document.rs` preserves Webfold's compatibility API.
@@ -193,9 +197,14 @@ superdocuments = { version = "0.9.0",  git = "https://github.com/webfold-ai/supe
 # One apeiron for the whole graph: its `map::hashtrinity::Table<K, V>` is the hash map across webfold,
 # superdocuments, wirefold and transport, and two copies would be two incompatible types (E0308).
 # `wirefold` is the serialization crate (codec, syntax surfaces, Error, Validate) built on apeiron.
-apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", rev = "85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc" }
+#
+# These two revs are the lockstep anchor: they MUST equal the pins of `superdocuments` at the rev
+# above. superdocuments pins apeiron 1c3d4a1 and wirefold 98df8bf, and wirefold 98df8bf itself pins
+# apeiron 1c3d4a1. Any other combination resolves a second apeiron and/or wirefold SourceId.
+# They become `tag = "..."` (owner ruling 2026-12-09) once the coordinator cuts the tags.
+apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", rev = "1c3d4a1da565cde409f6f3cb343086aa6853eb9c" }
 
-wirefold = { version = "0.1.0", git = "https://github.com/webfold-ai/wirefold", rev = "28d875794d4541eb952d23984be411348dc3f1c0", features = ["codec", "syntax"] }
+wirefold = { version = "0.1.0", git = "https://github.com/webfold-ai/wirefold", rev = "98df8bfb8051fb24ca43ce3ddc446641684ef8f9", features = ["codec", "syntax"] }
 # The ONE BM25 formula (owner rule 2026-11-16): iotaDB owns BM25; webfold keeps its postings/index structures and
 # scores through this dependency-free crate from the iotaDB workspace. Public repositories are consumed by semver
 # tag, never a commit pin (owner ruling 2026-12-09); v0.1.1 carries the post-rewrite history and a lock consistent
@@ -215,6 +224,9 @@ url = "2"
 webfold-auth = { path = "src/crates/webfold-auth", optional = true }
 libc = { version = "0.2", optional = true }
 # calamine (with apeiron workbook maps) is the `calamine/` workspace member of superdocuments.
+# TODO(item 426): superdocuments renamed that member `calamine` -> `sheetfold`; this rev is the
+# last pre-rename commit. Do not bump superdocuments past it without migrating `src/document.rs`
+# (and bench/calamine-h2h) to the `sheetfold` package in the same change.
 calamine = { version = "0.36.1",  git = "https://github.com/webfold-ai/superdocuments", rev = "ea1dbe5714a3923136c1dd61e3e4ae4051e13147", optional = true }
 encoding_rs = { version = "0.8", optional = true }
 # Stackful coroutines under the page-script interpreter: a generator or an async function suspends at `yield` / `await`
@@ -233,7 +245,11 @@ corosensei = { version = "0.3", optional = true }
 # needed anything bedrock provides. `optional`/gated into `native` below: unlike bedrock, which
 # was pulled in unconditionally just to reach `dom`, this crate only needs an HTTP client under
 # `native` — a `--no-default-features` (WASM) build now carries zero bedrock/transport weight.
-transport = { version = "0.4", git = "https://github.com/webfold-ai/transport", rev = "da83e13b408629393bd38e467fd49dba11da037d", default-features = false, features = ["native"], optional = true }
+# Pinned to the commit of webfold-ai/transport PR #47 (item 426): da83e13 (the rev this crate
+# already consumed, so the API is unchanged) plus transport's own apeiron pin moved to
+# 1c3d4a1. Until it merges this is the only rev that keeps ONE apeiron SourceId in this
+# graph; re-pin to transport's tag once the coordinator cuts it.
+transport = { version = "0.4", git = "https://github.com/webfold-ai/transport", rev = "bb71852bae529282e731383e8d3c0f1a3cc0abff", default-features = false, features = ["native"], optional = true }
 # `src/bin/flaresolverr.rs`'s Router/Request/Response/serve — bedrock's OTHER role beyond the
 # HTTP client (see its own Cargo.toml: "HTTP client/router/proxy today"). `transport` only took
 # over the client half (it's the renamed `bedrock-transport`); the server/router half has no
