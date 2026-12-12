@@ -9,7 +9,7 @@
 - Release tarballs are named `webfold-<tag>-<target>.tar.gz` (for example
   `webfold-v0.2.0-x86_64-unknown-linux-gnu.tar.gz`). The sections below that show `webfold-${TARGET}.tar.gz` under
   `https://webfold.ai/download/latest/` describe a hosting layout that is **not live**.
-- The intended way to install a release is `webfold-wizard` (`github.com/webfold-ai/webfold-wizard`). It
+- The intended way to install a release is `webfold-wizard`, now the workspace member `crates/webfold-wizard` in this repository. It
   installs only a release that carries `SHA256SUMS` and whose archive matches it, so `v0.1.0` cannot be installed
   with it. See [Install with webfold-wizard](#install-with-webfold-wizard).
 - The `v0.2.0` binaries were built on the build box (Ubuntu 24.04, glibc 2.39) with the recipe in
@@ -51,18 +51,28 @@ completed in 4 m 55 s there); it has not been run in the authoring sandbox.
 
 ## Install with webfold-wizard
 
-Status: **verified** from a downloaded release directory (see the matrix for exactly what was run); the `gh` download path waits for the release to be published. It refuses any release without `SHA256SUMS`.
+Status: **verified** from a downloaded release directory (see the matrix for exactly what was run); the `gh` download path waits for the release to be published. It refuses any release without `SHA256SUMS`. The crate is `crates/webfold-wizard` in this repository; its [README](../crates/webfold-wizard/README.md) has the full reference.
+
+Build it from a checkout of this repository:
+
+```sh
+cargo build -p webfold-wizard --release
+```
+
+Then install and register the local MCP server:
 
 ```sh
 webfold-wizard install     # latest stable semver; downloads with gh, verifies SHA256SUMS, installs to ~/.local/bin
 webfold-wizard path        # put ~/.local/bin on PATH for new shells
-webfold-wizard register    # register webfold-mcp with Claude Code and Codex
+webfold-wizard register    # register webfold-mcp with Claude Code, Codex, Cursor and opencode
 webfold-wizard doctor      # fails if a second webfold shadows the install, a registration points elsewhere, or a dead entry exists
 ```
 
 `webfold-wizard install --from-dir DIR --version vX.Y.Z` installs from a release already downloaded into `DIR`
 (the tarball and `SHA256SUMS`), with the same checksum rule. After installing, `webfold --version` must equal the
 tag or the install fails and the previous binaries are kept as `*.prev`.
+
+This is the **self-hosted** path: the MCP server is a local process started over stdio. A **hosted** deployment serves MCP remotely and needs an endpoint URL and credentials instead; the wizard does not write a remote entry or manage a token, so that registration is done with the client directly.
 
 ## Install script
 
@@ -291,7 +301,8 @@ cargo build --release --locked --bin webfold --bin webfold-mcp --bin flaresolver
 ```
 
 `--locked` makes Cargo use `Cargo.lock` exactly. Use `cargo build --release` without `--bin` to build every binary
-target, including the development binaries `bench`, `dev-search-bench` and the `view_*` tools.
+target, including the development binaries `bench`, `dev-search-bench` and the `view_*` tools, and the
+`webfold-wizard` installer from `crates/webfold-wizard` (`cargo build -p webfold-wizard --release` builds it alone).
 
 ### Native requirements
 

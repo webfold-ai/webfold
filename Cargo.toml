@@ -28,6 +28,11 @@ members = [
     # access-log joins, URL checking, and Lighthouse-compatible audits. It depends on webfold;
     # webfold never depends on it, so a webfold build carries no SEO code (Orca item 423).
     "crates/webfold-seo",
+    # The installer/registration CLI: install a webfold release, put it on PATH, register the
+    # webfold MCP server with Claude Code, Codex, Cursor and opencode. Consolidated here from the
+    # standalone webfold-ai/webfold-wizard repository (Orca item 492); it depends on neither the
+    # webfold library nor webfold-seo.
+    "crates/webfold-wizard",
 ]
 
 # Defaults the member crates inherit with `field.workspace = true`. The root package sets
