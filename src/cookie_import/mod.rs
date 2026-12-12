@@ -13,7 +13,7 @@
 //! Windows DPAPI over `Local State` and the v20 app-bound key are not acquired; they return errors.
 //! Local storage and IndexedDB are not ported.
 
-#![cfg(feature = "native")]
+#![cfg(feature = "cookie-import")]
 
 mod chrome;
 mod crypto;
@@ -29,7 +29,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use rusqlite::{Connection, OpenFlags};
+use iotadb::sqlite::{record_columns, Db, Value};
 
 pub use chrome::{
     import_chrome_cookies, import_chrome_cookies_for_platform, import_chrome_cookies_with,
@@ -90,12 +90,11 @@ impl Drop for ScratchDir {
     }
 }
 
-/// A read-only copy of a SQLite database plus its WAL companions. The copy is taken so that WAL
-/// content not yet checkpointed is still visible, and the browser's file is never written.
-/// This is not an online-backup transaction: the source should be quiet while it is copied.
+/// A read-only copy of a SQLite database plus its WAL. The copy is taken so that WAL content
+/// not yet checkpointed is still visible, and the browser's file is never written. This is not
+/// an online-backup transaction: the source should be quiet while it is copied.
 pub(super) struct SqliteSnapshot {
-    // Declared first so the connection closes before the scratch directory is removed.
-    connection: Connection,
+    db: Db,
     _dir: ScratchDir,
 }
 
@@ -105,28 +104,231 @@ impl SqliteSnapshot {
         let database = dir.0.join("database.sqlite");
         fs::copy(source, &database)
             .with_context(|| format!("failed to snapshot {label} `{}`", source.display()))?;
-        for suffix in ["-wal", "-shm"] {
-            let companion = companion_path(source, suffix);
-            match fs::copy(&companion, dir.0.join(format!("database.sqlite{suffix}"))) {
-                Ok(_) => {}
-                Err(error) if error.kind() == ErrorKind::NotFound => {}
-                Err(error) => {
-                    return Err(error).with_context(|| {
-                        format!("failed to snapshot {label} `{}`", companion.display())
-                    });
-                }
+        // `-shm` is deliberately not copied: iotadb reads the main file and the committed WAL
+        // frames directly, so the shared-memory index has nothing to add.
+        let companion = companion_path(source, "-wal");
+        match fs::copy(&companion, dir.0.join("database.sqlite-wal")) {
+            Ok(_) => {}
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(error).with_context(|| {
+                    format!("failed to snapshot {label} `{}`", companion.display())
+                });
             }
         }
-        let connection = Connection::open_with_flags(&database, OpenFlags::SQLITE_OPEN_READ_ONLY)
-            .with_context(|| format!("failed to open {label} snapshot"))?;
-        Ok(Self {
-            connection,
-            _dir: dir,
-        })
+        let db = Db::open(&database).with_context(|| format!("failed to open {label} snapshot"))?;
+        Ok(Self { db, _dir: dir })
     }
 
-    pub(super) fn connection(&self) -> &Connection {
-        &self.connection
+    /// Every row of `table`, addressed by the column names in its `CREATE TABLE` statement.
+    pub(super) fn rows(&self, table: &str) -> Result<Vec<Row>> {
+        let columns = self.column_names(table)?;
+        let mut rows = Vec::new();
+        let seen = self.db.scan_table(table, &mut |payload| {
+            let values = record_columns(payload)
+                .into_iter()
+                .map(Cell::from)
+                .collect();
+            rows.push(Row {
+                columns: columns.clone(),
+                values,
+            });
+        });
+        seen.ok_or_else(|| anyhow::anyhow!("cookie store has no `{table}` table"))?;
+        Ok(rows)
+    }
+
+    /// The declared column names of `table`, read from `sqlite_master`.
+    fn column_names(&self, table: &str) -> Result<Vec<String>> {
+        let mut sql = None;
+        self.db.scan_root(1, &mut |payload| {
+            let cols = record_columns(payload);
+            if cols.len() >= 5 {
+                if let (Some(kind), Some(name), Some(statement)) =
+                    (cols[0].as_text(), cols[1].as_text(), cols[4].as_text())
+                {
+                    if kind == "table" && name.eq_ignore_ascii_case(table) {
+                        sql = Some(statement.to_owned());
+                    }
+                }
+            }
+        });
+        let sql = sql.ok_or_else(|| anyhow::anyhow!("cookie store has no `{table}` table"))?;
+        parse_create_table_columns(&sql)
+            .ok_or_else(|| anyhow::anyhow!("`{table}` has an unreadable CREATE TABLE statement"))
+    }
+}
+
+/// One decoded SQLite value, owned so it outlives the page it was read from.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Cell {
+    Null,
+    Int(i64),
+    Real(f64),
+    Blob(Vec<u8>),
+    Text(Vec<u8>),
+}
+
+impl From<Value<'_>> for Cell {
+    fn from(value: Value<'_>) -> Self {
+        match value {
+            Value::Null => Self::Null,
+            Value::Int(number) => Self::Int(number),
+            Value::Real(number) => Self::Real(number),
+            Value::Blob(bytes) => Self::Blob(bytes.to_vec()),
+            Value::Text(bytes) => Self::Text(bytes.to_vec()),
+        }
+    }
+}
+
+/// One row of a cookie table, addressed by column name (SQLite names are case-insensitive).
+pub(super) struct Row {
+    columns: Vec<String>,
+    values: Vec<Cell>,
+}
+
+impl Row {
+    fn cell(&self, name: &str) -> Result<&Cell> {
+        let index = self
+            .columns
+            .iter()
+            .position(|column| column.eq_ignore_ascii_case(name))
+            .ok_or_else(|| anyhow::anyhow!("cookie store has no `{name}` column"))?;
+        Ok(self.values.get(index).unwrap_or(&Cell::Null))
+    }
+
+    pub(super) fn text(&self, name: &str) -> Result<String> {
+        match self.cell(name)? {
+            Cell::Text(bytes) => {
+                String::from_utf8(bytes.clone()).with_context(|| format!("`{name}` is not UTF-8"))
+            }
+            other => anyhow::bail!("`{name}` is not text: {other:?}"),
+        }
+    }
+
+    /// Text or an integer rendered as text (the `meta.version` value is either).
+    pub(super) fn text_or_int(&self, name: &str) -> Result<String> {
+        match self.cell(name)? {
+            Cell::Text(bytes) => {
+                String::from_utf8(bytes.clone()).with_context(|| format!("`{name}` is not UTF-8"))
+            }
+            Cell::Int(number) => Ok(number.to_string()),
+            other => anyhow::bail!("`{name}` is not text or an integer: {other:?}"),
+        }
+    }
+
+    pub(super) fn int(&self, name: &str) -> Result<i64> {
+        match self.cell(name)? {
+            Cell::Int(number) => Ok(*number),
+            other => anyhow::bail!("`{name}` is not an integer: {other:?}"),
+        }
+    }
+
+    pub(super) fn blob(&self, name: &str) -> Result<Vec<u8>> {
+        match self.cell(name)? {
+            Cell::Blob(bytes) => Ok(bytes.clone()),
+            Cell::Text(bytes) => Ok(bytes.clone()),
+            Cell::Null => Ok(Vec::new()),
+            other => anyhow::bail!("`{name}` is not a blob: {other:?}"),
+        }
+    }
+}
+
+/// Column names of a `CREATE TABLE` statement, skipping table constraints.
+fn parse_create_table_columns(sql: &str) -> Option<Vec<String>> {
+    let open = sql.find('(')?;
+    let bytes = sql.as_bytes();
+    let mut depth = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut end = None;
+    for (index, &byte) in bytes.iter().enumerate().skip(open) {
+        if let Some(close) = quote {
+            if byte == close {
+                quote = None;
+            }
+            continue;
+        }
+        match byte {
+            b'\'' | b'"' | b'`' => quote = Some(byte),
+            b'[' => quote = Some(b']'),
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    end = Some(index);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut columns = Vec::new();
+    for part in split_top_level(&sql[open + 1..end?]) {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        let head = part.to_ascii_uppercase();
+        if ["PRIMARY", "UNIQUE", "CHECK", "FOREIGN", "CONSTRAINT"]
+            .iter()
+            .any(|keyword| head.starts_with(keyword))
+        {
+            continue;
+        }
+        columns.push(first_identifier(part)?);
+    }
+    Some(columns)
+}
+
+/// Split on commas that are not inside parentheses or quotes.
+fn split_top_level(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0usize;
+    let mut quote: Option<char> = None;
+    let mut start = 0usize;
+    for (index, character) in text.char_indices() {
+        if let Some(close) = quote {
+            if character == close {
+                quote = None;
+            }
+            continue;
+        }
+        match character {
+            '\'' | '"' | '`' => quote = Some(character),
+            '[' => quote = Some(']'),
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                parts.push(&text[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&text[start..]);
+    parts
+}
+
+/// The first token of a column definition: a bare identifier or a quoted one.
+fn first_identifier(definition: &str) -> Option<String> {
+    let definition = definition.trim_start();
+    let first = definition.chars().next()?;
+    match first {
+        '"' | '`' | '\'' => {
+            let rest = &definition[first.len_utf8()..];
+            let end = rest.find(first)?;
+            Some(rest[..end].to_owned())
+        }
+        '[' => {
+            let end = definition.find(']')?;
+            Some(definition[1..end].to_owned())
+        }
+        _ => {
+            let end = definition
+                .find(|character: char| !(character.is_alphanumeric() || character == '_'))
+                .unwrap_or(definition.len());
+            Some(definition[..end].to_owned())
+        }
     }
 }
 
