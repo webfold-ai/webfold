@@ -1,0 +1,32 @@
+[package]
+name = "webfold-wizard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Installs the latest webfold release, fixes PATH, and registers the webfold MCP server with Claude Code, Codex, Cursor and opencode"
+publish = false
+# The wizard's own verified floor, above the workspace's: it is the toolchain version this
+# crate was tested at, and inheriting a lower one would state a guarantee nobody checked.
+rust-version = "1.89"
+
+[lib]
+name = "webfold_wizard"
+path = "src/lib.rs"
+
+[[bin]]
+name = "webfold-wizard"
+path = "src/main.rs"
+
+[dependencies]
+# Both pins must equal the root manifest's. Cargo identifies a git package by URL + revision, so a
+# second revision of either is a second crate in the one workspace graph and the shared types stop
+# matching (E0308 "multiple different versions of crate ...").
+apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", rev = "85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc" }
+wirefold = { version = "0.1.0", git = "https://github.com/webfold-ai/wirefold", rev = "28d875794d4541eb952d23984be411348dc3f1c0", features = ["codec", "syntax"] }
+semver = "1"
+toml_edit = "0.22"
+
+[dev-dependencies]
+proptest = "1.12.0"
+tempfile = "3"
