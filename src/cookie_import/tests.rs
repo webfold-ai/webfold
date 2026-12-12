@@ -1,41 +1,420 @@
 // Adapted from lexmount/moli (MIT OR Apache-2.0). Original copyright Moli contributors.
 //! Cookie import tests. Each builds a real SQLite cookie store in a temp directory.
+//!
+//! The store is written by the small fixture writer below (a page header, one b-tree leaf
+//! page per table, and an optional WAL), not by a SQLite library: the production reader is
+//! iotadb's read-only SQLite reader and the build must carry no SQLite C library at all.
 
 use std::{fs, path::Path};
 
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM};
-use rusqlite::{params, Connection};
 use sha2::{Digest, Sha256};
 
 use super::{chrome, import_chrome_cookies, import_firefox_cookies, ScratchDir};
 
 const KEY: [u8; 32] = [7; 32];
 
-fn firefox_profile(
-    dir: &Path,
-    rows: &[(&str, &str, &str, &str, i64, i64, i64, i64, &str)],
-) -> rusqlite::Result<Connection> {
-    let connection = Connection::open(dir.join("cookies.sqlite"))?;
-    connection.execute_batch(
-        "CREATE TABLE moz_cookies (
-            name TEXT, value TEXT, host TEXT, path TEXT, expiry INTEGER,
-            isSecure INTEGER, isHttpOnly INTEGER, sameSite INTEGER,
-            schemeMap INTEGER, originAttributes TEXT
-        );",
-    )?;
-    for (name, value, host, path, expiry, secure, http_only, same_site, origin) in rows {
-        connection.execute(
-            "INSERT INTO moz_cookies VALUES (?1,?2,?3,?4,?5,?6,?7,?8,2,?9)",
-            params![name, value, host, path, expiry, secure, http_only, same_site, origin],
-        )?;
+// ---- a minimal SQLite file writer for fixtures -------------------------------------------
+
+const PAGE_SIZE: usize = 4096;
+
+/// One SQLite value, as a fixture row holds it.
+#[derive(Clone, Debug)]
+enum SqlVal {
+    Int(i64),
+    Text(String),
+    Blob(Vec<u8>),
+}
+
+/// One table: its CREATE TABLE column definitions and its rows (values in column order).
+#[derive(Clone)]
+struct FixtureTable {
+    name: String,
+    columns: Vec<String>,
+    rows: Vec<Vec<SqlVal>>,
+}
+
+/// A database: tables in sqlite_master order, each rooted at page 2 + its index.
+struct FixtureDb {
+    tables: Vec<FixtureTable>,
+}
+
+impl FixtureDb {
+    fn new() -> Self {
+        Self { tables: Vec::new() }
     }
-    Ok(connection)
+
+    fn table(&mut self, name: &str, columns: &[&str]) -> &mut FixtureTable {
+        self.tables.push(FixtureTable {
+            name: name.to_owned(),
+            columns: columns.iter().map(|column| (*column).to_owned()).collect(),
+            rows: Vec::new(),
+        });
+        self.tables.last_mut().expect("just pushed")
+    }
+
+    fn write(&self, path: &Path) {
+        let mut pages = self.pages();
+        let count = pages.len() as u32;
+        pages[0][..100].copy_from_slice(&file_header(count));
+        fs::write(path, pages.concat()).expect("write fixture database");
+    }
+
+    /// Write the schema to the main file and every row to the WAL, so a reader that ignores the
+    /// WAL sees no rows at all.
+    fn write_with_wal(&self, path: &Path) {
+        let schema_only = FixtureDb {
+            tables: self
+                .tables
+                .iter()
+                .map(|table| FixtureTable {
+                    rows: Vec::new(),
+                    ..table.clone()
+                })
+                .collect(),
+        };
+        schema_only.write(path);
+        let pages = self.pages();
+        let database_pages = pages.len() as u32;
+        let magic: u32 = 0x377f_0682;
+        let salts = (0x1111_2222u32, 0x3333_4444u32);
+        let mut header = Vec::new();
+        header.extend(magic.to_be_bytes());
+        header.extend(3_007_000u32.to_be_bytes());
+        header.extend((PAGE_SIZE as u32).to_be_bytes());
+        header.extend(0u32.to_be_bytes());
+        header.extend(salts.0.to_be_bytes());
+        header.extend(salts.1.to_be_bytes());
+        let mut checksum = wal_checksum(&[&header], (0, 0));
+        header.extend(checksum.0.to_be_bytes());
+        header.extend(checksum.1.to_be_bytes());
+        let mut wal = header;
+        for (index, page) in pages.iter().enumerate().skip(1) {
+            let page_no = (index + 1) as u32;
+            let commit = if index + 1 == pages.len() {
+                database_pages
+            } else {
+                0
+            };
+            let mut prefix = Vec::new();
+            prefix.extend(page_no.to_be_bytes());
+            prefix.extend(commit.to_be_bytes());
+            prefix.extend(salts.0.to_be_bytes());
+            prefix.extend(salts.1.to_be_bytes());
+            checksum = wal_checksum(&[&prefix[..8], page], checksum);
+            wal.extend(&prefix);
+            wal.extend(checksum.0.to_be_bytes());
+            wal.extend(checksum.1.to_be_bytes());
+            wal.extend(page);
+        }
+        let mut wal_path = path.as_os_str().to_owned();
+        wal_path.push("-wal");
+        fs::write(wal_path, wal).expect("write fixture WAL");
+    }
+
+    /// Page 1 is sqlite_master; page 2 + i is table i.
+    fn pages(&self) -> Vec<Vec<u8>> {
+        let master: Vec<Vec<SqlVal>> = self
+            .tables
+            .iter()
+            .enumerate()
+            .map(|(index, table)| {
+                vec![
+                    SqlVal::Text("table".to_owned()),
+                    SqlVal::Text(table.name.clone()),
+                    SqlVal::Text(table.name.clone()),
+                    SqlVal::Int(2 + index as i64),
+                    SqlVal::Text(format!(
+                        "CREATE TABLE {} ({})",
+                        table.name,
+                        table.columns.join(", ")
+                    )),
+                ]
+            })
+            .collect();
+        let mut pages = vec![leaf_page(1, &rows_to_cells(&master))];
+        for table in &self.tables {
+            pages.push(leaf_page(2, &rows_to_cells(&table.rows)));
+        }
+        pages
+    }
+}
+
+fn rows_to_cells(rows: &[Vec<SqlVal>]) -> Vec<Vec<u8>> {
+    rows.iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let payload = record(row);
+            let mut cell = varint(payload.len() as u64);
+            cell.extend(varint(index as u64 + 1));
+            cell.extend(payload);
+            cell
+        })
+        .collect()
+}
+
+/// A table b-tree leaf page (0x0d) holding `cells`; page 1 starts after the 100-byte file header.
+fn leaf_page(page_no: u32, cells: &[Vec<u8>]) -> Vec<u8> {
+    let header = if page_no == 1 { 100 } else { 0 };
+    let mut page = vec![0u8; PAGE_SIZE];
+    page[header] = 0x0d;
+    page[header + 3..header + 5].copy_from_slice(&(cells.len() as u16).to_be_bytes());
+    let mut content = PAGE_SIZE;
+    let mut pointers = Vec::new();
+    for cell in cells {
+        content -= cell.len();
+        assert!(
+            content > header + 8 + 2 * cells.len(),
+            "fixture row does not fit in one page"
+        );
+        page[content..content + cell.len()].copy_from_slice(cell);
+        pointers.push(content as u16);
+    }
+    for (index, pointer) in pointers.iter().enumerate() {
+        page[header + 8 + 2 * index..header + 10 + 2 * index]
+            .copy_from_slice(&pointer.to_be_bytes());
+    }
+    page[header + 5..header + 7].copy_from_slice(&(content as u16).to_be_bytes());
+    page
+}
+
+fn file_header(pages: u32) -> Vec<u8> {
+    let mut header = vec![0u8; 100];
+    header[..16].copy_from_slice(b"SQLite format 3\0");
+    header[16..18].copy_from_slice(&(PAGE_SIZE as u16).to_be_bytes());
+    header[18] = 1; // write version: legacy
+    header[19] = 1; // read version: legacy
+    header[20] = 0; // reserved bytes per page
+    header[21] = 64;
+    header[22] = 32;
+    header[23] = 32;
+    header[24..28].copy_from_slice(&1u32.to_be_bytes()); // file change counter
+    header[28..32].copy_from_slice(&pages.to_be_bytes()); // database size in pages
+    header[40..44].copy_from_slice(&1u32.to_be_bytes()); // schema cookie
+    header[44..48].copy_from_slice(&4u32.to_be_bytes()); // schema format
+    header[56..60].copy_from_slice(&1u32.to_be_bytes()); // UTF-8
+    header[92..96].copy_from_slice(&1u32.to_be_bytes()); // version-valid-for
+    header[96..100].copy_from_slice(&3_045_001u32.to_be_bytes()); // sqlite version
+    header
+}
+
+/// SQLite's big-endian base-128 varint.
+fn varint(mut value: u64) -> Vec<u8> {
+    if value <= 0x7f {
+        return vec![value as u8];
+    }
+    let mut groups = Vec::new();
+    while value > 0 {
+        groups.push((value & 0x7f) as u8);
+        value >>= 7;
+    }
+    groups.reverse();
+    let last = groups.len() - 1;
+    groups
+        .into_iter()
+        .enumerate()
+        .map(
+            |(index, group)| {
+                if index == last {
+                    group
+                } else {
+                    group | 0x80
+                }
+            },
+        )
+        .collect()
+}
+
+fn record(values: &[SqlVal]) -> Vec<u8> {
+    let mut types = Vec::new();
+    let mut body = Vec::new();
+    for value in values {
+        let (serial_type, bytes) = serial(value);
+        types.extend(varint(serial_type));
+        body.extend(bytes);
+    }
+    let mut header_len = types.len() + 1;
+    loop {
+        let encoded = varint(header_len as u64);
+        if encoded.len() + types.len() == header_len {
+            break;
+        }
+        header_len = encoded.len() + types.len();
+    }
+    let mut out = varint(header_len as u64);
+    out.extend(types);
+    out.extend(body);
+    out
+}
+
+fn serial(value: &SqlVal) -> (u64, Vec<u8>) {
+    match value {
+        SqlVal::Int(0) => (8, Vec::new()),
+        SqlVal::Int(1) => (9, Vec::new()),
+        SqlVal::Int(number) => {
+            for len in [1usize, 2, 3, 4, 6] {
+                let shift = len * 8;
+                if (number >> shift) == if *number < 0 { -1 } else { 0 } {
+                    return (len as u64, number.to_be_bytes()[8 - len..].to_vec());
+                }
+            }
+            (6, number.to_be_bytes().to_vec())
+        }
+        SqlVal::Text(text) => (13 + 2 * text.len() as u64, text.as_bytes().to_vec()),
+        SqlVal::Blob(bytes) => (12 + 2 * bytes.len() as u64, bytes.clone()),
+    }
+}
+
+/// SQLite's WAL checksum over little-endian 32-bit word pairs.
+fn wal_checksum(data: &[&[u8]], (mut s1, mut s2): (u32, u32)) -> (u32, u32) {
+    for chunk in data {
+        for pair in chunk.chunks_exact(8) {
+            let x = u32::from_le_bytes(pair[0..4].try_into().expect("4 bytes"));
+            let y = u32::from_le_bytes(pair[4..8].try_into().expect("4 bytes"));
+            s1 = s1.wrapping_add(x).wrapping_add(s2);
+            s2 = s2.wrapping_add(y).wrapping_add(s1);
+        }
+    }
+    (s1, s2)
+}
+
+// ---- Chrome and Firefox stores -----------------------------------------------------------
+
+const CHROME_COOKIE_COLUMNS: &[&str] = &[
+    "host_key TEXT",
+    "name TEXT",
+    "value TEXT",
+    "encrypted_value BLOB",
+    "path TEXT",
+    "expires_utc INTEGER",
+    "is_secure INTEGER",
+    "is_httponly INTEGER",
+    "samesite INTEGER",
+];
+
+/// A Chrome profile's `Network/Cookies`, written to disk on every insert.
+struct ChromeStore {
+    dir: std::path::PathBuf,
+    db: FixtureDb,
+}
+
+fn chrome_profile(dir: &Path, version: &str) -> ChromeStore {
+    let network = dir.join("Network");
+    fs::create_dir_all(&network).expect("create Network dir");
+    let mut db = FixtureDb::new();
+    db.table("meta", &["key TEXT", "value TEXT"])
+        .rows
+        .push(vec![
+            SqlVal::Text("version".to_owned()),
+            SqlVal::Text(version.to_owned()),
+        ]);
+    db.table("cookies", CHROME_COOKIE_COLUMNS);
+    let store = ChromeStore {
+        dir: network.join("Cookies"),
+        db,
+    };
+    store.write();
+    store
+}
+
+impl ChromeStore {
+    fn insert(
+        &mut self,
+        host: &str,
+        name: &str,
+        value: &str,
+        encrypted: &[u8],
+        path: &str,
+        expires_utc: i64,
+        secure: i64,
+        http_only: i64,
+        same_site: i64,
+    ) {
+        self.db.tables[1].rows.push(vec![
+            SqlVal::Text(host.to_owned()),
+            SqlVal::Text(name.to_owned()),
+            SqlVal::Text(value.to_owned()),
+            SqlVal::Blob(encrypted.to_vec()),
+            SqlVal::Text(path.to_owned()),
+            SqlVal::Int(expires_utc),
+            SqlVal::Int(secure),
+            SqlVal::Int(http_only),
+            SqlVal::Int(same_site),
+        ]);
+        self.write();
+    }
+
+    /// One row with the defaults the tests do not care about.
+    fn insert_raw_row(&mut self, host: &str, name: &str, value: &str, encrypted: &[u8]) {
+        self.insert(host, name, value, encrypted, "/", 0, 0, 0, -1);
+    }
+
+    fn write(&self) {
+        self.db.write(&self.dir);
+    }
+
+    fn write_with_wal(&self) {
+        self.db.write_with_wal(&self.dir);
+    }
+}
+
+fn chrome_store_with_rows(dir: &Path, version: &str, rows: &[(&str, &str, Vec<u8>)]) {
+    let mut store = chrome_profile(dir, version);
+    for (host, name, encrypted) in rows {
+        store.insert_raw_row(host, name, "", encrypted);
+    }
+}
+
+type FirefoxRow<'a> = (
+    &'a str,
+    &'a str,
+    &'a str,
+    &'a str,
+    i64,
+    i64,
+    i64,
+    i64,
+    &'a str,
+);
+
+const FIREFOX_COOKIE_COLUMNS: &[&str] = &[
+    "name TEXT",
+    "value TEXT",
+    "host TEXT",
+    "path TEXT",
+    "expiry INTEGER",
+    "isSecure INTEGER",
+    "isHttpOnly INTEGER",
+    "sameSite INTEGER",
+    "schemeMap INTEGER",
+    "originAttributes TEXT",
+];
+
+fn firefox_profile(dir: &Path, rows: &[FirefoxRow<'_>]) -> FixtureDb {
+    let mut db = FixtureDb::new();
+    let table = db.table("moz_cookies", FIREFOX_COOKIE_COLUMNS);
+    for (name, value, host, path, expiry, secure, http_only, same_site, origin) in rows {
+        table.rows.push(vec![
+            SqlVal::Text((*name).to_owned()),
+            SqlVal::Text((*value).to_owned()),
+            SqlVal::Text((*host).to_owned()),
+            SqlVal::Text((*path).to_owned()),
+            SqlVal::Int(*expiry),
+            SqlVal::Int(*secure),
+            SqlVal::Int(*http_only),
+            SqlVal::Int(*same_site),
+            SqlVal::Int(2),
+            SqlVal::Text((*origin).to_owned()),
+        ]);
+    }
+    db.write(&dir.join("cookies.sqlite"));
+    db
 }
 
 #[test]
 fn firefox_row_is_read_from_a_sqlite_file() -> anyhow::Result<()> {
     let dir = ScratchDir::new("test-firefox")?;
-    let _writer = firefox_profile(
+    firefox_profile(
         &dir.0,
         &[
             (
@@ -62,7 +441,7 @@ fn firefox_row_is_read_from_a_sqlite_file() -> anyhow::Result<()> {
                 "^userContextId=2",
             ),
         ],
-    )?;
+    );
     let cookies = import_firefox_cookies(&dir.0)?;
     assert_eq!(cookies.len(), 2, "container-scoped cookie must be skipped");
     let first = &cookies[0];
@@ -86,23 +465,34 @@ fn firefox_row_is_read_from_a_sqlite_file() -> anyhow::Result<()> {
 #[test]
 fn firefox_wal_only_rows_are_visible() -> anyhow::Result<()> {
     let dir = ScratchDir::new("test-firefox-wal")?;
-    let writer = Connection::open(dir.0.join("cookies.sqlite"))?;
-    writer.pragma_update(None, "journal_mode", "WAL")?;
-    writer.pragma_update(None, "wal_autocheckpoint", 0)?;
-    writer.execute_batch(
-        "CREATE TABLE moz_cookies (name TEXT, value TEXT, host TEXT, path TEXT, expiry INTEGER,
-            isSecure INTEGER, isHttpOnly INTEGER, sameSite INTEGER, schemeMap INTEGER,
-            originAttributes TEXT);
-         PRAGMA wal_checkpoint(TRUNCATE);
-         INSERT INTO moz_cookies VALUES ('wal', 'only', 'a.test', '/', 0, 0, 0, 0, 0, '');",
-    )?;
+    let mut db = FixtureDb::new();
+    db.table("moz_cookies", FIREFOX_COOKIE_COLUMNS)
+        .rows
+        .push(vec![
+            SqlVal::Text("wal".to_owned()),
+            SqlVal::Text("only".to_owned()),
+            SqlVal::Text("a.test".to_owned()),
+            SqlVal::Text("/".to_owned()),
+            SqlVal::Int(0),
+            SqlVal::Int(0),
+            SqlVal::Int(0),
+            SqlVal::Int(0),
+            SqlVal::Int(0),
+            SqlVal::Text(String::new()),
+        ]);
+    let path = dir.0.join("cookies.sqlite");
+    db.write_with_wal(&path);
     assert!(dir.0.join("cookies.sqlite-wal").is_file());
+    let before = fs::read(&path)?;
     let cookies = import_firefox_cookies(&dir.0)?;
     assert_eq!(cookies.len(), 1);
     assert_eq!(cookies[0].value, "only");
     assert_eq!(cookies[0].same_site.as_deref(), Some("None"));
-    // The live file must not be changed by the import.
-    drop(writer);
+    assert_eq!(
+        fs::read(&path)?,
+        before,
+        "the import must not change the store"
+    );
     Ok(())
 }
 
@@ -111,21 +501,6 @@ fn missing_firefox_store_yields_no_cookies() -> anyhow::Result<()> {
     let dir = ScratchDir::new("test-firefox-missing")?;
     assert!(import_firefox_cookies(&dir.0)?.is_empty());
     Ok(())
-}
-
-fn chrome_profile(dir: &Path, version: &str) -> rusqlite::Result<Connection> {
-    let network = dir.join("Network");
-    fs::create_dir_all(&network).expect("create Network dir");
-    let connection = Connection::open(network.join("Cookies"))?;
-    connection.execute_batch(&format!(
-        "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
-         INSERT INTO meta VALUES ('version', '{version}');
-         CREATE TABLE cookies (
-            host_key TEXT, name TEXT, value TEXT, encrypted_value BLOB, path TEXT,
-            expires_utc INTEGER, is_secure INTEGER, is_httponly INTEGER, samesite INTEGER
-         );"
-    ))?;
-    Ok(connection)
 }
 
 /// Build a Chrome `v10` value: 12-byte nonce, then AES-256-GCM ciphertext and tag. The plaintext
@@ -154,16 +529,30 @@ fn encrypt_v10(
 #[test]
 fn chrome_plaintext_and_encrypted_rows_are_read_from_a_sqlite_file() -> anyhow::Result<()> {
     let dir = ScratchDir::new("test-chrome")?;
-    let connection = chrome_profile(&dir.0, "24").map_err(anyhow::Error::from)?;
+    let mut store = chrome_profile(&dir.0, "24");
     let encrypted = encrypt_v10(&KEY, [1; 12], ".example.com", "secret", true);
-    connection.execute(
-        "INSERT INTO cookies VALUES ('.example.com', 'plain', 'stored-value', X'', '/', 0, 1, 1, 1)",
-        [],
-    )?;
-    connection.execute(
-        "INSERT INTO cookies VALUES ('.example.com', 'enc', '', ?1, '/a', 13_300_000_000_000_000, 0, 0, 2)",
-        params![encrypted],
-    )?;
+    store.insert(
+        ".example.com",
+        "plain",
+        "stored-value",
+        b"",
+        "/",
+        0,
+        1,
+        1,
+        1,
+    );
+    store.insert(
+        ".example.com",
+        "enc",
+        "",
+        &encrypted,
+        "/a",
+        13_300_000_000_000_000,
+        0,
+        0,
+        2,
+    );
     let cookies = import_chrome_cookies(&dir.0, Some(&KEY[..]))?;
     assert_eq!(cookies.len(), 2);
     let plain = &cookies[0];
@@ -190,12 +579,9 @@ fn chrome_plaintext_and_encrypted_rows_are_read_from_a_sqlite_file() -> anyhow::
 #[test]
 fn chrome_encrypted_value_without_key_is_a_clear_error() -> anyhow::Result<()> {
     let dir = ScratchDir::new("test-chrome-nokey")?;
-    let connection = chrome_profile(&dir.0, "24")?;
+    let mut store = chrome_profile(&dir.0, "24");
     let encrypted = encrypt_v10(&KEY, [2; 12], "a.test", "x", true);
-    connection.execute(
-        "INSERT INTO cookies VALUES ('a.test', 'enc', '', ?1, '/', 0, 0, 0, -1)",
-        params![encrypted],
-    )?;
+    store.insert_raw_row("a.test", "enc", "", &encrypted);
     let error = format!("{:#}", import_chrome_cookies(&dir.0, None).unwrap_err());
     assert!(error.contains("no key was supplied"), "{error}");
     assert!(error.contains("enc"), "{error}");
@@ -211,18 +597,19 @@ fn chrome_expiry_converts_from_1601_microseconds() {
 #[test]
 fn chrome_wal_only_rows_are_visible() -> anyhow::Result<()> {
     let dir = ScratchDir::new("test-chrome-wal")?;
-    let writer = chrome_profile(&dir.0, "24")?;
-    writer.pragma_update(None, "journal_mode", "WAL")?;
-    writer.pragma_update(None, "wal_autocheckpoint", 0)?;
-    writer.execute_batch(
-        "PRAGMA wal_checkpoint(TRUNCATE);
-         INSERT INTO cookies VALUES ('w.test', 'wal', 'visible', X'', '/', 0, 0, 0, 0);",
-    )?;
+    let mut store = chrome_profile(&dir.0, "24");
+    store.insert("w.test", "wal", "visible", b"", "/", 0, 0, 0, 0);
+    store.write_with_wal();
     assert!(dir.0.join("Network/Cookies-wal").is_file());
+    let before = fs::read(dir.0.join("Network/Cookies"))?;
     let cookies = import_chrome_cookies(&dir.0, None)?;
     assert_eq!(cookies.len(), 1);
     assert_eq!(cookies[0].value, "visible");
-    drop(writer);
+    assert_eq!(
+        fs::read(dir.0.join("Network/Cookies"))?,
+        before,
+        "the import must not change the store"
+    );
     Ok(())
 }
 
@@ -268,18 +655,6 @@ fn encrypt_cbc(prefix: &[u8; 3], key: &[u8; 16], host: &str, plaintext: &str) ->
     let mut out = prefix.to_vec();
     out.extend_from_slice(&ciphertext);
     out
-}
-
-fn chrome_store_with_rows(dir: &Path, version: &str, rows: &[(&str, &str, Vec<u8>)]) {
-    let connection = chrome_profile(dir, version).expect("profile");
-    for (host, name, encrypted) in rows {
-        connection
-            .execute(
-                "INSERT INTO cookies VALUES (?1, ?2, '', ?3, '/', 0, 0, 0, -1)",
-                params![host, name, encrypted],
-            )
-            .expect("insert");
-    }
 }
 
 /// Write a `secret-tool` shell script into `dir` that runs `body` and make it executable.
@@ -445,7 +820,6 @@ fn macos_v10_key_derivation_uses_1003_rounds_and_decrypts_a_fixture() -> anyhow:
     Ok(())
 }
 
-/// NIST / McGrew AES-256-GCM test case 14: zero key, zero nonce, 16 zero bytes of plaintext.
 #[test]
 fn v20_without_a_gcm_key_is_refused_on_the_platform_path() -> anyhow::Result<()> {
     let dir = ScratchDir::new("test-v20-platform")?;
@@ -479,13 +853,8 @@ fn store_with_raw_row(
     value: &str,
     encrypted: &[u8],
 ) {
-    let connection = chrome_profile(dir, version).expect("profile");
-    connection
-        .execute(
-            "INSERT INTO cookies VALUES (?1, ?2, ?3, ?4, '/', 0, 0, 0, -1)",
-            params![host, name, value, encrypted],
-        )
-        .expect("insert");
+    let mut store = chrome_profile(dir, version);
+    store.insert_raw_row(host, name, value, encrypted);
 }
 
 #[test]

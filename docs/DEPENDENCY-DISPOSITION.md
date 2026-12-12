@@ -1,0 +1,109 @@
+# Dependency disposition: the native/view surface
+
+Status: first full pass, Orca item 422. Base: `origin/main` 33e6c32.
+
+Scope: every **direct** external crate the `native` and `view` surfaces pull in, plus the
+transitive stacks that were named for a decision (the lakehouse stack, SQLite, the
+cookie-import crypto, the coroutine crate). The full transitive inventory is the lockfile and
+the SBOM; this table is where each one that we choose to depend on gets a verdict, so nothing
+is grandfathered.
+
+Legend. **HOUSE** means it is one of our own crates (apeiron, wirefold, iotadb,
+iotadb-catalog, kleis, servelet, transport, superdocuments, transcode, ruler, webfold-auth,
+glossa) and stays by definition. **KEEP** means it stays with the reason recorded. **REPLACE**
+means a house face exists and the crate must move to it. **DELETE** means it goes with no
+replacement.
+
+This PR already lands two moves:
+
+- the lakehouse stack leaves `native` for its own `sink` feature;
+- the Chrome/Firefox cookie-store import leaves `native` for `cookie-import`, and its SQLite
+  reader is now iotadb's read-only SQLite reader instead of a bundled SQLite C build.
+
+## The house stack (by definition)
+
+| Crate | What we use it for |
+|---|---|
+| `apeiron` | The hash map (`map::hashtrinity::Table`), the algebra/order-free folds, crypto primitives (`crypto::{aes, chacha, keccak, sha256}`), numeric kernels |
+| `wirefold` | Serialization/codec, syntax surfaces, `Error`, `Validate`, `Table` |
+| `iotadb` | The durable row/posting store; and now the read-only SQLite file reader (`iotadb::sqlite`) |
+| `iotadb-bm25` | The one BM25 formula |
+| `kleis` | Sealed secrets, TOTP keys |
+| `transport` | The native HTTP client (pooled, redirects, cookies, retries, system-CA TLS) |
+| `servelet-*` | The HTTP stack where we serve (`flaresolverr`, MCP over HTTP) |
+| `superdocuments` | Document conversion (DOCX/PPTX/XLSX/ODF/EPUB/RTF), and `calamine` through its workspace |
+| `transcode` | Media probing/decoding |
+| `ruler` | The text ruler used by layout |
+| `webfold-auth` | Platform sign-in (device grant) and bearer tokens |
+| `glossa` | Language identification |
+
+## Direct dependencies with a verdict
+
+| Crate | What we use it for | House alternative | Verdict |
+|---|---|---|---|
+| `tokio` | The async runtime, timers, fs, net, process | none (apeiron is sync) | KEEP: it is the runtime every async face runs on |
+| `serde`, `serde_json` | Derive/serialize at the wire and config boundary | wirefold codec covers typed codecs, but serde is the ecosystem boundary (servelet, JSON values) | KEEP: reason recorded |
+| `futures-util` | Stream/sink combinators, `join_all` | none | KEEP |
+| `async-trait` | `Sink`, `FetchBackend` and other async traits | none | KEEP |
+| `chrono` | RFC 3339 timestamps (lighthouse artifacts, sinks) | jiff is in the graph via webfold's own use, but not this API | KEEP: one date stack, revisit with jiff |
+| `uuid` | WARC record ids, citation ids | apeiron has no uuid face | KEEP |
+| `anyhow` | Error context at the application boundary | wirefold `Error` is the typed library error | KEEP: application-layer only |
+| `regex` | User-supplied patterns (`workflow` `$regex`) | apeiron `tregex` works over `Term`s, not arbitrary user regex | KEEP: a real regex engine is needed for arbitrary patterns |
+| `similar` | Text diff (`diff.rs`, report diffs) | none | KEEP |
+| `walkdir` | Directory walks (scanner, folder index) | std `read_dir` recursion | KEEP: small, no house face |
+| `memchr` | Byte search in the extraction hot loop | std `iter().position()` | KEEP: performance-critical, no house face |
+| `memmap2` | Memory-mapped folder index | none | KEEP |
+| `unicode-bidi`, `unicode-linebreak`, `unicode-width` | Bidi, line breaking, display width (layout/render) | none | KEEP: the Unicode data is the value |
+| `url` | WHATWG URL parsing everywhere | none | KEEP |
+| `flate2` | gzip (archives, arXiv responses) | none | KEEP |
+| `tar` | Archive extraction (arXiv, scanner) | none | KEEP |
+| `zip` | Archive extraction (EPUB/Office paths) | superdocuments owns the document side; the archive reader is still needed | KEEP |
+| `quick-xml` | XML (EPUB, OAI-PMH) | wirefold syntax is not an XML parser | KEEP |
+| `encoding_rs` | WHATWG label decoding (headless, CDP form input, charset) | none | KEEP |
+| `libc` | Effective uid of the process, raw sockets | std covers neither | KEEP |
+| `landlock` | The optional kernel sandbox (`sandbox` feature) | none | KEEP: optional, off by default |
+| `rustls`, `tokio-rustls`, `rustls-pki-types`, `rustls-native-certs` | Certificate-chain inspection and the TLS types under `transport` | the house crypto face has no TLS stack | KEEP: reason recorded |
+| `sha2` | Content hashes (citation ids, CSP, auth stores) | `apeiron::crypto::sha256` | REPLACE: one SHA-256, the house one |
+| `tokio-tungstenite` | The CDP WebSocket server, browser acquisition | servelet-h1 is HTTP only | KEEP: reason recorded |
+| `corosensei` | Stackful coroutines for generators/async in the page-script interpreter (`cdp/pw/coro.rs`) | apeiron has no coroutine face; a WASM boundary cannot preserve Rust frames | KEEP: reason recorded, revisit if apeiron grows a coroutine face |
+| `calamine` | Workbook reading | arrives through `superdocuments` | HOUSE (through superdocuments) |
+| `ring` | AES-256-GCM for Chrome `v10`/`v20` cookie values | `apeiron::crypto` has AES-128 block, ChaCha20-Poly1305, not AES-GCM | REPLACE with the house crypto face once it has AES-GCM; behind `cookie-import` until then |
+| `aes` | AES-128-CBC for Chrome `v10`/`v11` cookie values | `apeiron::crypto::aes` | REPLACE |
+| `cbc` | CBC mode for the same values | the house crypto face | REPLACE |
+| `pbkdf2` | PBKDF2-HMAC-SHA1 key derivation | the house crypto face has no PBKDF2 | REPLACE |
+| `hmac` | HMAC-SHA1 inside PBKDF2 | the house crypto face has no HMAC | REPLACE |
+| `sha1` | SHA-1 inside PBKDF2 | the house crypto face has no SHA-1 | REPLACE |
+| `parquet` | The Parquet sink and reading workflow artifacts | iotadb-catalog + iotadb's lake face | REPLACE: moved to the `sink` feature now, deleted when the lake face covers it |
+| `iceberg`, `iceberg-catalog-rest` | The Iceberg sink and REST catalog | iotadb-catalog + iotadb's lake face | REPLACE: moved to the `sink` feature now |
+| `arrow-array`, `arrow-schema` | Arrow types for the sinks | iotadb-catalog + iotadb's lake face | REPLACE: moved to the `sink` feature now |
+| `rusqlite` (with `bundled` SQLite) | Reading Chrome/Firefox cookie stores | `iotadb::sqlite` (read-only, WAL-aware, zero dependencies) | DELETE: removed in this PR |
+
+Dev-only: `zip`, `tokio-tungstenite`, `futures-util` (test fixtures) stay.
+
+## The named transitive stacks
+
+| Stack | What pulls it | Disposition |
+|---|---|---|
+| `rusqlite` → `libsqlite3-sys` → `sqlite-wasm-rs` → `rsqlite-vfs` | cookie import | DELETE: the bundled SQLite C build is gone; iotadb's Rust reader is used instead |
+| `iceberg`, `iceberg-catalog-rest`, `parquet`, `arrow-*` | the sinks | REPLACE: out of `native`, behind `sink`; the end state is iotadb-catalog + the iotadb lake face |
+| `hyper`, `h2`, `http`, `httparse`, … | `transport` | HOUSE: owned by transport |
+| `rustls`, `ring`/`aws-lc-rs` | TLS under transport | KEEP: no house TLS |
+| `zstd-sys`, `flate2` C bits | compression | KEEP: no house face |
+| `corosensei` | the page-script interpreter | KEEP with the reason above |
+
+## Feature boundary
+
+- `sink`: the lakehouse writers and their crates. **Not** in `native`, not in `default`.
+- `cookie-import`: iotadb's SQLite reader and the cookie decryptors. **Not** in `native`, not in
+  `default`.
+
+A build of `webfold --no-default-features --features native,view` therefore contains no
+SQLite, no lakehouse stack and no cookie-import code. That is the consumer build the engine
+split is measured against.
+
+## Known graph cost
+
+`iotadb` (enabled only by `cookie-import`) pins `transport` at 52d413a while webfold pins
+da83e13b, so enabling that feature resolves two `transport` SourceIds (and iotadb's tree brings
+its own `wirefold`/`apeiron` revs). Orca item 426 is the one-source convergence; this feature
+does not enable itself by default, so the default graph is unchanged.

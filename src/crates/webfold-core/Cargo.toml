@@ -1,0 +1,13 @@
+[package]
+name = "webfold-core"
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "The base layer of the webfold engine: the substrate, the WebAssembly sandbox, the page-script lifter, folds, identity, stealth, Web Bot Auth and CSP"
+
+[dependencies]
+apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", rev = "85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc" }
+sha2 = "0.10"
+
+[dev-dependencies]
+serde_json = "1"
