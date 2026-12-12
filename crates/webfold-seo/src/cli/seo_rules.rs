@@ -3,8 +3,8 @@
 //!
 //! Exit codes: 0 printed, 2 bad arguments.
 
-use webfold::seo_report::catalogue;
-use webfold::seo_score::CATEGORY_IDS;
+use crate::seo_report::catalogue;
+use crate::seo_score::CATEGORY_IDS;
 
 const USAGE: &str = "\
 {prog} — list the SEO finding codes webfold can emit

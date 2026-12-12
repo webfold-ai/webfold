@@ -5,10 +5,10 @@
 //! failed, 2 usage error, bad URL, budget file or fetch error. The benchmark binary calls [`run`]
 //! with the arguments after `lighthouse`.
 
+use crate::lighthouse::site::{budget, history, report, run_job, Job, Report};
+use crate::lighthouse::{config, lhr, FormFactor, Settings};
 use std::fmt::Write as _;
 use webfold::fetch::hop_guard;
-use webfold::lighthouse::site::{budget, history, report, run_job, Job, Report};
-use webfold::lighthouse::{config, lhr, FormFactor, Settings};
 
 const DEFAULT_MAX_PAGES: usize = 50;
 const MAX_PAGES_LIMIT: usize = 500;

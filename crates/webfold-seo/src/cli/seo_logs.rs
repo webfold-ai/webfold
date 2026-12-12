@@ -4,11 +4,11 @@
 //! Exit codes: 0 the report was written, 2 usage or unreadable input. Malformed log lines are
 //! counted in the report, not treated as errors.
 
+use crate::seo_logs::audit_join::read_audit_text;
+use crate::seo_logs::render;
+use crate::seo_logs::report::ReportOptions;
+use crate::seo_urls::{parse_format, OutputFormat};
 use std::fs::File;
-use webfold::seo_logs::audit_join::read_audit_text;
-use webfold::seo_logs::render;
-use webfold::seo_logs::report::ReportOptions;
-use webfold::seo_urls::{parse_format, OutputFormat};
 
 const DEFAULT_TOP: usize = 20;
 const MAX_TOP: usize = 1000;
@@ -173,7 +173,7 @@ fn run_with(rest: &[String], prog: &str) -> i32 {
             }
         }
     }
-    let mut ranges = webfold::seo_logs::verify::RangeSet::default();
+    let mut ranges = crate::seo_logs::verify::RangeSet::default();
     for (name, file) in &args.bot_ranges {
         let text = match std::fs::read_to_string(file) {
             Ok(t) => t,
@@ -182,7 +182,7 @@ fn run_with(rest: &[String], prog: &str) -> i32 {
                 return 2;
             }
         };
-        match webfold::seo_logs::verify::parse_range_file(&text) {
+        match crate::seo_logs::verify::parse_range_file(&text) {
             Ok(cidrs) => ranges.insert(name, cidrs),
             Err(e) => {
                 eprintln!("{prog}: {file}: {e}");
@@ -195,7 +195,7 @@ fn run_with(rest: &[String], prog: &str) -> i32 {
         verify: args.verify,
         ranges,
     };
-    let analysis = match webfold::seo_logs::analyse_inputs(handles, opts, audit.as_ref()) {
+    let analysis = match crate::seo_logs::analyse_inputs(handles, opts, audit.as_ref()) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("{prog}: cannot read the logs: {e}");

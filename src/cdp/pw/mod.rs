@@ -56,10 +56,10 @@ mod objects;
 mod observers;
 mod parse;
 mod perf_timeline;
-pub(crate) use coverage::{
+pub use coverage::{
     eval_module_script, eval_script, parse_ms, script_coverage, set_coverage, unused_bytes,
 };
-pub(crate) use perf_timeline::{clock_reads, forced_layouts, user_timeline};
+pub use perf_timeline::{clock_reads, forced_layouts, user_timeline};
 mod platform;
 mod profile;
 mod protos;
@@ -93,7 +93,7 @@ use value::{Host, Kind, Obj, V};
 /// A script value detached from the interpreter, so it can cross `await` points and live in
 /// the session's handle registry.
 #[derive(Clone, Debug)]
-pub(crate) enum Js {
+pub enum Js {
     Undef,
     Null,
     Bool(bool),
@@ -810,7 +810,7 @@ pub(super) fn new_array_handle(engine: &mut Engine, env: Env, group: Option<&str
 /// Call `source` (a JavaScript function expression written in the page) with `args` in the
 /// page's interpreter, and return its settled result as JSON. A thrown error comes back as
 /// `Name: message`. This is how WebMCP invokes an imperative tool's `execute`.
-pub(crate) fn call_page_function(
+pub fn call_page_function(
     engine: &mut Engine,
     page: u64,
     source: &str,
@@ -1452,7 +1452,7 @@ pub(in crate::cdp) fn run_scripts(
 /// Run the page's queued microtasks and timers, in due order, one step per call of the world's own scheduler: a
 /// step is a microtask drain or one timer callback. The world clock jumps to a timer only when it is due within
 /// `max_virtual_ms`. Returns the number of steps that ran (0 when nothing was due in that window).
-pub(crate) fn fire_queued_timers(
+pub fn fire_queued_timers(
     engine: &mut Engine,
     page: u64,
     max_steps: usize,
@@ -1504,7 +1504,7 @@ pub(crate) fn fire_queued_timers(
 }
 
 /// Where an event listener lookup looks.
-pub(crate) enum ListenTarget {
+pub enum ListenTarget {
     Window,
     Document,
     /// An element, by its index in the document arena.
@@ -1513,7 +1513,7 @@ pub(crate) enum ListenTarget {
 
 /// The `(type, capture, once)` of each listener the page registered on `target`, with `addEventListener` or an
 /// `on<event>` property. The runtime does not record the `passive` option, so it is not returned.
-pub(crate) fn listeners_on(
+pub fn listeners_on(
     engine: &mut Engine,
     page: u64,
     target: ListenTarget,
@@ -1560,7 +1560,7 @@ pub(in crate::cdp) fn pump(engine: &mut Engine, env: Env) -> (Effects, bool) {
 
 /// `Engine::dispatch_dom_event` for the CDP server: the page's script listeners run now, in the page's world.
 /// `true` when no listener called `preventDefault`.
-pub(crate) fn dispatch_in_world(
+pub fn dispatch_in_world(
     engine: &mut Engine,
     page: u64,
     element: usize,

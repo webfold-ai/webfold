@@ -9,7 +9,7 @@
 //! cargo run --bin webfold -- mcp
 //!
 //! # Or pipe any JSON-RPC request in:
-//! echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"seo_analyze","arguments":{"url":"https://example.com"}}}' | cargo run --bin webfold -- mcp
+//! echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scrape_page","arguments":{"url":"https://example.com"}}}' | cargo run --bin webfold -- mcp
 //! ```
 //!
 //! ## Protocol
@@ -22,7 +22,6 @@
 //!
 //! | Tool | Description |
 //! |---|---|
-//! | `seo_analyze` | Fetch a URL, return structured SEO analysis |
 //! | `scrape_page` | Acquire a URL through the acquisition coordinator; return markdown and the selected outcome |
 //! | `search_crawl` | Search the crawl index with a term-frequency relevance score |
 //! | `crawl_status` | Get current crawl state (active/idle, pages, failures) |
@@ -50,7 +49,6 @@ use crate::{
     crawl_index::{CrawlIndex, PageNode},
     fetch::{FetchBackend, FetchOptions},
     html_extract::{render, to_blocks},
-    seo,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -76,7 +74,7 @@ pub enum JsonValue {
 }
 
 impl JsonValue {
-    fn get(&self, key: &str) -> Option<&JsonValue> {
+    pub fn get(&self, key: &str) -> Option<&JsonValue> {
         match self {
             JsonValue::Object(fields) => fields.iter().find(|(k, _)| k == key).map(|(_, v)| v),
             _ => None,
@@ -187,7 +185,7 @@ fn json_result(result: &JsonValue, id: Option<JsonValue>) -> String {
     )
 }
 
-fn json_value_to_string(v: &JsonValue) -> String {
+pub fn json_value_to_string(v: &JsonValue) -> String {
     match v {
         JsonValue::Null => "null".into(),
         JsonValue::Bool(true) => "true".into(),
@@ -239,11 +237,6 @@ const TOOLS: &[ToolDef] = &[
         name: "webmcp_invoke",
         description: "Open a page and invoke one of its WebMCP tools on a live engine page. A declarative tool (<form toolname>) has its controls updated, input and change events fired in the page's script runtime, and its form submitted (GET navigates to the submission URL, POST sends the urlencoded body); submit false leaves the page in place. An imperative tool registered through navigator.modelContext in the page's scripts is called with the input and its result returned.",
         input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The page URL"},"tool":{"type":"string","description":"The tool name from webmcp_tools"},"input":{"type":"object","description":"Arguments matching the tool's input schema"},"submit":{"type":"boolean","description":"Submit the form after applying the controls (default true)"}},"required":["url","tool","input"]}"#,
-    },
-    ToolDef {
-        name: "seo_analyze",
-        description: "Fetch a URL and return a full structured SEO analysis: title, meta description, headings, OG tags, Twitter cards, JSON-LD schema, word count, link counts, emails, phone numbers, social handles, and quality signals.",
-        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The URL to analyze"}},"required":["url"]}"#,
     },
     ToolDef {
         name: "scrape_page",
@@ -317,8 +310,8 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "run_job",
-        description: "Run one or more analysis checks against a URL from a single fetch: seo, tells (AI-writing-tell density), pii, brand, security_headers, tech_stack, dns, whois, ssl_chain. Returns one result object per requested check kind. Omit `checks` to run all of them.",
-        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The URL to run checks against"},"checks":{"type":"array","items":{"type":"string","enum":["seo","tells","pii","brand","security_headers","tech_stack","dns","whois","ssl_chain"]},"description":"Which checks to run (default: all)"}},"required":["url"]}"#,
+        description: "Run one or more analysis checks against a URL from a single fetch: tells (AI-writing-tell density), pii, brand, security_headers, tech_stack, dns, whois, ssl_chain. Returns one result object per requested check kind. Omit `checks` to run all of them.",
+        input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The URL to run checks against"},"checks":{"type":"array","items":{"type":"string","enum":["tells","pii","brand","security_headers","tech_stack","dns","whois","ssl_chain"]},"description":"Which checks to run (default: all)"}},"required":["url"]}"#,
     },
     ToolDef {
         name: "capture_screenshot",
@@ -689,29 +682,6 @@ async fn handle_tool(
             )
             .await?;
             Ok(serde_json_value_to_json_value(&value))
-        }
-
-        "seo_analyze" => {
-            let url = args
-                .get("url")
-                .and_then(|v| v.as_str())
-                .ok_or("missing url")?;
-            let opts = FetchOptions {
-                follow_redirects: true,
-                max_redirects: 10,
-                timeout_ms: 30000,
-                ..Default::default()
-            };
-            let rt = tokio::runtime::Handle::current();
-            let resp = rt
-                .block_on(backend.fetch(url, &opts))
-                .map_err(|e| e.to_string())?;
-            let html = String::from_utf8_lossy(&resp.body).into_owned();
-
-            let blocks = to_blocks(&html, url);
-            let (md, _, _) = render(&blocks, None, 1);
-            let analysis = seo::analyze(url, url, &md, &html);
-            Ok(seo_to_json(&analysis))
         }
 
         "scrape_page" => {
@@ -1726,59 +1696,34 @@ async fn handle_tool(
                 .block_on(backend.fetch(url, &opts))
                 .map_err(|e| e.to_string())?;
             let html = String::from_utf8_lossy(&resp.body).into_owned();
-            let blocks = to_blocks(&html, url);
-            let (md, _, _) = render(&blocks, None, 1);
-            let a = seo::analyze(url, url, &md, &html);
-            let og = |k: &str| a.og.get(k).cloned().unwrap_or_default();
-            let name = if a.title.is_empty() {
-                og("og:title")
+            let ex =
+                crate::catalogue::extract(&html, url, Some(crate::catalogue::Template::Product));
+            let field = |k: &str| ex.field(k).map(|f| f.value.clone()).unwrap_or_default();
+            let name = field("name");
+            let name = if name.is_empty() {
+                field("title")
             } else {
-                a.title.clone()
+                name
             };
             Ok(JsonValue::Object(vec![
                 ("url".to_string(), JsonValue::String(url.to_string())),
                 ("name".to_string(), JsonValue::String(name)),
-                (
-                    "price".to_string(),
-                    JsonValue::String(og("product:price:amount")),
-                ),
+                ("price".to_string(), JsonValue::String(field("price"))),
                 (
                     "currency".to_string(),
-                    JsonValue::String(og("product:price:currency")),
+                    JsonValue::String(
+                        ex.field("price")
+                            .and_then(|f| f.currency.clone())
+                            .unwrap_or_default(),
+                    ),
                 ),
                 (
                     "availability".to_string(),
-                    JsonValue::String(og("og:availability")),
+                    JsonValue::String(field("availability")),
                 ),
-                ("brand".to_string(), JsonValue::String(og("product:brand"))),
-                ("image".to_string(), JsonValue::String(og("og:image"))),
+                ("brand".to_string(), JsonValue::String(field("brand"))),
+                ("image".to_string(), JsonValue::String(field("image"))),
             ]))
-        }
-
-        "site_audit" => {
-            let start = args
-                .get("url")
-                .and_then(|v| v.as_str())
-                .ok_or("missing url")?;
-            let max_pages = args
-                .get("max_pages")
-                .and_then(|v| v.as_f64())
-                .unwrap_or(50.0) as usize;
-            let mut options = crate::seo_probe::AuditOptions::default();
-            if let Some(render) = args.get("render").and_then(|v| v.as_bool()) {
-                options.render = render;
-            }
-            if let Some(api_probes) = args.get("api_probes").and_then(|v| v.as_bool()) {
-                options.api_probes = api_probes;
-            }
-            site_audit::run_with(
-                backend.as_ref(),
-                &tokio::runtime::Handle::current(),
-                start,
-                max_pages.clamp(1, 500),
-                &options,
-                &crate::seo_report::ReportOptions::default(),
-            )
         }
 
         "proxy_pool" => {
@@ -2067,7 +2012,6 @@ pub fn job_report_json(report: &crate::jobs::JobReport) -> String {
 fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
     use crate::jobs::CheckResult;
     match result {
-        CheckResult::Seo(a) => seo_to_json(a),
         CheckResult::AiTells(t) => JsonValue::Object(vec![
             ("total".to_string(), JsonValue::Number(t.total as f64)),
             ("words".to_string(), JsonValue::Number(t.words as f64)),
@@ -2335,42 +2279,6 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
             JsonValue::Object(vec![("error".to_string(), JsonValue::String(e.clone()))])
         }
     }
-}
-
-mod seo_output;
-mod site_audit;
-use seo_output::seo_to_json;
-
-/// The `site_audit` report for the command line: runs the audit on the calling thread (not
-/// inside an async task) and returns the JSON object the MCP tool returns.
-pub fn site_audit_report(
-    backend: &dyn FetchBackend,
-    rt: &tokio::runtime::Handle,
-    url: &str,
-    max_pages: usize,
-    options: &crate::seo_probe::AuditOptions,
-) -> Result<String, String> {
-    site_audit_report_with(
-        backend,
-        rt,
-        url,
-        max_pages,
-        options,
-        &crate::seo_report::ReportOptions::default(),
-    )
-}
-
-/// `site_audit_report` with the report options (policy, extractor selectors, search strings) given explicitly.
-pub fn site_audit_report_with(
-    backend: &dyn FetchBackend,
-    rt: &tokio::runtime::Handle,
-    url: &str,
-    max_pages: usize,
-    options: &crate::seo_probe::AuditOptions,
-    reporting: &crate::seo_report::ReportOptions,
-) -> Result<String, String> {
-    let value = site_audit::run_with(backend, rt, url, max_pages, options, reporting)?;
-    Ok(json_value_to_string(&value))
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

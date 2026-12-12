@@ -28,8 +28,8 @@ use std::io::Write;
 
 use serde_json::{json, Value};
 use webfold::fetch::hop_guard::{set_destination_policy, DestinationPolicy};
-use webfold::lighthouse::site::Crawl;
-use webfold::seo_probe::AuditOptions;
+use webfold_seo::lighthouse::site::Crawl;
+use webfold_seo::seo_probe::AuditOptions;
 
 fn usage() -> &'static str {
     "usage: axe_dump <url> [--output FILE] [--desktop]"
@@ -135,7 +135,7 @@ fn main() {
 }
 
 /// One rule result: its id, axe's impact and tags, and the nodes it reported.
-fn rule_json(rule: &webfold::lighthouse::artifacts::AxeRuleResult) -> Value {
+fn rule_json(rule: &webfold_seo::lighthouse::artifacts::AxeRuleResult) -> Value {
     json!({
         "id": rule.id,
         "impact": rule.impact,

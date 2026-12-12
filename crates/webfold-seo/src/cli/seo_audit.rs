@@ -1,16 +1,16 @@
 //! `webfold seo-audit <url>`: run the site audit from the command line.
 //!
-//! The audit is the one the MCP `site_audit` tool runs (`webfold::mcp::site_audit_report`).
+//! The audit is the one the MCP `site_audit` tool runs (`crate::mcp::site_audit_report`).
 //! The default output is a text report. `--json` prints the JSON report on stdout and nothing
 //! else. Logs go to stderr.
 //!
 //! Exit codes: 0 the audit ran, 1 the score is below `--fail-under`, 2 the audit could not run.
 
+use crate::seo_probe::AuditOptions;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use webfold::fetch::hop_guard;
-use webfold::seo_probe::AuditOptions;
 
 const DEFAULT_MAX_PAGES: usize = 50;
 const MAX_PAGES_LIMIT: u64 = 500;
@@ -268,9 +268,7 @@ pub fn run_audit(rest: &[String], prog: &str) -> i32 {
     let max_pages = parsed.max_pages;
     let outcome = runtime.block_on(async move {
         tokio::task::spawn_blocking(move || {
-            webfold::mcp::site_audit_report_with(
-                &fetcher, &handle, &url, max_pages, &options, &ropts,
-            )
+            crate::mcp::site_audit_report_with(&fetcher, &handle, &url, max_pages, &options, &ropts)
         })
         .await
     });
@@ -290,8 +288,8 @@ pub fn run_audit(rest: &[String], prog: &str) -> i32 {
 
 /// The report options named by `--policy`, `--extract` and `--search`. Policy warnings go to
 /// stderr here, and are also listed in the report.
-fn build_report_options(args: &SeoAuditArgs) -> Result<webfold::seo_report::ReportOptions, String> {
-    use webfold::seo_report::{extract, policy::Policy};
+fn build_report_options(args: &SeoAuditArgs) -> Result<crate::seo_report::ReportOptions, String> {
+    use crate::seo_report::{extract, policy::Policy};
     let policy = match &args.policy {
         Some(path) => {
             let text = std::fs::read_to_string(path)
@@ -314,7 +312,7 @@ fn build_report_options(args: &SeoAuditArgs) -> Result<webfold::seo_report::Repo
         .iter()
         .map(|raw| extract::parse_search(raw))
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(webfold::seo_report::ReportOptions {
+    Ok(crate::seo_report::ReportOptions {
         policy,
         extract,
         search,
@@ -335,7 +333,7 @@ fn finish(args: &SeoAuditArgs, json: &str, prog: &str) -> i32 {
         return 2;
     }
     if let Some(dir) = &args.export_dir {
-        if let Err(e) = webfold::seo_report::export::write_all(std::path::Path::new(dir), json) {
+        if let Err(e) = crate::seo_report::export::write_all(std::path::Path::new(dir), json) {
             eprintln!("{prog}: {e}");
             return 2;
         }
@@ -345,11 +343,11 @@ fn finish(args: &SeoAuditArgs, json: &str, prog: &str) -> i32 {
             .ok()
             .and_then(|u| u.host_str().map(str::to_string))
             .unwrap_or_default();
-        let stored = webfold::seo_report::history::store(
+        let stored = crate::seo_report::history::store(
             std::path::Path::new(dir),
             &host,
             json,
-            webfold::seo_report::history::now_unix(),
+            crate::seo_report::history::now_unix(),
         );
         match stored {
             Ok(path) => eprintln!("{prog}: stored {}", path.display()),
@@ -808,14 +806,9 @@ mod tests {
     fn json_report_has_the_benchmark_fields() {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let options = AuditOptions::offline();
-        let json = webfold::mcp::site_audit_report(
-            &OnePage,
-            rt.handle(),
-            "https://site.test/",
-            5,
-            &options,
-        )
-        .expect("audit runs against the in-memory site");
+        let json =
+            crate::mcp::site_audit_report(&OnePage, rt.handle(), "https://site.test/", 5, &options)
+                .expect("audit runs against the in-memory site");
         let report: Value = serde_json::from_str(&json).expect("stdout is one JSON object");
         assert!(report
             .get("overall_score")
