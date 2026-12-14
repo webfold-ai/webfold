@@ -30,14 +30,14 @@ struct Selector {
     operation_id: String,
 }
 
-pub(crate) struct SelectedOperation {
+pub struct SelectedOperation {
     pub tag: String,
     pub operation_id: String,
     pub method: String,
     pub path: String,
 }
 
-pub(crate) struct RedocRecovery {
+pub struct RedocRecovery {
     pub markdown: String,
     pub selected_operation: SelectedOperation,
     pub spec_request_url: String,
@@ -52,7 +52,7 @@ pub(crate) struct RedocRecovery {
 /// Reserve one top-level acquisition action only after a literal specification
 /// pointer and the requested selector have passed validation. This budget does
 /// not count transport redirects, retries or auxiliary backend requests.
-pub(crate) async fn recover_with_budget<B: FetchBackend>(
+pub async fn recover_with_budget<B: FetchBackend>(
     backend: &B,
     page_url: &str,
     html: &str,

@@ -21,23 +21,7 @@ pub mod arxiv; // arXiv search, retrieval and warming (native): see src/arxiv/mo
 #[cfg(feature = "native")]
 #[path = "cli/pdf_objstm.rs"]
 pub(crate) mod pdf_objstm;
-pub mod acquisition {
-    #[cfg(feature = "native")]
-    #[path = "browser.rs"]
-    pub mod browser;
-    #[path = "coordinator.rs"]
-    pub mod coordinator;
-    #[path = "core.rs"]
-    pub mod core;
-    #[path = "evaluation.rs"]
-    pub mod evaluation;
-    #[path = "frames.rs"]
-    pub mod frames;
-    #[path = "plan.rs"]
-    pub mod plan;
-    #[path = "readiness.rs"]
-    pub mod readiness;
-}
+pub use webfold_core::acquisition;
 #[cfg(feature = "native")]
 pub mod cdp;
 pub mod citation; // content-addressed Statement over the existing WARC/ArchiveRef coordinates
@@ -56,25 +40,25 @@ pub mod rrf; // Reciprocal Rank Fusion — the engine math for the exa-d trichot
              // this PR ports the new modules into main without yet wiring the headless.rs CDP path
              // or engine.rs. Threading is a follow-up PR per the W-7 spec.
 #[cfg(feature = "native")]
-pub mod charset; // byte -> text decoding with repair of mislabelled, mixed and double-encoded text
+pub use webfold_core::charset; // byte -> text decoding with repair of mislabelled, mixed and double-encoded text
 pub mod crawl_plan; // crawl planning: URL identity, shape budgets, robots.txt, sitemaps, non-HTML link discovery
 pub mod css;
 pub mod dns;
 #[cfg(feature = "native")]
-pub mod document;
-pub mod dom;
+pub use webfold_core::document;
+pub use webfold_core::dom;
 #[cfg(feature = "native")]
 pub mod embed; // text embeddings from an operator-configured OpenAI-compatible endpoint (TEI, vLLM, LiteLLM)
 #[cfg(feature = "native")]
 pub mod engine;
-pub mod fetch;
+pub use webfold_core::fetch;
 pub use webfold_core::fold;
 pub mod folder; // ranked passage search over a local folder (walk + BM25), the local counterpart of crawl_index
 #[cfg(feature = "native")]
 pub mod folder_cli; // the `webfold folder-search` command: one-shot, regex, semantic and `serve`
 pub mod folder_ix; // the saved, memory-mapped, positional index behind folder search, and its `serve` loop
 #[cfg(feature = "native")]
-pub mod headless;
+pub use webfold_core::headless;
 pub use webfold_core::identity;
 #[cfg(feature = "native")]
 pub mod iotadb; // iotaDB durable row and posting clients (webfold-ai/iotadb)
@@ -87,7 +71,7 @@ pub mod bulk; // sitemap or URL list -> one Markdown file per page, with manifes
 #[cfg(feature = "native")]
 pub mod doctree; // PageIndex-shaped document tree + vectorless BM25 beam walk (ported from memoryfold)
 #[cfg(feature = "native")]
-pub mod http_cache;
+pub use webfold_core::http_cache;
 #[cfg(feature = "native")]
 pub mod layout;
 pub mod lexical; // the ONE lexical tokeniser: how text becomes terms (the BM25 formula itself is iotaDB's)
@@ -114,15 +98,14 @@ pub mod promotion; // promotion registry + admission adapter (docs/VERIFIED-RECO
 pub mod proxy;
 pub mod record;
 #[cfg(feature = "native")]
-#[path = "acquisition/redoc.rs"]
-pub mod redoc;
+pub use webfold_core::redoc;
 #[cfg(feature = "native")]
 pub mod registry; // registry::resolve — deterministic single-variable-delta fanout over the seven kernel-anchored dimensions (R-2)
 #[cfg(feature = "native")]
 pub mod registry_bench; // kernel-aligned egress measurement (R-7)
 #[cfg(feature = "native")]
 pub mod render;
-pub mod residential_proxy; // residential-rotation URL builder (Bright Data / Oxylabs / Smartproxy), used by `Browser` for Country/Zip targets. Wire-format only; sticky sessions and pool rotation are a follow-up crate.
+pub use webfold_core::residential_proxy; // residential-rotation URL builder (Bright Data / Oxylabs / Smartproxy), used by `Browser` for Country/Zip targets. Wire-format only; sticky sessions and pool rotation are a follow-up crate.
 #[cfg(feature = "residential-proxy")]
 pub mod residential_session; // W-2 v2 real rotation: SessionManager with sticky sessions + auto-rotation on errors. The session is the state machine behind the URL the stub builds.
 #[cfg(feature = "native")]
@@ -177,7 +160,7 @@ pub mod extract; // LLM → structured JSON + summarize
 pub mod jobs; // one fetch, many pluggable checks (tells/pii/brand/tls), one-shot or recurring
 #[cfg(feature = "native")]
 pub mod mcp; // MCP server + tools
-pub mod net_policy; // network authority: destination class, resolution binding, credential scope
+pub use webfold_core::net_policy; // network authority: destination class, resolution binding, credential scope
 #[cfg(feature = "native")]
 pub mod scanner; // GitHub product-basis scanner: fingerprint packs -> evidence -> scores
 pub mod scrape_options; // GTM scrape options: formats, selectors, plain_text
@@ -1108,7 +1091,7 @@ fn json_escape(s: &str) -> String {
     r
 }
 
-pub mod html_extract;
+pub use webfold_core::html_extract;
 
 pub use html_extract::{
     chunk_markdown, insert_with, links, render, resolve, Block, ChunkSeed, Template, TextChunk,

@@ -41,7 +41,7 @@ pub mod color;
 pub mod computed;
 pub mod initial;
 pub mod media;
-pub mod selector;
+pub use webfold_core::css_selector as selector;
 
 pub use color::{parse_css_color, parse_length_px, Rgba};
 pub use computed::{
@@ -50,9 +50,10 @@ pub use computed::{
 };
 pub use media::{ColorScheme, MediaFeatures, MediaQueryList};
 pub use selector::{
-    natively_disabled, parse_selector_list, parse_selector_list_checked, selector_matches,
-    selector_matches_with, AttrOp, AttrSelector, Combinator, Compound, MatchState, Nth,
-    PseudoClass, Selector, Specificity, StateSet,
+    has_class, natively_disabled, parse_selector_list, parse_selector_list_checked, select_all,
+    select_first, selector_matches, selector_matches_with, state_shows, state_toggle_hidden,
+    AttrOp, AttrSelector, Combinator, Compound, MatchState, Nth, PropertyDef, PseudoClass,
+    Selector, Specificity, StateSet,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -240,15 +241,6 @@ fn parse_one_declaration(seg: &str) -> Option<(String, String, bool)> {
         return None;
     }
     Some((prop, val.to_string(), important))
-}
-
-/// A registered custom property: its syntax, whether it inherits and its initial value.
-#[derive(Debug, Clone, PartialEq)]
-pub struct PropertyDef {
-    pub name: String,
-    pub syntax: String,
-    pub inherits: bool,
-    pub initial: Option<String>,
 }
 
 struct ParseCtx {
@@ -872,89 +864,6 @@ pub fn cascade_full_indexed(
 // §4. QUERY — the one selector matcher shared by rendering (via `cascade_declarations`) and
 // DOM automation (`headless::query_selector`, `cdp::query_selector_idx`).
 // ─────────────────────────────────────────────────────────────────────────────
-
-/// `document.querySelector` semantics: first document-order match of any member of a
-/// (possibly comma-separated) selector list, or `None` if the selector doesn't parse at all
-/// or nothing matches. Matches `Document::get_elements_by_tag_name`'s existing convention of
-/// not considering the root element itself, only its descendants.
-pub fn select_first(doc: &Document, selector: &str) -> Option<usize> {
-    let selectors = parse_selector_list(selector);
-    if selectors.is_empty() {
-        return None;
-    }
-    let root = doc.document_element?;
-    let mut found = None;
-    doc.walk_children(root, &mut |idx, _el| {
-        if found.is_none() && selectors.iter().any(|sel| selector_matches(doc, idx, sel)) {
-            found = Some(idx);
-        }
-    });
-    found
-}
-
-/// `document.querySelectorAll` semantics: every document-order match.
-pub fn select_all(doc: &Document, selector: &str) -> Vec<usize> {
-    let selectors = parse_selector_list(selector);
-    if selectors.is_empty() {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    if let Some(root) = doc.document_element {
-        doc.walk_children(root, &mut |idx, _el| {
-            if selectors.iter().any(|sel| selector_matches(doc, idx, sel)) {
-                out.push(idx);
-            }
-        });
-    }
-    out
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// §5. STATE-TOGGLE VISIBILITY — the one bounded stylesheet pattern the streaming
-// content policy evaluates without a DOM.
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// True when `classes` contains `wanted` as one whole ASCII-whitespace-separated token,
-/// case-insensitively — the same class matching [`selector_matches`] performs.
-pub fn has_class(classes: &str, wanted: &str) -> bool {
-    classes
-        .split_ascii_whitespace()
-        .any(|token| token.eq_ignore_ascii_case(wanted))
-}
-
-/// Evaluate the bounded child state-toggle selector pattern for one element.
-///
-/// The pattern is `:not(.show) > .block { display: none }`: the subject is one element,
-/// its only tracked ancestor constraint is the immediate parent, and the selector is a
-/// child combinator whose left compound is a single `:not()` class. `states` is the
-/// caller's finite vocabulary of `(bit, block_class, show_class)`; `parent_shows` is the
-/// OR of [`state_shows`] over the parent's class attribute. The element is suppressed
-/// when it carries a `block_class` whose paired `show_class` bit the parent lacks.
-///
-/// This is the subset of stylesheet visibility the byte-stream extractor can decide
-/// while scanning. A selector outside this subset is not evaluated by this function;
-/// the DOM path's full cascade stays [`cascade_declarations`].
-pub fn state_toggle_hidden(
-    element_classes: &str,
-    parent_shows: u8,
-    states: &[(u8, &str, &str)],
-) -> bool {
-    states
-        .iter()
-        .any(|(bit, block, _show)| has_class(element_classes, block) && parent_shows & bit == 0)
-}
-
-/// The state bits `classes` carries: bit `i` set when the class list contains the
-/// `i`-th state's `show_class`. Used as the parent side of [`state_toggle_hidden`].
-pub fn state_shows(classes: &str, states: &[(u8, &str, &str)]) -> u8 {
-    states.iter().fold(0, |bits, (bit, _block, show)| {
-        if has_class(classes, show) {
-            bits | bit
-        } else {
-            bits
-        }
-    })
-}
 
 // Tests build DOM via `headless::build_dom_tree` (the real HTML parser), which is
 // native-feature-gated — so these are too, matching `layout.rs`'s tests.

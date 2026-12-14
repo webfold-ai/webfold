@@ -100,6 +100,7 @@ sandbox = ["dep:landlock"]
 # it before this: it sat `optional = true` with no feature ever turning it on, so any build
 # reaching this crate's default features failed on `cdp.rs`'s `use tokio_tungstenite::...`.
 native = [
+    "webfold-core/native",
     "dep:tokio", "dep:futures-util",
     "dep:serde", "dep:serde_json", "dep:tokio-tungstenite", "dep:transport",
     "dep:rustls", "dep:tokio-rustls", "dep:rustls-pki-types", "dep:rustls-native-certs",
@@ -112,7 +113,7 @@ native = [
 # The `residential_proxy` module (src/residential_proxy.rs) is always compiled now: it has no dependencies, and gating it
 # off by default meant `BrowserConfig::target_proxy(Country/Zip)` could never resolve and a geo-targeted request went
 # direct. This feature is kept, empty, so existing `--features residential-proxy` invocations still build.
-residential-proxy = []
+residential-proxy = ["webfold-core/residential-proxy"]
 # The OSINT faces (ip, phone, username probes, sites, calibrate) and the collection policy that gates them.
 # Formerly the separate `webfold-ee` crate; the doctrine in docs/ee/EE-SCOPE.md still governs them.
 osint = ["native"]
@@ -198,7 +199,7 @@ required-features = ["native"]
 path = "src/lib.rs"
 
 [dependencies]
-webfold-core = { path = "src/crates/webfold-core" }
+webfold-core = { path = "src/crates/webfold-core", default-features = false }
 memchr = "2"
 # src/folder_ix: the saved folder-search index is mapped read-only and read in place; examples/seedbench.rs maps the search seed file.
 memmap2 = "0.9"
