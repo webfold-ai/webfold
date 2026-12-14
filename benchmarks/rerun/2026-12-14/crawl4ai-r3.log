@@ -1,0 +1,40 @@
+# Crawl4AI T2 re-run 2026-12-14T17:17:55Z
+# command: bash <scratch>/r3.sh (this script), per block: run_t2_block.sh webfold <block> 18080 <out>; run_crawl4ai_job.py --urls-json <urls> --concurrency 4 --out <out>
+apt-exit=0
+rustup-exit=0
+os=Debian GNU/Linux 13 (trixie) cores=4 mem_mb=6144 chromium=Chromium 156.0.8078.149 built on Debian GNU/Linux 13 (trixie) rustc=rustc 1.97.0 (2d8144b78 2026-07-07)
+clone-exit=0 head=86ca9bc
+build-exit=0
+webfold v0.2.0
+pip-exit=0
+crawl4ai 0.9.3
+crawl4ai-setup-exit=0
+block-00 crawl4ai exit=0 time=3.65 2.86 0.55 166744
+block-00 webfold exit=0 time=0.12 0.10 0.07 63824
+block-01 crawl4ai exit=0 time=3.74 2.86 0.56 174012
+block-01 webfold exit=0 time=0.12 0.10 0.07 63764
+block-02 webfold exit=0 time=0.13 0.11 0.08 63960
+block-02 crawl4ai exit=0 time=3.75 2.85 0.57 166024
+block-03 crawl4ai exit=0 time=3.74 2.83 0.59 166876
+block-03 webfold exit=0 time=0.12 0.10 0.07 63796
+block-04 webfold exit=0 time=0.12 0.10 0.08 63684
+block-04 crawl4ai exit=0 time=3.75 2.82 0.59 181672
+block-05 crawl4ai exit=0 time=3.70 2.80 0.60 168728
+block-05 webfold exit=0 time=0.12 0.09 0.08 63812
+== quality (completion before throughput) and paired ratios
+block-01 webfold: rows 50 success 50 nonempty 50 elapsed_ns 35002536
+block-02 webfold: rows 50 success 50 nonempty 50 elapsed_ns 36031341
+block-03 webfold: rows 50 success 50 nonempty 50 elapsed_ns 34838058
+block-04 webfold: rows 50 success 50 nonempty 50 elapsed_ns 35990953
+block-05 webfold: rows 50 success 50 nonempty 50 elapsed_ns 40070245
+block-01 crawl4ai: rows 50 success 50 nonempty 50 elapsed_ns 3235785122
+block-02 crawl4ai: rows 50 success 50 nonempty 50 elapsed_ns 3240233806
+block-03 crawl4ai: rows 50 success 50 nonempty 50 elapsed_ns 3251797427
+block-04 crawl4ai: rows 50 success 50 nonempty 50 elapsed_ns 3252090108
+block-05 crawl4ai: rows 50 success 50 nonempty 50 elapsed_ns 3219554563
+block-01: webfold 0.04s crawl4ai 3.24s ratio 92.44x
+block-02: webfold 0.04s crawl4ai 3.24s ratio 89.93x
+block-03: webfold 0.03s crawl4ai 3.25s ratio 93.34x
+block-04: webfold 0.04s crawl4ai 3.25s ratio 90.36x
+block-05: webfold 0.04s crawl4ai 3.22s ratio 80.35x
+median ratio 90.36x

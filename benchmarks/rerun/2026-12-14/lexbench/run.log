@@ -1,0 +1,51 @@
+# Lexbench full Chrome pass attempts
+# 2026-12-14, same container line
+# command: python3 -m runner.run run --engines chrome --score-mode independent --chrome-baseline best_effort --seed official20260709 --k 1 --jobs 4 --host-telemetry on --run-id item540-chrome-full --provenance-level minimal
+# attempt 1
+# Lexbench full Chrome pass
+date=2026-12-14T17:36:58Z
+head=55f8bdaf82640703803de80ce72dffe867bb2356
+chromium=Chromium 156.0.8078.149 built on Debian GNU/Linux 13 (trixie) chromedriver=ChromeDriver 156.0.8078.149 (9f3bdf990179fe1c34dbeb23fef51d8b854c6410-refs/branch-heads/8078@{#2633})
+node=v20.19.2 python=Python 3.13.5
+command: python3 -m runner.run run --engines chrome --score-mode independent --chrome-baseline best_effort --seed official20260709 --k 1 --jobs 4 --host-telemetry on --run-id item540-chrome-full --provenance-level minimal
+== finish the two missing driver pieces
+cdp-use-exit=0
+chromiumoxide-build-exit=101
+this may be fixable by adding `tests/lexbench/runner/scripts/adapters/chromiumoxide_adapter` to the `workspace.members` array of the manifest located at: ./bench/Cargo.toml
+Alternatively, to keep it out of the workspace, add the package to the `workspace.exclude` array, or add an empty `[workspace]` table to the package's manifest.
+== the run
+ERROR: selenium bridge pin `bridge.chromedriver` executable escapes the repository
+run-exit=1
+== result
+
+# attempt 2
+cp: '/usr/bin/chromedriver' and 'build_artifacts/chromedriver/bin/chromedriver' are the same file
+# Lexbench full Chrome pass, second attempt
+date=2026-12-14T17:37:57Z
+head=55f8bdaf82640703803de80ce72dffe867bb2356
+chromium=Chromium 156.0.8078.149 built on Debian GNU/Linux 13 (trixie)
+chromedriver=ChromeDriver 156.0.8078.149 (9f3bdf990179fe1c34dbeb23fef51d8b854c6410-refs/branch-heads/8078@{#2633})
+command: python3 -m runner.run run --engines chrome --score-mode independent --chrome-baseline best_effort --seed official20260709 --k 1 --jobs 4 --host-telemetry on --run-id item540-chrome-full --provenance-level minimal
+chromedriver-copied sha12=dfe7d7828117
+chromiumoxide-build-exit=0
+   Compiling chromiumoxide_adapter v0.1.0 (./bench/tests/lexbench/runner/scripts/adapters/chromiumoxide_adapter)
+    Finished `dev` profile [unoptimized] target(s) in 37.00s
+== preflight doctor
+chrome,/usr/bin/chromium,156.0.8078.149,2c8d32d29dc6,9224,ready:Chrome/156.0.8078.149
+harness_pin,chrome-remote-interface,0.34.0,ok
+harness_pin,cdp-use,1.4.5,ok
+harness_pin,chrome-devtools-mcp,1.6.0,ok
+harness_pin,chromedp,v0.16.0,ok
+harness_pin,chromiumoxide,0.9.1,ok
+harness_pin,chromedriver,150.0.7871.49,version_mismatch_installed_sha_mismatch_dfe7d7828117
+compiled_adapter,chromedp,runner/scripts/adapters/chromedp_adapter/chromedp_adapter,ok
+compiled_adapter,chromiumoxide,runner/scripts/adapters/chromiumoxide_adapter/target/debug/chromiumoxide_adapter,ok
+doctor-exit=0
+== the run
+ERROR: selenium bridge pin `bridge.chromedriver` executable escapes the repository
+run-exit=0
+== result files
+===ARTIFACTS-BASE64===
+
+===END-ARTIFACTS===
+destroyed 5905
