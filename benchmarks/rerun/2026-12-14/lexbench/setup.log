@@ -1,0 +1,74 @@
+# Lexbench environment setup in an ephemeral container
+# 2026-12-14, LXC, Debian 13, 4 cores, 6,144 MB, Chromium 156.0.8078.149, rustc 1.97.0
+# command: bash r3b-setup.sh (the full text is in .item-540/r3b-setup.sh in the lane worktree)
+# Lexbench full Chrome pass - environment setup
+date=2026-12-14T17:32:35Z
+apt-exit=0
+os=Debian GNU/Linux 13 (trixie) cores=4 mem_mb=6144
+chromium=Chromium 156.0.8078.149 built on Debian GNU/Linux 13 (trixie)
+chromedriver=ChromeDriver 156.0.8078.149 (9f3bdf990179fe1c34dbeb23fef51d8b854c6410-refs/branch-heads/8078@{#2633})
+node=v20.19.2 npm=9.2.0 python=Python 3.13.5 go=go version go1.24.4 linux/amd64 ruby=ruby 3.3.14 (2026-11-19 revision f4c37f481b) [x86_64-linux-gnu]
+rustc=rustc 1.97.0 (2d8144b78 2026-07-07)
+clone-exit=0 head=55f8bda
+== bench-fetch lexbench
+info: latest update on 2026-07-09 for version 1.97.0 (2d8144b78 2026-07-07)
+info: downloading 2 components
+lexbench                   2403 files verified; wrote 2403, already identical 0, kept 0 differing local file(s) untouched
+fetch-exit=0
+== npm ci
+npm-exit=0
+  npm audit fix --force
+
+Run `npm audit` for details.
+== pip install -e .[drivers,dev]
+pip-exit=0
+  
+  !!
+    with strategy, WheelFile(wheel_path, "w") as wheel_obj:
+== gem install ferrum
+gem-exit=0
+== engine set (distribution Chromium, recorded as a local override)
+{"engines":{"chrome":{"binary":"/usr/bin/chromium","version":"156.0.8078.149","sha256":"2c8d32d29dc6781c35ae196ea83299d507ac88fc339301abe74672feda299779","sha256_12":"2c8d32d29dc6"}}}
+== go adapters
+go-chromedp-exit=0
+go-rod-exit=0
+== doctor
+engine,binary,version,sha12,port,launch
+chrome,/usr/bin/chromium,156.0.8078.149,2c8d32d29dc6,9224,ready:Chrome/156.0.8078.149
+moli,build_artifacts/moli/bin/moli,moli 0.1.1,missing,9222,missing_binary
+lightpanda,build_artifacts/lightpanda/zig-out/bin/lightpanda,1.0.0-dev.321+b04c99a9,missing,9223,missing_binary
+obscura,build_artifacts/obscura/bin/obscura,obscura 0.1.11,missing,9225,missing_binary
+webfold,build_artifacts/webfold/bin/webfold,webfold (unpinned; set by build_artifacts/active-set.json),missing,9226,missing_binary
+node,v20.19.2
+harness_pin,playwright-core,1.61.1,ok
+harness_pin,puppeteer-core,25.3.0,ok
+harness_pin,chrome-remote-interface,0.34.0,ok
+harness_pin,cdp-use,1.4.5,missing_run_pip_install
+harness_pin,stagehand,3.7.0,ok
+harness_pin,chrome-devtools-mcp,1.6.0,ok
+harness_pin,pydoll-python,2.23.1,ok
+harness_pin,chromedp,v0.16.0,ok
+harness_pin,rod,v0.116.2,ok
+harness_pin,chromiumoxide,0.9.1,ok
+harness_pin,ferrum,0.17.2,ok
+harness_pin,selenium,4.46.0,ok
+harness_pin,chromedriver,150.0.7871.49,version_mismatch_installed_sha_mismatch_dfe7d7828117
+harness_pin,agent-browser,0.31.1,ok
+protocol_pin,devtools-protocol,0.0.1638949,ok
+language_runtime,node,20.19.2,ok
+language_runtime,python3,3.13.5,ok
+language_runtime,ruby,3.3.14,ok
+language_runtime,cargo,1.97.0,ok
+language_runtime,go,1.24.4,ok
+compiled_adapter,chromedp,runner/scripts/adapters/chromedp_adapter/chromedp_adapter,ok
+compiled_adapter,chromiumoxide,runner/scripts/adapters/chromiumoxide_adapter/target/debug/chromiumoxide_adapter,missing_build,run: cargo build --manifest-path runner/scripts/adapters/chromiumoxide_adapter/Cargo.toml
+compiled_adapter,rod,runner/scripts/adapters/rod_adapter/rod_adapter,ok
+doctor-exit=0
+== validate
+l1.rod: 92
+l1.selenium: 87
+l1.stagehand: 92
+l2.playwright: 3
+l2.puppeteer: 3
+l2.web_platform: 182
+validate-exit=0
