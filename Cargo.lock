@@ -5482,12 +5482,10 @@ dependencies = [
  "rustls-pki-types",
  "serde",
  "serde_json",
- "serde_norway",
  "sha1",
  "sha2 0.10.9",
  "similar",
  "superdocuments",
- "tar",
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite",
@@ -5495,7 +5493,6 @@ dependencies = [
  "transport 0.4.0 (git+https://github.com/webfold-ai/transport?rev=da83e13b408629393bd38e467fd49dba11da037d)",
  "url",
  "uuid",
- "walkdir",
  "webfold-auth",
  "webfold-core",
  "webfold-view",
@@ -5567,15 +5564,20 @@ dependencies = [
 name = "webfold-seo"
 version = "0.2.0"
 dependencies = [
+ "anyhow",
  "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc)",
  "chrono",
  "flate2",
  "regex",
+ "serde",
  "serde_json",
+ "serde_norway",
  "sha2 0.10.9",
+ "tar",
  "tokio",
  "transport 0.4.0 (git+https://github.com/webfold-ai/transport?rev=da83e13b408629393bd38e467fd49dba11da037d)",
  "url",
+ "walkdir",
  "webfold",
 ]
 

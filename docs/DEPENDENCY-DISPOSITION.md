@@ -45,7 +45,7 @@ graph (not direct `[dependencies]` of `webfold`'s root `Cargo.toml`).
 |---|---|---|---|
 | `tokio` | The async runtime, timers, fs, net, process | none (apeiron is sync) | KEEP: it is the runtime every async face runs on |
 | `serde`, `serde_json` | Derive/serialize at the wire and config boundary | wirefold codec covers typed codecs, but serde is the ecosystem boundary (JSON values, configs) | KEEP: reason recorded |
-| `serde_yaml` (package `serde_norway` 0.9) | YAML parsing for scanner fingerprint packs (`src/scanner`) | wirefold syntax has no YAML parser; maintained fork replacing unmaintained `serde_yaml` (RUSTSEC-2024-0449) | KEEP: reason recorded |
+| `serde_yaml` (package `serde_norway` 0.9) | YAML parsing for scanner fingerprint packs (`crates/webfold-seo/src/scanner`) | wirefold syntax has no YAML parser; maintained fork replacing unmaintained `serde_yaml` (RUSTSEC-2024-0449) | KEEP: reason recorded |
 | `futures-util` | Stream/sink combinators, `join_all` | none | KEEP |
 | `async-trait` | `Sink`, `FetchBackend` and other async traits | none | KEEP |
 | `chrono` | RFC 3339 timestamps (`news_crawl`, `webfold_mcp/capture`, `warc`, `sinks`) | none in house stack | KEEP: one date stack, revisit with jiff |

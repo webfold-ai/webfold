@@ -10,8 +10,15 @@ description = "SEO consumer crate for webfold: site audit, rule families, Search
 [dependencies]
 # The engine this crate is a consumer of: fetch, crawl planning, extraction, DOM/CSS, the
 # page-script engine, accessibility rules and MCP JSON shaping all live in webfold.
-webfold = { path = "../.." }
+webfold = { path = "../..", features = ["scanner"] }
 serde_json = { workspace = true }
+serde = { workspace = true }
+anyhow = "1"
+# The GitHub product-basis scanner moved here from webfold (Orca item 533): these crates
+# serve only `src/scanner` (YAML fingerprint packs, directory walks, repo tarballs).
+serde_yaml = { package = "serde_norway", version = "0.9" }
+walkdir = "2"
+tar = "0.4"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time"] }
 url = "2"
 chrono = { version = "0.4", features = ["serde"] }
@@ -25,6 +32,10 @@ apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", re
 default = ["native"]
 # Mirrors webfold's `native` feature: the moved modules gate their native-only paths on it.
 native = []
+
+[[bin]]
+name = "webfold-scanner"
+path = "src/bin/webfold-scanner.rs"
 
 [[bin]]
 name = "webfold-seo"

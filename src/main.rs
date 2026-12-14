@@ -2309,6 +2309,7 @@ fn print_job_report(report: &webfold::jobs::JobReport) {
                         .join(", ")
                 );
             }
+            #[cfg(feature = "scanner")]
             webfold::jobs::CheckResult::Brand(brand) => {
                 println!(
                     "  [{}] primary_color={:?} fonts={} favicon={:?}",
@@ -2326,6 +2327,7 @@ fn print_job_report(report: &webfold::jobs::JobReport) {
                     report.findings.len(),
                 );
             }
+            #[cfg(feature = "scanner")]
             webfold::jobs::CheckResult::TechStack(findings) => {
                 println!(
                     "  [{}] {}",
