@@ -45,7 +45,7 @@ pub mod claim_ledger; // Atlas-shaped claim audit (W-1 wave 2): grounded | compu
 pub mod cookie_import; // Chrome/Firefox cookie-store import (iotadb's read-only SQLite reader, AES decryptors)
 pub mod corpus; // sources in, answers with citations out; a citation resolves to an archived snapshot
 pub mod crawl_index;
-pub mod csp; // Content-Security-Policy: what a page's inline scripts are held to
+pub use webfold_core::csp; // Content-Security-Policy: what a page's inline scripts are held to
 pub mod postings; // Inverted index (postings) — the public API over CrawlIndex's per-corpus term → (doc, term-freq) map
 pub mod rrf; // Reciprocal Rank Fusion — the engine math for the exa-d trichotomy hybrid retrieval (PR #12 in the super-stack sequence)
              // BotIdentity mode — Web Bot Auth (RFC 9421 HTTP Message Signatures) + BotIdentityConfig.
@@ -66,17 +66,17 @@ pub mod embed; // text embeddings from an operator-configured OpenAI-compatible 
 #[cfg(feature = "native")]
 pub mod engine;
 pub mod fetch;
-pub mod fold;
+pub use webfold_core::fold;
 pub mod folder; // ranked passage search over a local folder (walk + BM25), the local counterpart of crawl_index
 #[cfg(feature = "native")]
 pub mod folder_cli; // the `webfold folder-search` command: one-shot, regex, semantic and `serve`
 pub mod folder_ix; // the saved, memory-mapped, positional index behind folder search, and its `serve` loop
 #[cfg(feature = "native")]
 pub mod headless;
-pub mod identity;
+pub use webfold_core::identity;
 #[cfg(feature = "native")]
 pub mod iotadb; // iotaDB durable row and posting clients (webfold-ai/iotadb)
-pub mod webbotauth;
+pub use webfold_core::webbotauth;
 // HTTP cache (ported from moli-http-cache); `http_cache::CachingFetcher` wraps a FetchBackend.
 #[cfg(feature = "native")]
 pub mod bm25_parity; // the BM25 parity dump over a fixed corpus: every BM25 call site, ranked, side by side
@@ -88,7 +88,7 @@ pub mod doctree; // PageIndex-shaped document tree + vectorless BM25 beam walk (
 pub mod http_cache;
 pub mod layout;
 pub mod lexical; // the ONE lexical tokeniser: how text becomes terms (the BM25 formula itself is iotaDB's)
-pub mod lift;
+pub use webfold_core::lift;
 #[cfg(feature = "native")]
 pub mod llm;
 #[cfg(feature = "native")]
@@ -134,8 +134,8 @@ pub mod serp;
 pub mod sink; // webfold sink jsonl|parquet|iceberg — extract4llm/auspublic-core + iceberg-sink migration
 pub mod site_evidence; // per-(target, config) evidence ledger on the (iotadb_core-shaped) Log<T> face (R-1)
 pub mod social;
-pub mod stealth;
-pub mod substrate;
+pub use webfold_core::stealth;
+pub use webfold_core::substrate;
 #[cfg(feature = "native")]
 pub mod summarize;
 pub mod syscall;
@@ -150,7 +150,7 @@ pub mod totp; // RFC 6238 TOTP (SHA-1/256/512), moved from apeiron
 #[cfg(feature = "view")]
 pub mod view; // embedded browser-like render/interaction engine (docs/view/SPEC.md)
 pub mod warc; // WARC writer + CDX index (closes CTI-LANE.md §7 gap; needs uuid + chrono)
-pub mod wasm;
+pub use webfold_core::wasm;
 #[cfg(feature = "native")]
 pub mod webmcp;
 #[cfg(feature = "native")]

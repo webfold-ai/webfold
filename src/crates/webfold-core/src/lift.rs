@@ -313,7 +313,7 @@ fn literal_kind(expr: &JsExpr) -> char {
     }
 }
 /// Prefix of a `DomGet` payload meaning `typeof <path>`, resolved when the term runs.
-pub(crate) const TYPEOF_DOM_PREFIX: &str = "typeof ";
+pub const TYPEOF_DOM_PREFIX: &str = "typeof ";
 
 mod lexer;
 mod parser;

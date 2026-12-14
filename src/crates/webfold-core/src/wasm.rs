@@ -731,7 +731,7 @@ fn precompute_jumps(
         let offset = r.pos;
         let op = r.u8()?;
         match op {
-            0x02 | 0x03 | 0x04 => {
+            0x02..=0x04 => {
                 // block, loop, if — one blocktype immediate follows
                 skip_blocktype(&mut r)?;
                 open.push((offset, None));
@@ -1154,7 +1154,7 @@ impl<'a> Exec<'a> {
             match op {
                 0x00 => return Err(WasmError::Trap("unreachable".into())),
                 0x01 => {} // nop
-                0x02 | 0x03 | 0x04 => {
+                0x02..=0x04 => {
                     let arity = self.read_blocktype_arity()?;
                     let kind = match op {
                         0x02 => CtrlKind::Block,
