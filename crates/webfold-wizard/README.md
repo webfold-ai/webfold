@@ -14,7 +14,7 @@ cargo test -p webfold-wizard
 
 ## Status
 
-Preview. The crate has `publish = false`. Install, PATH and registration are tested end to end from a local release directory (`--from-dir`; `cargo test -p webfold-wizard` passes 54/54 tests in this workspace). The download path through `gh` has not been run against a published release, because the release it needs has no checksum file yet. Cursor and opencode registration follows their public docs; neither client was started against the result.
+Preview. The crate has `publish = false`. Install, PATH and registration are tested end to end from a local release directory (`--from-dir`; `cargo test -p webfold-wizard` passes 56/56 tests in this workspace). The download path through `gh` has not been run against a published release, because the release it needs has no checksum file yet. Cursor and opencode registration follows their public docs; neither client was started against the result.
 
 ## What it does
 
@@ -29,7 +29,11 @@ The two deployment shapes differ in where the MCP server runs and how a client a
 - **Self-hosted (what this wizard implements).** Webfold runs on the same machine as the agent. `install` puts the release binaries in a local directory, and `register` writes a **stdio** entry whose command is the local `webfold-mcp`. There is no server URL and no token; the process is the server.
 - **Cloud / hosted.** The MCP server runs on the platform, not on the agent's machine, so a client needs a **remote endpoint URL and credentials** instead of a local command. This wizard does not write a remote entry and does not manage a token, so it does not cover that path. Nothing here claims an endpoint exists: a hosted user needs the server URL and auth details from the platform, and registers them with the client directly.
 
-`doctor` likewise checks only local installs and local registrations.
+`doctor` likewise checks only local installs and local registrations and ignores remote/hosted entries when checking for dead local paths.
+
+Each difference above is covered by tests in this crate:
+- `register::tests::self_hosted_registration_writes_local_stdio_without_url_or_token_and_preserves_hosted_entries` (verifies all four agents receive local stdio/command entries with no `url`/`headers`/token while existing remote/hosted entries survive untouched, including under `--prune-dead`).
+- `doctor::tests::doctor_checks_local_registrations_and_does_not_flag_hosted_remote_entries_as_dead` (verifies `doctor` validates local `webfold-mcp` registrations and never flags hosted remote entries as dead).
 
 ## Quick start
 

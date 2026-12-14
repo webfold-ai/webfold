@@ -686,4 +686,91 @@ mod tests {
         );
         assert_eq!(Agent::ALL.len(), 4);
     }
+
+    #[test]
+    fn self_hosted_registration_writes_local_stdio_without_url_or_token_and_preserves_hosted_entries(
+    ) {
+        let bin_dir = Path::new("/opt/webfold/bin");
+        let want_cmd = "/opt/webfold/bin/webfold-mcp";
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
+
+        // Pre-populate each client config with a remote/hosted MCP server carrying a URL and auth
+        // header/token; the self-hosted wizard must neither synthesize remote fields for `webfold`
+        // nor overwrite or prune existing hosted entries (even with `prune = true`).
+        fs::write(
+            claude_file(home),
+            r#"{"mcpServers":{"hosted":{"type":"http","url":"https://mcp.example/v1","headers":{"Authorization":"Bearer tok"}}}}"#,
+        )
+        .unwrap();
+        fs::create_dir_all(cursor_file(home).parent().unwrap()).unwrap();
+        fs::write(
+            cursor_file(home),
+            r#"{"mcpServers":{"hosted":{"url":"https://mcp.example/v1"}}}"#,
+        )
+        .unwrap();
+        fs::create_dir_all(opencode_file(home).parent().unwrap()).unwrap();
+        fs::write(
+            opencode_file(home),
+            r#"{"mcp":{"servers":{"hosted":{"type":"remote","url":"https://mcp.example/v1"}}}}"#,
+        )
+        .unwrap();
+        fs::create_dir_all(codex_file(home).parent().unwrap()).unwrap();
+        fs::write(
+            codex_file(home),
+            "[mcp_servers.hosted]\nurl = \"https://mcp.example/v1\"\n",
+        )
+        .unwrap();
+
+        for agent in Agent::ALL {
+            let report = register(agent, home, bin_dir, true, false).unwrap();
+            assert!(report.wrote, "{}: expected write", agent.name());
+            let body = fs::read_to_string(&report.file).unwrap();
+            assert!(body.contains(want_cmd), "{}: {body}", agent.name());
+            assert!(
+                body.contains("https://mcp.example/v1"),
+                "{}: existing hosted entry must survive: {body}",
+                agent.name()
+            );
+            // The `webfold` entry itself carries only the local command, never a remote URL or token.
+            match agent {
+                Agent::Claude | Agent::Cursor => {
+                    let doc = jsonterm::parse(&body).unwrap();
+                    let wf = jsonterm::get(&doc, "mcpServers")
+                        .and_then(|s| jsonterm::get(s, SERVER))
+                        .unwrap();
+                    assert_eq!(
+                        jsonterm::get(wf, "type").and_then(jsonterm::as_str),
+                        Some("stdio")
+                    );
+                    assert_eq!(
+                        jsonterm::get(wf, "command").and_then(jsonterm::as_str),
+                        Some(want_cmd)
+                    );
+                    assert!(jsonterm::get(wf, "url").is_none());
+                    assert!(jsonterm::get(wf, "headers").is_none());
+                }
+                Agent::Opencode => {
+                    let doc = jsonterm::parse(&body).unwrap();
+                    let wf = jsonterm::get(&doc, "mcp")
+                        .and_then(|m| jsonterm::get(m, "servers"))
+                        .and_then(|s| jsonterm::get(s, SERVER))
+                        .unwrap();
+                    assert_eq!(
+                        jsonterm::get(wf, "type").and_then(jsonterm::as_str),
+                        Some("local")
+                    );
+                    assert!(jsonterm::get(wf, "url").is_none());
+                    assert!(jsonterm::get(wf, "headers").is_none());
+                }
+                Agent::Codex => {
+                    let doc: DocumentMut = body.parse().unwrap();
+                    let wf = doc["mcp_servers"][SERVER].as_table().unwrap();
+                    assert_eq!(wf.get("command").and_then(Item::as_str), Some(want_cmd));
+                    assert!(wf.get("url").is_none());
+                    assert!(wf.get("bearer_token_env_var").is_none());
+                }
+            }
+        }
+    }
 }
