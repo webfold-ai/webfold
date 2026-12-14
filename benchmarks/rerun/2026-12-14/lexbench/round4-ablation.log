@@ -1,0 +1,161 @@
+# Lexbench webfold ablation: default features vs js-coroutines, both at --jobs 4 (Orca item 540, round 4)
+run_date=2026-12-14 start=2026-12-14T19:20:17Z
+== apt: toolchain and runtime (t+0s)
+apt-update-exit=0
+apt-exit=0
+cft-libs-done
+== rust (t+101s)
+rustup-download-exit=0
+rustup-exit=0
+os=Debian GNU/Linux 13 (trixie) cores=4 mem_mb=6144 rustc=rustc 1.97.0 (2d8144b78 2026-07-07)
+node=v20.19.2 npm=9.2.0 python=Python 3.13.5 go=go1.24.4 ruby=ruby 3.3.14
+== clone main at the item's merge base (t+111s)
+clone-exit=0
+head=26a71a91f459711103184b0a17f06549fc602cd2 branch=main
+== bench-fetch lexbench (t+131s)
+fetch-exit=0
+info: downloading 2 components
+lexbench                   2403 files verified; wrote 2403, already identical 0, kept 0 differing local file(s) untouched
+== driver dependencies (t+146s)
+npm-exit=0
+pip-exit=0
+cdp-use-exit=0
+gem-exit=0
+go-chromedp-exit=0
+go-rod-exit=0
+chromiumoxide-build-exit=0
+== Chrome for Testing 151.0.7922.47 and chromedriver 150.0.7871.49 (t+221s)
+manifest-download-exit[151.0.7922.47]=0
+manifest-download-exit[150.0.7871.49]=0
+chrome_url=https://storage.googleapis.com/chrome-for-testing-public/151.0.7922.47/linux64/chrome-linux64.zip
+chromedriver_url=https://storage.googleapis.com/chrome-for-testing-public/150.0.7871.49/linux64/chromedriver-linux64.zip
+chrome-download-exit=0
+chromedriver-download-exit=0
+zip chrome-linux64.zip 193274825 bytes
+zip chromedriver-linux64.zip 11039657 bytes
+zip-sha256 chrome-linux64.zip 14ac03a67e154e3f8bbc57e03ef03315fda8fedff8e045eee8b31500283a33f4
+zip-sha256 chromedriver-linux64.zip e0c00050b3cf48c359517bbbd060839099720049f628142caa6d3a079c165977
+chrome-unzip-exit=0
+chromedriver-unzip-exit=0
+chrome=Google Chrome for Testing 151.0.7922.47  sha256=3b0be9872ea937893cb1e1523fde071d38c1ed4ef866b3f7976240094a868c93 pin_match=yes symlink=no
+chromedriver=ChromeDriver 150.0.7871.49 sha256=3969c40b8e13817350b3f41558459374fe42028586cb2af2f9256e7b07ce21b7 pin12_match=yes symlink=no
+chrome-ldd-not-found=0
+== webfold release build from main, default features (t+233s)
+build-exit[default]=0 features='default' wall_s=202
+    Finished `release` profile [optimized] target(s) in 3m 22s
+webfold[default]=webfold v0.2.0 sha256=c23d390e36be1223041e154049418890a076ea0756c87ae287fb4b3b04782541 head=26a71a91f459711103184b0a17f06549fc602cd2
+active-set {   "name": "item-540-round4-default",   "engines": {     "webfold": {       "binary": "build_artifacts/webfold/bin/webfold",       "version": "webfold v0.2.0",       "sha256": "c23d390e36be1223041e154049418890a076ea0756c87ae287fb4b3b04782541",       "sha256_12": "c23d390e36be",       "cdp_port": 9226     }   } } 
+== loopback switch for the webfold engine (t+435s)
+loopback-without-switch-exit=0
+loopback-with-switch-exit=0
+== doctor and validate (t+436s)
+doctor-exit=1
+chrome,build_artifacts/chrome-for-testing/bin/chrome,151.0.7922.47,3b0be9872ea9,9224,ready:Chrome/151.0.7922.47
+webfold,build_artifacts/webfold/bin/webfold,webfold v0.2.0,c23d390e36be,9226,ready:Chrome/150.0.7871.49
+harness_pin,chromedriver,150.0.7871.49,ok
+validate-exit=0
+== full pass: webfold, default features (repeat, for the per-task CDP transcripts) (t+438s)
+command[webfold]: WEBFOLD_ALLOW_LOOPBACK=1 python3 -m runner.run run --engines webfold --score-mode independent --chrome-baseline best_effort --seed official20260709 --k 1 --jobs 4 --host-telemetry on --run-id item540-webfold-default --provenance-level minimal --no-progress --color never
+progress[webfold] rows=380 (t+30s)
+progress[webfold] rows=455 (t+60s)
+progress[webfold] rows=460 (t+90s)
+progress[webfold] rows=473 (t+120s)
+progress[webfold] rows=481 (t+150s)
+progress[webfold] rows=491 (t+180s)
+progress[webfold] rows=531 (t+210s)
+progress[webfold] rows=539 (t+240s)
+progress[webfold] rows=570 (t+270s)
+progress[webfold] rows=602 (t+300s)
+progress[webfold] rows=687 (t+330s)
+progress[webfold] rows=999 (t+360s)
+progress[webfold] rows=1132 (t+390s)
+progress[webfold] rows=1353 (t+420s)
+progress[webfold] rows=1385 (t+450s)
+progress[webfold] rows=1411 (t+480s)
+progress[webfold] rows=1563 (t+510s)
+progress[webfold] rows=1628 (t+540s)
+progress[webfold] rows=1813 (t+570s)
+progress[webfold] rows=1922 (t+600s)
+progress[webfold] rows=1928 (t+630s)
+run-exit[webfold]=0 wall_s=630 rows=1928
+run_id      item540_webfold_default
+engines     webfold
+fixtures    http://127.0.0.1:46765
+completed 1928/1928 result rows in 10:17; pass=1681 fail=246 unsupported=1
+summary[webfold]: rows=1928 distinct_tasks=1928 passed=1681
+summary[webfold]: status: fail=246, pass=1681, unsupported=1
+summary[webfold]: failure.class over non-passing rows: cdp_semantic=246, engine_unsupported=1
+subset[webfold]: l1.raw_cdp  375/375  pass=375
+subset[webfold]: l1.agent_browser_tool  77/78  fail=1, pass=77
+subset[webfold]: l1.playwright  90/142  fail=52, pass=90
+subset[webfold]: l1.puppeteer  81/143  fail=62, pass=81
+subset[webfold]: l1.chrome_remote_interface  92/92  pass=92
+subset[webfold]: l1.cdp_use  92/92  pass=92
+subset[webfold]: l1.pydoll  92/92  pass=92
+subset[webfold]: l1.stagehand  92/92  pass=92
+subset[webfold]: l1.chrome_devtools_mcp  0/90  fail=90
+subset[webfold]: l1.chromedp  92/92  pass=92
+subset[webfold]: l1.rod  90/92  fail=2, pass=90
+subset[webfold]: l1.chromiumoxide  70/92  fail=22, pass=70
+subset[webfold]: l1.ferrum  92/92  pass=92
+subset[webfold]: l1.agent_browser_scenarios  89/89  pass=89
+subset[webfold]: l1.selenium  87/87  pass=87
+subset[webfold]: l2.web_platform  170/182  fail=11, pass=170, unsupported=1
+subset[webfold]: l2.puppeteer  0/3  fail=3
+subset[webfold]: l2.playwright  0/3  fail=3
+failure-patterns[webfold]: l1.chrome_devtools_mcp: answer did not match server-side expectation x90; l1.puppeteer: answer did not match server-side expectation x53; l1.playwright: answer did not match server-side expectation x45; l1.chromiumoxide: answer did not match server-side expectation x22; l2.web_platform: answer did not match server-side expectation x11; l1.puppeteer: script-reported checks failed x9
+samples[default]: 17 failing-task artifact dirs, 91 KB
+== full pass: webfold, default features + js-coroutines (t+1068s)
+build-exit[jscoro]=0 features='js-coroutines' wall_s=83
+    Finished `release` profile [optimized] target(s) in 1m 22s
+webfold[jscoro]=webfold v0.2.0 sha256=851c753c6c4a6b4b5f7c73e4732db4dcaaae5984558f4aa59dbeff9bb29f2fbc head=26a71a91f459711103184b0a17f06549fc602cd2
+active-set {   "name": "item-540-round4-jscoro",   "engines": {     "webfold": {       "binary": "build_artifacts/webfold/bin/webfold",       "version": "webfold v0.2.0",       "sha256": "851c753c6c4a6b4b5f7c73e4732db4dcaaae5984558f4aa59dbeff9bb29f2fbc",       "sha256_12": "851c753c6c4a",       "cdp_port": 9226     }   } } 
+command[webfold]: WEBFOLD_ALLOW_LOOPBACK=1 python3 -m runner.run run --engines webfold --score-mode independent --chrome-baseline best_effort --seed official20260709 --k 1 --jobs 4 --host-telemetry on --run-id item540-webfold-jscoro --provenance-level minimal --no-progress --color never
+progress[webfold] rows=379 (t+30s)
+progress[webfold] rows=559 (t+60s)
+progress[webfold] rows=942 (t+90s)
+progress[webfold] rows=1110 (t+120s)
+progress[webfold] rows=1180 (t+150s)
+progress[webfold] rows=1560 (t+180s)
+progress[webfold] rows=1627 (t+210s)
+progress[webfold] rows=1802 (t+240s)
+progress[webfold] rows=1928 (t+270s)
+run-exit[webfold]=0 wall_s=270 rows=1928
+run_id      item540_webfold_jscoro
+engines     webfold
+fixtures    http://127.0.0.1:46327
+completed 1928/1928 result rows in 4:09; pass=1925 fail=3
+summary[webfold]: rows=1928 distinct_tasks=1928 passed=1925
+summary[webfold]: status: fail=3, pass=1925
+summary[webfold]: failure.class over non-passing rows: cdp_semantic=3
+subset[webfold]: l1.raw_cdp  375/375  pass=375
+subset[webfold]: l1.agent_browser_tool  78/78  pass=78
+subset[webfold]: l1.playwright  142/142  pass=142
+subset[webfold]: l1.puppeteer  143/143  pass=143
+subset[webfold]: l1.chrome_remote_interface  92/92  pass=92
+subset[webfold]: l1.cdp_use  92/92  pass=92
+subset[webfold]: l1.pydoll  92/92  pass=92
+subset[webfold]: l1.stagehand  92/92  pass=92
+subset[webfold]: l1.chrome_devtools_mcp  90/90  pass=90
+subset[webfold]: l1.chromedp  92/92  pass=92
+subset[webfold]: l1.rod  90/92  fail=2, pass=90
+subset[webfold]: l1.chromiumoxide  92/92  pass=92
+subset[webfold]: l1.ferrum  92/92  pass=92
+subset[webfold]: l1.agent_browser_scenarios  89/89  pass=89
+subset[webfold]: l1.selenium  87/87  pass=87
+subset[webfold]: l2.web_platform  181/182  fail=1, pass=181
+subset[webfold]: l2.playwright  3/3  pass=3
+subset[webfold]: l2.puppeteer  3/3  pass=3
+failure-patterns[webfold]: l1.rod: answer did not match server-side expectation x2; l2.web_platform: answer did not match server-side expectation x1
+samples[jscoro]: 3 failing-task artifact dirs, 16 KB
+== collect (t+1421s)
+artifacts-bytes=5304320
+artifact-kb doctor.log 4
+artifact-kb samples-default 456
+artifact-kb samples-jscoro 88
+artifact-kb webfold 2496
+artifact-kb webfold-jscoroutines 2492
+== done (t+1421s)
+end=2026-12-14T19:43:58Z wall_s=1421
+artifact-tar-sha256 c372af7f9da6d61c7e8061bd32880c055c4bfdc5811b84ac11a0623bad518616
+===R4-DONE===
