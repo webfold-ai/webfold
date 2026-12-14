@@ -995,7 +995,8 @@ pub(crate) mod tests {
             FontError::Unsupported(_)
         ));
         // Truncating a real font anywhere yields an error or a font, never a panic.
-        let real: &'static [u8] = include_bytes!("../../assets/fonts/webfold-sans-regular.ttf");
+        let real: &'static [u8] =
+            include_bytes!("../../../../../assets/fonts/webfold-sans-regular.ttf");
         for cut in (0..real.len()).step_by(997) {
             let leaked: &'static [u8] = Box::leak(real[..cut].to_vec().into_boxed_slice());
             if let Ok(f) = Font::parse(leaked) {
@@ -1034,7 +1035,8 @@ pub(crate) mod tests {
     }
 
     fn sans() -> Font {
-        let data: &'static [u8] = include_bytes!("../../assets/fonts/webfold-sans-regular.ttf");
+        let data: &'static [u8] =
+            include_bytes!("../../../../../assets/fonts/webfold-sans-regular.ttf");
         Font::parse(data).expect("bundled sans parses")
     }
 
@@ -1134,7 +1136,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn bundled_sans_bytes() -> &'static [u8] {
-        include_bytes!("../../assets/fonts/webfold-sans-regular.ttf")
+        include_bytes!("../../../../../assets/fonts/webfold-sans-regular.ttf")
     }
 
     /// The bundled sans with its own kerning tables (`GPOS`, `GDEF`, `kern`) removed, so a

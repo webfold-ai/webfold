@@ -329,7 +329,7 @@ mod tests {
 
     const CONFORMANCE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/text/BidiCharacterTest-16.0.0.txt"
+        "/../../../tests/fixtures/text/BidiCharacterTest-16.0.0.txt"
     );
 
     /// Every vector of the Unicode 16.0.0 `BidiCharacterTest.txt`, run through the same

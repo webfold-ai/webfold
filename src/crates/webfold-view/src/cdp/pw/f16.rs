@@ -108,7 +108,7 @@ mod tests {
     /// binary16 values with their neighbours, 2,000 seeded random doubles, the signed zeros and infinities).
     #[test]
     fn matches_chromium_on_the_recorded_fixture() {
-        let fixture = include_str!("../../../tests/fixtures/f16/chrome_round.tsv");
+        let fixture = include_str!("../../../../../../tests/fixtures/f16/chrome_round.tsv");
         let mut rows = 0;
         for line in fixture
             .lines()

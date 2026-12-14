@@ -600,7 +600,7 @@ fn never_panics_on_hostile_inputs() {
 /// directory, or `None` (with a message) when `python3` is not installed.
 fn vectors_path() -> Option<PathBuf> {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let script = manifest.join("tests/fixtures/bigint/oracle.py");
+    let script = manifest.join("../../../tests/fixtures/bigint/oracle.py");
     let out =
         std::env::temp_dir().join(format!("webfold-bigint-vectors-{}.txt", std::process::id()));
     match Command::new("python3")

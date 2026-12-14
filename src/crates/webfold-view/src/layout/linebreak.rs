@@ -150,7 +150,7 @@ mod tests {
 
     const CONFORMANCE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/text/LineBreakTest-15.0.0.txt"
+        "/../../../tests/fixtures/text/LineBreakTest-15.0.0.txt"
     );
 
     /// The vectors that [`break_pieces`] does not reproduce, each with its reason. Rule LB30b

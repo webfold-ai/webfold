@@ -50,8 +50,9 @@ mod frames;
 mod held;
 mod http;
 mod input;
-pub(crate) use input::{
+pub use input::{
     click_default, parse_postback, plan_postback, plan_submission, postback_form, ClickDefault,
+    Submission,
 };
 
 /// Resolve `href` against `base` with the URL rules the Input domain uses (the same function

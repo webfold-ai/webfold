@@ -428,7 +428,7 @@ pub(in crate::cdp) async fn send_form(
 
 /// A form submission as an HTTP request, planned from the document alone (no CDP session): what `webfold workflow` sends when a
 /// click or a script submits a form (a submit button, `form.submit()`, ASP.NET's `__doPostBack`).
-pub(crate) struct Submission {
+pub struct Submission {
     /// `get` or `post`.
     pub method: String,
     /// The absolute target; for GET the query string is already part of it.
@@ -439,7 +439,7 @@ pub(crate) struct Submission {
 
 /// Plan the submission of `form` (element index) with `submitter` (a named submit control, if any), resolved against `base`.
 /// `multipart/form-data` is not supported here and is refused with a reason.
-pub(crate) fn plan_submission(
+pub fn plan_submission(
     doc: &Document,
     form: usize,
     submitter: Option<usize>,
@@ -485,7 +485,7 @@ pub(crate) fn plan_submission(
 
 /// `code` when it is exactly one call of ASP.NET Web Forms' `__doPostBack('<target>', '<argument>')` (what a `javascript:` pager,
 /// sort, row-command or link-button href contains): the two string arguments, unescaped.
-pub(crate) fn parse_postback(code: &str) -> Option<(String, String)> {
+pub fn parse_postback(code: &str) -> Option<(String, String)> {
     let c = code
         .trim()
         .trim_start_matches("javascript:")
@@ -531,7 +531,7 @@ pub(crate) fn parse_postback(code: &str) -> Option<(String, String)> {
 
 /// The form a `__doPostBack` submits: the one that carries the `__EVENTTARGET` hidden field (Web Forms renders exactly one, the page's
 /// server form), else the form around `from`.
-pub(crate) fn postback_form(doc: &Document, from: Option<usize>) -> Option<usize> {
+pub fn postback_form(doc: &Document, from: Option<usize>) -> Option<usize> {
     let by_field = descendants_with_tag(doc, doc.document_element?, &["input"])
         .into_iter()
         .find(|&i| attr_of(doc, i, "name").is_some_and(|n| n == "__EVENTTARGET"))
@@ -541,7 +541,7 @@ pub(crate) fn postback_form(doc: &Document, from: Option<usize>) -> Option<usize
 
 /// `plan_submission` of `form` after WebForms.js's `__doPostBack(target, argument)` has set the two hidden fields: the form's own
 /// controls (viewstate, event validation, the user's values) plus `__EVENTTARGET` and `__EVENTARGUMENT`.
-pub(crate) fn plan_postback(
+pub fn plan_postback(
     doc: &Document,
     form: usize,
     base: &str,
@@ -580,14 +580,14 @@ pub(crate) fn plan_postback(
 
 /// What activating (clicking) element `idx` does when no script has already asked for a navigation: follow a link, run a
 /// `javascript:` link's code, or submit the form of a submit control.
-pub(crate) enum ClickDefault {
+pub enum ClickDefault {
     Navigate(String),
     RunScript(String),
     Submit(usize, usize),
     Nothing,
 }
 
-pub(crate) fn click_default(doc: &Document, idx: usize, base: &str) -> ClickDefault {
+pub fn click_default(doc: &Document, idx: usize, base: &str) -> ClickDefault {
     let mut node = Some(idx);
     // a click lands on the control or on something inside a link/button: look at the element and its ancestors
     while let Some(i) = node {
