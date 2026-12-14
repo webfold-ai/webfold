@@ -189,12 +189,12 @@ fn spectral_radius(graph: &TermGraph, iterations: usize) -> f64 {
         // v_new = A * v (matrix-vector multiply over the graph)
         let mut v_new = vec![0.0f64; n];
 
-        for i in 0..n {
+        for (i, new) in v_new.iter_mut().enumerate() {
             let mut sum = 0.0;
             for &child in &graph.children[i] {
                 sum += v[child];
             }
-            v_new[i] = sum;
+            *new = sum;
         }
 
         // Rayleigh quotient: λ = (v^T A v) / (v^T v) ≈ (v · v_new) / (v · v)

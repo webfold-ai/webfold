@@ -637,13 +637,12 @@ pub mod challenge {
             return Some(ChallengeType::RecaptchaV2);
         }
 
-        if lower.contains("geo.captcha-delivery.com")
+        if (lower.contains("geo.captcha-delivery.com")
             || lower.contains("datadome.js")
-            || lower.contains("datadome")
+            || lower.contains("datadome"))
+            && (status == 403 || status == 200 && lower.contains("captcha-delivery"))
         {
-            if status == 403 || status == 200 && lower.contains("captcha-delivery") {
-                return Some(ChallengeType::DataDome);
-            }
+            return Some(ChallengeType::DataDome);
         }
 
         if lower.contains("awswaf") || lower.contains("aws-waf-token") || lower.contains("waf.aws")
@@ -672,14 +671,13 @@ pub mod challenge {
         }
 
         // Generic 403/503 bot-wall
-        if status == 403 || status == 503 {
-            if lower.contains("access denied")
+        if (status == 403 || status == 503)
+            && (lower.contains("access denied")
                 || lower.contains("bot detection")
                 || lower.contains("security check")
-                || lower.contains("block")
-            {
-                return Some(ChallengeType::GenericBotWall);
-            }
+                || lower.contains("block"))
+        {
+            return Some(ChallengeType::GenericBotWall);
         }
 
         None

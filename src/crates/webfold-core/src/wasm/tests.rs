@@ -1189,9 +1189,11 @@ fn control_flow_fixture_agrees_with_the_reference_engine() {
     // tests/fixtures/wasm_cf_cases.json: hand-written and seeded random structured-control-flow
     // modules (block/loop/if/else, br, br_if, br_table, bounded loops, i32 results), each with
     // V8's result for the same bytes.
-    let fixture: serde_json::Value =
-        serde_json::from_str(include_str!("../../tests/fixtures/wasm_cf_cases.json"))
-            .expect("fixture parses");
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../tests/fixtures/wasm_cf_cases.json"
+    )))
+    .expect("fixture parses");
     let cases = fixture["cases"].as_array().expect("cases array");
     let mut disagreements = Vec::new();
     for case in cases {

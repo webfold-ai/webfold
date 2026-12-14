@@ -24,6 +24,9 @@ members = [
     "src/crates/webfold-auth",
     # Visual regression and QA on the renderer below.
     "src/crates/webfold-qa",
+    # Base engine primitives cut from webfold (substrate, wasm, lift, fold, identity, stealth,
+    # webbotauth, csp). One-way dependency: webfold -> webfold-core (Orca item 422).
+    "src/crates/webfold-core",
     # The SEO surface as a consumer of this crate: site audit, rule families, Search Console and
     # access-log joins, URL checking, and Lighthouse-compatible audits. It depends on webfold;
     # webfold never depends on it, so a webfold build carries no SEO code (Orca item 423).
@@ -185,6 +188,7 @@ required-features = ["native"]
 path = "src/lib.rs"
 
 [dependencies]
+webfold-core = { path = "src/crates/webfold-core" }
 memchr = "2"
 # src/folder_ix: the saved folder-search index is mapped read-only and read in place; examples/seedbench.rs maps the search seed file.
 memmap2 = "0.9"
