@@ -1,6 +1,6 @@
 # THREAT-MODEL: the webfold engine (the `webfold-view` boundary)
 
-Status: first committed model, Orca item 422. Base: `origin/main` 33e6c32. Every finding names
+Status: first committed model, Orca item 422. Base: `origin/main` d0fecaad. Every finding names
 the mechanism that enforces it today and the residual risk that remains; a finding is not a
 claim that the risk is gone.
 
@@ -77,11 +77,14 @@ says so). A page that reaches a `file://` origin is trusted by this probe; the p
 
 ### F6 CSP: inline scripts are held to the policy
 
-`src/csp.rs` parses `Content-Security-Policy` and checks an inline script's nonce against
-`script-src-elem` / `script-src` / `default-src` (and the attribute handler against
-`script-src-attr`). Residual: hash sources (`'sha256-...'`) are treated as matching because the
-hash is not computed - a policy that relies on a hash is effectively permissive here. Named as
-a gap, not silently accepted.
+`src/csp.rs` parses `Content-Security-Policy` and checks an inline `<script>` element's nonce and
+SHA-256 / SHA-384 / SHA-512 body digest (`hash_matches`, standard or URL-safe base64) against
+`script-src-elem` / `script-src` / `default-src` (and inline event-handler attributes against
+`script-src-attr` / `script-src` / `default-src`).
+Residual: inline event-handler attributes do not evaluate hash sources (`'unsafe-hashes'` is not
+implemented), `'strict-dynamic'` on external scripts does not propagate trust to dynamically
+inserted children, and `eval` / `unsafe-eval` enforcement is not wired into the JS interpreter
+path.
 
 ### F7 WebAssembly sandbox: bounded memory and table, loud refusals
 
@@ -90,8 +93,12 @@ a gap, not silently accepted.
 attacker-chosen `min` cannot exhaust the process. Unsupported features (SIMD, threads, reference
 types beyond funcref, exceptions, tail calls, multi-memory, multi-value blocks) fail at decode or
 execute time with a message, never silently.
-Residual: host imports are `FnMut` callbacks supplied by the embedder; the capability a module
-gets is exactly what the embedder registers, so the import table is the boundary to review.
+Residual (open findings in `SECURITY.md`):
+- WebAssembly execution has **no instruction budget / fuel limit**, so an infinite loop in a page
+  WASM module can pin the executing thread until an external deadline intervenes.
+- WebAssembly global handles are **not bound to a caller origin**.
+- Host imports are `FnMut` callbacks supplied by the embedder; the capability a module gets is
+  exactly what the embedder registers, so the import table is the boundary to review.
 
 ### F8 PDF inflation guard
 
@@ -105,13 +112,20 @@ gigabytes before a parser sees it.
 processing untrusted documents. Off by default; with it off, the process's own uid is the
 boundary.
 
-### F10 CDP server: loopback only, no authentication
+### F10 CDP server and sibling listeners: loopback vs all-interface defaults, CDP no-ops
 
 `webfold serve` binds `127.0.0.1:<port>` (`src/main.rs`, `src/cdp.rs::serve_with_profile`) and
 speaks the Chrome DevTools Protocol over WebSocket. It is deliberately loopback-only, but any
 local process that can reach the port can drive the browser with the engine's full authority
-(cookies, profile, network). Residual: there is no token or origin check on the WebSocket; treat
-the port as a local-capability endpoint.
+(cookies, profile, network).
+Residual (open findings in `SECURITY.md`):
+- There is no token or origin check on the CDP WebSocket; treat the port as a local-capability
+  endpoint.
+- CDP exposes a subset of browser operations and accepts some setup requests as no-ops; a
+  successful protocol response is not evidence of isolation or of a requested security policy
+  taking effect.
+- The sibling FlareSolverr-compatible binary (`src/bin/flaresolverr.rs`) defaults to an
+  unauthenticated all-interface listener (`0.0.0.0`); keep it behind a controlled interface.
 
 ### F11 Profile and cookie secrets
 
@@ -120,12 +134,17 @@ is configured. The cookie-store import (`src/cookie_import/`) reads a *copy* of 
 database and never writes the live file; encrypted values need a caller-supplied key or the
 platform keyring, and a missing key is a named error, not a silent empty value.
 
-### F12 Parser bounds: depth and payload
+### F12 Parser and allocation bounds: depth, payload and open expansion paths
 
 The extraction path refuses a document nested deeper than its bound instead of truncating
 (`html_extract::ExtractionBounds`, surfaced by the CLI as exit code 3), and the DOM arena is
-bounded. Residual: bounds are per-document; a corpus of many documents is bounded only by the
-caller.
+bounded.
+Residual (open findings in `SECURITY.md`):
+- The 64 KiB substrate buffer is not a process-memory cap: DOM, strings, parser stacks, caches
+  and external helpers require independent limits.
+- HTTP input, renderer output, and several document-expansion paths still lack complete
+  allocation bounds; bounds are per-document and a corpus of many documents is bounded only by
+  the caller.
 
 ### F13 Coroutines: the page's own frames only
 
@@ -138,6 +157,15 @@ interpreter call, not to another page or origin; there is no cross-page stack sh
 `render::render_page` uses the twelve embedded Liberation faces (`bundled-fonts`); without the
 feature it returns `RenderError::FontsUnavailable`. A page cannot make the renderer read host
 font files.
+
+### F15 Cross-origin navigation state retention and origin-block coverage (open gap)
+
+Trust boundary 3 (origin ↔ origin). Open finding recorded in `SECURITY.md`:
+- The current navigation path retains page storage and runtime state across origin changes rather
+  than partitioning or resetting storage per origin.
+- Origin-block rules (`blocked_origins` in F5) do not guard every native navigation call.
+No enforcing mechanism closes this yet; do not rely on a single engine session to isolate two
+mutually untrusted origins.
 
 ## 4. What is out of scope here
 

@@ -3,7 +3,8 @@
 //! A `Content-Security-Policy` header is a list of policies, each a list of directives (`name source source ...`). An
 //! inline `<script>` is governed by the first of `script-src-elem`, `script-src`, `default-src` that the policy has; an
 //! inline event handler by `script-src-attr`, `script-src`, `default-src`. A policy that names none of them allows the
-//! script. Hash sources (`'sha256-...'`) are taken as matching: the hash is not computed.
+//! script. Hash sources (`'sha256-...'`, `'sha384-...'`, `'sha512-...'`) are verified against the inline script body's
+//! SHA-2 digest (standard or URL-safe base64); attribute handlers do not honour `'unsafe-hashes'`.
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Policy {

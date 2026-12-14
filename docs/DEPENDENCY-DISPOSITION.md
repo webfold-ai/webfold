@@ -1,6 +1,6 @@
 # Dependency disposition: the native/view surface
 
-Status: first full pass, Orca item 422. Base: `origin/main` 33e6c32.
+Status: first full pass, Orca item 422. Base: `origin/main` d0fecaad.
 
 Scope: every **direct** external crate the `native` and `view` surfaces pull in, plus the
 transitive stacks that were named for a decision (the lakehouse stack, SQLite, the
@@ -9,10 +9,9 @@ the SBOM; this table is where each one that we choose to depend on gets a verdic
 is grandfathered.
 
 Legend. **HOUSE** means it is one of our own crates (apeiron, wirefold, iotadb,
-iotadb-catalog, kleis, servelet, transport, superdocuments, transcode, ruler, webfold-auth,
-glossa) and stays by definition. **KEEP** means it stays with the reason recorded. **REPLACE**
-means a house face exists and the crate must move to it. **DELETE** means it goes with no
-replacement.
+iotadb-catalog, kleis, transport, superdocuments, transcode, ruler, webfold-auth) and stays by
+definition. **KEEP** means it stays with the reason recorded. **REPLACE** means a house face
+exists and the crate must move to it. **DELETE** means it goes with no replacement.
 
 This PR already lands two moves:
 
@@ -30,22 +29,24 @@ This PR already lands two moves:
 | `iotadb-bm25` | The one BM25 formula |
 | `kleis` | Sealed secrets, TOTP keys |
 | `transport` | The native HTTP client (pooled, redirects, cookies, retries, system-CA TLS) |
-| `servelet-*` | The HTTP stack where we serve (`flaresolverr`, MCP over HTTP) |
 | `superdocuments` | Document conversion (DOCX/PPTX/XLSX/ODF/EPUB/RTF), and `calamine` through its workspace |
 | `transcode` | Media probing/decoding |
 | `ruler` | The text ruler used by layout |
 | `webfold-auth` | Platform sign-in (device grant) and bearer tokens |
-| `glossa` | Language identification |
+
+Note: `glossa` and `servelet-*` are house crates in the wider workspace/transitive dependency
+graph (not direct `[dependencies]` of `webfold`'s root `Cargo.toml`).
 
 ## Direct dependencies with a verdict
 
 | Crate | What we use it for | House alternative | Verdict |
 |---|---|---|---|
 | `tokio` | The async runtime, timers, fs, net, process | none (apeiron is sync) | KEEP: it is the runtime every async face runs on |
-| `serde`, `serde_json` | Derive/serialize at the wire and config boundary | wirefold codec covers typed codecs, but serde is the ecosystem boundary (servelet, JSON values) | KEEP: reason recorded |
+| `serde`, `serde_json` | Derive/serialize at the wire and config boundary | wirefold codec covers typed codecs, but serde is the ecosystem boundary (JSON values, configs) | KEEP: reason recorded |
+| `serde_yaml` (package `serde_norway` 0.9) | YAML parsing for scanner fingerprint packs (`src/scanner`) | wirefold syntax has no YAML parser; maintained fork replacing unmaintained `serde_yaml` (RUSTSEC-2024-0449) | KEEP: reason recorded |
 | `futures-util` | Stream/sink combinators, `join_all` | none | KEEP |
 | `async-trait` | `Sink`, `FetchBackend` and other async traits | none | KEEP |
-| `chrono` | RFC 3339 timestamps (lighthouse artifacts, sinks) | jiff is in the graph via webfold's own use, but not this API | KEEP: one date stack, revisit with jiff |
+| `chrono` | RFC 3339 timestamps (`news_crawl`, `webfold_mcp/capture`, `warc`, `sinks`) | none in house stack | KEEP: one date stack, revisit with jiff |
 | `uuid` | WARC record ids, citation ids | apeiron has no uuid face | KEEP |
 | `anyhow` | Error context at the application boundary | wirefold `Error` is the typed library error | KEEP: application-layer only |
 | `regex` | User-supplied patterns (`workflow` `$regex`) | apeiron `tregex` works over `Term`s, not arbitrary user regex | KEEP: a real regex engine is needed for arbitrary patterns |
@@ -63,7 +64,7 @@ This PR already lands two moves:
 | `libc` | Effective uid of the process, raw sockets | std covers neither | KEEP |
 | `landlock` | The optional kernel sandbox (`sandbox` feature) | none | KEEP: optional, off by default |
 | `rustls`, `tokio-rustls`, `rustls-pki-types`, `rustls-native-certs` | Certificate-chain inspection and the TLS types under `transport` | the house crypto face has no TLS stack | KEEP: reason recorded |
-| `sha2` | Content hashes (citation ids, CSP, auth stores) | `apeiron::crypto::sha256` | REPLACE: one SHA-256, the house one |
+| `sha2` | Content hashes (citation ids, CSP, auth stores, MCP dataset hash) | `apeiron::crypto::sha256` | REPLACE: one SHA-256, the house one (this PR temporarily moves `webfold_mcp/dataset.rs` from `ring` to `sha2` so `ring` can leave `native` for `cookie-import`; all `sha2` call sites migrate to `apeiron::crypto::sha256` together) |
 | `tokio-tungstenite` | The CDP WebSocket server, browser acquisition | servelet-h1 is HTTP only | KEEP: reason recorded |
 | `corosensei` | Stackful coroutines for generators/async in the page-script interpreter (`cdp/pw/coro.rs`) | apeiron has no coroutine face; a WASM boundary cannot preserve Rust frames | KEEP: reason recorded, revisit if apeiron grows a coroutine face |
 | `calamine` | Workbook reading | arrives through `superdocuments` | HOUSE (through superdocuments) |
@@ -76,9 +77,14 @@ This PR already lands two moves:
 | `parquet` | The Parquet sink and reading workflow artifacts | iotadb-catalog + iotadb's lake face | REPLACE: moved to the `sink` feature now, deleted when the lake face covers it |
 | `iceberg`, `iceberg-catalog-rest` | The Iceberg sink and REST catalog | iotadb-catalog + iotadb's lake face | REPLACE: moved to the `sink` feature now |
 | `arrow-array`, `arrow-schema` | Arrow types for the sinks | iotadb-catalog + iotadb's lake face | REPLACE: moved to the `sink` feature now |
-| `rusqlite` (with `bundled` SQLite) | Reading Chrome/Firefox cookie stores | `iotadb::sqlite` (read-only, WAL-aware, zero dependencies) | DELETE: removed in this PR |
 
 Dev-only: `zip`, `tokio-tungstenite`, `futures-util` (test fixtures) stay.
+
+## Removed in this PR
+
+| Crate | Former role | Replaced by | Verdict |
+|---|---|---|---|
+| `rusqlite` (with `bundled` SQLite) | Reading Chrome/Firefox cookie stores | `iotadb::sqlite` (read-only, WAL-aware, zero dependencies; behind `cookie-import`) | DELETE: removed from `Cargo.toml` and `Cargo.lock` in this PR |
 
 ## The named transitive stacks
 
