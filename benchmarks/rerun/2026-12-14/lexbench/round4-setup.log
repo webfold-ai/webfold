@@ -1,0 +1,92 @@
+# Lexbench full pass: webfold and Chrome (Orca item 540, round 4; second container, the first one's artifact transfer was cut short)
+run_date=2026-12-14 start=2026-12-14T18:43:20Z
+== apt: toolchain and runtime (t+0s)
+apt-update-exit=0
+apt-exit=0
+cft-libs-done
+== rust (t+117s)
+rustup-download-exit=0
+rustup-exit=0
+os=Debian GNU/Linux 13 (trixie) cores=4 mem_mb=6144 rustc=rustc 1.97.0 (2d8144b78 2026-07-07)
+node=v20.19.2 npm=9.2.0 python=Python 3.13.5 go=go1.24.4 ruby=ruby 3.3.14
+== clone main at the item's merge base (t+129s)
+clone-exit=0
+head=26a71a91f459711103184b0a17f06549fc602cd2 branch=main
+== bench-fetch lexbench (t+148s)
+fetch-exit=0
+info: downloading 2 components
+lexbench                   2403 files verified; wrote 2403, already identical 0, kept 0 differing local file(s) untouched
+== driver dependencies (t+163s)
+npm-exit=0
+pip-exit=0
+cdp-use-exit=0
+gem-exit=0
+go-chromedp-exit=0
+go-rod-exit=0
+chromiumoxide-build-exit=0
+== Chrome for Testing 151.0.7922.47 and chromedriver 150.0.7871.49 (t+236s)
+manifest-download-exit[151.0.7922.47]=0
+manifest-download-exit[150.0.7871.49]=0
+chrome_url=https://storage.googleapis.com/chrome-for-testing-public/151.0.7922.47/linux64/chrome-linux64.zip
+chromedriver_url=https://storage.googleapis.com/chrome-for-testing-public/150.0.7871.49/linux64/chromedriver-linux64.zip
+chrome-download-exit=0
+chromedriver-download-exit=0
+zip chrome-linux64.zip 193274825 bytes
+zip chromedriver-linux64.zip 11039657 bytes
+zip-sha256 chrome-linux64.zip 14ac03a67e154e3f8bbc57e03ef03315fda8fedff8e045eee8b31500283a33f4
+zip-sha256 chromedriver-linux64.zip e0c00050b3cf48c359517bbbd060839099720049f628142caa6d3a079c165977
+chrome-unzip-exit=0
+chromedriver-unzip-exit=0
+chrome=Google Chrome for Testing 151.0.7922.47  sha256=3b0be9872ea937893cb1e1523fde071d38c1ed4ef866b3f7976240094a868c93 pin_match=yes symlink=no
+chromedriver=ChromeDriver 150.0.7871.49 sha256=3969c40b8e13817350b3f41558459374fe42028586cb2af2f9256e7b07ce21b7 pin12_match=yes symlink=no
+chrome-ldd-not-found=0
+== webfold release build from main (t+251s)
+build-exit=0
+   Compiling ruler v0.1.0 (https://github.com/webfold-ai/ruler?rev=6994c74203641fecf16b0d7b147a950f0e1fae06#6994c742)
+    Finished `release` profile [optimized] target(s) in 3m 06s
+webfold=webfold v0.2.0 sha256=c23d390e36be1223041e154049418890a076ea0756c87ae287fb4b3b04782541 head=26a71a91f459711103184b0a17f06549fc602cd2
+active-set {   "name": "item-540-round4",   "engines": {     "webfold": {       "binary": "build_artifacts/webfold/bin/webfold",       "version": "webfold v0.2.0",       "sha256": "c23d390e36be1223041e154049418890a076ea0756c87ae287fb4b3b04782541",       "sha256_12": "c23d390e36be",       "cdp_port": 9226     }   } } 
+== loopback switch for the webfold engine (t+437s)
+loopback-without-switch-exit=0
+loopback-with-switch-exit=0
+loopback-without-switch-says: # loopback ok 
+loopback-with-switch-says: # loopback ok 
+== doctor and validate (t+438s)
+doctor-exit=1
+engine,binary,version,sha12,port,launch
+chrome,build_artifacts/chrome-for-testing/bin/chrome,151.0.7922.47,3b0be9872ea9,9224,ready:Chrome/151.0.7922.47
+moli,build_artifacts/moli/bin/moli,moli 0.1.1,missing,9222,missing_binary
+lightpanda,build_artifacts/lightpanda/zig-out/bin/lightpanda,1.0.0-dev.321+b04c99a9,missing,9223,missing_binary
+obscura,build_artifacts/obscura/bin/obscura,obscura 0.1.11,missing,9225,missing_binary
+webfold,build_artifacts/webfold/bin/webfold,webfold v0.2.0,c23d390e36be,9226,ready:Chrome/150.0.7871.49
+node,v20.19.2
+harness_pin,playwright-core,1.61.1,ok
+harness_pin,puppeteer-core,25.3.0,ok
+harness_pin,chrome-remote-interface,0.34.0,ok
+harness_pin,cdp-use,1.4.5,ok
+harness_pin,stagehand,3.7.0,ok
+harness_pin,chrome-devtools-mcp,1.6.0,ok
+harness_pin,pydoll-python,2.23.1,ok
+harness_pin,chromedp,v0.16.0,ok
+harness_pin,rod,v0.116.2,ok
+harness_pin,chromiumoxide,0.9.1,ok
+harness_pin,ferrum,0.17.2,ok
+harness_pin,selenium,4.46.0,ok
+harness_pin,chromedriver,150.0.7871.49,ok
+harness_pin,agent-browser,0.31.1,ok
+protocol_pin,devtools-protocol,0.0.1638949,ok
+language_runtime,node,20.19.2,ok
+language_runtime,python3,3.13.5,ok
+language_runtime,ruby,3.3.14,ok
+language_runtime,cargo,1.97.0,ok
+language_runtime,go,1.24.4,ok
+compiled_adapter,chromedp,runner/scripts/adapters/chromedp_adapter/chromedp_adapter,ok
+compiled_adapter,chromiumoxide,runner/scripts/adapters/chromiumoxide_adapter/target/debug/chromiumoxide_adapter,ok
+compiled_adapter,rod,runner/scripts/adapters/rod_adapter/rod_adapter,ok
+validate-exit=0
+l1.rod: 92
+l1.selenium: 87
+l1.stagehand: 92
+l2.playwright: 3
+l2.puppeteer: 3
+l2.web_platform: 182

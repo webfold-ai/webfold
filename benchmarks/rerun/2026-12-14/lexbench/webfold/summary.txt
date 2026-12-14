@@ -1,0 +1,25 @@
+# webfold: run item540_webfold_full (k=1; a task passes when all its attempts pass)
+rows=1928 distinct_tasks=1928 passed=1681
+status: fail=246, pass=1681, unsupported=1
+failure.class over non-passing rows: cdp_semantic=246, engine_unsupported=1
+failure.origin over non-passing rows: None=247
+
+subset_id	passed/tasks	rows by status
+l1.raw_cdp	375/375	pass=375
+l1.agent_browser_tool	77/78	fail=1, pass=77
+l1.playwright	90/142	fail=52, pass=90
+l1.puppeteer	81/143	fail=62, pass=81
+l1.chrome_remote_interface	92/92	pass=92
+l1.cdp_use	92/92	pass=92
+l1.pydoll	92/92	pass=92
+l1.stagehand	92/92	pass=92
+l1.chrome_devtools_mcp	0/90	fail=90
+l1.chromedp	92/92	pass=92
+l1.rod	90/92	fail=2, pass=90
+l1.chromiumoxide	70/92	fail=22, pass=70
+l1.ferrum	92/92	pass=92
+l1.agent_browser_scenarios	89/89	pass=89
+l1.selenium	87/87	pass=87
+l2.web_platform	170/182	fail=11, pass=170, unsupported=1
+l2.puppeteer	0/3	fail=3
+l2.playwright	0/3	fail=3
