@@ -1,6 +1,9 @@
 //! Paired stdin -> sink test for `webfold sink` (W1.5,
 //! `docs/REFINERY-PARITY-AND-MIGRATION.md` wave W1). Drives the real compiled binary: pipes
 //! NDJSON in on stdin, reads the sink's output file back, and checks it matches what went in.
+//!
+//! The `sink` command is behind the `sink` feature (Orca item 422), so this target is too.
+#![cfg(feature = "sink")]
 
 use std::io::Write;
 use std::process::{Command, Stdio};

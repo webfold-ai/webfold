@@ -46,9 +46,9 @@ fn string_list(args: &Value, name: &str) -> Vec<String> {
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
     use std::fmt::Write as _;
-    ring::digest::digest(&ring::digest::SHA256, bytes)
-        .as_ref()
+    Sha256::digest(bytes)
         .iter()
         .fold(String::with_capacity(64), |mut acc, b| {
             let _ = write!(acc, "{b:02x}");
