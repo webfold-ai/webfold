@@ -1,0 +1,57 @@
+== versions
+webfold v0.2.0
+Chromium 156.0.8078.149 built on Debian GNU/Linux 13 (trixie)
+rustc 1.97.0 (2d8144b78 2026-07-07)
+cores=4 mem_mb=6144
+chrome-probe: --headless=new accepted
+== build engine-h2h
+   Compiling tokio-tungstenite v0.24.0
+   Compiling webfold-engine-h2h v0.1.0 (<harness>/engine-h2h)
+    Finished `release` profile [optimized] target(s) in 9.81s
+== build a11y-live
+   Compiling tokio-tungstenite v0.24.0
+   Compiling a11y-live v0.1.0 (<harness>/a11y-live)
+    Finished `release` profile [optimized] target(s) in 11.01s
+== engine-h2h (webfold vs chrome)
+== webfold
+== chrome
+
+repeats=3 warm=40 concurrent=8x10, medians over repeats
+
+| engine | cold start ms | first task ms | warm median ms | warm p95 ms | concurrent tasks/s | RSS MB | CPU s | task failures |
+|---|---|---|---|---|---|---|---|---|
+| webfold | 7 | 67 | 65.5 | 66.1 | 116.4 | 28 | 0.5 | 0 of 363 |
+| chrome | 102 | 130 | 92.6 | 98.8 | 14.1 | 1057 | 6.9 | 0 of 363 |
+engine-h2h-exit=0
+== a11y-live (chrome + webfold)
+| chrome | trap | 3 | 3 | 3 | 0 | 0 |
+| webfold | clean | 0 | 0 | 0 | 0 | 0 |
+| webfold | focus | 1 | 1 | 1 | 0 | 0 |
+| webfold | mouse | 1 | 1 | 1 | 0 | 0 |
+| webfold | names | 2 | 2 | 2 | 0 | 0 |
+| webfold | targets | 1 | 1 | 1 | 0 | 0 |
+| webfold | trap | 3 | 3 | 3 | 0 | 0 |
+| webfold static (all) | clean | 0 | 2 | 0 | 2 | 0 |  <!-- fp=[("2.4.1", "l1"), ("2.5.3", "aria")] missed=[] -->
+| webfold static (all) | focus | 1 | 2 | 1 | 1 | 0 |  <!-- fp=[("2.4.1", "")] missed=[] -->
+| webfold static (all) | mouse | 1 | 0 | 0 | 0 | 1 |  <!-- fp=[] missed=[("2.1.1", "mo")] -->
+| webfold static (all) | names | 2 | 3 | 2 | 1 | 0 |  <!-- fp=[("2.4.1", "")] missed=[] -->
+| webfold static (all) | targets | 1 | 1 | 1 | 0 | 0 |
+| webfold static (all) | trap | 3 | 3 | 0 | 3 | 3 |  <!-- fp=[("2.4.1", ""), ("2.4.1", "a1"), ("4.1.2", "dlg")] missed=[("2.1.1", "out1"), ("2.1.2", "t1"), ("2.1.2", "t2")] -->
+| webfold static (deterministic only) | clean | 0 | 2 | 0 | 2 | 0 |  <!-- fp=[("2.4.1", "l1"), ("2.5.3", "aria")] missed=[] -->
+| webfold static (deterministic only) | focus | 1 | 1 | 1 | 0 | 0 |
+| webfold static (deterministic only) | mouse | 1 | 0 | 0 | 0 | 1 |  <!-- fp=[] missed=[("2.1.1", "mo")] -->
+| webfold static (deterministic only) | names | 2 | 2 | 2 | 0 | 0 |
+| webfold static (deterministic only) | targets | 1 | 1 | 1 | 0 | 0 |
+| webfold static (deterministic only) | trap | 3 | 2 | 0 | 2 | 3 |  <!-- fp=[("2.4.1", "a1"), ("4.1.2", "dlg")] missed=[("2.1.1", "out1"), ("2.1.2", "t1"), ("2.1.2", "t2")] -->
+
+chrome: precision 1.00, recall 1.00 (tp 8, fp 0, missed 0), seeded defects found 8 of 8
+webfold: precision 1.00, recall 1.00 (tp 8, fp 0, missed 0), seeded defects found 8 of 8
+webfold static (all): precision 0.36, recall 0.50 (tp 4, fp 7, missed 4), seeded defects found 4 of 8
+webfold static (deterministic only): precision 0.50, recall 0.50 (tp 4, fp 4, missed 4), seeded defects found 4 of 8
+engines agree exactly on 6 of 6 fixtures
+a11y-exit=0
+== lexbench validate
+ERROR: the lexbench tasks, fixtures and most runner modules are not stored in this repository.
+  Fetch them from the original source (pinned in bench/SOURCES.toml):
+    cd bench && cargo run -p bench-fetch -- fetch lexbench
+lexbench-validate-exit=0

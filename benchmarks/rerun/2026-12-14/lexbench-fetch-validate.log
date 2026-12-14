@@ -1,0 +1,26 @@
+== crawl4ai / webfold quality counts (completion before throughput)
+block-01 webfold rows 50 success 0 nonempty 0
+block-02 webfold rows 50 success 0 nonempty 0
+block-03 webfold rows 50 success 0 nonempty 0
+block-04 webfold rows 50 success 0 nonempty 0
+block-05 webfold rows 50 success 0 nonempty 0
+block-01 crawl4ai rows 50 success 50 nonempty 50
+block-02 crawl4ai rows 50 success 50 nonempty 50
+block-03 crawl4ai rows 50 success 50 nonempty 50
+block-04 crawl4ai rows 50 success 50 nonempty 50
+block-05 crawl4ai rows 50 success 50 nonempty 50
+== lexbench fetch
+lexbench                   2403 files verified; wrote 2403, already identical 0, kept 0 differing local file(s) untouched
+fetch-exit=0
+== lexbench validate
+l1.playwright: 142
+l1.puppeteer: 143
+l1.pydoll: 92
+l1.raw_cdp: 375
+l1.rod: 92
+l1.selenium: 87
+l1.stagehand: 92
+l2.playwright: 3
+l2.puppeteer: 3
+l2.web_platform: 182
+validate-exit=0

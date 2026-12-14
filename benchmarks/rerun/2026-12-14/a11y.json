@@ -1,0 +1,369 @@
+{
+  "chrome": {
+    "clean": [],
+    "focus": [
+      {
+        "confidence": "deterministic",
+        "level": "AA",
+        "message": "Focusing this control changes no pixel around it: there is no visible focus indicator.",
+        "rule": "focus-visible",
+        "sc": "2.4.7",
+        "selector": "#hidden",
+        "severity": "serious"
+      }
+    ],
+    "mouse": [
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Has a mouse click listener but cannot take keyboard focus: operable by mouse only.",
+        "rule": "keyboard",
+        "sc": "2.1.1",
+        "selector": "#mo",
+        "severity": "serious"
+      }
+    ],
+    "names": [
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "button has no accessible name.",
+        "rule": "name-role-value",
+        "sc": "4.1.2",
+        "selector": "#nb",
+        "severity": "critical"
+      },
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "textbox has no accessible name.",
+        "rule": "name-role-value",
+        "sc": "4.1.2",
+        "selector": "#ni",
+        "severity": "critical"
+      }
+    ],
+    "targets": [
+      {
+        "confidence": "deterministic",
+        "level": "AA",
+        "message": "Target is 10x10 CSS px, under 24x24.",
+        "rule": "target-size-minimum",
+        "sc": "2.5.8",
+        "selector": "#tiny",
+        "severity": "moderate"
+      }
+    ],
+    "trap": [
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Tab never leaves t1, t2; out1 is never reached.",
+        "rule": "no-keyboard-trap",
+        "sc": "2.1.2",
+        "selector": "#t1",
+        "severity": "serious"
+      },
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Tab never leaves t1, t2; out1 is never reached.",
+        "rule": "no-keyboard-trap",
+        "sc": "2.1.2",
+        "selector": "#t2",
+        "severity": "serious"
+      },
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Not reached by pressing Tab through the page.",
+        "rule": "keyboard-unreachable",
+        "sc": "2.1.1",
+        "selector": "#out1",
+        "severity": "serious"
+      }
+    ]
+  },
+  "webfold": {
+    "clean": [],
+    "focus": [
+      {
+        "confidence": "deterministic",
+        "level": "AA",
+        "message": "Focusing this control changes no pixel around it: there is no visible focus indicator.",
+        "rule": "focus-visible",
+        "sc": "2.4.7",
+        "selector": "#hidden",
+        "severity": "serious"
+      }
+    ],
+    "mouse": [
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Has a mouse click listener but cannot take keyboard focus: operable by mouse only.",
+        "rule": "keyboard",
+        "sc": "2.1.1",
+        "selector": "#mo",
+        "severity": "serious"
+      }
+    ],
+    "names": [
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "button has no accessible name.",
+        "rule": "name-role-value",
+        "sc": "4.1.2",
+        "selector": "#nb",
+        "severity": "critical"
+      },
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "textbox has no accessible name.",
+        "rule": "name-role-value",
+        "sc": "4.1.2",
+        "selector": "#ni",
+        "severity": "critical"
+      }
+    ],
+    "targets": [
+      {
+        "confidence": "deterministic",
+        "level": "AA",
+        "message": "Target is 12x12 CSS px, under 24x24.",
+        "rule": "target-size-minimum",
+        "sc": "2.5.8",
+        "selector": "#tiny",
+        "severity": "moderate"
+      }
+    ],
+    "trap": [
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Tab never leaves t1, t2; out1 is never reached.",
+        "rule": "no-keyboard-trap",
+        "sc": "2.1.2",
+        "selector": "#t1",
+        "severity": "serious"
+      },
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Tab never leaves t1, t2; out1 is never reached.",
+        "rule": "no-keyboard-trap",
+        "sc": "2.1.2",
+        "selector": "#t2",
+        "severity": "serious"
+      },
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Not reached by pressing Tab through the page.",
+        "rule": "keyboard-unreachable",
+        "sc": "2.1.1",
+        "selector": "#out1",
+        "severity": "serious"
+      }
+    ]
+  },
+  "webfold static (all)": {
+    "clean": [
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Skip link targets an id that does not exist",
+        "rule": "bypass-blocks",
+        "sc": "2.4.1",
+        "selector": "#l1",
+        "severity": "serious"
+      },
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Accessible name does not contain the visible label text",
+        "rule": "label-in-name",
+        "sc": "2.5.3",
+        "selector": "#aria",
+        "severity": "serious"
+      }
+    ],
+    "focus": [
+      {
+        "confidence": "advisory",
+        "level": "A",
+        "message": "No skip link, main landmark or headings provide a way to bypass repeated blocks",
+        "rule": "bypass-blocks",
+        "sc": "2.4.1",
+        "selector": "#",
+        "severity": "moderate"
+      },
+      {
+        "confidence": "deterministic",
+        "level": "AA",
+        "message": "Focused element shows no visible focus indicator",
+        "rule": "focus-visible",
+        "sc": "2.4.7",
+        "selector": "#hidden",
+        "severity": "serious"
+      }
+    ],
+    "mouse": [],
+    "names": [
+      {
+        "confidence": "advisory",
+        "level": "A",
+        "message": "No skip link, main landmark or headings provide a way to bypass repeated blocks",
+        "rule": "bypass-blocks",
+        "sc": "2.4.1",
+        "selector": "#",
+        "severity": "moderate"
+      },
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Element with role \"button\" has no accessible name",
+        "rule": "name-role-value",
+        "sc": "4.1.2",
+        "selector": "#nb",
+        "severity": "critical"
+      },
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Element with role \"textbox\" has no accessible name",
+        "rule": "name-role-value",
+        "sc": "4.1.2",
+        "selector": "#ni",
+        "severity": "critical"
+      }
+    ],
+    "targets": [
+      {
+        "confidence": "deterministic",
+        "level": "AA",
+        "message": "Target is smaller than 24x24px and too close to another target (equivalent-control and essential exceptions are not modelled)",
+        "rule": "target-size-minimum",
+        "sc": "2.5.8",
+        "selector": "#tiny",
+        "severity": "serious"
+      }
+    ],
+    "trap": [
+      {
+        "confidence": "advisory",
+        "level": "A",
+        "message": "No skip link, main landmark or headings provide a way to bypass repeated blocks",
+        "rule": "bypass-blocks",
+        "sc": "2.4.1",
+        "selector": "#",
+        "severity": "moderate"
+      },
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Skip link targets an id that does not exist",
+        "rule": "bypass-blocks",
+        "sc": "2.4.1",
+        "selector": "#a1",
+        "severity": "serious"
+      },
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Element with role \"dialog\" has no accessible name",
+        "rule": "name-role-value",
+        "sc": "4.1.2",
+        "selector": "#dlg",
+        "severity": "serious"
+      }
+    ]
+  },
+  "webfold static (deterministic only)": {
+    "clean": [
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Skip link targets an id that does not exist",
+        "rule": "bypass-blocks",
+        "sc": "2.4.1",
+        "selector": "#l1",
+        "severity": "serious"
+      },
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Accessible name does not contain the visible label text",
+        "rule": "label-in-name",
+        "sc": "2.5.3",
+        "selector": "#aria",
+        "severity": "serious"
+      }
+    ],
+    "focus": [
+      {
+        "confidence": "deterministic",
+        "level": "AA",
+        "message": "Focused element shows no visible focus indicator",
+        "rule": "focus-visible",
+        "sc": "2.4.7",
+        "selector": "#hidden",
+        "severity": "serious"
+      }
+    ],
+    "mouse": [],
+    "names": [
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Element with role \"button\" has no accessible name",
+        "rule": "name-role-value",
+        "sc": "4.1.2",
+        "selector": "#nb",
+        "severity": "critical"
+      },
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Element with role \"textbox\" has no accessible name",
+        "rule": "name-role-value",
+        "sc": "4.1.2",
+        "selector": "#ni",
+        "severity": "critical"
+      }
+    ],
+    "targets": [
+      {
+        "confidence": "deterministic",
+        "level": "AA",
+        "message": "Target is smaller than 24x24px and too close to another target (equivalent-control and essential exceptions are not modelled)",
+        "rule": "target-size-minimum",
+        "sc": "2.5.8",
+        "selector": "#tiny",
+        "severity": "serious"
+      }
+    ],
+    "trap": [
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Skip link targets an id that does not exist",
+        "rule": "bypass-blocks",
+        "sc": "2.4.1",
+        "selector": "#a1",
+        "severity": "serious"
+      },
+      {
+        "confidence": "deterministic",
+        "level": "A",
+        "message": "Element with role \"dialog\" has no accessible name",
+        "rule": "name-role-value",
+        "sc": "4.1.2",
+        "selector": "#dlg",
+        "severity": "serious"
+      }
+    ]
+  }
+}

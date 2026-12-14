@@ -55,5 +55,8 @@ if [ "$arm" = crawl4ai ]; then
   cd "$crawl4ai_scratch/upstream/crawl4ai"
   /usr/bin/time -f '%e %U %S %M' -o "$resource" uv run --frozen python "$bench/scripts/run_crawl4ai_job.py" --urls-json "$urls" --concurrency 4 --out "$out"
 else
-  /usr/bin/time -f '%e %U %S %M' -o "$resource" python3 "$bench/scripts/run_webfold_job.py" --urls-json "$urls" --concurrency 4 --binary "$binary" --out "$out"
+  # The fixture server is loopback, so this arm runs webfold with its documented loopback
+  # allowance for this process only. It belongs to the bench, not to the transport adapter:
+  # the adapter keeps behaving like production.
+  WEBFOLD_ALLOW_LOOPBACK=1 /usr/bin/time -f '%e %U %S %M' -o "$resource" python3 "$bench/scripts/run_webfold_job.py" --urls-json "$urls" --concurrency 4 --binary "$binary" --out "$out"
 fi

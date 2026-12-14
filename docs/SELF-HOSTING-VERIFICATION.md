@@ -2,7 +2,7 @@
 
 Operately: `replace-the-searxng-link-EwGTvI7bDKkA7OW1b06cnT`.
 Core PR [161](https://github.com/webfold-ai/webfold/pull/161); hosted integration
-PR [74](https://github.com/webfold-ai/webfold-saas-api/pull/74).
+PR 74.
 
 ## Source and runtime identities
 

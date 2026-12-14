@@ -1,0 +1,26 @@
+time-exit:0
+pip-exit=0
+crawl4ai 0.9.3
+crawl4ai-setup-exit=0
+[INIT].... → Starting database initialization... 
+[COMPLETE] ● Database initialization completed successfully. 
+[COMPLETE] ● Post-installation setup completed! 
+block-00 crawl4ai exit=0 time=3.39 2.31 0.48 175152
+block-00 webfold exit=0 time=0.10 0.07 0.05 63252
+block-01 crawl4ai exit=0 time=3.27 2.31 0.44 173116
+block-01 webfold exit=0 time=0.09 0.07 0.05 63596
+block-02 webfold exit=0 time=0.10 0.08 0.05 63552
+block-02 crawl4ai exit=0 time=3.32 2.37 0.45 173100
+block-03 crawl4ai exit=0 time=3.33 2.35 0.46 175152
+block-03 webfold exit=0 time=0.10 0.08 0.05 63684
+block-04 webfold exit=0 time=0.09 0.08 0.04 63492
+block-04 crawl4ai exit=0 time=3.28 2.32 0.45 174580
+block-05 crawl4ai exit=0 time=3.34 2.32 0.48 167252
+block-05 webfold exit=0 time=0.09 0.08 0.05 63692
+== paired ratios (webfold / crawl4ai, elapsed from each JSON)
+block-01: webfold 0.02s crawl4ai 2.81s ratio 149.54x
+block-02: webfold 0.02s crawl4ai 2.85s ratio 130.86x
+block-03: webfold 0.02s crawl4ai 2.85s ratio 121.35x
+block-04: webfold 0.02s crawl4ai 2.82s ratio 156.79x
+block-05: webfold 0.02s crawl4ai 2.87s ratio 149.73x
+median ratio 149.54x

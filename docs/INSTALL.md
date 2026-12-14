@@ -7,8 +7,8 @@
   (the last two built on the build box, see the matrix). No aarch64 or musl tarball, apt or rpm repository, AUR
   package or install script has been published.
 - Release tarballs are named `webfold-<tag>-<target>.tar.gz` (for example
-  `webfold-v0.2.0-x86_64-unknown-linux-gnu.tar.gz`). The sections below that show `webfold-${TARGET}.tar.gz` under
-  `https://webfold.ai/download/latest/` describe a hosting layout that is **not live**.
+  `webfold-v0.2.0-x86_64-unknown-linux-gnu.tar.gz`) and the sections below download them, and `SHA256SUMS`, from
+  `https://github.com/webfold-ai/webfold/releases/`.
 - The intended way to install a release is `webfold-wizard`, now the workspace member `crates/webfold-wizard` in this repository. It
   installs only a release that carries `SHA256SUMS` and whose archive matches it, so `v0.1.0` cannot be installed
   with it. See [Install with webfold-wizard](#install-with-webfold-wizard).
@@ -86,15 +86,16 @@ curl -fsSL <install-script-url> | sh
 
 ## Prebuilt tarball
 
-Status: **verified** for `x86_64-unknown-linux-gnu` at `v0.2.0` (see the matrix). The GitHub release asset is `webfold-v0.2.0-x86_64-unknown-linux-gnu.tar.gz`; the `webfold.ai` URLs below are not live. No aarch64 or musl tarball exists for `v0.2.0`.
+Status: **verified** for `x86_64-unknown-linux-gnu` at `v0.2.0` (see the matrix). The GitHub release asset is `webfold-v0.2.0-x86_64-unknown-linux-gnu.tar.gz`. No aarch64 or musl tarball exists for `v0.2.0`.
 
 ```sh
-ARCH=x86_64   # or aarch64
-TARGET="${ARCH}-unknown-linux-gnu"
-curl -fLO "https://webfold.ai/download/latest/webfold-${TARGET}.tar.gz"   # not live until the first release
-curl -fLO "https://webfold.ai/download/latest/SHA256SUMS"                  # not live until the first release
+VERSION=v0.2.0
+TARGET=x86_64-unknown-linux-gnu
+BASE="https://github.com/webfold-ai/webfold/releases/download/${VERSION}"
+curl -fLO "${BASE}/webfold-${VERSION}-${TARGET}.tar.gz"
+curl -fLO "${BASE}/SHA256SUMS"
 sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf "webfold-${TARGET}.tar.gz"
+tar -xzf "webfold-${VERSION}-${TARGET}.tar.gz"
 sudo install -m 0755 "webfold-${TARGET}/webfold" \
   "webfold-${TARGET}/webfold-mcp" \
   "webfold-${TARGET}/flaresolverr" \
@@ -123,12 +124,14 @@ sudo rm -f /usr/local/share/man/man1/webfold.1
 
 ### Prebuilt `.deb`
 
-Status: **built and inspected, not installed** for `v0.2.0-1` (amd64). The GitHub release asset is `webfold_0.2.0-1_amd64.deb`; the `webfold.ai` URL below is not live and its file name is proposed. There is no apt repository. Install the downloaded file directly.
+Status: **built and inspected, not installed** for `v0.2.0-1` (amd64). The GitHub release asset is `webfold_0.2.0-1_amd64.deb`. There is no apt repository. Install the downloaded file directly.
 
 ```sh
+VERSION=v0.2.0
 ARCH="$(dpkg --print-architecture)"
-curl -fLO "https://webfold.ai/download/latest/webfold_0.2.0-1_${ARCH}.deb"   # not live; file name is proposed
-curl -fLO "https://webfold.ai/download/latest/SHA256SUMS"                     # not live
+BASE="https://github.com/webfold-ai/webfold/releases/download/${VERSION}"
+curl -fLO "${BASE}/webfold_0.2.0-1_${ARCH}.deb"
+curl -fLO "${BASE}/SHA256SUMS"
 sha256sum -c SHA256SUMS --ignore-missing
 sudo apt install "./webfold_0.2.0-1_${ARCH}.deb"
 webfold --version
@@ -175,12 +178,14 @@ sudo apt install ../webfold_0.1.0-1_*.deb
 
 ### Prebuilt `.rpm`
 
-Status: **built, not inspected, not installed** for `v0.2.0-1` (x86_64). The GitHub release asset is `webfold-0.2.0-1.x86_64.rpm`; the `webfold.ai` URL below is not live and its file name is proposed.
+Status: **built, not inspected, not installed** for `v0.2.0-1` (x86_64). The GitHub release asset is `webfold-0.2.0-1.x86_64.rpm`.
 
 ```sh
+VERSION=v0.2.0
 ARCH="$(uname -m)"
-curl -fLO "https://webfold.ai/download/latest/webfold-0.2.0-1.${ARCH}.rpm"   # not live; file name is proposed
-curl -fLO "https://webfold.ai/download/latest/SHA256SUMS"                    # not live
+BASE="https://github.com/webfold-ai/webfold/releases/download/${VERSION}"
+curl -fLO "${BASE}/webfold-0.2.0-1.${ARCH}.rpm"
+curl -fLO "${BASE}/SHA256SUMS"
 sha256sum -c SHA256SUMS --ignore-missing
 sudo dnf install "./webfold-0.2.0-1.${ARCH}.rpm"
 webfold --version

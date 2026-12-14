@@ -1,16 +1,46 @@
 # webfold
 
-Webfold is one Rust binary that fetches a page, keeps the content and drops the chrome, converts documents to Markdown, and searches the web, a site or a folder - as a library, a CLI, an MCP server and an HTTP API.
+Webfold is one Rust engine for the web, in three faces - **Engine**, **Crawl** and **Audit** - shipped as a CLI, a library, an MCP server and an HTTP API.
+
+## The three faces
+
+### Engine - read any page or document as clean Markdown
+
+The engine fetches a page, keeps the content and drops the chrome, and converts office documents to the same Markdown blocks so one chunker and one index cover everything. It also answers search over the web, a site or a saved folder, and the same core backs the `webfold` CLI, the Rust library, `webfold-mcp` and `webfold-api`.
 
 ```sh
 cargo build --release
-./target/release/webfold md saved-page.html
-./target/release/webfold search "your query"
+./target/release/webfold md https://example.com/post
+./target/release/webfold folder-search . "rotate wal segment" -n 5
 ```
 
-- **The article, with the chrome gone.** `webfold md https://example.com/post` fetches the page and returns its main content as Markdown: menus, footers and boilerplate that repeat across a site are detected by template frequency and removed, so you get the post rather than the site wrapped around it.
-- **One binary, four ways in.** The same engine is the `webfold` CLI, a Rust library, an MCP server (`webfold-mcp`) and an HTTP API (`webfold-api` with `/v1/search` and `/v1/crawl`), so a shell script, an agent and a service all call the same code.
-- **Every document lands as the same Markdown.** `webfold convert report.docx` reads PDF, Word, PowerPoint, Excel, OpenDocument, EPUB, RTF and CSV, so the chunker or index downstream sees one format whatever the input was.
+Measured: main-content extraction scores **F1 0.8608** on WCXB's held-out test split; document conversion is **5.95x** faster than anydoc on the public fixture set (hot median, 45 fixtures); extracting the committed example corpus runs at about **600 docs/s** on four cores, one process per document (three-round medians 536-612 across re-runs); the CDP server starts in **7 ms** against headless Chrome's **102 ms**, and serves **8.3x** the concurrent tasks with **37.8x** less memory and **13.8x** less CPU (re-run 2026-12-14 on Chromium 156). The Lexbench Headless Browser suite it runs is **1,928 tasks** in 18 subsets.
+
+### Crawl - follow a site politely and keep what you read
+
+The crawler follows robots.txt and the destination policy, identifies itself honestly, and writes every page it reads to WARC so a capture can be replayed. It also maps sitemaps, fetches in bulk, and archives a page's full HTTP exchange with one command.
+
+```sh
+./target/release/webfold crawl https://example.com
+./target/release/webfold capture https://example.com -o page.warc.gz
+./target/release/webfold replay page.warc.gz --out audit.html
+```
+
+Measured: **11.74x** Crawl4AI's throughput on the T2 local-HTTP lane (**90.55** against **8.19 docs/s**, 250/250 pages on both; 2026-09-15 run - the 2026-12-14 re-run is recorded in [benchmarks/](benchmarks/README.md)); **5.1 pages/s** with per-host politeness enforced at 100 ms.
+
+### Audit - check what came back, and prove it
+
+The audit face runs SEO and accessibility rules over the same engine and reports each finding against the page it came from. Capture and replay join the archived HTTP exchange with the canonical extraction, so a finding can be re-read from the bytes that produced it.
+
+```sh
+cargo build --release -p webfold-seo
+./target/release/webfold-seo seo-audit https://example.com
+./target/release/webfold verify https://example.com
+```
+
+Measured: **105 of 105** axe-core 4.14.0 accessibility rules implemented by the Rust port; **1,158 of 1,158** incumbent rule entries mapped across eight families; **8 of 8** seeded accessibility defects found live, agreeing with Chrome on 6 of 6 fixtures.
+
+Every number above, with its command, fixtures, machine, date and committed raw output: [benchmarks/](benchmarks/README.md).
 
 ## What it does
 
@@ -47,7 +77,7 @@ let (markdown, kept, dropped) = webfold::render(&blocks, None, 1);
 
 ### Capture, replay and render
 
-`webfold capture <url> -o page.warc.gz` writes a WARC archive, `webfold replay page.warc.gz --out audit.html` joins it with the canonical extraction into one audit file, and `webfold dump page.warc.gz out/` pulls the records back out. When a page needs JavaScript, point webfold at a Chromium you run over CDP (`WEBFOLD_BROWSER_CDP_URL`, [docs/BROWSER.md](docs/BROWSER.md)); webfold never starts a browser itself, so the browser stays your choice and your sandbox.
+`webfold capture <url> -o page.warc.gz` writes a WARC archive, `webfold replay page.warc.gz --out audit.html` joins it with the canonical extraction into one audit file, and `webfold dump page.warc.gz out/` pulls the records back out. When a page needs JavaScript, point webfold at a Chromium you run over CDP (`WEBFOLD_BROWSER_CDP_URL`, [docs/BROWSER.md](docs/BROWSER.md)); the browser stays your choice and your sandbox.
 
 ## Cargo features
 
@@ -72,7 +102,7 @@ A library consumer that only needs HTML/DOM extraction, `fetch` traits, local se
 
 ## Status
 
-Status: preview - the crate is not published on crates.io, so build it from source, and the receipts for everything below are linked at the end of this section.
+Webfold is Apache-2.0 source that you build yourself; the crate is not published on crates.io.
 
 - Build: `cargo build --release`, 12 minutes on a shared 8-core build machine with 4 parallel jobs, on the pinned Rust 1.97.0; from a clean checkout on Linux x86_64, `--help`, `md`, `convert`, `search`, `ask` and `folder-search` all exit 0 (`search` and `ask` need network access)
 - Packaging: `deploy/packaging/` is configured and has not been run
@@ -81,11 +111,10 @@ Status: preview - the crate is not published on crates.io, so build it from sour
 - Browser engine: the in-process DOM and CDP engine implements a subset of CDP, and `Page.printToPDF` is unsupported
 - Tor adapter: the adapter under `integrations/` is outside the build and untested
 - Accounts: no Webfold SaaS account is needed for local use - platform `auth`, `sync` and `push` are optional (`--features platform-auth`), local credentials and Kleis secrets stay separate from platform login, and the git dependencies are public repositories under [github.com/webfold-ai](https://github.com/webfold-ai) (`iotadb-bm25` and `kleis` come from `webfold-ai/iotadb`), so nothing needs credentials to build
-- In scope: fetching, extraction, conversion, crawling, search, WARC capture and replay, and the CLI, MCP and API wrappers; document conversion calls the superdocuments crate, and web-acquisition benchmarks live in webfold-bench
-- Not built yet: search over screenshot history, `ask` over a local folder, a reranker, an Elasticsearch-compatible API, code go-to-definition - see [docs/SEARCH-ROADMAP.md](docs/SEARCH-ROADMAP.md) and [docs/ENGINE-RECONCILE.md](docs/ENGINE-RECONCILE.md)
-- Benchmarks and results: [docs/BENCHMARKS.md](docs/BENCHMARKS.md), [RESULTS.md](docs/archive/RESULTS.md), [docs/bench-results/](docs/bench-results/) and [proof/verification.json](proof/verification.json); earlier READMEs cited review folders under `benchmarks/review/`, which are not in this checkout, so their numbers are not repeated here
-- Counterexamples and open problems: [docs/ADVERSARIAL-REVIEW.md](docs/ADVERSARIAL-REVIEW.md)
+- Scope: fetching, extraction, conversion, crawling, search, WARC capture and replay, and the CLI, MCP and API wrappers; document conversion calls the superdocuments crate
+- Open problems and counterexamples: [docs/ADVERSARIAL-REVIEW.md](docs/ADVERSARIAL-REVIEW.md), [docs/SEARCH-ROADMAP.md](docs/SEARCH-ROADMAP.md) and [docs/ENGINE-RECONCILE.md](docs/ENGINE-RECONCILE.md)
 - Lean proofs of selected parts: [proof/BIGINT-PROOF-STATUS.md](proof/BIGINT-PROOF-STATUS.md) and the `.lean` files in [proof/](proof/), covering extracted models rather than the whole program
+- Benchmarks: [benchmarks/](benchmarks/README.md) - every number with its command, fixtures, machine, date and raw output
 - More: [docs/cli-examples.md](docs/cli-examples.md) for CLI examples, [docs/INSTALL.md](docs/INSTALL.md) for install, [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md) for the API and MCP servers
 
 ## Licence

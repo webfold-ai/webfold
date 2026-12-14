@@ -1,27 +1,26 @@
 # Benchmarks and evidence
 
-Benchmark, review and dataset evidence no longer lives in this repository. It moved to
-[webfold-ai/webfold-bench](https://github.com/webfold-ai/webfold-bench) under `bench/webfold/`.
+The benchmark harnesses, their fixtures, their raw results and the reviews that grade them live in
+this repository under [`bench/`](../bench/README.md). There is no separate benchmark repository:
+the former `webfold-bench` tree was absorbed here, so a checkout of this repository is enough to
+read the evidence and, for the harnesses that build cleanly, to rerun it.
 
-- `bench/webfold/benchmarks/`: competitive runs, review corpus, captures, ledgers, dataset manifests.
-- `bench/webfold/bench/`: dev-search fixtures and results, dogfood runs.
+Where to look:
 
-Other bench repositories:
+- [`benchmarks/README.md`](../benchmarks/README.md): every number the README states, with its
+  command, fixtures, machine, date and committed raw output.
+- [`bench/README.md`](../bench/README.md): what the bench tree is, how third-party data is pinned
+  in [`bench/SOURCES.toml`](../bench/SOURCES.toml) and fetched with `bench-fetch`, and its layout.
+- [`bench/docs/BENCHMARK-CATALOG.md`](../bench/docs/BENCHMARK-CATALOG.md): what every benchmark,
+  test and comparison does, shows and leaves out, with the source file beside every number.
+- [`bench/docs/verification-2026-11-03/README.md`](../bench/docs/verification-2026-11-03/README.md):
+  the repeatability pass - which harnesses rerun from a clean checkout and which do not, and why.
+- [`bench/results/`](../bench/results/): dated result JSON with provenance files.
+- [`bench/seo-audit-bench/results/`](../bench/seo-audit-bench/results/): the SEO audit runs against
+  SEOmator and squirrelscan.
+- [`docs/bench-results/`](bench-results/) and [`proof/verification.json`](../proof/verification.json):
+  the older in-repo records kept where they were.
 
-- superdocuments-bench: now in-tree at https://github.com/webfold-ai/superdocuments/tree/main/benches (standalone repo archived)
-- iotadb-bench: https://github.com/webfold-ai/iotadb-bench
-- hashtrinity-bench: now in-tree in apeiron, https://github.com/webfold-ai/apeiron/tree/main/src/map/hashtrinity (standalone repo archived)
-- memorybench: https://github.com/webfold-ai/memorybench
-- spbench: https://github.com/webfold-ai/spbench
-
-Tests and gates that read these paths need them present at the repository root. Run
-
-```sh
-./tools/webfold/link_bench.sh
-```
-
-It checks out webfold-bench at the pinned revision into `.webfold-bench/` and copies
-`bench/webfold/benchmarks` and `bench/webfold/bench` to `benchmarks/` and `bench/` (gitignored).
-They are copies rather than symlinks because the review gates refuse symlinked paths. CI runs it
-before any step that reads them. Override the source with `WEBFOLD_BENCH_REPO`, `WEBFOLD_BENCH_REV`
-or `WEBFOLD_BENCH_DIR`.
+Some harnesses still pin an old webfold revision that resolves a dependency from a private host, or
+take `path =` dependencies on sibling checkouts. The list of those, with the fix each needs, is in
+[`benchmarks/README.md`](../benchmarks/README.md#not-reproducible-from-a-clean-checkout-today).

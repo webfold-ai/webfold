@@ -5,8 +5,8 @@ Current merge-review note (2026-10-03): the native-trace acceptance statements b
 Engine plan · 2026-10-01. Proposed architecture carries grade **anchor**;
 implemented pilot results carry grade **tested** and link to their receipts.
 
-The [acquisition pilot](../benchmarks/review/repairs/acquisition-pilot/README.md)
-and [typed coordinator](../benchmarks/review/repairs/coordinator-wave1/README.md)
+The [acquisition pilot](../bench/webfold/benchmarks/review/repairs/acquisition-pilot/README.md)
+and [typed coordinator](../bench/webfold/benchmarks/review/repairs/coordinator-wave1/README.md)
 implement source-extracted budget decisions, typed library/CLI dispatch and
 selected-operation ReDoc extraction. Nine constructive coordinator contracts
 cover the finite response/capability table. The recorded formal scope audits 149
@@ -16,7 +16,7 @@ names with zero transitive axioms, including `sorryAx`; see
 rendered-candidate `./tools/webfold/check.sh` run exited 0. Its full controls
 stopped at a nonunique native timeout fault anchor with exact source restoration.
 The selector was corrected. The native-trace controls and both fresh aggregate gates now pass, with
-842 Rust test executions; see the [current acceptance receipt](../benchmarks/review/repairs/recovery-native-trace/cut/verification.json). The broader polymorphic engine remains proposed; no
+842 Rust test executions; see the [current acceptance receipt](../bench/webfold/benchmarks/review/repairs/recovery-native-trace/cut/verification.json). The broader polymorphic engine remains proposed; no
 performance improvement is claimed.
 
 ## Outcome
@@ -42,13 +42,13 @@ leaves 33 unresolved: one rejected for forbidden unrelated content, six
 unavailable, and 26 with no established content contract. A separate native-v1
 receipt for case 977 records actual same-call page/spec bodies and an observed
 fragmentless page route. It remains outside immutable wave one; the
-[versioned native-trace report](../benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/report.json) now validates its source-tag contract, yielding 15 verified and 32 unresolved. Nonempty is not a completeness label,
-and neither denominator changes. The [final report](../benchmarks/review/repairs/recovery-wave1/cumulative-render-final/report.json),
-[contracts](../benchmarks/review/repairs/recovery-wave1/cumulative-render-final/contracts.json)
-and [verification manifest](../benchmarks/review/repairs/recovery-wave1/cumulative-render-final/verification.json)
+[versioned native-trace report](../bench/webfold/benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/report.json) now validates its source-tag contract, yielding 15 verified and 32 unresolved. Nonempty is not a completeness label,
+and neither denominator changes. The [final report](../bench/webfold/benchmarks/review/repairs/recovery-wave1/cumulative-render-final/report.json),
+[contracts](../bench/webfold/benchmarks/review/repairs/recovery-wave1/cumulative-render-final/contracts.json)
+and [verification manifest](../bench/webfold/benchmarks/review/repairs/recovery-wave1/cumulative-render-final/verification.json)
 keep these populations separate.
 
-The [remaining-source census](../benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json)
+The remaining-source census
 classifies the 47 as 21 client shells, nine challenges, seven redirects, four
 chrome-only pages, two authentication shells, and one each of blank, external
 specification, outbound link and related-body-only. These are reviewed source
@@ -317,7 +317,7 @@ controls. A blanket rewrite would delay the first recovery result.
 
 A1–A4 and B1/B2 have implementations in the current source: budget guards,
 source extraction/proofs, typed coordinator dispatch and the URL `scrape` CLI
-route. The [final recovery report](../benchmarks/review/repairs/recovery-wave1/cumulative-render-final/report.json)
+route. The [final recovery report](../bench/webfold/benchmarks/review/repairs/recovery-wave1/cumulative-render-final/report.json)
 tracks what those paths actually returned against finite case contracts. A previously recorded
 rendered-candidate aggregate check exited 0; its controls stopped at a stale
 fault anchor. The current native-trace source/tag controls pass; both full fresh aggregate gates exit 0. Earlier cut receipts remain historical evidence; the
@@ -394,8 +394,8 @@ GRADE:      tested or source-refined only after red/restored-green evidence
 Recipe 457 and the remaining unresolved shells identify the capabilities below.
 The [capability manifest](runtime-capability-manifest.json)
 maps 29 of the 32 unresolved cases in the
-[current native-trace report](../benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/report.json)
-against the [frozen-source census](../benchmarks/review/repairs/empty-wave6/visibility/frozen47-census.json).
+[current native-trace report](../bench/webfold/benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/report.json)
+against the frozen-source census.
 The other three unresolved cases are excluded by name in the manifest: 8 carries a
 related-body-only source with no established requested-content contract, 391 is blank
 with an unreviewed contract, and 345 is rejected with only its retained evidence
@@ -523,4 +523,4 @@ results exist. The current paper continues to report its completed contributions
 
 ## Current native-trace acceptance cut
 
-The [versioned requested-content report](../benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/report.json) verifies **15 of the original 47 cases and leaves 32 unresolved**. Case 977 now passes the actual terminal-route, same-execution page/specification bytes, original selector, operation tag, method/path, response schema and exact action-counter contract. The older rendered report remains immutable 14/33; its descriptions above refer to that historical evidence. The current 32 are the same older 33 minus 977. The frozen 58 remain 47 empty / 11 nonempty. Both current full aggregate gates exit 0, with 842 Rust test executions and exact source restoration.
+The [versioned requested-content report](../bench/webfold/benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/report.json) verifies **15 of the original 47 cases and leaves 32 unresolved**. Case 977 now passes the actual terminal-route, same-execution page/specification bytes, original selector, operation tag, method/path, response schema and exact action-counter contract. The older rendered report remains immutable 14/33; its descriptions above refer to that historical evidence. The current 32 are the same older 33 minus 977. The frozen 58 remain 47 empty / 11 nonempty. Both current full aggregate gates exit 0, with 842 Rust test executions and exact source restoration.

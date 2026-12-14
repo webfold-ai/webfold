@@ -130,7 +130,7 @@ unsupported. Browser clients must be validated against their actual workflow.
 ## Other surfaces
 
 [Structured conversion](STRUCTURED-CONVERSION.md) lists document, SERP,
-workflow, index and metadata entry points. [Architecture](../ARCHITECTURE.md)
+workflow, index and metadata entry points. Architecture
 describes ownership and allocation boundaries. [Acquisition issues](ACQUISITION-ISSUES.md)
 preserves the dated requirements ledger; its statuses are not current acceptance evidence.
 
