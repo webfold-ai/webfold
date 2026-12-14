@@ -119,6 +119,7 @@ impl GeoTarget {
     /// the integration point: the buyer's `BrowserConfig::proxy_target`
     /// field is `ProxyTarget`; the rotation engine consumes it
     /// as `GeoTarget`.
+    #[cfg(feature = "native")]
     pub fn from_proxy_target(target: &crate::headless::ProxyTarget) -> Self {
         match target {
             crate::headless::ProxyTarget::Static(url) => GeoTarget::Static(url.clone()),
@@ -266,6 +267,7 @@ impl fmt::Display for Provider {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "native")]
     use crate::headless::ProxyTarget;
 
     fn brd() -> Provider {
@@ -469,6 +471,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "native")]
     #[test]
     fn from_proxy_target_static() {
         let t = ProxyTarget::Static("http://p:1080".into());
@@ -476,6 +479,7 @@ mod tests {
         assert_eq!(g, GeoTarget::Static("http://p:1080".into()));
     }
 
+    #[cfg(feature = "native")]
     #[test]
     fn from_proxy_target_country() {
         let t = ProxyTarget::Country("US".into());
@@ -483,6 +487,7 @@ mod tests {
         assert_eq!(g, GeoTarget::Country("US".into()));
     }
 
+    #[cfg(feature = "native")]
     #[test]
     fn from_proxy_target_zip() {
         let t = ProxyTarget::Zip {

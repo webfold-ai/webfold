@@ -12,8 +12,27 @@ const VOCAB: usize = 2_000;
 /// it cost?). Nothing here is real crawled content; results are labelled
 /// SYNTHETIC, and the timing print carries the corpus shape so the number
 /// can be re-derived on the same data.
-fn synthetic_index(pages: usize) -> CrawlIndex<crate::fetch::FileFetchBackend> {
-    let mut index = CrawlIndex::new(Arc::new(crate::fetch::FileFetchBackend));
+/// No-op in-memory backend for pure indexing/search unit tests that never perform I/O.
+struct NoopFetchBackend;
+
+impl crate::fetch::FetchBackend for NoopFetchBackend {
+    fn fetch<'a>(
+        &'a self,
+        _url: &'a str,
+        _options: &'a FetchOptions,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<crate::fetch::FetchResponse, String>>
+                + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async { Err("noop backend".to_string()) })
+    }
+}
+
+fn synthetic_index(pages: usize) -> CrawlIndex<NoopFetchBackend> {
+    let mut index = CrawlIndex::new(Arc::new(NoopFetchBackend));
     // A tiny LCG — no `rand` dependency, and identical on every machine.
     let mut state: u64 = 0x2545_F491_4F6C_DD1D;
     let mut next = move || {
@@ -115,7 +134,7 @@ fn inverted_search_matches_linear_sweep_on_synthetic_corpus() {
 /// old sweep keyed off the page itself and simply replaced it.
 #[test]
 fn reinserting_a_page_replaces_its_postings() {
-    let mut index = CrawlIndex::new(Arc::new(crate::fetch::FileFetchBackend));
+    let mut index = CrawlIndex::new(Arc::new(NoopFetchBackend));
     let url = "https://synthetic.invalid/dup".to_string();
     index.add(
         url.clone(),
@@ -467,6 +486,7 @@ fn is_crawlable_link_filters_fragments_and_empty() {
 /// Mutation control: deleting the fragment filter makes the regression
 /// test below RED by re-queueing a `#main-content` link and producing
 /// a "refused destination URL has no scheme" error in the crawl log.
+#[cfg(feature = "native")]
 #[test]
 fn crawl_skips_fragment_only_outlinks() {
     let manifest = env!("CARGO_MANIFEST_DIR");
@@ -498,6 +518,7 @@ fn crawl_skips_fragment_only_outlinks() {
 
 /// W0 spec: a record with a known licence keeps the markdown and
 /// records the licence triple.
+#[cfg(feature = "native")]
 #[test]
 fn page_node_with_rights_keeps_content_when_licence_is_known() {
     let lic = crate::au_l0::source::License {
@@ -541,6 +562,7 @@ fn page_node_with_rights_keeps_content_when_licence_is_known() {
 /// the map is still intact. This is the fail-closed behaviour the
 /// brief calls out: "unknown = refuse to store content, map
 /// facts only".
+#[cfg(feature = "native")]
 #[test]
 fn page_node_with_rights_drops_content_when_licence_is_unknown() {
     let node = PageNode::with_rights(
@@ -570,6 +592,7 @@ fn page_node_with_rights_drops_content_when_licence_is_unknown() {
 /// the gate's effect on the index: a `RefuseUnknown` left
 /// empty must produce an empty-markdown record, a primed
 /// `RefuseUnknown` must produce a full record.
+#[cfg(feature = "native")]
 #[test]
 fn rights_gate_unknown_source_empties_the_page_node() {
     use crate::au_l0::rights::{RefuseUnknown, SourceClaim, SourceRights};
@@ -608,6 +631,7 @@ fn rights_gate_unknown_source_empties_the_page_node() {
 
 /// Priming the gate accepts the record; the index then stores
 /// the markdown. The opposite of the previous test.
+#[cfg(feature = "native")]
 #[test]
 fn rights_gate_primed_source_keeps_the_page_node_content() {
     use crate::au_l0::rights::{RefuseUnknown, SourceClaim, SourceRights};
@@ -697,6 +721,7 @@ fn from_html_leaves_archive_and_licence_as_none() {
         "<html><body><h1>Hi</h1></body></html>",
     );
     assert!(node.archive.is_none());
+    #[cfg(feature = "native")]
     assert!(node.license.is_none());
 }
 
@@ -704,6 +729,7 @@ fn from_html_leaves_archive_and_licence_as_none() {
 
 /// In-memory site: `pages` maps a URL to an HTTP status and a body; a URL in
 /// `errors` fails at the transport layer with that text. SYNTHETIC: no network.
+#[cfg(feature = "native")]
 struct FakeSite {
     pages: HashMap<String, (u16, String)>,
     errors: HashMap<String, String>,
@@ -711,6 +737,7 @@ struct FakeSite {
     files: HashMap<String, (Option<String>, Vec<u8>)>,
 }
 
+#[cfg(feature = "native")]
 impl crate::fetch::FetchBackend for FakeSite {
     fn fetch<'a>(
         &'a self,
@@ -754,6 +781,7 @@ impl crate::fetch::FetchBackend for FakeSite {
 }
 
 /// A hub-and-spoke site: `/` links to `/p/0..n`.
+#[cfg(feature = "native")]
 fn fake_site(n: usize) -> FakeSite {
     let mut pages = HashMap::new();
     let mut hub = String::from("<html><body><h1>Home</h1>");
@@ -807,6 +835,7 @@ fn failure_codes_are_classified_and_messages_are_short_sentences() {
     }
 }
 
+#[cfg(feature = "native")]
 #[tokio::test]
 async fn asking_for_more_pages_than_the_site_has_returns_every_page() {
     let mut index = CrawlIndex::new(Arc::new(fake_site(29)));
@@ -822,6 +851,7 @@ async fn asking_for_more_pages_than_the_site_has_returns_every_page() {
     assert_eq!(r.depths["https://site.test/p/3"], 1);
 }
 
+#[cfg(feature = "native")]
 #[tokio::test]
 async fn failing_pages_are_reported_and_the_rest_is_kept() {
     let mut site = fake_site(29);
@@ -858,6 +888,7 @@ async fn failing_pages_are_reported_and_the_rest_is_kept() {
     assert_eq!(urls.len(), 29);
 }
 
+#[cfg(feature = "native")]
 #[tokio::test]
 async fn a_dead_seed_is_a_report_not_an_error() {
     let mut site = fake_site(2);
@@ -870,6 +901,7 @@ async fn a_dead_seed_is_a_report_not_an_error() {
     assert_eq!(r.failed[0].code, FailureCode::Dns);
 }
 
+#[cfg(feature = "native")]
 #[tokio::test]
 async fn the_page_cap_is_reported_and_the_frontier_is_breadth_first() {
     // 10 children; each child links to one grandchild. Cap 5 must take home + 4
@@ -896,6 +928,7 @@ async fn the_page_cap_is_reported_and_the_frontier_is_breadth_first() {
 }
 
 /// A hub linking to the given extra URLs, on the fake site.
+#[cfg(feature = "native")]
 fn site_with_files(links: &[&str], files: Vec<(&str, Option<&str>, Vec<u8>)>) -> FakeSite {
     let mut site = fake_site(0);
     let mut hub = String::from("<html><body><h1>Home</h1>");
@@ -948,6 +981,7 @@ fn media_types_and_sniffing() {
     assert_eq!(sniff_content_type(b""), None);
 }
 
+#[cfg(feature = "native")]
 #[test]
 fn the_fetch_deadline_is_honoured_not_floored_at_thirty_seconds() {
     use crate::fetch::native::fetch_deadline_ms as d;
@@ -956,6 +990,7 @@ fn the_fetch_deadline_is_honoured_not_floored_at_thirty_seconds() {
     assert_eq!(d(1), 1_000, "a floor of one second, not thirty");
 }
 
+#[cfg(feature = "native")]
 #[tokio::test]
 async fn a_pdf_is_recorded_as_media_with_its_original_bytes_not_failed_as_not_html() {
     let pdf: Vec<u8> = b"%PDF-1.4\n\x00\xff\xfe binary \x80\x81 tail".to_vec();
@@ -999,6 +1034,7 @@ async fn a_pdf_is_recorded_as_media_with_its_original_bytes_not_failed_as_not_ht
     );
 }
 
+#[cfg(feature = "native")]
 #[tokio::test]
 async fn a_text_page_that_is_not_utf8_fails_as_not_html_with_its_content_type() {
     let site = site_with_files(
@@ -1016,6 +1052,7 @@ async fn a_text_page_that_is_not_utf8_fails_as_not_html_with_its_content_type() 
     assert_eq!(r.failed[0].content_type.as_deref(), Some("text/html"));
 }
 
+#[cfg(feature = "native")]
 #[tokio::test]
 async fn an_oversize_media_file_is_recorded_without_bytes_and_flagged() {
     let big = vec![0u8; MEDIA_CAP_BYTES + 1];

@@ -110,4 +110,26 @@ Each step has one gate and must be green before the next.
 - `docs/view/THREAT-MODEL.md` - the model the `webfold-view` crate must carry, committed now.
 - This measurement - the cut is now a number, not an intention.
 
-Not done: the crate move itself (steps 1-6). It is a multi-PR change; the first PR is step 1.
+## Post-PR-#290 / PR-#294 updated cut measurement (base `8a44d22d`)
+
+After `webfold-seo` moved to `crates/webfold-seo` (#290) and `webfold-core` took 8 leaf modules
+(`csp`, `fold`, `identity`, `lift`, `stealth`, `substrate`, `wasm`, `webbotauth`; #294), 99
+local modules remain in `src/lib.rs`, and the remaining split separates cleanly into two closed
+layers:
+
+- **Foundation layer -> `webfold-core` (10 modules, 23,934 lines):** `acquisition`, `charset`,
+  `document`, `dom`, `fetch`, `headless`, `html_extract`, `http_cache`, `net_policy`,
+  `residential_proxy`. Outward edges outside this set: **0**, except 4 call sites into `css`
+  (`src/dom.rs:414` `PropertyDef`, `src/html_extract/content.rs:158,199` `state_toggle_hidden` /
+  `state_shows`, `src/headless.rs:512` `select_first`).
+- **Engine/view layer -> `webfold-view` (13 modules, 112,681 lines):** `a11y`, `cdp`, `css`,
+  `engine`, `layout`, `pdf_out`, `profile`, `render`, `secrets`, `syscall`, `totp`, `view`,
+  `webmcp`. Outward edges outside `(foundation | engine)`: **0** across all 13 modules.
+- **Done in Phase B PR #1:** `corosensei` moved out of `native` behind non-default
+  `js-coroutines`; `README.md` feature table restated; `cargo check -p webfold --no-default-features`
+  and `cargo test -p webfold --no-default-features --lib` pass green with `a11y`, `cdp`,
+  `engine`, `layout`, `render`, `pdf_out`, `view` gated out while `fetch`, local search, and
+  `warc` stay in.
+- **Remaining:** Step 2 (move the 10 foundation modules into `webfold-core`, breaking the 4
+  `css` edges) and Step 3 (create `src/crates/webfold-view` with `THREAT-MODEL.md` and move the
+  13 engine modules into it, wiring `webfold`'s optional `view` feature to `webfold-view`).

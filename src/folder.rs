@@ -11,6 +11,7 @@
 //! Bounds (each is a refusal to read more, not an error): [`MAX_FILE_BYTES`] per file, [`MAX_FILES`] files, and
 //! directories named in [`SKIP_DIRS`] are not entered. Non-UTF-8 files are skipped.
 
+#[cfg(feature = "native")]
 use crate::embed::{cosine, Embedder};
 use std::collections::HashMap;
 use std::fs;
@@ -54,6 +55,7 @@ fn collect_files(root: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// (size, mtime in nanoseconds since the epoch) of a file, the stamp that decides whether a saved index is still valid.
+#[cfg(feature = "native")]
 fn stamp(path: &Path) -> (u64, u128) {
     let Ok(meta) = fs::metadata(path) else {
         return (0, 0);
@@ -87,6 +89,7 @@ struct Chunk {
     snippet: String,
     terms: Vec<(String, u32)>,
     /// Embedding of the passage text, when the index was built with an embedder.
+    #[cfg(feature = "native")]
     vec: Option<Vec<f32>>,
 }
 
@@ -94,19 +97,21 @@ struct Chunk {
 #[derive(Debug, Clone, PartialEq)]
 struct FileEntry {
     path: PathBuf,
+    #[cfg(feature = "native")]
     stamp: (u64, u128),
     chunks: Vec<Chunk>,
 }
 
 /// Characters of a passage sent to the embedder.
+#[cfg(feature = "native")]
 const EMBED_CHARS: usize = 2000;
 
-fn read_entry(
+fn read_entry_lexical(
     path: &Path,
-    stamp: (u64, u128),
-    emb: Option<&dyn Embedder>,
-) -> Result<FileEntry, String> {
+    #[cfg(feature = "native")] stamp: (u64, u128),
+) -> (FileEntry, Vec<String>) {
     let mut chunks = Vec::new();
+    #[allow(unused_mut)]
     let mut texts: Vec<String> = Vec::new();
     if let Ok(text) = fs::read_to_string(path) {
         let lines: Vec<&str> = text.lines().collect();
@@ -129,6 +134,7 @@ fn read_entry(
                 .unwrap_or_default();
             let mut terms: Vec<(String, u32)> = tf.into_iter().collect();
             terms.sort();
+            #[cfg(feature = "native")]
             texts.push(chunk.join("\n").chars().take(EMBED_CHARS).collect());
             chunks.push(Chunk {
                 first_line: w * WINDOW + 1,
@@ -136,30 +142,45 @@ fn read_entry(
                 len,
                 snippet,
                 terms,
+                #[cfg(feature = "native")]
                 vec: None,
             });
         }
     }
+    (
+        FileEntry {
+            path: path.to_path_buf(),
+            #[cfg(feature = "native")]
+            stamp,
+            chunks,
+        },
+        texts,
+    )
+}
+
+#[cfg(feature = "native")]
+fn read_entry(
+    path: &Path,
+    stamp: (u64, u128),
+    emb: Option<&dyn Embedder>,
+) -> Result<FileEntry, String> {
+    let (mut entry, texts) = read_entry_lexical(path, stamp);
     if let Some(e) = emb {
         if !texts.is_empty() {
             let vecs = e.embed(&texts)?;
-            if vecs.len() != chunks.len() {
+            if vecs.len() != entry.chunks.len() {
                 return Err(format!(
                     "embedder returned {} vectors for {} passages",
                     vecs.len(),
-                    chunks.len()
+                    entry.chunks.len()
                 ));
             }
-            for (c, v) in chunks.iter_mut().zip(vecs) {
+            for (c, v) in entry.chunks.iter_mut().zip(vecs) {
                 c.vec = Some(v);
             }
         }
     }
-    Ok(FileEntry {
-        path: path.to_path_buf(),
-        stamp,
-        chunks,
-    })
+    Ok(entry)
 }
 
 pub use crate::folder_ix::RefreshStats;
@@ -169,6 +190,7 @@ pub use crate::folder_ix::RefreshStats;
 pub struct Index {
     entries: Vec<FileEntry>,
     /// Identity of the embedding model the vectors came from, if any.
+    #[cfg(feature = "native")]
     model: Option<String>,
     /// (entry index, chunk index) per passage id.
     passages: Vec<(usize, usize)>,
@@ -176,7 +198,7 @@ pub struct Index {
 }
 
 impl Index {
-    fn assemble(entries: Vec<FileEntry>, model: Option<String>) -> Self {
+    fn assemble(entries: Vec<FileEntry>, #[cfg(feature = "native")] model: Option<String>) -> Self {
         let mut passages = Vec::new();
         let mut postings: HashMap<String, Vec<(u64, u32)>> = HashMap::new();
         for (ei, e) in entries.iter().enumerate() {
@@ -190,6 +212,7 @@ impl Index {
         }
         Self {
             entries,
+            #[cfg(feature = "native")]
             model,
             passages,
             postings,
@@ -198,11 +221,24 @@ impl Index {
 
     /// Walk `root` and index every readable text file.
     pub fn build(root: &Path) -> Result<Self, String> {
-        Ok(Self::refresh(None, root, None)?.0)
+        #[cfg(feature = "native")]
+        {
+            Ok(Self::refresh(None, root, None)?.0)
+        }
+        #[cfg(not(feature = "native"))]
+        {
+            let files = listing(root)?;
+            let entries = files
+                .into_iter()
+                .map(|path| read_entry_lexical(&path).0)
+                .collect();
+            Ok(Self::assemble(entries))
+        }
     }
 
     /// Bring `previous` (or nothing) up to date with `root`: files whose size and mtime are unchanged keep their
     /// passages; new and changed files are read; vanished files are dropped.
+    #[cfg(feature = "native")]
     pub fn refresh(
         previous: Option<Index>,
         root: &Path,
@@ -304,6 +340,7 @@ impl Index {
 
     /// Hybrid search: BM25 and embedding similarity (cosine) rankings fused with reciprocal rank fusion. Passages
     /// without a vector take part only in the BM25 arm. `score` is the fused RRF score.
+    #[cfg(feature = "native")]
     pub fn query_hybrid(
         &self,
         query: &str,
@@ -514,6 +551,7 @@ mod persist {
 /// Hybrid (BM25 + embedding) search over a saved index. New and changed passages are embedded with `emb`; unchanged
 /// files keep their saved vectors. The index is rebuilt from scratch when `emb` identifies a different model than
 /// the one the saved vectors came from. Embedding failures are errors, not a silent fall-back to BM25.
+#[cfg(feature = "native")]
 pub fn search_folder_hybrid_cached(
     root: &Path,
     query: &str,
@@ -650,7 +688,9 @@ mod tests {
     }
 
     /// Embeds text as counts of two marker words, so "semantic" similarity is predictable.
+    #[cfg(feature = "native")]
     struct Fake;
+    #[cfg(feature = "native")]
     impl crate::embed::Embedder for Fake {
         fn id(&self) -> String {
             "fake".into()
@@ -668,6 +708,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "native")]
     #[test]
     fn hybrid_search_finds_a_passage_that_shares_no_query_word() {
         let d = scratch("hybrid");

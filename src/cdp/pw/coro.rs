@@ -24,26 +24,38 @@
 
 use super::eval::*;
 use super::value::*;
+#[cfg(feature = "js-coroutines")]
 use corosensei::stack::{DefaultStack, Stack};
+#[cfg(feature = "js-coroutines")]
 use corosensei::{Coroutine, CoroutineResult, Yielder};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+#[cfg(feature = "js-coroutines")]
 use std::sync::atomic::{AtomicUsize, Ordering};
+#[cfg(feature = "js-coroutines")]
 use std::sync::Mutex;
 
 /// Virtual size of a coroutine's stack (committed as it is touched). A smaller one is tried when this cannot be mapped.
+#[cfg(feature = "js-coroutines")]
 const CO_STACK: usize = 64 << 20;
+#[cfg(feature = "js-coroutines")]
 const CO_STACK_SMALL: usize = 4 << 20;
 /// Coroutines alive at once: a page that parks more than this many bodies gets a `RangeError` for the next one.
+#[cfg(feature = "js-coroutines")]
 const MAX_LIVE: usize = 6_000;
 /// Finished coroutines' stacks kept for the next body.
+#[cfg(feature = "js-coroutines")]
 const POOL_MAX: usize = 16;
 
+#[cfg(feature = "js-coroutines")]
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 
+#[cfg(feature = "js-coroutines")]
 struct PooledStack(DefaultStack);
 // SAFETY: a stack is plain memory; it is used by one coroutine at a time, under the engine's lock.
+#[cfg(feature = "js-coroutines")]
 unsafe impl Send for PooledStack {}
+#[cfg(feature = "js-coroutines")]
 static POOL: Mutex<Vec<PooledStack>> = Mutex::new(Vec::new());
 
 /// What a `resume` hands to the parked body.
@@ -66,6 +78,7 @@ pub(super) enum Park {
 
 /// What a `resume` came back with.
 pub(super) enum Resumed {
+    #[cfg_attr(not(feature = "js-coroutines"), allow(dead_code))]
     Parked(Park),
     Done(R),
 }
@@ -82,14 +95,20 @@ pub(super) enum CoState {
     /// Made, not yet resumed.
     Start,
     /// Parked at a `yield` (or an `await`).
+    #[cfg_attr(not(feature = "js-coroutines"), allow(dead_code))]
     Suspended,
     /// Between a `resume` and the next park.
     Running,
     Done,
 }
 
+#[cfg(feature = "js-coroutines")]
 type Co = Coroutine<Wake, Park, R, DefaultStack>;
 
+#[cfg(not(feature = "js-coroutines"))]
+type BodyFn = Box<dyn FnOnce(&mut Interp<'static>, Wake) -> R>;
+
+#[cfg(feature = "js-coroutines")]
 pub(super) struct CoCell {
     co: RefCell<Option<Co>>,
     yielder: Cell<*const Yielder<Wake, Park>>,
@@ -109,14 +128,36 @@ pub(super) struct CoCell {
     pub(super) busy: Cell<bool>,
 }
 
+/// Without `js-coroutines`, `corosensei` is not compiled in: synchronous async functions still run to completion on the
+/// caller's stack, while any `yield` or `await` that tries to suspend returns `Ctl::Unsupported`.
+#[cfg(not(feature = "js-coroutines"))]
+pub(super) struct CoCell {
+    body: RefCell<Option<BodyFn>>,
+    pub(super) state: Cell<CoState>,
+    pub(super) kind: CoKind,
+    strict: bool,
+    pub(super) promise: RefCell<V>,
+    pub(super) queue: RefCell<std::collections::VecDeque<(Wake, V)>>,
+    pub(super) busy: Cell<bool>,
+}
+
 impl CoCell {
     /// Drop the coroutine: a body that has not finished is unwound, running its frames' destructors (never its JavaScript).
     pub(super) fn take_coroutine(&self) {
-        let co = self.co.borrow_mut().take();
-        drop(co);
+        #[cfg(feature = "js-coroutines")]
+        {
+            let co = self.co.borrow_mut().take();
+            drop(co);
+        }
+        #[cfg(not(feature = "js-coroutines"))]
+        {
+            let body = self.body.borrow_mut().take();
+            drop(body);
+        }
     }
 }
 
+#[cfg(feature = "js-coroutines")]
 impl Drop for CoCell {
     fn drop(&mut self) {
         LIVE.fetch_sub(1, Ordering::Relaxed);
@@ -125,6 +166,7 @@ impl Drop for CoCell {
     }
 }
 
+#[cfg(feature = "js-coroutines")]
 fn stack_take() -> Option<DefaultStack> {
     if let Some(PooledStack(s)) = POOL.lock().ok().and_then(|mut p| p.pop()) {
         return Some(s);
@@ -134,6 +176,7 @@ fn stack_take() -> Option<DefaultStack> {
         .ok()
 }
 
+#[cfg(feature = "js-coroutines")]
 fn stack_give(s: DefaultStack) {
     if let Ok(mut p) = POOL.lock() {
         if p.len() < POOL_MAX {
@@ -143,7 +186,8 @@ fn stack_give(s: DefaultStack) {
 }
 
 impl Interp<'_> {
-    /// A coroutine that will run `body` (given the first wake) on a stack of its own.
+    /// A coroutine that will run `body` (given the first wake) on a stack of its own (or synchronously without `js-coroutines`).
+    #[cfg(feature = "js-coroutines")]
     pub(super) fn co_new(
         &mut self,
         kind: CoKind,
@@ -187,8 +231,27 @@ impl Interp<'_> {
         Ok(cell)
     }
 
+    #[cfg(not(feature = "js-coroutines"))]
+    pub(super) fn co_new(
+        &mut self,
+        kind: CoKind,
+        strict: bool,
+        body: impl FnOnce(&mut Interp<'static>, Wake) -> R + 'static,
+    ) -> R<Rc<CoCell>> {
+        Ok(Rc::new(CoCell {
+            body: RefCell::new(Some(Box::new(body))),
+            state: Cell::new(CoState::Start),
+            kind,
+            strict,
+            promise: RefCell::new(V::Undef),
+            queue: RefCell::new(std::collections::VecDeque::new()),
+            busy: Cell::new(false),
+        }))
+    }
+
     /// Run the body until it parks or finishes. `Err` only when the body cannot be resumed (it is running, or belongs to
     /// another interpreter slot).
+    #[cfg(feature = "js-coroutines")]
     pub(super) fn co_resume(&mut self, cell: &Rc<CoCell>, wake: Wake) -> R<Resumed> {
         match cell.state.get() {
             CoState::Running => return self.type_error("Generator is already running"),
@@ -232,7 +295,32 @@ impl Interp<'_> {
         }
     }
 
+    #[cfg(not(feature = "js-coroutines"))]
+    pub(super) fn co_resume(&mut self, cell: &Rc<CoCell>, wake: Wake) -> R<Resumed> {
+        match cell.state.get() {
+            CoState::Running => return self.type_error("Generator is already running"),
+            CoState::Done => return Ok(Resumed::Done(Ok(V::Undef))),
+            CoState::Start | CoState::Suspended => {}
+        }
+        let Some(body) = cell.body.borrow_mut().take() else {
+            cell.state.set(CoState::Done);
+            return Ok(Resumed::Done(Ok(V::Undef)));
+        };
+        cell.state.set(CoState::Running);
+        let saved_strict = std::mem::replace(&mut self.strict, cell.strict);
+        self.co_stack.push(cell.clone());
+        // SAFETY: `body` runs synchronously to completion before returning here and never parks (`co_suspend` returns
+        // `Ctl::Unsupported`), so `it` does not outlive `self`.
+        let it = unsafe { &mut *(self as *mut Interp<'_> as *mut Interp<'static>) };
+        let r = body(it, wake);
+        self.co_stack.pop();
+        self.strict = saved_strict;
+        cell.state.set(CoState::Done);
+        Ok(Resumed::Done(r))
+    }
+
     /// Park the running body, handing `p` to whoever resumed it; returns what it is resumed with.
+    #[cfg(feature = "js-coroutines")]
     #[inline(never)]
     pub(super) fn co_suspend(&mut self, p: Park) -> R<Wake> {
         let Some(cell) = self.co_stack.last().cloned() else {
@@ -247,6 +335,18 @@ impl Interp<'_> {
         let w = unsafe { (*y).suspend(p) };
         std::hint::black_box(&mut *self);
         Ok(w)
+    }
+
+    #[cfg(not(feature = "js-coroutines"))]
+    pub(super) fn co_suspend(&mut self, _p: Park) -> R<Wake> {
+        if self.co_stack.is_empty() {
+            return Err(Ctl::Unsupported(
+                "yield or await outside a generator or async function".into(),
+            ));
+        }
+        Err(Ctl::Unsupported(
+            "suspending generators and async functions require the js-coroutines feature".into(),
+        ))
     }
 
     /// The coroutine the running code is the body of.
