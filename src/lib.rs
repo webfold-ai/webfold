@@ -13,8 +13,8 @@
 // `unused_variables`, `unused_assignments` and `unreachable_patterns` are enforced; `clippy::all` is still allowed.
 #![allow(clippy::all)]
 
-#[cfg(feature = "native")]
-pub mod a11y;
+#[cfg(feature = "view")]
+pub use webfold_view::a11y;
 #[cfg(feature = "native")]
 pub mod arxiv; // arXiv search, retrieval and warming (native): see src/arxiv/mod.rs
                // Expands compressed PDF object streams for the pinned parser; the binary includes the same file.
@@ -22,8 +22,8 @@ pub mod arxiv; // arXiv search, retrieval and warming (native): see src/arxiv/mo
 #[path = "cli/pdf_objstm.rs"]
 pub(crate) mod pdf_objstm;
 pub use webfold_core::acquisition;
-#[cfg(feature = "native")]
-pub mod cdp;
+#[cfg(feature = "view")]
+pub use webfold_view::cdp;
 pub mod citation; // content-addressed Statement over the existing WARC/ArchiveRef coordinates
 #[cfg(feature = "native")]
 pub mod claim_ledger; // Atlas-shaped claim audit (W-1 wave 2): grounded | computed | exhausted
@@ -42,17 +42,18 @@ pub mod rrf; // Reciprocal Rank Fusion — the engine math for the exa-d trichot
 #[cfg(feature = "native")]
 pub use webfold_core::charset; // byte -> text decoding with repair of mislabelled, mixed and double-encoded text
 pub mod crawl_plan; // crawl planning: URL identity, shape budgets, robots.txt, sitemaps, non-HTML link discovery
-pub mod css;
+#[cfg(feature = "view")]
+pub use webfold_view::css;
 pub mod dns;
 #[cfg(feature = "native")]
 pub use webfold_core::document;
 pub use webfold_core::dom;
 #[cfg(feature = "native")]
 pub mod embed; // text embeddings from an operator-configured OpenAI-compatible endpoint (TEI, vLLM, LiteLLM)
-#[cfg(feature = "native")]
-pub mod engine;
 pub use webfold_core::fetch;
 pub use webfold_core::fold;
+#[cfg(feature = "view")]
+pub use webfold_view::engine;
 pub mod folder; // ranked passage search over a local folder (walk + BM25), the local counterpart of crawl_index
 #[cfg(feature = "native")]
 pub mod folder_cli; // the `webfold folder-search` command: one-shot, regex, semantic and `serve`
@@ -72,8 +73,8 @@ pub mod bulk; // sitemap or URL list -> one Markdown file per page, with manifes
 pub mod doctree; // PageIndex-shaped document tree + vectorless BM25 beam walk (ported from memoryfold)
 #[cfg(feature = "native")]
 pub use webfold_core::http_cache;
-#[cfg(feature = "native")]
-pub mod layout;
+#[cfg(feature = "view")]
+pub use webfold_view::layout;
 pub mod lexical; // the ONE lexical tokeniser: how text becomes terms (the BM25 formula itself is iotaDB's)
 pub use webfold_core::lift;
 #[cfg(feature = "native")]
@@ -86,13 +87,13 @@ pub mod node_signature;
 #[cfg(feature = "native")]
 pub mod osint; // account-existence checks over a maigret-format site database
 pub mod pdf_guard; // refuse PDFs whose Flate streams inflate beyond a budget, before a parser inflates them
-#[cfg(feature = "native")]
-pub mod pdf_out; // vector PDF output (embedded fonts, paths, per-op raster) for CDP Page.printToPDF
+#[cfg(feature = "view")]
+pub use webfold_view::pdf_out; // vector PDF output (embedded fonts, paths, per-op raster) for CDP Page.printToPDF
 pub mod pii;
 #[cfg(feature = "osint")]
 pub mod policy; // collection doctrine: what a probe may ask, of whom, and why (docs/ee/EE-SCOPE.md)
-#[cfg(feature = "native")]
-pub mod profile; // persistent browser profile: locked, atomic, optionally sealed cookie store
+#[cfg(feature = "view")]
+pub use webfold_view::profile; // persistent browser profile: locked, atomic, optionally sealed cookie store
 pub mod promotion; // promotion registry + admission adapter (docs/VERIFIED-RECOVERY-ENGINE.md §4)
 #[cfg(feature = "native")]
 pub mod proxy;
@@ -103,9 +104,11 @@ pub use webfold_core::redoc;
 pub mod registry; // registry::resolve — deterministic single-variable-delta fanout over the seven kernel-anchored dimensions (R-2)
 #[cfg(feature = "native")]
 pub mod registry_bench; // kernel-aligned egress measurement (R-7)
-#[cfg(feature = "native")]
-pub mod render;
-pub use webfold_core::residential_proxy; // residential-rotation URL builder (Bright Data / Oxylabs / Smartproxy), used by `Browser` for Country/Zip targets. Wire-format only; sticky sessions and pool rotation are a follow-up crate.
+
+// residential-rotation URL builder (Bright Data / Oxylabs / Smartproxy), used by `Browser` for Country/Zip targets. Wire-format only; sticky sessions and pool rotation are a follow-up crate.
+pub use webfold_core::residential_proxy;
+#[cfg(feature = "view")]
+pub use webfold_view::render;
 #[cfg(feature = "residential-proxy")]
 pub mod residential_session; // W-2 v2 real rotation: SessionManager with sticky sessions + auto-rotation on errors. The session is the state machine behind the URL the stub builds.
 #[cfg(feature = "native")]
@@ -117,7 +120,7 @@ pub mod scan;
 #[cfg(feature = "native")]
 pub mod search; // engines, consensus, passage ranking and cited answers, retrieval metrics
 #[cfg(feature = "secrets")]
-pub mod secrets; // TOTP codes from kleis-sealed secrets
+pub use webfold_view::secrets; // TOTP codes from kleis-sealed secrets
 #[cfg(feature = "native")]
 pub mod serp;
 #[cfg(feature = "sink")]
@@ -129,22 +132,22 @@ pub use webfold_core::stealth;
 pub use webfold_core::substrate;
 #[cfg(feature = "native")]
 pub mod summarize;
-pub mod syscall;
+#[cfg(feature = "view")]
+pub use webfold_view::syscall;
 /// AI-tell detector — the 35 "signs of AI writing" (Wikipedia's list, the source of
 /// `blader/humanizer`) as a deterministic one-pass scanner. The third text-quality
 /// face beside [`crate::pii`] and `density`: pii redacts, density compresses,
 /// tells measures.
 pub mod tells;
 #[cfg(feature = "secrets")]
-pub mod totp; // RFC 6238 TOTP (SHA-1/256/512), moved from apeiron
-#[cfg(feature = "native")]
+pub use webfold_view::totp; // RFC 6238 TOTP (SHA-1/256/512), moved from apeiron
 #[cfg(feature = "view")]
-pub mod view; // embedded browser-like render/interaction engine (docs/view/SPEC.md)
+pub use webfold_view::view; // embedded browser-like render/interaction engine (src/crates/webfold-view/THREAT-MODEL.md)
 pub mod warc; // WARC writer + CDX index (closes CTI-LANE.md §7 gap; needs uuid + chrono)
 pub use webfold_core::wasm;
-#[cfg(feature = "native")]
-pub mod webmcp;
-#[cfg(feature = "native")]
+#[cfg(feature = "view")]
+pub use webfold_view::webmcp;
+#[cfg(feature = "view")]
 pub mod workflow;
 #[cfg(feature = "native")]
 pub mod workflow_intent; // typed IntentKind → in-webfold Workflow + EffectEvidence → site_evidence (R-3)
@@ -158,7 +161,7 @@ pub mod diff; // Record snapshot comparison
 #[cfg(feature = "native")]
 pub mod extract; // LLM → structured JSON + summarize
 pub mod jobs; // one fetch, many pluggable checks (tells/pii/brand/tls), one-shot or recurring
-#[cfg(feature = "native")]
+#[cfg(feature = "view")]
 pub mod mcp; // MCP server + tools
 pub use webfold_core::net_policy; // network authority: destination class, resolution binding, credential scope
 #[cfg(feature = "native")]

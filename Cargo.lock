@@ -5458,7 +5458,6 @@ dependencies = [
  "calamine",
  "cbc",
  "chrono",
- "corosensei",
  "encoding_rs",
  "flate2",
  "futures-util",
@@ -5494,14 +5493,12 @@ dependencies = [
  "tokio-tungstenite",
  "transcode 0.2.0",
  "transport 0.4.0 (git+https://github.com/webfold-ai/transport?rev=da83e13b408629393bd38e467fd49dba11da037d)",
- "unicode-bidi",
- "unicode-linebreak",
- "unicode-width",
  "url",
  "uuid",
  "walkdir",
  "webfold-auth",
  "webfold-core",
+ "webfold-view",
  "wirefold 0.1.0 (git+https://github.com/webfold-ai/wirefold?rev=28d875794d4541eb952d23984be411348dc3f1c0)",
  "zip",
 ]
@@ -5580,6 +5577,32 @@ dependencies = [
  "transport 0.4.0 (git+https://github.com/webfold-ai/transport?rev=da83e13b408629393bd38e467fd49dba11da037d)",
  "url",
  "webfold",
+]
+
+[[package]]
+name = "webfold-view"
+version = "0.2.0"
+dependencies = [
+ "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc)",
+ "corosensei",
+ "encoding_rs",
+ "flate2",
+ "futures-util",
+ "kleis",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "superdocuments",
+ "tokio",
+ "tokio-tungstenite",
+ "transcode 0.2.0",
+ "transport 0.4.0 (git+https://github.com/webfold-ai/transport?rev=da83e13b408629393bd38e467fd49dba11da037d)",
+ "unicode-bidi",
+ "unicode-linebreak",
+ "unicode-width",
+ "url",
+ "webfold-core",
 ]
 
 [[package]]

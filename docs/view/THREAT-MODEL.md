@@ -1,6 +1,7 @@
 # THREAT-MODEL: the webfold engine (the `webfold-view` boundary)
 
-Status: first committed model, Orca item 422. Base: `origin/main` d0fecaad. Every finding names
+Canonical home: [`src/crates/webfold-view/THREAT-MODEL.md`](../../src/crates/webfold-view/THREAT-MODEL.md)
+(the standalone `webfold-view` crate cut in Orca item 422). Every finding names
 the mechanism that enforces it today and the residual risk that remains; a finding is not a
 claim that the risk is gone.
 

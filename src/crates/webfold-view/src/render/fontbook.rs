@@ -111,73 +111,73 @@ impl FontBook {
                         Sans,
                         false,
                         false,
-                        include_bytes!("../../assets/fonts/webfold-sans-regular.ttf"),
+                        include_bytes!("../../../../../assets/fonts/webfold-sans-regular.ttf"),
                     ),
                     (
                         Sans,
                         true,
                         false,
-                        include_bytes!("../../assets/fonts/webfold-sans-bold.ttf"),
+                        include_bytes!("../../../../../assets/fonts/webfold-sans-bold.ttf"),
                     ),
                     (
                         Sans,
                         false,
                         true,
-                        include_bytes!("../../assets/fonts/webfold-sans-italic.ttf"),
+                        include_bytes!("../../../../../assets/fonts/webfold-sans-italic.ttf"),
                     ),
                     (
                         Sans,
                         true,
                         true,
-                        include_bytes!("../../assets/fonts/webfold-sans-bolditalic.ttf"),
+                        include_bytes!("../../../../../assets/fonts/webfold-sans-bolditalic.ttf"),
                     ),
                     (
                         Serif,
                         false,
                         false,
-                        include_bytes!("../../assets/fonts/webfold-serif-regular.ttf"),
+                        include_bytes!("../../../../../assets/fonts/webfold-serif-regular.ttf"),
                     ),
                     (
                         Serif,
                         true,
                         false,
-                        include_bytes!("../../assets/fonts/webfold-serif-bold.ttf"),
+                        include_bytes!("../../../../../assets/fonts/webfold-serif-bold.ttf"),
                     ),
                     (
                         Serif,
                         false,
                         true,
-                        include_bytes!("../../assets/fonts/webfold-serif-italic.ttf"),
+                        include_bytes!("../../../../../assets/fonts/webfold-serif-italic.ttf"),
                     ),
                     (
                         Serif,
                         true,
                         true,
-                        include_bytes!("../../assets/fonts/webfold-serif-bolditalic.ttf"),
+                        include_bytes!("../../../../../assets/fonts/webfold-serif-bolditalic.ttf"),
                     ),
                     (
                         Mono,
                         false,
                         false,
-                        include_bytes!("../../assets/fonts/webfold-mono-regular.ttf"),
+                        include_bytes!("../../../../../assets/fonts/webfold-mono-regular.ttf"),
                     ),
                     (
                         Mono,
                         true,
                         false,
-                        include_bytes!("../../assets/fonts/webfold-mono-bold.ttf"),
+                        include_bytes!("../../../../../assets/fonts/webfold-mono-bold.ttf"),
                     ),
                     (
                         Mono,
                         false,
                         true,
-                        include_bytes!("../../assets/fonts/webfold-mono-italic.ttf"),
+                        include_bytes!("../../../../../assets/fonts/webfold-mono-italic.ttf"),
                     ),
                     (
                         Mono,
                         true,
                         true,
-                        include_bytes!("../../assets/fonts/webfold-mono-bolditalic.ttf"),
+                        include_bytes!("../../../../../assets/fonts/webfold-mono-bolditalic.ttf"),
                     ),
                 ])
                 .ok()
@@ -535,7 +535,8 @@ mod tests {
     #[test]
     #[ignore = "wall-clock measurement, run explicitly in release"]
     fn shaping_throughput_on_100kb_corpus() {
-        const CORPUS: &str = include_str!("../../tests/fixtures/text/shaping-corpus-100k.txt");
+        const CORPUS: &str =
+            include_str!("../../../../../tests/fixtures/text/shaping-corpus-100k.txt");
         let b = book();
         let id = b.pick(Family::Sans, false, false);
         let lines: Vec<&str> = CORPUS.lines().collect();

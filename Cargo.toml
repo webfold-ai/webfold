@@ -24,9 +24,13 @@ members = [
     "src/crates/webfold-auth",
     # Visual regression and QA on the renderer below.
     "src/crates/webfold-qa",
-    # Base engine primitives cut from webfold (substrate, wasm, lift, fold, identity, stealth,
-    # webbotauth, csp). One-way dependency: webfold -> webfold-core (Orca item 422).
+    # Base layer cut from webfold (primitives + DOM/HTML/fetch/acquisition foundation).
+    # One-way dependency: webfold -> webfold-core, webfold-view -> webfold-core (Orca item 422).
     "src/crates/webfold-core",
+    # Standalone in-process browser engine (a11y, cdp, css, engine, layout, pdf_out, profile,
+    # render, secrets, syscall, totp, view, webmcp) with its own THREAT-MODEL.md (Orca item 422).
+    # Optional dependency of webfold behind the `view` feature; absent in `--no-default-features`.
+    "src/crates/webfold-view",
     # The SEO surface as a consumer of this crate: site audit, rule families, Search Console and
     # access-log joins, URL checking, and Lighthouse-compatible audits. It depends on webfold;
     # webfold never depends on it, so a webfold build carries no SEO code (Orca item 423).
@@ -60,12 +64,12 @@ default = ["native", "bundled-fonts", "osint", "view", "secrets"]
 # binary. `render::render_page` needs them: the renderer never reads host fonts. Without the
 # feature `render_page` returns `RenderError::FontsUnavailable`; the legacy bitmap-font
 # `ops_to_screenshot` path is unaffected.
-bundled-fonts = []
+bundled-fonts = ["webfold-view?/bundled-fonts"]
 # Platform device login and opt-in usage/session push. Not needed for any local engine surface.
 platform-auth = ["native", "dep:webfold-auth"]
 # Sealed secrets (kleis) + TOTP: `webfold totp` / `webfold secret-put`, MCP `webfold_totp`.
 # Weak forwarding preserves sealed platform-token storage only when platform-auth is also enabled.
-secrets = ["native", "dep:kleis", "webfold-auth?/kleis"]
+secrets = ["view", "dep:kleis", "webfold-auth?/kleis", "webfold-view/secrets"]
 # The lakehouse sinks (`src/sink/`: jsonl, parquet, iceberg) and the arrow/iceberg crates they
 # need. Deliberately NOT part of `native`: a native build carries no lakehouse stack unless a
 # consumer asks for it (Orca item 422, the sink consumer boundary).
@@ -85,7 +89,7 @@ cookie-import = [
 # functions (`await`) inside the in-process page-script interpreter (`src/cdp/pw/coro.rs`).
 # Deliberately NOT part of `native` or `default` (Orca item 422): synchronous async functions still
 # run without it, while suspending generators/`await` return `Ctl::Unsupported` unless enabled.
-js-coroutines = ["native", "dep:corosensei"]
+js-coroutines = ["view", "webfold-view/js-coroutines"]
 # Internet-scan target planning + SYN packet build (pure, network-free). See src/scan.rs.
 scan = []
 # Real raw-socket send/recv path (needs CAP_NET_RAW at runtime; authorization-gated). Implies `scan`.
@@ -105,8 +109,6 @@ native = [
     "dep:serde", "dep:serde_json", "dep:tokio-tungstenite", "dep:transport",
     "dep:rustls", "dep:tokio-rustls", "dep:rustls-pki-types", "dep:rustls-native-certs",
     "dep:calamine", "dep:quick-xml",
-    # Text layout/rendering Unicode tables (src/layout/, src/render/).
-    "dep:unicode-bidi", "dep:unicode-linebreak", "dep:unicode-width",
     # Document and form encodings (WHATWG labels, windows-1252 and the rest): src/headless.rs and src/cdp/input/forms.rs.
     "dep:encoding_rs",
 ]
@@ -117,8 +119,9 @@ residential-proxy = ["webfold-core/residential-proxy"]
 # The OSINT faces (ip, phone, username probes, sites, calibrate) and the collection policy that gates them.
 # Formerly the separate `webfold-ee` crate; the doctrine in docs/ee/EE-SCOPE.md still governs them.
 osint = ["native"]
-# The embedded render/interaction engine (formerly the separate webfold-view crate): src/view/, benches in tools/webfold-view/bench/.
-view = ["native"]
+# Standalone in-process browser/render/CDP engine (`webfold-view` crate, with its own THREAT-MODEL.md).
+# Off in `--no-default-features`: core builds carry zero `webfold-view` code (Orca item 422).
+view = ["native", "dep:webfold-view", "webfold-view/native", "webfold-view/secrets"]
 
 [[bin]]
 name = "view_m0_footprint"
@@ -158,12 +161,12 @@ required-features = ["view"]
 [[bin]]
 name = "webfold"
 path = "src/main.rs"
-required-features = ["native"]
+required-features = ["native", "view"]
 
 [[bin]]
 name = "flaresolverr"
 path = "src/bin/flaresolverr.rs"
-required-features = ["native"]
+required-features = ["native", "view"]
 
 [[bin]]
 name = "webfold-scanner"
@@ -178,7 +181,7 @@ required-features = ["native"]
 [[bin]]
 name = "webfold-mcp"
 path = "src/bin/webfold_mcp.rs"
-required-features = ["native"]
+required-features = ["native", "view"]
 
 [[bin]]
 name = "bench"
@@ -200,16 +203,10 @@ path = "src/lib.rs"
 
 [dependencies]
 webfold-core = { path = "src/crates/webfold-core", default-features = false }
+webfold-view = { path = "src/crates/webfold-view", default-features = false, optional = true }
 memchr = "2"
 # src/folder_ix: the saved folder-search index is mapped read-only and read in place; examples/seedbench.rs maps the search seed file.
 memmap2 = "0.9"
-# UAX #9 bidi reordering and UAX #14 line-break opportunities for the vector text layout
-# (src/layout/bidi.rs, src/layout/inline.rs). Pure Rust, no unsafe, no host data.
-unicode-bidi = { version = "0.3.18", optional = true }
-unicode-linebreak = { version = "0.1.5", optional = true }
-# East Asian Width (F and W are width 2) for rule LB30 on wide opening brackets
-# (src/layout/linebreak.rs). Pure Rust, no unsafe.
-unicode-width = { version = "0.2.2", optional = true }
 transcode = { version = "0.2.0",  git = "https://github.com/webfold-ai/transcode", rev = "8e65c5afeb8adb9663511760b80e19156970207e" }
 ruler = { version = "0.1.0",  git = "https://github.com/webfold-ai/ruler", rev = "6994c74203641fecf16b0d7b147a950f0e1fae06" }
 # Shared document conversion; `document.rs` preserves Webfold's compatibility API.
@@ -241,9 +238,7 @@ libc = { version = "0.2", optional = true }
 # calamine (with apeiron workbook maps) is the `calamine/` workspace member of superdocuments.
 calamine = { version = "0.36.1",  git = "https://github.com/webfold-ai/superdocuments", rev = "ea1dbe5714a3923136c1dd61e3e4ae4051e13147", optional = true }
 encoding_rs = { version = "0.8", optional = true }
-# Stackful coroutines under the page-script interpreter: a generator or an async function suspends at `yield` / `await`
-# with its Rust frames intact (src/cdp/pw/coro.rs). Asymmetric context switch on one thread, no allocation per switch.
-corosensei = { version = "0.3", optional = true }
+
 # The network layer sits on transport's native `Client` (pooled, redirects, cookies, retries,
 # system-CA TLS) — webfold's own TCP/TLS/HTTP stack was removed from `fetch.rs`; the stealth
 # header set and the curl proxy shell-out are the only bespoke pieces left. Previously

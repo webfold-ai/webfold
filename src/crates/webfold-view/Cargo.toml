@@ -1,0 +1,41 @@
+[package]
+name = "webfold-view"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The standalone in-process browser engine of webfold: DOM automation, CDP server, CSS cascade, layout, raster/PDF rendering, accessibility, page-script runtime, WebMCP and view"
+
+[features]
+default = ["native", "bundled-fonts", "secrets"]
+native = ["webfold-core/native"]
+# Twelve subset Liberation Fonts faces (assets/fonts, SIL OFL 1.1) compiled into render::render_page.
+bundled-fonts = []
+# Sealed profile/cookie/TOTP credentials via kleis.
+secrets = ["dep:kleis"]
+# Stackful coroutines (corosensei) for suspending JS generators (yield) and async functions (await).
+js-coroutines = ["dep:corosensei"]
+
+[dependencies]
+webfold-core = { path = "../webfold-core", default-features = false }
+apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", rev = "85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc" }
+encoding_rs = "0.8"
+flate2 = "1"
+futures-util = { version = "0.3", features = ["sink"] }
+regex = { version = "1", default-features = false, features = ["unicode-case", "unicode-perl"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+superdocuments = { version = "0.9.0", git = "https://github.com/webfold-ai/superdocuments", rev = "ea1dbe5714a3923136c1dd61e3e4ae4051e13147" }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-native-roots"] }
+transcode = { version = "0.2.0", git = "https://github.com/webfold-ai/transcode", rev = "8e65c5afeb8adb9663511760b80e19156970207e" }
+transport = { version = "0.4", git = "https://github.com/webfold-ai/transport", rev = "da83e13b408629393bd38e467fd49dba11da037d", default-features = false, features = ["native"] }
+unicode-bidi = "0.3.18"
+unicode-linebreak = "0.1.5"
+unicode-width = "0.2.2"
+url = "2"
+
+kleis = { version = "0.1.0", git = "https://github.com/webfold-ai/iotadb", tag = "v0.1.1", package = "kleis", optional = true }
+corosensei = { version = "0.3", optional = true }

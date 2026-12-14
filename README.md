@@ -55,19 +55,19 @@ Default features are `native`, `bundled-fonts`, `osint`, `view`, and `secrets`. 
 
 | Feature | Default | What it enables |
 |---|---:|---|
-| `native` | yes | Async runtime (`tokio`), native HTTP/TLS (`transport`, `rustls`), CDP/engine/layout/render, CLI/MCP/API binaries. Does **not** pull lakehouse sinks, SQLite, or `corosensei`. |
-| `bundled-fonts` | yes | Twelve subset Liberation Fonts faces compiled into the binary for `render::render_page`. |
+| `native` | yes | Async runtime (`tokio`), native HTTP/TLS (`transport`, `rustls`), `webfold-core/native`, native API/scanner binaries. Does **not** pull lakehouse sinks, SQLite, `corosensei`, or `webfold-view`. |
+| `bundled-fonts` | yes | Twelve subset Liberation Fonts faces compiled into `webfold-view` for `render::render_page`. |
 | `osint` | yes | OSINT faces and collection doctrine (`policy`, `corpus::source`). |
-| `view` | yes | Embedded render/interaction surface (`src/view/`) and `view_*` bench binaries. |
-| `secrets` | yes | Sealed secrets (`kleis`) and TOTP (`webfold totp`, `webfold secret-put`). |
+| `view` | yes | Pulls the standalone `webfold-view` crate (`a11y`, `cdp`, `css`, `engine`, `layout`, `pdf_out`, `profile`, `render`, `syscall`, `view`, `webmcp`, with its own `src/crates/webfold-view/THREAT-MODEL.md`) plus `mcp`, `workflow`, and the `webfold` / `webfold-mcp` / `flaresolverr` / `view_*` binaries. |
+| `secrets` | yes | Sealed secrets (`kleis`) and TOTP (`webfold::secrets`, `webfold::totp`, `webfold totp`, `webfold secret-put`; implies `view` via `webfold-view/secrets`). |
 | `sink` | no | Lakehouse writers (`jsonl`, `parquet`, `iceberg`, `iceberg-catalog-rest`, `arrow-*`) and `webfold sink`. |
 | `cookie-import` | no | Read-only Chrome/Firefox cookie import via `iotadb::sqlite` (zero C SQLite build) and cookie decryptors. |
-| `js-coroutines` | no | Stackful coroutines (`corosensei`) for suspending JavaScript generators (`yield`) and `await` inside the page-script interpreter. |
+| `js-coroutines` | no | Stackful coroutines (`corosensei` in `webfold-view`) for suspending JavaScript generators (`yield`) and `await` inside the page-script interpreter. |
 | `platform-auth` | no | Optional platform device login and session sync (`webfold-auth`). |
 | `scan` / `scan-raw` | no | Internet-scan target planning (`scan`) and raw-socket send/recv (`scan-raw`). |
 | `sandbox` | no | Optional Linux 5.13+ Landlock filesystem sandbox (`webfold sandbox`). |
 
-A library consumer that only needs HTML/DOM extraction, `fetch` traits, local search (`crawl_index`, `folder`, `folder_ix`, `postings`, `rrf`), and `warc` / `citation` can disable defaults (`--no-default-features`): that build compiles zero browser-engine modules (`a11y`, `cdp`, `engine`, `layout`, `render`, `pdf_out`, `view`), zero `tokio`/`rustls`/`transport`, zero lakehouse/SQLite crates, and zero `corosensei`.
+A library consumer that only needs HTML/DOM extraction, `fetch` traits, local search (`crawl_index`, `folder`, `folder_ix`, `postings`, `rrf`), and `warc` / `citation` can disable defaults (`--no-default-features`): that build depends on `webfold-core` only, with **zero** `webfold-view` in the dependency graph, zero `tokio`/`rustls`/`transport`, zero lakehouse/SQLite crates, and zero `corosensei`.
 
 ## Status
 

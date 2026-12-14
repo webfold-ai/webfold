@@ -1543,7 +1543,7 @@ impl Engine {
     }
 
     /// A page script asked to load `url`; the CDP server performs it once the script's call returns.
-    pub(crate) fn request_navigation(&mut self, page_id: u64, url: &str, replace: bool) {
+    pub fn request_navigation(&mut self, page_id: u64, url: &str, replace: bool) {
         if let Some(p) = self.pages.get_mut(&page_id) {
             p.nav_request = Some(NavRequest::Url(url.to_string(), replace));
             p.notes.push(PageNote::RequestedNavigation(
@@ -1554,12 +1554,7 @@ impl Engine {
     }
 
     /// A page script asked to submit `form` (see `NavRequest::Submit`); the CDP server sends it once the script's call returns.
-    pub(crate) fn request_form_submit(
-        &mut self,
-        page_id: u64,
-        form: usize,
-        submitter: Option<usize>,
-    ) {
+    pub fn request_form_submit(&mut self, page_id: u64, form: usize, submitter: Option<usize>) {
         if let Some(p) = self.pages.get_mut(&page_id) {
             p.nav_request = Some(NavRequest::Submit(form, submitter));
         }
@@ -1591,13 +1586,13 @@ impl Engine {
         }
     }
 
-    pub(crate) fn has_navigation_request(&self, page_id: u64) -> bool {
+    pub fn has_navigation_request(&self, page_id: u64) -> bool {
         self.pages
             .get(&page_id)
             .is_some_and(|p| p.nav_request.is_some())
     }
 
-    pub(crate) fn take_navigation_request(&mut self, page_id: u64) -> Option<NavRequest> {
+    pub fn take_navigation_request(&mut self, page_id: u64) -> Option<NavRequest> {
         self.pages.get_mut(&page_id)?.nav_request.take()
     }
 
