@@ -1,0 +1,98 @@
+[
+  {
+    "engine": "webfold",
+    "failures": [],
+    "repeats": [
+      {
+        "cold_start_ms": 6.358899,
+        "concurrent_ok": 80,
+        "concurrent_tasks": 80,
+        "concurrent_tasks_per_s": 117.44204059867407,
+        "concurrent_wall_s": 0.681187074,
+        "cpu_s": 0.54,
+        "first_task_ms": 66.503389,
+        "first_task_ok": true,
+        "rss_mb": 28.40576,
+        "task_failures": 0,
+        "warm_median_ms": 65.5247745,
+        "warm_p95_ms": 66.04136
+      },
+      {
+        "cold_start_ms": 6.666439,
+        "concurrent_ok": 80,
+        "concurrent_tasks": 80,
+        "concurrent_tasks_per_s": 115.8159059674561,
+        "concurrent_wall_s": 0.690751407,
+        "cpu_s": 0.53,
+        "first_task_ms": 67.031522,
+        "first_task_ok": true,
+        "rss_mb": 28.454912,
+        "task_failures": 0,
+        "warm_median_ms": 65.731368,
+        "warm_p95_ms": 66.15810900000001
+      },
+      {
+        "cold_start_ms": 6.761358,
+        "concurrent_ok": 80,
+        "concurrent_tasks": 80,
+        "concurrent_tasks_per_s": 116.43350137583865,
+        "concurrent_wall_s": 0.687087471,
+        "cpu_s": 0.55,
+        "first_task_ms": 66.10401300000001,
+        "first_task_ok": true,
+        "rss_mb": 29.745152,
+        "task_failures": 0,
+        "warm_median_ms": 65.50646850000001,
+        "warm_p95_ms": 66.08285599999999
+      }
+    ]
+  },
+  {
+    "engine": "chrome",
+    "failures": [],
+    "repeats": [
+      {
+        "cold_start_ms": 102.39453,
+        "concurrent_ok": 80,
+        "concurrent_tasks": 80,
+        "concurrent_tasks_per_s": 13.949724171223387,
+        "concurrent_wall_s": 5.734880419,
+        "cpu_s": 6.9799999999999995,
+        "first_task_ms": 147.44986500000002,
+        "first_task_ok": true,
+        "rss_mb": 937.590784,
+        "task_failures": 0,
+        "warm_median_ms": 92.57576600000002,
+        "warm_p95_ms": 98.838656
+      },
+      {
+        "cold_start_ms": 101.66467899999999,
+        "concurrent_ok": 80,
+        "concurrent_tasks": 80,
+        "concurrent_tasks_per_s": 14.138939499949412,
+        "concurrent_wall_s": 5.658132988,
+        "cpu_s": 6.919999999999999,
+        "first_task_ms": 130.494016,
+        "first_task_ok": true,
+        "rss_mb": 1056.509952,
+        "task_failures": 0,
+        "warm_median_ms": 92.212542,
+        "warm_p95_ms": 96.335221
+      },
+      {
+        "cold_start_ms": 102.960859,
+        "concurrent_ok": 80,
+        "concurrent_tasks": 80,
+        "concurrent_tasks_per_s": 14.674996893188508,
+        "concurrent_wall_s": 5.451449195,
+        "cpu_s": 6.880000000000001,
+        "first_task_ms": 123.20021200000001,
+        "first_task_ok": true,
+        "rss_mb": 1056.854016,
+        "task_failures": 0,
+        "warm_median_ms": 93.47372250000001,
+        "warm_p95_ms": 99.47815899999999
+      }
+    ]
+  }
+]
