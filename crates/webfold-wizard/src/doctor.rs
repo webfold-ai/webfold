@@ -216,3 +216,70 @@ pub fn run(ctx: &Context<'_>) -> Vec<Check> {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::register::{claude_file, codex_file, cursor_file, opencode_file, register};
+    use std::fs;
+
+    #[test]
+    fn doctor_checks_local_registrations_and_does_not_flag_hosted_remote_entries_as_dead() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
+        let bin_dir = home.join(".local/bin");
+        fs::create_dir_all(&bin_dir).unwrap();
+        fs::write(bin_dir.join("webfold-mcp"), "").unwrap();
+
+        // Pre-existing hosted/remote entries without a local `command` path.
+        fs::write(
+            claude_file(home),
+            r#"{"mcpServers":{"hosted":{"type":"http","url":"https://mcp.example/v1"}}}"#,
+        )
+        .unwrap();
+        fs::create_dir_all(cursor_file(home).parent().unwrap()).unwrap();
+        fs::write(
+            cursor_file(home),
+            r#"{"mcpServers":{"hosted":{"url":"https://mcp.example/v1"}}}"#,
+        )
+        .unwrap();
+        fs::create_dir_all(opencode_file(home).parent().unwrap()).unwrap();
+        fs::write(
+            opencode_file(home),
+            r#"{"mcp":{"servers":{"hosted":{"type":"remote","url":"https://mcp.example/v1"}}}}"#,
+        )
+        .unwrap();
+        fs::create_dir_all(codex_file(home).parent().unwrap()).unwrap();
+        fs::write(
+            codex_file(home),
+            "[mcp_servers.hosted]\nurl = \"https://mcp.example/v1\"\n",
+        )
+        .unwrap();
+
+        for agent in Agent::ALL {
+            register(agent, home, &bin_dir, false, false).unwrap();
+        }
+        let checks = run(&Context {
+            home,
+            bin_dir: &bin_dir,
+            path_env: &bin_dir.display().to_string(),
+            release: None,
+        });
+        for agent in Agent::ALL {
+            let label = agent.name();
+            let reg = checks
+                .iter()
+                .find(|c| c.name == format!("{label}: webfold registered"))
+                .unwrap();
+            assert!(reg.ok, "{reg:?}");
+            let dead = checks
+                .iter()
+                .find(|c| c.name == format!("{label}: no dead entries"))
+                .unwrap();
+            assert!(
+                dead.ok,
+                "hosted remote entry must not be flagged dead: {dead:?}"
+            );
+        }
+    }
+}
