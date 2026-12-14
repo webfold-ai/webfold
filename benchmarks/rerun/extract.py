@@ -43,9 +43,15 @@ def machine():
     except OSError:
         pass
     rustc = subprocess.run(["rustc", "--version"], capture_output=True, text=True)
+    os_release = "unknown"
+    try:
+        for line in open("/etc/os-release"):
+            if line.startswith("PRETTY_NAME="):
+                os_release = line.split("=", 1)[1].strip().strip('"')
+    except OSError:
+        pass
     return {
-        "host": platform.node(),
-        "kernel": platform.release(),
+        "os": os_release,
         "machine": platform.machine(),
         "cores": cores,
         "mem_total_mb": round(mem_kb / 1024),
@@ -78,6 +84,8 @@ def main():
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
     binary = os.path.abspath(args.bin)
+    shown = (os.path.relpath(binary, os.getcwd()) if binary.startswith(os.getcwd() + os.sep)
+             else os.path.basename(binary))
     m = machine()
     lines = []
     failures = []
@@ -89,7 +97,7 @@ def main():
     say("# webfold extraction re-run")
     say()
     say(f"date: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}")
-    say(f"binary: {binary}")
+    say(f"binary: {shown}")
     for k, v in m.items():
         say(f"{k}: {v}")
     say()

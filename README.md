@@ -14,7 +14,7 @@ cargo build --release
 ./target/release/webfold folder-search . "rotate wal segment" -n 5
 ```
 
-Measured: main-content extraction scores **F1 0.8608** on WCXB's held-out test split; document conversion is **5.95x** faster than anydoc on the public fixture set (hot median, 45 fixtures); extracting the committed example corpus runs at **584 docs/s** on four cores, one process per document; the CDP server starts in **8 ms** against headless Chrome's **240 ms**, and serves **8.8x** the concurrent tasks with **24x** less memory and **15x** less CPU. The Lexbench Headless Browser suite it runs is **1,928 tasks** in 18 subsets.
+Measured: main-content extraction scores **F1 0.8608** on WCXB's held-out test split; document conversion is **5.95x** faster than anydoc on the public fixture set (hot median, 45 fixtures); extracting the committed example corpus runs at about **600 docs/s** on four cores, one process per document (three-round medians 536-612 across re-runs); the CDP server starts in **8 ms** against headless Chrome's **240 ms**, and serves **8.8x** the concurrent tasks with **24x** less memory and **15x** less CPU. The Lexbench Headless Browser suite it runs is **1,928 tasks** in 18 subsets.
 
 ### Crawl - follow a site politely and keep what you read
 
