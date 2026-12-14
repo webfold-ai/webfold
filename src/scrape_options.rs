@@ -11,8 +11,8 @@
 //!   - `include_selector` — only render blocks whose root element matches
 //!   - `exclude_selector` — drop any block whose root element matches
 
-use crate::css::select_all;
 use crate::dom::Document;
+use webfold_core::css_selector::select_all;
 
 /// Output format for the scrape endpoint.
 #[derive(Debug, Clone, Default, PartialEq)]

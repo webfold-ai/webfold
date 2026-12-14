@@ -726,7 +726,7 @@ pub mod native {
 
     /// The whole-fetch deadline for a `timeout_ms` option: unset (0) means the 30 s default, anything else is honoured
     /// down to one second (it used to be floored at 30 s, so a caller could not ask for a shorter deadline).
-    pub(crate) fn fetch_deadline_ms(timeout_ms: u64) -> u64 {
+    pub fn fetch_deadline_ms(timeout_ms: u64) -> u64 {
         if timeout_ms == 0 {
             30_000
         } else {
@@ -1158,7 +1158,7 @@ pub mod native {
         /// RFC 9309 §2.2.1: the most specific matching named group applies, and `*` is
         /// used only when no named group matches. Groups repeated for the same agent are
         /// merged. §2.2.2: the longest matching pattern wins, and `Allow` wins a tie.
-        pub(crate) fn allows(&self, user_agent: &str, request_target: &str) -> bool {
+        pub fn allows(&self, user_agent: &str, request_target: &str) -> bool {
             let user_agent = user_agent.to_lowercase();
             let request_target = normalize_percent_encoding(request_target);
             let Some(specificity) = self
@@ -1196,7 +1196,7 @@ pub mod native {
     /// The path-and-query a robots.txt rule is matched against, or `None` when `url`
     /// does not parse. Rules are matched from the start of the request target, never
     /// against the scheme and host.
-    pub(crate) fn robots_request_target(url: &str) -> Option<String> {
+    pub fn robots_request_target(url: &str) -> Option<String> {
         let parsed = url::Url::parse(url).ok()?;
         Some(match parsed.query() {
             Some(query) => format!("{}?{}", parsed.path(), query),
@@ -1301,7 +1301,7 @@ pub mod native {
 
     /// Parse a robots.txt body. Unknown fields (`Sitemap`, `Crawl-delay`, `Host`, ...)
     /// and unparseable lines are ignored, so one typo cannot invalidate the file.
-    pub(crate) fn parse_robots_txt(body: &str) -> RobotsRules {
+    pub fn parse_robots_txt(body: &str) -> RobotsRules {
         let mut groups: Vec<RobotsGroup> = Vec::new();
         // A `User-agent` line after a rule line starts a new group; consecutive
         // `User-agent` lines share one.

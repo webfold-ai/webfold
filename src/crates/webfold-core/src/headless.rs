@@ -509,7 +509,7 @@ impl Page {
     /// weaker id/class/tag-only implementation.
     pub fn query_selector(&self, selector: &str) -> Option<String> {
         if let Some(ref doc) = self.document {
-            if let Some(idx) = crate::css::select_first(doc, selector) {
+            if let Some(idx) = crate::css_selector::select_first(doc, selector) {
                 return Some(doc.inner_text(idx));
             }
         }
@@ -547,7 +547,7 @@ impl Page {
 // §4. FETCH — transport native HTTP + HTTPS, no curl dependency for direct fetches
 // ─────────────────────────────────────────────────────────────────────────────
 
-pub(crate) fn fetch_with_stealth(
+pub fn fetch_with_stealth(
     url: &str,
     ua: &str,
     proxy: Option<&str>,
@@ -556,7 +556,7 @@ pub(crate) fn fetch_with_stealth(
     block_on_string(fetch_with_stealth_async(url, ua, proxy, stealth))
 }
 
-pub(crate) async fn fetch_with_stealth_async(
+pub async fn fetch_with_stealth_async(
     url: &str,
     ua: &str,
     proxy: Option<&str>,
@@ -576,7 +576,7 @@ pub(crate) async fn fetch_with_stealth_async(
 /// Like `fetch_with_stealth_async`, but returns the HTTP status and response headers alongside
 /// the body (any status is `Ok`), and accepts an optional pre-built `Cookie:` header value plus
 /// an optional `application/x-www-form-urlencoded` POST body (`Some(_)` sends a POST).
-pub(crate) async fn fetch_with_stealth_meta_async(
+pub async fn fetch_with_stealth_meta_async(
     url: &str,
     ua: &str,
     proxy: Option<&str>,
@@ -601,7 +601,7 @@ pub(crate) async fn fetch_with_stealth_meta_async(
 /// [`fetch_with_stealth_meta_async`] plus caller-supplied request headers. The pinned direct
 /// transport always writes its own `User-Agent` and offers no way to replace it, so a custom
 /// user agent (CDP `Network.setUserAgentOverride`) is served through `curl`, which does.
-pub(crate) async fn fetch_with_options(
+pub async fn fetch_with_options(
     url: &str,
     ua: &str,
     proxy: Option<&str>,
@@ -629,7 +629,7 @@ pub(crate) async fn fetch_with_options(
 /// [`fetch_with_options`] up to the response bytes: the body is exactly what the server sent,
 /// with nothing injected and nothing decoded. A download is written from these bytes, so a
 /// binary file arrives intact.
-pub(crate) async fn fetch_bytes_with_options(
+pub async fn fetch_bytes_with_options(
     url: &str,
     ua: &str,
     proxy: Option<&str>,
@@ -655,7 +655,7 @@ pub(crate) async fn fetch_bytes_with_options(
 
 /// [`fetch_bytes_with_options`] plus the URL the last redirect landed on (`None` on the `curl`
 /// path, which does not report it). A navigation commits at that URL, not the one requested.
-pub(crate) async fn fetch_bytes_traced(
+pub async fn fetch_bytes_traced(
     url: &str,
     ua: &str,
     proxy: Option<&str>,
@@ -718,7 +718,7 @@ pub(crate) async fn fetch_bytes_traced(
 /// and a socket belongs to the I/O driver of the runtime that opened it: a connection pooled by a request on one runtime and
 /// reused from another is never woken, so the reuse waits out its timeout. Page `fetch`, `XMLHttpRequest`, `EventSource` and
 /// navigation therefore share this runtime.
-pub(crate) fn net_runtime() -> &'static tokio::runtime::Runtime {
+pub fn net_runtime() -> &'static tokio::runtime::Runtime {
     static RT: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
     RT.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
@@ -1231,7 +1231,7 @@ fn split_curl_headers(text: &str) -> (u16, Vec<(String, String)>) {
     block.unwrap_or((200, Vec::new()))
 }
 
-pub(crate) fn inject_stealth(mut html: String, stealth: &StealthConfig) -> String {
+pub fn inject_stealth(mut html: String, stealth: &StealthConfig) -> String {
     if stealth.is_enabled() {
         let script = stealth.injection_script();
         if let Some(head_end) = html.find("</head>") {
@@ -1389,7 +1389,7 @@ pub fn build_document_checked(html: &str, base_uri: &str) -> (Document, bool) {
 }
 
 /// [`build_document_checked`] keeping the executable `<script>` elements (see `build_dom_tree_impl`).
-pub(crate) fn build_document_for_scripts(html: &str, base_uri: &str) -> (Document, bool) {
+pub fn build_document_for_scripts(html: &str, base_uri: &str) -> (Document, bool) {
     build_document_impl(html, base_uri, true)
 }
 
@@ -1407,7 +1407,7 @@ fn build_document_impl(html: &str, base_uri: &str, keep_scripts: bool) -> (Docum
 /// mark, else the `charset` of the Content-Type header, else a `<meta>` prescan of the first 1024 bytes, else UTF-8.
 // Kept for its test module: the production decode path is src/charset.rs::decode.
 #[allow(dead_code)]
-pub(crate) fn document_encoding(
+pub fn document_encoding(
     headers: &[(String, String)],
     body: &[u8],
 ) -> &'static encoding_rs::Encoding {
@@ -1433,7 +1433,7 @@ pub(crate) fn document_encoding(
 ///
 /// The engine navigates what the `fetch`/`chunk`/`scrape` paths fetch, so it decodes them the same way: a page served as
 /// windows-1252 under a UTF-8 label reads as windows-1252 here too, instead of arriving as U+FFFD.
-pub(crate) fn decode_document(
+pub fn decode_document(
     headers: &[(String, String)],
     body: &[u8],
 ) -> (String, &'static encoding_rs::Encoding) {
@@ -1530,7 +1530,7 @@ fn tag_attrs(tag: &str) -> Vec<(String, String)> {
 
 /// The delay (seconds) and target of a `<meta http-equiv=refresh>` in `doc`, the target resolved against `base`
 /// (no `url=` part means the page itself).
-pub(crate) fn meta_refresh(doc: &Document, base: &str) -> Option<(f64, String)> {
+pub fn meta_refresh(doc: &Document, base: &str) -> Option<(f64, String)> {
     let meta = doc.elements.iter().find(|e| {
         e.tag_name.eq_ignore_ascii_case("meta")
             && e.attr("http-equiv")
@@ -1575,7 +1575,7 @@ pub fn build_dom_tree(html: &str, base_uri: &str) -> Document {
     build_dom_tree_checked(html, base_uri).0
 }
 
-pub(crate) fn build_dom_tree_checked(html: &str, base_uri: &str) -> (Document, bool) {
+pub fn build_dom_tree_checked(html: &str, base_uri: &str) -> (Document, bool) {
     build_dom_tree_impl(html, base_uri, false, false)
 }
 
@@ -1583,7 +1583,7 @@ pub(crate) fn build_dom_tree_checked(html: &str, base_uri: &str) -> (Document, b
 /// browser, whitespace-only text between nodes is a text node and `<!--…-->` (and `<!>`) is a comment node, because
 /// page code walks `firstChild` / `nextSibling` over exactly those nodes. The static readers keep the default, which
 /// drops both (their layout and extraction work from the whitespace flags instead).
-pub(crate) fn build_dom_tree_for_script_markup(html: &str, base_uri: &str) -> Document {
+pub fn build_dom_tree_for_script_markup(html: &str, base_uri: &str) -> Document {
     build_dom_tree_impl(html, base_uri, false, true).0
 }
 

@@ -1,9 +1,6 @@
-#[expect(
-    dead_code,
-    reason = "proof kernels: reference functions the Lean proofs are about; the runtime does not call them"
-)]
-#[path = "../proof/extract_algebra.rs"]
-pub(crate) mod algebra;
+/// Proof kernels: reference functions the Lean proofs are about (some are not called at runtime).
+#[path = "../../../../proof/extract_algebra.rs"]
+pub mod algebra;
 
 #[cfg(feature = "native")]
 mod booking;

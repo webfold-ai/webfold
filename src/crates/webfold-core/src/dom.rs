@@ -411,7 +411,7 @@ pub struct Document {
     /// The URL fragment, for `:target`.
     pub target: Option<String>,
     /// Custom properties registered with `CSS.registerProperty` (those from `@property` live in the stylesheet).
-    pub registered_props: Vec<crate::css::PropertyDef>,
+    pub registered_props: Vec<crate::css_selector::PropertyDef>,
     /// The fetched text of each `<link rel="stylesheet">`, by element index, with the link's
     /// attributes. A link's CSS is interleaved with the `<style>` blocks at the link's document
     /// position by `css::collected_css`, so the cascade sees one sheet in true source order;
@@ -761,7 +761,7 @@ impl Document {
 
 /// HTML void elements: no closing tag, no children. ASCII-case-insensitive; the one table the DOM,
 /// the scanner, the document-order walker and the headless tree builder all share.
-pub(crate) fn is_void_tag(tag: &[u8]) -> bool {
+pub fn is_void_tag(tag: &[u8]) -> bool {
     const VOID: [&[u8]; 14] = [
         b"area", b"base", b"br", b"col", b"embed", b"hr", b"img", b"input", b"link", b"meta",
         b"param", b"source", b"track", b"wbr",
