@@ -13,7 +13,6 @@ use std::path::Path;
 
 use anyhow::{anyhow, bail, Context, Result};
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM};
-use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 
 use super::crypto::{
@@ -112,48 +111,31 @@ pub fn import_chrome_cookies_with(
             )
         })?;
     let snapshot = SqliteSnapshot::open(&source, "Chrome Cookies")?;
-    let connection: &Connection = snapshot.connection();
-    let schema_version = meta_version(connection);
-    let mut statement = connection
-        .prepare(
-            "SELECT host_key,name,value,encrypted_value,path,expires_utc,is_secure,is_httponly,samesite \
-             FROM cookies",
-        )
-        .context("Chrome Cookies database has an unsupported schema")?;
-    let rows = statement.query_map([], |row| {
-        Ok(ChromeCookieRow {
-            host: row.get(0)?,
-            name: row.get(1)?,
-            value: row.get(2)?,
-            encrypted_value: row.get(3)?,
-            path: row.get(4)?,
-            expires_utc: row.get(5)?,
-            secure: row.get::<_, i64>(6)? != 0,
-            http_only: row.get::<_, i64>(7)? != 0,
-            same_site: row.get(8)?,
-        })
-    })?;
+    let schema_version = meta_version(&snapshot);
     let mut decryptor = CookieDecryptor::new(material, schema_version);
     let mut cookies = Vec::new();
-    for row in rows {
-        let row = row?;
+    for row in snapshot.rows("cookies")? {
+        let host = row.text("host_key")?;
+        let name = row.text("name")?;
+        let value = row.text("value")?;
+        let encrypted_value = row.blob("encrypted_value")?;
+        let path = row.text("path")?;
+        let expires_utc = row.int("expires_utc")?;
+        let secure = row.int("is_secure")? != 0;
+        let http_only = row.int("is_httponly")? != 0;
+        let same_site = row.int("samesite")?;
         let value = decryptor
-            .value(&row.value, &row.encrypted_value, &row.host)
-            .with_context(|| {
-                format!(
-                    "failed to decrypt Chrome cookie `{}` for `{}`",
-                    row.name, row.host
-                )
-            })?;
+            .value(&value, &encrypted_value, &host)
+            .with_context(|| format!("failed to decrypt Chrome cookie `{name}` for `{host}`"))?;
         cookies.push(ImportedCookie {
-            domain: row.host.to_ascii_lowercase(),
-            name: row.name,
+            domain: host.to_ascii_lowercase(),
+            name,
             value,
-            path: row.path,
-            expires: chrome_expiry_secs(row.expires_utc),
-            http_only: row.http_only,
-            secure: row.secure,
-            same_site: same_site_name(row.same_site),
+            path,
+            expires: chrome_expiry_secs(expires_utc),
+            http_only,
+            secure,
+            same_site: same_site_name(same_site),
         });
     }
     Ok(cookies)
@@ -161,33 +143,19 @@ pub fn import_chrome_cookies_with(
 
 /// The store's `meta` `version` as a natural number below 2^64. `None` when the table or key is
 /// missing, or the value is not a non-negative integer that fits (no known layout).
-fn meta_version(connection: &Connection) -> Option<u64> {
-    let value: rusqlite::types::Value = connection
-        .query_row("SELECT value FROM meta WHERE key = 'version'", [], |row| {
-            row.get(0)
-        })
-        .ok()?;
-    let text = match value {
-        rusqlite::types::Value::Text(text) => text,
-        rusqlite::types::Value::Integer(number) => number.to_string(),
-        _ => return None,
-    };
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
+fn meta_version(snapshot: &SqliteSnapshot) -> Option<u64> {
+    let rows = snapshot.rows("meta").ok()?;
+    for row in rows {
+        if row.text("key").ok()? != "version" {
+            continue;
+        }
+        let text = row.text_or_int("value").ok()?;
+        if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        return text.parse::<u64>().ok();
     }
-    text.parse::<u64>().ok()
-}
-
-struct ChromeCookieRow {
-    host: String,
-    name: String,
-    value: String,
-    encrypted_value: Vec<u8>,
-    path: String,
-    expires_utc: i64,
-    secure: bool,
-    http_only: bool,
-    same_site: i64,
+    None
 }
 
 /// Chrome `expires_utc` (microseconds since 1601) to Unix seconds. `0` means a session cookie.
