@@ -1,7 +1,7 @@
 //! Install the latest (or a named) webfold release.
 //!
-//! Releases come from a [`ReleaseSource`]: the real one shells out to `gh`, whose credentials already
-//! cover the private repository; tests use a directory. The archive is installed only when the
+//! Releases come from a [`ReleaseSource`]: the real one shells out to `gh`; tests use a directory.
+//! The archive is installed only when the
 //! release carries a `SHA256SUMS` asset and the archive's SHA-256 matches it. A release without
 //! checksums is refused, not installed with a warning.
 

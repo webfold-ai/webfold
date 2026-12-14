@@ -6,8 +6,7 @@
 //! against a throwaway `HOME`.
 //!
 //! JSON goes through `wirefold` (built on apeiron), checksums through apeiron's SHA-256. There is no
-//! `serde_json` and no HTTP client: releases are fetched with the `gh` CLI, whose credentials already
-//! cover the private repository.
+//! `serde_json` and no HTTP client: releases are fetched with the `gh` CLI.
 
 #![forbid(unsafe_code)]
 

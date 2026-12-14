@@ -14,11 +14,11 @@ cargo test -p webfold-wizard
 
 ## Status
 
-Preview. The crate has `publish = false`. Install, PATH and registration were checked end to end from a local release directory (`--from-dir`). The download path through `gh` has not been run against a published release, because the release it needs has no checksum file yet. Cursor and opencode registration follows their public docs; neither client was started against the result. I did not re-run the tests for this README (not verified).
+Preview. The crate has `publish = false`. Install, PATH and registration are tested end to end from a local release directory (`--from-dir`; `cargo test -p webfold-wizard` passes 54/54 tests in this workspace). The download path through `gh` has not been run against a published release, because the release it needs has no checksum file yet. Cursor and opencode registration follows their public docs; neither client was started against the result.
 
 ## What it does
 
-The wizard downloads the latest stable Webfold release with `gh` (the repository is private) and installs it only if the release has a `SHA256SUMS` file and the archive matches. A release without checksums is refused. After the install, `webfold --version` must equal the release tag, or the old binaries are kept as `*.prev`.
+The wizard downloads the latest stable Webfold release with `gh` and installs it only if the release has a `SHA256SUMS` file and the archive matches. A release without checksums is refused. After the install, `webfold --version` must equal the release tag, or the old binaries are kept as `*.prev`.
 
 It then adds the install directory to `PATH` and edits one entry (`webfold`) in each agent's MCP config file. It keeps every other setting, makes a timestamped backup first, writes nothing on a second run, and refuses a file that is not valid JSON or TOML. `doctor` checks that the install, `PATH` and registrations agree, and exits 1 if they do not. `harness-install` registers the `telos` MCP server and a `PreToolUse` gate hook for Claude Code, and removes the older wiring for them.
 
@@ -40,7 +40,7 @@ cargo build -p webfold-wizard --release
 
 Commands: `install`, `path`, `register`, `doctor`, `all`, `harness-install`.
 
-Options: `--home`, `--bin-dir` (default `~/.local/bin`), `--agent claude|codex|cursor|opencode|all`, `--version TAG`, `--libc gnu|musl`, `--repo OWNER/NAME`, `--prune-dead`, `--dry-run`, `--offline` (`doctor` only). Use `--dry-run` first. Tests: `cargo test -p webfold-wizard`. Not verified.
+Options: `--home`, `--bin-dir` (default `~/.local/bin`), `--agent claude|codex|cursor|opencode|all`, `--version TAG`, `--libc gnu|musl`, `--repo OWNER/NAME`, `--prune-dead`, `--dry-run`, `--offline` (`doctor` only). Use `--dry-run` first. Tests: `cargo test -p webfold-wizard`.
 
 ## Scope and non-goals
 

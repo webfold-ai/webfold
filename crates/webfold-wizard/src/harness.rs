@@ -1,10 +1,9 @@
 //! Cut a host over from `syndesi` + a repo-root `.harness/` slot to the keyed
 //! per-task harness (`telos-hook`).
 //!
-//! `legacy-syndesi/` in this repository installed the old wiring: a `syndesi` MCP
-//! entry served by the gateway, a `PreToolUse` hook, and `~/.claude/hooks/harness-gate.sh`
-//! behind a `syndesi-claude-hook` shim. That wiring is what this command replaces,
-//! and what `legacy-syndesi/` no longer holds.
+//! Older host setups installed the retired wiring: a `syndesi` MCP entry served
+//! by the gateway, a `PreToolUse` hook, and `~/.claude/hooks/harness-gate.sh`
+//! behind a `syndesi-claude-hook` shim. That wiring is what this command replaces.
 //!
 //! What is installed instead:
 //!
