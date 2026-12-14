@@ -156,7 +156,8 @@ pub mod youtube; // YouTube transcripts: Innertube player -> caption track -> ti
 
 #[cfg(feature = "native")]
 pub mod batch; // parallel multi-URL scrape
-pub mod brand; // brand asset extraction
+#[cfg(feature = "scanner")]
+pub mod brand; // brand asset extraction (scanner family; Orca item 533)
 pub mod diff; // Record snapshot comparison
 #[cfg(feature = "native")]
 pub mod extract; // LLM → structured JSON + summarize
@@ -164,8 +165,6 @@ pub mod jobs; // one fetch, many pluggable checks (tells/pii/brand/tls), one-sho
 #[cfg(feature = "view")]
 pub mod mcp; // MCP server + tools
 pub use webfold_core::net_policy; // network authority: destination class, resolution binding, credential scope
-#[cfg(feature = "native")]
-pub mod scanner; // GitHub product-basis scanner: fingerprint packs -> evidence -> scores
 pub mod scrape_options; // GTM scrape options: formats, selectors, plain_text
 pub mod security_headers; // security-header presence checks (HSTS/CSP/X-Frame-Options/etc)
 pub mod sitemap; // sitemap.xml discovery + URL enumeration
@@ -183,6 +182,7 @@ pub mod au_l2; // AU-L2 universities + research harvest (seed + OAI-PMH + rights
 pub mod catalogue; // typed saved items (product, listing, job, event ...) from JSON-LD, microdata and meta tags
 #[cfg(feature = "native")]
 pub mod dataset; // schema.org/Dataset harvesting, the harvested-record archive, dataset_search (docs/DATASETS.md)
+#[cfg(feature = "scanner")]
 pub mod tech_stack; // CMS/framework/analytics/CDN fingerprinting from HTML + headers
 pub mod watch; // change/price watching over Record snapshots
 pub mod whois; // WHOIS lookup via IANA referral (registrar/dates/nameservers, best-effort)

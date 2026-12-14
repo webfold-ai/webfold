@@ -21,6 +21,7 @@ pub use webfold::{
 pub mod cli;
 pub mod lighthouse;
 pub mod mcp;
+pub mod scanner;
 pub mod seo;
 pub mod seo_audit;
 pub mod seo_gsc;

@@ -24,7 +24,7 @@ Not deployed here, and why:
 - `webfold headless serve` (CDP WebSocket) binds `127.0.0.1` in code (`src/main.rs`, `headless` `serve`), so a Service cannot reach it without a source change. Out of scope.
 - `webfold proxy` binds `127.0.0.1` in code (`src/main.rs`, `proxy`). Same reason.
 - `webfold-mcp` (`src/bin/webfold_mcp.rs`) is a stdio JSON-RPC loop with no listener (`fn main` reads stdin). No Service.
-- `webfold-scanner` (`src/bin/webfold_scanner.rs`) is a CLI with `fetch`, `scan` and `discover`. Run as a Job if needed.
+- `webfold-scanner` (`crates/webfold-seo/src/bin/webfold-scanner.rs`) is a CLI with `fetch`, `scan` and `discover`. Run as a Job if needed.
 
 ## Layout
 

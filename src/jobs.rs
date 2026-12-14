@@ -18,10 +18,12 @@
 //! wired into this fetch-only job shape, since a job here is "one HTTP fetch," not "one
 //! rendered page").
 
+#[cfg(feature = "scanner")]
 use crate::brand::{self, BrandAssets};
 use crate::fetch::{FetchBackend, FetchOptions};
 use crate::pii::{self, PiiFinding};
 use crate::security_headers::{self, SecurityHeadersReport};
+#[cfg(feature = "scanner")]
 use crate::tech_stack::{self, TechFinding};
 use crate::tells::{self, TellReport};
 use crate::{render, to_blocks};
@@ -38,8 +40,10 @@ use crate::whois::{self, WhoisReport};
 pub enum CheckKind {
     AiTells,
     Pii,
+    #[cfg(feature = "scanner")]
     Brand,
     SecurityHeaders,
+    #[cfg(feature = "scanner")]
     TechStack,
     Dns,
     Whois,
@@ -51,8 +55,10 @@ impl CheckKind {
         match self {
             CheckKind::AiTells => "tells",
             CheckKind::Pii => "pii",
+            #[cfg(feature = "scanner")]
             CheckKind::Brand => "brand",
             CheckKind::SecurityHeaders => "security_headers",
+            #[cfg(feature = "scanner")]
             CheckKind::TechStack => "tech_stack",
             CheckKind::Dns => "dns",
             CheckKind::Whois => "whois",
@@ -64,8 +70,10 @@ impl CheckKind {
         match s {
             "tells" => Some(CheckKind::AiTells),
             "pii" => Some(CheckKind::Pii),
+            #[cfg(feature = "scanner")]
             "brand" => Some(CheckKind::Brand),
             "security_headers" => Some(CheckKind::SecurityHeaders),
+            #[cfg(feature = "scanner")]
             "tech_stack" => Some(CheckKind::TechStack),
             "dns" => Some(CheckKind::Dns),
             "whois" => Some(CheckKind::Whois),
@@ -78,12 +86,14 @@ impl CheckKind {
     /// (`Dns`/`Whois`/`SslChain` don't need the fetch's *body* at all, just the URL's host,
     /// but they compose into the same one-job-many-checks shape rather than needing their own
     /// entry point.)
-    pub fn all() -> [CheckKind; 8] {
-        [
+    pub fn all() -> Vec<CheckKind> {
+        vec![
             CheckKind::AiTells,
             CheckKind::Pii,
+            #[cfg(feature = "scanner")]
             CheckKind::Brand,
             CheckKind::SecurityHeaders,
+            #[cfg(feature = "scanner")]
             CheckKind::TechStack,
             CheckKind::Dns,
             CheckKind::Whois,
@@ -96,8 +106,10 @@ impl CheckKind {
 pub enum CheckResult {
     AiTells(TellReport),
     Pii(Vec<PiiFinding>),
+    #[cfg(feature = "scanner")]
     Brand(BrandAssets),
     SecurityHeaders(SecurityHeadersReport),
+    #[cfg(feature = "scanner")]
     TechStack(Vec<TechFinding>),
     #[cfg(feature = "native")]
     Dns(DnsReport),
@@ -161,10 +173,12 @@ pub async fn run_job<B: FetchBackend + ?Sized>(
         let result = match check {
             CheckKind::AiTells => CheckResult::AiTells(tells::scan(&markdown)),
             CheckKind::Pii => CheckResult::Pii(pii::detect(&markdown)),
+            #[cfg(feature = "scanner")]
             CheckKind::Brand => CheckResult::Brand(brand::extract_brand(&html, url)),
             CheckKind::SecurityHeaders => {
                 CheckResult::SecurityHeaders(security_headers::analyze(&resp.headers))
             }
+            #[cfg(feature = "scanner")]
             CheckKind::TechStack => {
                 CheckResult::TechStack(tech_stack::analyze(&html, &resp.headers))
             }
@@ -267,7 +281,7 @@ mod tests {
             .await
             .expect("job should succeed");
 
-        assert_eq!(report.results.len(), 8);
+        assert_eq!(report.results.len(), CheckKind::all().len());
         let kinds: Vec<CheckKind> = report.results.iter().map(|(k, _)| *k).collect();
         assert_eq!(kinds, CheckKind::all());
 
@@ -280,11 +294,13 @@ mod tests {
                     );
                 }
                 (CheckKind::AiTells, CheckResult::AiTells(_)) => {}
+                #[cfg(feature = "scanner")]
                 (CheckKind::Brand, CheckResult::Brand(_)) => {}
                 (CheckKind::SecurityHeaders, CheckResult::SecurityHeaders(report)) => {
                     // StaticBackend never sets any headers — every check should report absent.
                     assert_eq!(report.present_count, 0);
                 }
+                #[cfg(feature = "scanner")]
                 (CheckKind::TechStack, CheckResult::TechStack(_)) => {}
                 // DNS genuinely hits the network (or, on a non-native build, can't at all) —
                 // this test asserts the check ran and produced the right result shape, not

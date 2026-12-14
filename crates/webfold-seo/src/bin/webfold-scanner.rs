@@ -16,7 +16,7 @@
     clippy::all
 )]
 
-use webfold::scanner::{analyze, ghfetch, load_packs, registry, report, scan};
+use webfold_seo::scanner::{analyze, ghfetch, load_packs, registry, report, scan};
 
 use std::path::PathBuf;
 

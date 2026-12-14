@@ -283,6 +283,7 @@ const TOOLS: &[ToolDef] = &[
         description: "Extract structured data from a page's markdown using a JSON schema. The schema can be a product, article, FAQ, or any structured type — returns matched fields.",
         input_schema: r#"{"type":"object","properties":{"url":{"type":"string","description":"The URL to extract from"},"schema":{"type":"object","description":"JSON Schema describing the fields to extract"},"schema_type":{"type":"string","description":"Named schema type hint: product, article, faq, person, event, or custom"}},"required":["url","schema"]}"#,
     },
+    #[cfg(feature = "scanner")]
     ToolDef {
         name: "brand_assets",
         description: "Extract brand assets from a URL: favicon, Open Graph images, theme colors, font families, and social profile handles.",
@@ -1239,6 +1240,7 @@ async fn handle_tool(
             ]))
         }
 
+        #[cfg(feature = "scanner")]
         "brand_assets" => {
             let url = args
                 .get("url")
@@ -2035,6 +2037,7 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
                 })
                 .collect(),
         ),
+        #[cfg(feature = "scanner")]
         CheckResult::Brand(assets) => JsonValue::Object(vec![
             (
                 "primary_color".to_string(),
@@ -2091,6 +2094,7 @@ fn check_result_to_json(result: &crate::jobs::CheckResult) -> JsonValue {
                 ),
             ),
         ]),
+        #[cfg(feature = "scanner")]
         CheckResult::TechStack(findings) => JsonValue::Array(
             findings
                 .iter()

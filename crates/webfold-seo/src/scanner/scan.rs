@@ -883,9 +883,10 @@ mod tests {
     }
 
     fn packs() -> Vec<Pack> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         vec![
-            load_pack(Path::new("assets/packs/i18n.yaml")).unwrap(),
-            load_pack(Path::new("assets/packs/datainfra.yaml")).unwrap(),
+            load_pack(&root.join("assets/packs/i18n.yaml")).unwrap(),
+            load_pack(&root.join("assets/packs/datainfra.yaml")).unwrap(),
         ]
     }
 
