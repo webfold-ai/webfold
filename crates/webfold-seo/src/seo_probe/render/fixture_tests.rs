@@ -14,7 +14,7 @@ use std::pin::Pin;
 /// machine that wrote them. Resolved from the crate root instead, so the suite travels.
 const FIXTURES: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/bench/seo-audit-bench/fixtures/pages-site"
+    "/../../bench/seo-audit-bench/fixtures/pages-site"
 );
 const SITE: &str = "https://site.test";
 /// The CSP the benchmark's pages-site sends (`fixtures/pages-site/_headers.json`).

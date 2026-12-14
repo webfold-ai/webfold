@@ -1384,7 +1384,7 @@ pub fn build_document(html: &str, base_uri: &str) -> Document {
     build_document_checked(html, base_uri).0
 }
 
-pub(crate) fn build_document_checked(html: &str, base_uri: &str) -> (Document, bool) {
+pub fn build_document_checked(html: &str, base_uri: &str) -> (Document, bool) {
     build_document_impl(html, base_uri, false)
 }
 

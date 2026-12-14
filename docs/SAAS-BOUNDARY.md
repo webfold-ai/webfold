@@ -325,8 +325,9 @@ talks to you" true. Steps 3–6 are the SaaS half and can land in any order afte
 
 * **Read, not assumed:** `webfold-ai/webfold` `origin/main` @ `a65edbb3` — `Cargo.toml`
   (features `native`, `bundled-fonts`, `osint`, `view`, `secrets`; no control-plane
-  dependency), `src/net_policy.rs`, `src/watch.rs`, `src/crates/computer-audit/src/{http,receiver,signer,anchor,replicator}.rs`,
-  `docs/desktop/computers/audit.md`.
+  dependency), `src/net_policy.rs`, `src/watch.rs`; the computer-use crates moved to
+  `webfold-saas-api`, where `crates/computer/computer-audit/src/{http,receiver,signer,anchor,replicator}.rs`
+  and `docs/desktop/computers/audit.md` now live.
 * **Read:** `webfold-ai/webfold-saas-api` — `Cargo.toml` (depends on `webfold-ai/webfold`,
   `servelet`, `kleis`; **no** `hosting-runtime`, **no** `tasmanian-cloud`),
   `src/billing/{mod,openmeter,stripe}.rs` (billing is env-gated), `src/auth.rs` (the

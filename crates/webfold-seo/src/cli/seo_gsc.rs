@@ -4,9 +4,9 @@
 //!
 //! Exit codes: 0 the report was written, 2 usage or unreadable input.
 
-use webfold::seo_gsc::{self, GscOptions};
-use webfold::seo_logs::audit_join::read_audit_text;
-use webfold::seo_urls::{parse_format, OutputFormat};
+use crate::seo_gsc::{self, GscOptions};
+use crate::seo_logs::audit_join::read_audit_text;
+use crate::seo_urls::{parse_format, OutputFormat};
 
 const MAX_TOP: usize = 1000;
 

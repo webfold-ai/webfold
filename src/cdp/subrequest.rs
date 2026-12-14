@@ -107,21 +107,21 @@ pub(crate) struct Logged {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Credentials {
+pub enum Credentials {
     Omit,
     SameOrigin,
     Include,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum RedirectMode {
+pub enum RedirectMode {
     Follow,
     Manual,
     Error,
 }
 
 #[derive(Clone)]
-pub(crate) struct SubReq {
+pub struct SubReq {
     pub url: String,
     pub method: String,
     pub headers: Vec<(String, String)>,
@@ -134,7 +134,7 @@ pub(crate) struct SubReq {
 }
 
 #[derive(Clone)]
-pub(crate) struct Fetched {
+pub struct Fetched {
     pub url: String,
     pub status: u16,
     pub headers: Vec<(String, String)>,
@@ -361,23 +361,23 @@ impl NetCtx {
 }
 
 /// One sub-request a page script made on an engine that has no network context, handed to the embedder that performs it.
-pub(crate) struct PageNetCall {
-    pub(crate) req: SubReq,
+pub struct PageNetCall {
+    pub req: SubReq,
     /// Where the embedder's answer goes. Dropping it unanswered reads as a disconnected network.
-    pub(crate) reply: std::sync::mpsc::Sender<Result<Fetched, String>>,
+    pub reply: std::sync::mpsc::Sender<Result<Fetched, String>>,
 }
 
 /// The channel to the embedder that performs an engine's page sub-requests (`Engine::set_page_net`). It holds no borrow,
 /// so an engine that owns it stays `'static`; the embedder keeps the receiving end and answers each call.
 #[derive(Clone)]
-pub(crate) struct PageNet {
+pub struct PageNet {
     calls: std::sync::mpsc::Sender<PageNetCall>,
     /// Nanoseconds the engine has spent waiting for answers, shared with its owner (who takes it out of the script budget).
     waited_ns: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl PageNet {
-    pub(crate) fn new(
+    pub fn new(
         calls: std::sync::mpsc::Sender<PageNetCall>,
         waited_ns: std::sync::Arc<std::sync::atomic::AtomicU64>,
     ) -> Self {

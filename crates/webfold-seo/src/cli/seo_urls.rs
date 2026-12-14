@@ -5,12 +5,12 @@
 //! Exit codes: 0 the report was written (individual URL errors are in the report), 2 usage or
 //! unreadable input.
 
-use std::io::Read;
-use webfold::fetch::native::NativeFetcher;
-use webfold::seo_urls::{
+use crate::seo_urls::{
     check_urls, parse_format, parse_url_list, render_csv, render_json, render_text, take_urls,
     OutputFormat, DEFAULT_CONCURRENCY, DEFAULT_MAX_URLS, MAX_CONCURRENCY,
 };
+use std::io::Read;
+use webfold::fetch::native::NativeFetcher;
 
 const USAGE: &str = "\
 {prog} — check the status, redirects and headers of a list of URLs

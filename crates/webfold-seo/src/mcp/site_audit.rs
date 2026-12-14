@@ -5,6 +5,7 @@
 use super::*;
 use crate::crawl_plan::{host_of, normalize, resolve, Robots};
 use crate::fetch::{FetchBackend, FetchOptions};
+use crate::html_extract::{render, to_blocks};
 use crate::seo::SeoAnalysis;
 use crate::seo_audit::{self, CrawledPage, Finding, LinkTarget, SiteInputs, SiteReport};
 use std::collections::{BTreeMap, HashSet, VecDeque};

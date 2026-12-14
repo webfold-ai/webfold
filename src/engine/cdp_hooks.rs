@@ -1397,10 +1397,7 @@ impl Engine {
     }
 
     /// The `console.*` calls the page's interpreter made since the last call.
-    pub(crate) fn take_console_calls(
-        &mut self,
-        page_id: u64,
-    ) -> Vec<(String, Vec<crate::cdp::Js>)> {
+    pub fn take_console_calls(&mut self, page_id: u64) -> Vec<(String, Vec<crate::cdp::Js>)> {
         self.pages
             .get_mut(&page_id)
             .and_then(|p| p.world.as_mut())
@@ -1432,7 +1429,7 @@ impl Engine {
     }
 
     /// Scripts of the freshly installed document that the interpreter has yet to run.
-    pub(crate) fn take_pending_scripts(&mut self, page_id: u64) -> Vec<String> {
+    pub fn take_pending_scripts(&mut self, page_id: u64) -> Vec<String> {
         self.pages
             .get_mut(&page_id)
             .map(|p| std::mem::take(&mut p.pending_scripts))
@@ -1542,7 +1539,7 @@ impl Engine {
             .is_some_and(|p| !p.pending_scripts.is_empty())
     }
 
-    pub(crate) fn set_loading(&mut self, page_id: u64, loading: bool) {
+    pub fn set_loading(&mut self, page_id: u64, loading: bool) {
         if let Some(p) = self.pages.get_mut(&page_id) {
             p.loading = loading;
         }
