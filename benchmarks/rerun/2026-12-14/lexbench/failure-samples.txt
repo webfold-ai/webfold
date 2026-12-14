@@ -1,0 +1,114 @@
+# What the failing tasks said: the per-task CDP transcripts of up to two failing tasks per subset,
+# copied from the runs of 2026-12-14 (ablation container) and read with the grader's own evidence.
+# Fields: build | subset | task | status | answer | duration_ms | the distinct error strings the driver recorded.
+# The transcripts themselves are not committed; this digest is. Paths inside a task's artifact dir are
+# cdp.jsonl (driver ops and errors), run.json (the result row), grader.json (checks and evidence).
+
+default | l1.agent_browser_tool | ab_probe_eval_fetch | fail | answer="0/1 checks" | 663 ms | script-reported checks failed
+    1: Evaluation error: parse error: expected CloseParen, got Ident("x")
+    check saved_equals fail: v="undefined" expected="true"
+
+default | l1.chrome_devtools_mcp | sc_agentloop_ax_id_stable_across_mutation__mcp | fail | answer="0/3 checks" | 645 ms | answer did not match server-side expectation
+    check answer_contains fail: expected substring 'stable|role=button|name=ax-stable-63|', answer='0/3 checks'
+
+default | l1.chrome_devtools_mcp | sc_app_add_single_item__mcp | fail | answer="0/3 checks" | 623 ms | answer did not match server-side expectation
+    check answer_equals_expected fail: expected 'total-3', got '0/3 checks'
+
+default | l1.chromiumoxide | sc_app_add_single_item__oxide | fail | answer="total-7" | 24082 ms | answer did not match server-side expectation
+    click: Error -32000: webfold cannot run this in-page function natively: suspending generators and async functions require the js-coroutines feature
+    wait_for_function: timeout after 8000ms waiting for predicate
+    check answer_equals_expected fail: expected 'total-3', got 'total-7'
+
+default | l1.chromiumoxide | sc_app_cart_persists_reload__oxide | fail | answer="ERROR: task budget exhausted before op could run" | 27045 ms | answer did not match server-side expectation
+    click: Error -32000: webfold cannot run this in-page function natively: suspending generators and async functions require the js-coroutines feature
+    wait_for_function: timeout after 8000ms waiting for predicate
+    click: Error -32000: Could not find node with given id
+    text_content: task budget exhausted before op could run
+    check answer_equals_expected fail: expected 'total-7', got 'ERROR: task budget exhausted before op could run'
+
+default | l1.playwright | sc_app_add_single_item__pw | fail | answer="ERROR: task budget exhausted before op could run" | 27460 ms | answer did not match server-side expectation
+    fill: page.fill: Timeout 8000ms exceeded. Call log:   - waiting for locator('#user-in')     20 × locator resolved to <input id="user-in" placeholder="user"/>        - fill("eve-7")      - attempting fill ac
+    click: page.click: Timeout 8000ms exceeded. Call log:   - waiting for locator('#login-btn')     20 × locator resolved to <button id="login-btn">login</button>      - attempting click action        - waiting 
+    wait_for_function: page.waitForFunction: Timeout 8000ms exceeded.
+    wait_for_function: task budget exhausted during wait_for_function
+    click: task budget exhausted before op could run
+    wait_for_function: task budget exhausted before op could run
+    text_content: task budget exhausted before op could run
+    check answer_equals_expected fail: expected 'total-3', got 'ERROR: task budget exhausted before op could run'
+
+default | l1.playwright | sc_app_cart_total_two_items__pw | fail | answer="ERROR: task budget exhausted before op could run" | 27492 ms | answer did not match server-side expectation
+    fill: page.fill: Timeout 8000ms exceeded. Call log:   - waiting for locator('#user-in')     20 × locator resolved to <input id="user-in" placeholder="user"/>        - fill("eve-7")      - attempting fill ac
+    click: page.click: Timeout 8000ms exceeded. Call log:   - waiting for locator('#login-btn')     20 × locator resolved to <button id="login-btn">login</button>      - attempting click action        - waiting 
+    wait_for_function: page.waitForFunction: Timeout 8000ms exceeded.
+    wait_for_function: task budget exhausted during wait_for_function
+    click: task budget exhausted before op could run
+    wait_for_function: task budget exhausted before op could run
+    text_content: task budget exhausted before op could run
+    check answer_equals_expected fail: expected 'total-14', got 'ERROR: task budget exhausted before op could run'
+
+default | l1.puppeteer | sc_app_add_single_item__pp | fail | answer="-" | 8205 ms | answer did not match server-side expectation
+    fill: Timed out after waiting 8000ms
+    click: Protocol error (Runtime.callFunctionOn): webfold cannot run this in-page function natively: suspending generators and async functions require the js-coroutines feature
+    wait_for_function: Waiting failed
+    click: No element found for selector: #add-widget-a
+    check answer_equals_expected fail: expected 'total-3', got '-'
+
+default | l1.puppeteer | sc_app_cart_persists_reload__pp | fail | answer="-" | 8213 ms | answer did not match server-side expectation
+    fill: Timed out after waiting 8000ms
+    click: Protocol error (Runtime.callFunctionOn): webfold cannot run this in-page function natively: suspending generators and async functions require the js-coroutines feature
+    wait_for_function: Waiting failed
+    click: No element found for selector: #add-widget-c
+    check answer_equals_expected fail: expected 'total-7', got '-'
+
+default | l1.rod | sc_app_cart_persists_reload__rod | fail | answer="-" | 8039 ms | answer did not match server-side expectation
+    wait_for_function: timeout after 8000ms waiting for predicate
+    check answer_equals_expected fail: expected 'total-7', got '-'
+
+default | l1.rod | sc_app_locked_without_login__rod | fail | answer="-" | 8061 ms | answer did not match server-side expectation
+    wait_for_function: timeout after 8000ms waiting for predicate
+    check answer_equals_expected fail: expected 'locked', got '-'
+
+default | l2.playwright | v3_pw_flow_login_filter | fail | answer="ERROR: task budget exhausted before op could run" | 27653 ms | answer did not match server-side expectation
+    fill: page.fill: Timeout 8000ms exceeded. Call log:   - waiting for locator('#user')     20 × locator resolved to <input id="user" type="text" autocomplete="off"/>        - fill("eric")      - attempting fi
+    fill: page.fill: Timeout 8000ms exceeded. Call log:   - waiting for locator('#pass')     20 × locator resolved to <input id="pass" type="password" autocomplete="off"/>        - fill("2x9k")      - attemptin
+    click: page.click: Timeout 8000ms exceeded. Call log:   - waiting for locator('#signin')     20 × locator resolved to <button id="signin" type="submit">Sign in</button>      - attempting click action        
+    wait_for_selector: task budget exhausted during wait_for_selector
+    click: task budget exhausted before op could run
+    text_content: task budget exhausted before op could run
+    check answer_equals_expected fail: expected 'ERIC-57', got 'ERROR: task budget exhausted before op could run'
+    check list_page_ready fail: step 5 ok=false error=task budget exhausted during wait_for_selector
+
+default | l2.playwright | v3_pw_flow_records_stat | fail | answer="-" | 16697 ms | answer did not match server-side expectation
+    select_option: page.selectOption: Timeout 8000ms exceeded. Call log:   - waiting for locator('#dept-filter')     20 × locator resolved to <select id="dept-filter" aria-label="Department filter">…</select>      - att
+    click: page.click: Timeout 8000ms exceeded. Call log:   - waiting for locator('#apply')     20 × locator resolved to <button id="apply" aria-label="Apply filter">apply</button>      - attempting click action
+    check answer_equals_expected fail: expected 'ops:3:74', got '-'
+
+default | l2.puppeteer | v3_pp_flow_login_filter | fail | answer="ERROR: Error: failed to find element matching selector \"#summary\"" | 16218 ms | answer did not match server-side expectation
+    fill: Timed out after waiting 8000ms
+    click: Protocol error (Runtime.callFunctionOn): webfold cannot run this in-page function natively: suspending generators and async functions require the js-coroutines feature
+    wait_for_selector: Waiting for selector `#items` failed
+    click: No element found for selector: #premium-filter
+    text_content: Error: failed to find element matching selector "#summary"
+    check answer_equals_expected fail: expected 'ERIC-57', got 'ERROR: Error: failed to find element matching selector "#summary"'
+    check list_page_ready fail: step 5 ok=false error=Waiting for selector `#items` failed
+
+default | l2.puppeteer | v3_pp_flow_records_stat | fail | answer="-" | 196 ms | answer did not match server-side expectation
+    click: Protocol error (Runtime.callFunctionOn): webfold cannot run this in-page function natively: suspending generators and async functions require the js-coroutines feature
+    check answer_equals_expected fail: expected 'ops:3:74', got '-'
+
+default | l2.web_platform | r3_fv_computedstylemap | fail | answer="CSM:" | 323 ms | answer did not match server-side expectation
+    check answer_equals_expected fail: expected 'CSM:21px', got 'CSM:'
+
+default | l2.web_platform | storage_indexeddb_inventory_001 | unsupported | answer=null | 75 ms | lift stmt: unsupported operator !=: no faithful representation in the Term algebra
+
+jscoro | l1.rod | sc_app_cart_persists_reload__rod | fail | answer="-" | 8070 ms | answer did not match server-side expectation
+    wait_for_function: timeout after 8000ms waiting for predicate
+    check answer_equals_expected fail: expected 'total-7', got '-'
+
+jscoro | l1.rod | sc_app_locked_without_login__rod | fail | answer="-" | 8043 ms | answer did not match server-side expectation
+    wait_for_function: timeout after 8000ms waiting for predicate
+    check answer_equals_expected fail: expected 'locked', got '-'
+
+jscoro | l2.web_platform | r3_fv_computedstylemap | fail | answer="CSM:" | 330 ms | answer did not match server-side expectation
+    check answer_equals_expected fail: expected 'CSM:21px', got 'CSM:'
+

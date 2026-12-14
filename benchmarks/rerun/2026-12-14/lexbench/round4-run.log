@@ -1,0 +1,142 @@
+== full pass 1: chrome (t+440s)
+command[chrome]: python3 -m runner.run run --engines chrome --score-mode independent --chrome-baseline best_effort --seed official20260709 --k 1 --jobs 4 --host-telemetry on --run-id item540-chrome-full --provenance-level minimal --no-progress --color never
+progress[chrome] rows=330 (t+30s)
+progress[chrome] rows=487 (t+60s)
+progress[chrome] rows=634 (t+90s)
+progress[chrome] rows=915 (t+120s)
+progress[chrome] rows=1076 (t+150s)
+progress[chrome] rows=1135 (t+180s)
+progress[chrome] rows=1183 (t+210s)
+progress[chrome] rows=1483 (t+240s)
+progress[chrome] rows=1617 (t+270s)
+progress[chrome] rows=1778 (t+300s)
+progress[chrome] rows=1928 (t+330s)
+run-exit[chrome]=0 wall_s=330 rows=1928
+Agent Browser Bench run
+-----------------------
+run_id      item540_chrome_full
+bench       agent_browser_bench @ 0.4.2; harness 0.1.0
+manifest    manifest.json sha12=0a0274af9cd8
+dataset     selected_tasks=1928 / enabled=1928; layers L1=1740, L2=188
+subsets     l1.agent_browser_scenarios=89, l1.agent_browser_tool=78, l1.cdp_use=92, l1.chrome_devtools_mcp=90, l1.chrome_remote_interface=92, l1.chromedp=92, l1.chromiumoxide=92, l1.ferrum=92, l1.playwright=142, l1.puppeteer=143, l1.pydoll=92, l1.raw_cdp=375, l1.rod=92, l1.selenium=87, l1.stagehand=92, l2.playwright=3, l2.puppeteer=3, l2.web_platform=182
+engines     chrome
+matrix      k=1 x engines=1 -> 1928 result rows; jobs=4
+baseline    best_effort=1928; score_mode=independent
+score       not eligible: partial engine set
+fixtures    http://127.0.0.1:41283
+resources   host=on; engine_profile=off
+artifacts   runs/item540_chrome_full
+> Running 1928 task attempts with 4 workers
+completed 1928/1928 result rows in 5:13; pass=1928
+wrote runs/item540_chrome_full/scores.json
+wrote runs/item540_chrome_full/scorecard.md
+run_dir=runs/item540_chrome_full
+summary[chrome]: rows=1928 distinct_tasks=1928 passed=1928
+summary[chrome]: status: pass=1928
+summary[chrome]: failure.class over non-passing rows: 
+subset[chrome]: subset_id  passed/tasks  rows by status
+subset[chrome]: l1.raw_cdp  375/375  pass=375
+subset[chrome]: l1.agent_browser_tool  78/78  pass=78
+subset[chrome]: l1.playwright  142/142  pass=142
+subset[chrome]: l1.puppeteer  143/143  pass=143
+subset[chrome]: l1.chrome_remote_interface  92/92  pass=92
+subset[chrome]: l1.cdp_use  92/92  pass=92
+subset[chrome]: l1.pydoll  92/92  pass=92
+subset[chrome]: l1.stagehand  92/92  pass=92
+subset[chrome]: l1.chrome_devtools_mcp  90/90  pass=90
+subset[chrome]: l1.chromedp  92/92  pass=92
+subset[chrome]: l1.rod  92/92  pass=92
+subset[chrome]: l1.chromiumoxide  92/92  pass=92
+subset[chrome]: l1.ferrum  92/92  pass=92
+subset[chrome]: l1.agent_browser_scenarios  89/89  pass=89
+subset[chrome]: l1.selenium  87/87  pass=87
+subset[chrome]: l2.web_platform  182/182  pass=182
+subset[chrome]: l2.playwright  3/3  pass=3
+subset[chrome]: l2.puppeteer  3/3  pass=3
+== full pass 2: webfold (t+770s)
+command[webfold]: WEBFOLD_ALLOW_LOOPBACK=1 python3 -m runner.run run --engines webfold --score-mode independent --chrome-baseline best_effort --seed official20260709 --k 1 --jobs 4 --host-telemetry on --run-id item540-webfold-full --provenance-level minimal --no-progress --color never
+progress[webfold] rows=382 (t+30s)
+progress[webfold] rows=455 (t+60s)
+progress[webfold] rows=460 (t+90s)
+progress[webfold] rows=473 (t+120s)
+progress[webfold] rows=481 (t+150s)
+progress[webfold] rows=496 (t+180s)
+progress[webfold] rows=531 (t+210s)
+progress[webfold] rows=543 (t+240s)
+progress[webfold] rows=571 (t+270s)
+progress[webfold] rows=603 (t+300s)
+progress[webfold] rows=709 (t+330s)
+progress[webfold] rows=1025 (t+360s)
+progress[webfold] rows=1160 (t+390s)
+progress[webfold] rows=1382 (t+420s)
+progress[webfold] rows=1388 (t+450s)
+progress[webfold] rows=1441 (t+480s)
+progress[webfold] rows=1582 (t+510s)
+progress[webfold] rows=1652 (t+540s)
+progress[webfold] rows=1860 (t+570s)
+progress[webfold] rows=1926 (t+600s)
+progress[webfold] rows=1928 (t+630s)
+run-exit[webfold]=0 wall_s=630 rows=1928
+Agent Browser Bench run
+-----------------------
+run_id      item540_webfold_full
+bench       agent_browser_bench @ 0.4.2; harness 0.1.0
+manifest    manifest.json sha12=0a0274af9cd8
+dataset     selected_tasks=1928 / enabled=1928; layers L1=1740, L2=188
+subsets     l1.agent_browser_scenarios=89, l1.agent_browser_tool=78, l1.cdp_use=92, l1.chrome_devtools_mcp=90, l1.chrome_remote_interface=92, l1.chromedp=92, l1.chromiumoxide=92, l1.ferrum=92, l1.playwright=142, l1.puppeteer=143, l1.pydoll=92, l1.raw_cdp=375, l1.rod=92, l1.selenium=87, l1.stagehand=92, l2.playwright=3, l2.puppeteer=3, l2.web_platform=182
+engines     webfold
+matrix      k=1 x engines=1 -> 1928 result rows; jobs=4
+baseline    best_effort=1928; score_mode=independent
+score       not eligible: partial engine set
+fixtures    http://127.0.0.1:40951
+resources   host=on; engine_profile=off
+artifacts   runs/item540_webfold_full
+> Running 1928 task attempts with 4 workers
+completed 1928/1928 result rows in 10:05; pass=1681 fail=246 unsupported=1
+wrote runs/item540_webfold_full/scores.json
+wrote runs/item540_webfold_full/scorecard.md
+run_dir=runs/item540_webfold_full
+summary[webfold]: rows=1928 distinct_tasks=1928 passed=1681
+summary[webfold]: status: fail=246, pass=1681, unsupported=1
+summary[webfold]: failure.class over non-passing rows: cdp_semantic=246, engine_unsupported=1
+subset[webfold]: subset_id  passed/tasks  rows by status
+subset[webfold]: l1.raw_cdp  375/375  pass=375
+subset[webfold]: l1.agent_browser_tool  77/78  fail=1, pass=77
+subset[webfold]: l1.playwright  90/142  fail=52, pass=90
+subset[webfold]: l1.puppeteer  81/143  fail=62, pass=81
+subset[webfold]: l1.chrome_remote_interface  92/92  pass=92
+subset[webfold]: l1.cdp_use  92/92  pass=92
+subset[webfold]: l1.pydoll  92/92  pass=92
+subset[webfold]: l1.stagehand  92/92  pass=92
+subset[webfold]: l1.chrome_devtools_mcp  0/90  fail=90
+subset[webfold]: l1.chromedp  92/92  pass=92
+subset[webfold]: l1.rod  90/92  fail=2, pass=90
+subset[webfold]: l1.chromiumoxide  70/92  fail=22, pass=70
+subset[webfold]: l1.ferrum  92/92  pass=92
+subset[webfold]: l1.agent_browser_scenarios  89/89  pass=89
+subset[webfold]: l1.selenium  87/87  pass=87
+subset[webfold]: l2.web_platform  170/182  fail=11, pass=170, unsupported=1
+subset[webfold]: l2.puppeteer  0/3  fail=3
+subset[webfold]: l2.playwright  0/3  fail=3
+== collect (t+1400s)
+scorecard[chrome]: # Scorecard: item540_chrome_full  ## Run summary  - score_eligible: `False` - enabled_subsets: `l1.agent_browser_scenarios, l1.agent_browser_tool, l1.cdp_use, l1.chrome_devtools_mcp, l1.chrome_remote_interface, l1.chromedp, l1.chromiumoxide, l1.ferrum, l1.playwright, l1.puppeteer, l1.pydoll, l1.raw_cdp, l1.rod, l1.selenium, l1.stagehand, l2.playwright, l2.puppeteer, l2.web_platform` - attempts: `1928`  | engine | binary | version | sha12 | |---|---|---|---| | chrome | `build_artifacts/chrome-for-testing/bin/chrome` | 151.0.7922.47 | `3b0be9872ea9` | | lightpanda | `build_artifacts/lightpanda/z
+scorecard[webfold]: # Scorecard: item540_webfold_full  ## Run summary  - score_eligible: `False` - enabled_subsets: `l1.agent_browser_scenarios, l1.agent_browser_tool, l1.cdp_use, l1.chrome_devtools_mcp, l1.chrome_remote_interface, l1.chromedp, l1.chromiumoxide, l1.ferrum, l1.playwright, l1.puppeteer, l1.pydoll, l1.raw_cdp, l1.rod, l1.selenium, l1.stagehand, l2.playwright, l2.puppeteer, l2.web_platform` - attempts: `1928`  | engine | binary | version | sha12 | |---|---|---|---| | chrome | `build_artifacts/chrome-for-testing/bin/chrome` | 151.0.7922.47 | `3b0be9872ea9` | | lightpanda | `build_artifacts/lightpanda/
+artifacts-bytes=5683200
+artifact-kb chrome/per-task.tsv 140
+artifact-kb chrome/results.jsonl.gz 164
+artifact-kb chrome/run.log 4
+artifact-kb chrome/run_manifest.json 2196
+artifact-kb chrome/scorecard.md 168
+artifact-kb chrome/scores.json 112
+artifact-kb chrome/summary.txt 4
+artifact-kb webfold/per-task.tsv 144
+artifact-kb webfold/results.jsonl.gz 140
+artifact-kb webfold/run.log 4
+artifact-kb webfold/run_manifest.json 2196
+artifact-kb webfold/scorecard.md 172
+artifact-kb webfold/scores.json 112
+artifact-kb webfold/summary.txt 4
+== done (t+1400s)
+end=2026-12-14T19:06:40Z wall_s=1400
+artifact-tar-sha256 a2a23cf17950c16501f6dc996082b7147cec7952ab603d9e3cf2c198d1bd14d1
+===R4-DONE===

@@ -1,0 +1,2396 @@
+{
+ "argv": [
+  "runner/run.py",
+  "run",
+  "--engines",
+  "chrome",
+  "--score-mode",
+  "independent",
+  "--chrome-baseline",
+  "best_effort",
+  "--seed",
+  "official20260709",
+  "--k",
+  "1",
+  "--jobs",
+  "4",
+  "--host-telemetry",
+  "on",
+  "--run-id",
+  "item540-chrome-full",
+  "--provenance-level",
+  "minimal",
+  "--no-progress",
+  "--color",
+  "never"
+ ],
+ "bench_id": "agent_browser_bench",
+ "bench_manifest": {
+  "path": "manifest.json",
+  "sha256": "0a0274af9cd88af2189c70d76232a00266646553283022aa89c91a9105e0c8a7"
+ },
+ "bench_version": "0.4.2",
+ "chrome_baseline_policy": {
+  "ineligibility_reasons": [
+   "partial engine set"
+  ],
+  "requested": "best_effort",
+  "resolved_default": "best_effort",
+  "score_eligible": false
+ },
+ "chrome_gate_policy": {
+  "ineligibility_reasons": [
+   "partial engine set"
+  ],
+  "requested": "best_effort",
+  "resolved_default": "best_effort",
+  "score_eligible": false
+ },
+ "completed_at": "2026-12-14T18:55:55+00:00",
+ "completed_result_rows": 1928,
+ "completion_status": "completed",
+ "enabled_subsets": [
+  "l1.agent_browser_scenarios",
+  "l1.agent_browser_tool",
+  "l1.cdp_use",
+  "l1.chrome_devtools_mcp",
+  "l1.chrome_remote_interface",
+  "l1.chromedp",
+  "l1.chromiumoxide",
+  "l1.ferrum",
+  "l1.playwright",
+  "l1.puppeteer",
+  "l1.pydoll",
+  "l1.raw_cdp",
+  "l1.rod",
+  "l1.selenium",
+  "l1.stagehand",
+  "l2.playwright",
+  "l2.puppeteer",
+  "l2.web_platform"
+ ],
+ "engine_set": {
+  "manifest": "build_artifacts/active-set.json",
+  "name": "item-540-round4"
+ },
+ "engines": {
+  "chrome": {
+   "binary": "build_artifacts/chrome-for-testing/bin/chrome",
+   "cdp_port": 9224,
+   "expected_sha256": "3b0be9872ea937893cb1e1523fde071d38c1ed4ef866b3f7976240094a868c93",
+   "expected_sha256_12": "3b0be9872ea9",
+   "launch_profile_args": {
+    "browser_automation": [
+     "--enable-automation"
+    ]
+   },
+   "mode": "headless=new",
+   "role": "gold_baseline",
+   "sha256": "3b0be9872ea937893cb1e1523fde071d38c1ed4ef866b3f7976240094a868c93",
+   "sha256_12": "3b0be9872ea9",
+   "version": "151.0.7922.47"
+  },
+  "lightpanda": {
+   "binary": "build_artifacts/lightpanda/zig-out/bin/lightpanda",
+   "cdp_port": 9223,
+   "expected_sha256": "70f5ab69b0ce9740ae2bf9cf682ad44a2a17362621f55df8f750b79af095c574",
+   "expected_sha256_12": "70f5ab69b0ce",
+   "role": "native_candidate",
+   "sha256": null,
+   "sha256_12": null,
+   "version": "1.0.0-dev.321+b04c99a9"
+  },
+  "moli": {
+   "binary": "build_artifacts/moli/bin/moli",
+   "cdp_port": 9222,
+   "expected_sha256": "74e08f8d3eb6f0c937baa48a9eec9c0771be71fbd830bb26fbc3864816833a26",
+   "expected_sha256_12": "74e08f8d3eb6",
+   "launch_profile_args": {
+    "all_resources": [
+     "--resource"
+    ],
+    "browser_automation": [
+     "--enable-automation"
+    ]
+   },
+   "layout_mode": "off",
+   "resource_fetch_policy": "task_scoped_launch_profile",
+   "role": "native_candidate",
+   "sha256": null,
+   "sha256_12": null,
+   "version": "moli 0.1.1"
+  },
+  "obscura": {
+   "binary": "build_artifacts/obscura/bin/obscura",
+   "cdp_port": 9225,
+   "expected_sha256": "42c7eac0f635959f09a7d32adfdd3a9bb5c852c65532630308fb93aee483f96f",
+   "expected_sha256_12": "42c7eac0f635",
+   "file_access": false,
+   "network_policy": "loopback_fixture_only",
+   "persistent_storage": false,
+   "release_archive_sha256": "c9343428c9692c49e837487f1d0a8f308b280dd854981c5a06f2aece0048230e",
+   "role": "native_candidate",
+   "serve_args": [
+    "--allow-private-network"
+   ],
+   "sha256": null,
+   "sha256_12": null,
+   "stealth": false,
+   "upstream_commit": "e78b5e60261599a850c053eaecc2de92625496d7",
+   "upstream_tag": "v0.1.11",
+   "version": "obscura 0.1.11"
+  },
+  "webfold": {
+   "binary": "build_artifacts/webfold/bin/webfold",
+   "cdp_port": 9226,
+   "expected_sha256": "c23d390e36be1223041e154049418890a076ea0756c87ae287fb4b3b04782541",
+   "expected_sha256_12": "c23d390e36be",
+   "role": "native_candidate",
+   "sha256": "c23d390e36be1223041e154049418890a076ea0756c87ae287fb4b3b04782541",
+   "sha256_12": "c23d390e36be",
+   "version": "webfold v0.2.0"
+  }
+ },
+ "expected_result_rows": 1928,
+ "fallback_allowed": false,
+ "harness_version": "0.1.0",
+ "host": {
+  "cgroup_version": 2,
+  "cpu_count": 4,
+  "kernel": "7.0.14-33-pve",
+  "machine": "x86_64",
+  "platform": "Linux-7.0.14-33-pve-x86_64-with-glibc2.41",
+  "provenance_level": "minimal"
+ },
+ "host_telemetry": {
+  "affects_functional_score": false,
+  "artifact": "host_telemetry.jsonl",
+  "enabled": true,
+  "sample_interval_s": 2.0,
+  "schema": "abb_host_telemetry/1",
+  "scope": "host_scope",
+  "summary": {
+   "ended_at": "2026-12-14T18:55:55+0000",
+   "flags": [
+    "cpu_pressure",
+    "swap_activity",
+    "swap_in_use"
+   ],
+   "max_bench_descendant_process_count": 107,
+   "polluted": true,
+   "sample_count": 158,
+   "started_at": "2026-12-14T18:50:41+0000"
+  }
+ },
+ "k_runs": 1,
+ "l2_semantic_capability_map": {
+  "aggregation": "A capability-attempt passes only when every semantic_probe assigned to the capability passes. Each complete capability contributes one unit; driver_cross_check and diagnostic probes never add denominator units.",
+  "capabilities": [
+   {
+    "capability_id": "web.animations",
+    "category": "animations",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "Web Animations (Element.animate/getAnimations)",
+      "role": "diagnostic",
+      "task_id": "r3_fv_web_animations"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_fv_web_animations"
+    ],
+    "title": "animations"
+   },
+   {
+    "capability_id": "web.clipboard",
+    "category": "clipboard",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "Clipboard API",
+      "role": "diagnostic",
+      "task_id": "r3_fv_clipboard_api"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_fv_clipboard_api"
+    ],
+    "title": "clipboard"
+   },
+   {
+    "capability_id": "web.components.custom_elements",
+    "category": "components",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "customElements.define + upgrade",
+      "role": "diagnostic",
+      "task_id": "r3_probe_c5_customelements"
+     },
+     {
+      "claim": "customElements.define + upgrade",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c5_customelements"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_c5_customelements",
+     "v2_leg_probe_c5_customelements"
+    ],
+    "title": "components / custom elements"
+   },
+   {
+    "capability_id": "web.crypto.aes_gcm",
+    "category": "crypto",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "AES-GCM encrypt/decrypt roundtrip",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_crypto_aesgcm_roundtrip"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_crypto_aesgcm_roundtrip"
+    ],
+    "title": "crypto / aes gcm"
+   },
+   {
+    "capability_id": "web.crypto.digest",
+    "category": "crypto",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "SubtleCrypto SHA-256 digest byteLength is 32",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_crypto_digest_bytelength"
+     },
+     {
+      "claim": "SubtleCrypto SHA-1 of 'abc'",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_crypto_sha1_abc"
+     },
+     {
+      "claim": "SubtleCrypto SHA-256 of 'abc'",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_crypto_sha256_abc"
+     },
+     {
+      "claim": "SubtleCrypto SHA-256 of empty input",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_crypto_sha256_empty"
+     },
+     {
+      "claim": "SubtleCrypto SHA-384 of 'abc'",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_crypto_sha384_abc"
+     },
+     {
+      "claim": "SubtleCrypto SHA-512 of 'abc'",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_crypto_sha512_abc"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_crypto_digest_bytelength",
+     "v2_wpt_crypto_sha1_abc",
+     "v2_wpt_crypto_sha256_abc",
+     "v2_wpt_crypto_sha256_empty",
+     "v2_wpt_crypto_sha384_abc",
+     "v2_wpt_crypto_sha512_abc"
+    ],
+    "title": "crypto / digest"
+   },
+   {
+    "capability_id": "web.crypto.get_random_values",
+    "category": "crypto",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "getRandomValues fills and returns same typed array",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_crypto_getrandomvalues_shape"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_crypto_getrandomvalues_shape"
+    ],
+    "title": "crypto / get random values"
+   },
+   {
+    "capability_id": "web.crypto.hmac",
+    "category": "crypto",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "HMAC-SHA256 sign then verify roundtrip",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_crypto_hmac_roundtrip"
+     },
+     {
+      "claim": "HMAC-SHA256 verify rejects tampered mac",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_crypto_hmac_tamper"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_crypto_hmac_roundtrip",
+     "v2_wpt_crypto_hmac_tamper"
+    ],
+    "title": "crypto / hmac"
+   },
+   {
+    "capability_id": "web.crypto.random_uuid",
+    "category": "crypto",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "crypto.randomUUID",
+      "role": "diagnostic",
+      "task_id": "r3_probe_c14_crypto_uuid"
+     },
+     {
+      "claim": "crypto.randomUUID",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c14_crypto_uuid"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_c14_crypto_uuid",
+     "v2_leg_probe_c14_crypto_uuid"
+    ],
+    "title": "crypto / random uuid"
+   },
+   {
+    "capability_id": "web.css.cascade_specificity",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "cascade !important overrides higher specificity",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_css_cascade_important"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_css_cascade_important"
+    ],
+    "title": "css / cascade specificity"
+   },
+   {
+    "capability_id": "web.css.computed_style_cascade",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "getComputedStyle:color cascade",
+      "role": "semantic_probe",
+      "task_id": "r3_dA_e_color_gate"
+     },
+     {
+      "claim": "getComputedStyle:font-size cascade",
+      "role": "semantic_probe",
+      "task_id": "r3_dA_e_fontsize_gate"
+     },
+     {
+      "claim": "per-row getComputedStyle:color filtering + aggregate",
+      "role": "semantic_probe",
+      "task_id": "r3_dA_h_color_table"
+     },
+     {
+      "claim": "computed color + font-size combined per-row classify",
+      "role": "semantic_probe",
+      "task_id": "r3_dA_h_priced_list"
+     },
+     {
+      "claim": "getComputedStyle:background-color after class toggle",
+      "role": "semantic_probe",
+      "task_id": "r3_dA_m_bgcolor_toggle"
+     },
+     {
+      "claim": "Computed-style stock filtering",
+      "role": "semantic_probe",
+      "task_id": "r4_q01_stock_list"
+     },
+     {
+      "claim": "Computed-style status dashboard",
+      "role": "semantic_probe",
+      "task_id": "r4_q04_status_dashboard"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_dA_e_color_gate",
+     "r3_dA_e_fontsize_gate",
+     "r3_dA_h_color_table",
+     "r3_dA_h_priced_list",
+     "r3_dA_m_bgcolor_toggle",
+     "r4_q01_stock_list",
+     "r4_q04_status_dashboard"
+    ],
+    "title": "css / computed style cascade"
+   },
+   {
+    "capability_id": "web.css.constructable_stylesheets",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "adoptedStyleSheets constructable stylesheet",
+      "role": "semantic_probe",
+      "task_id": "r3_dC_e_adopted_color"
+     },
+     {
+      "claim": "adoptedStyleSheets applied after async",
+      "role": "semantic_probe",
+      "task_id": "r3_dC_m_adopted_async"
+     },
+     {
+      "claim": "adoptedStyleSheets widget state",
+      "role": "semantic_probe",
+      "task_id": "r4_q09_widget_adopted"
+     },
+     {
+      "claim": "constructable stylesheet + shadow adoptedStyleSheets",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_css_constructable"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_dC_e_adopted_color",
+     "r3_dC_m_adopted_async",
+     "r4_q09_widget_adopted",
+     "v2_wpt_css_constructable"
+    ],
+    "title": "css / constructable stylesheets"
+   },
+   {
+    "capability_id": "web.css.cssom_rules",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "CSSOM styleSheets[].cssRules enumeration",
+      "role": "diagnostic",
+      "task_id": "r3_probe_c6_cssom_rules"
+     },
+     {
+      "claim": "CSSOM styleSheets[].cssRules enumeration",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c6_cssom_rules"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_c6_cssom_rules",
+     "v2_leg_probe_c6_cssom_rules"
+    ],
+    "title": "css / cssom rules"
+   },
+   {
+    "capability_id": "web.css.custom_properties",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "nested var() cascade override + async",
+      "role": "semantic_probe",
+      "task_id": "r3_dA_h_var_cascade"
+     },
+     {
+      "claim": "CSS var() resolution after theme class swap",
+      "role": "semantic_probe",
+      "task_id": "r3_dA_m_var_theme"
+     },
+     {
+      "claim": "CSS-variable pricing summary",
+      "role": "semantic_probe",
+      "task_id": "r4_q03_pricing_var"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_dA_h_var_cascade",
+     "r3_dA_m_var_theme",
+     "r4_q03_pricing_var"
+    ],
+    "title": "css / custom properties"
+   },
+   {
+    "capability_id": "web.css.generated_content",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "::before generated content",
+      "role": "semantic_probe",
+      "task_id": "r3_dA_e_before_content"
+     },
+     {
+      "claim": "::after content on async-injected node",
+      "role": "semantic_probe",
+      "task_id": "r3_dA_m_after_async"
+     },
+     {
+      "claim": "CSS attr() in generated content",
+      "role": "diagnostic",
+      "task_id": "r3_fv_attr_content"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_dA_e_before_content",
+     "r3_dA_m_after_async",
+     "r3_fv_attr_content"
+    ],
+    "title": "css / generated content"
+   },
+   {
+    "capability_id": "web.css.selector.attribute_case",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "case-insensitive attribute selector [a=v i]",
+      "role": "diagnostic",
+      "task_id": "r3_probe_c19_ci_attr"
+     },
+     {
+      "claim": "case-insensitive attribute selector [a=v i]",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c19_ci_attr"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_c19_ci_attr",
+     "v2_leg_probe_c19_ci_attr"
+    ],
+    "title": "css / selector / attribute case"
+   },
+   {
+    "capability_id": "web.css.selector.checked_state",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "CSS :checked sibling-combinator reveal",
+      "role": "diagnostic",
+      "task_id": "r3_probe_a3_checked_reveal"
+     },
+     {
+      "claim": "CSS :checked sibling-combinator reveal",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_a3_checked_reveal"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_a3_checked_reveal",
+     "v2_leg_probe_a3_checked_reveal"
+    ],
+    "title": "css / selector / checked state"
+   },
+   {
+    "capability_id": "web.css.selector.focus_within",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": ":focus-within matches ancestor of focused element",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_css_focus_within"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_css_focus_within"
+    ],
+    "title": "css / selector / focus within"
+   },
+   {
+    "capability_id": "web.css.selector.has",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": ":has() direct-child selector",
+      "role": "semantic_probe",
+      "task_id": "r3_dC_e_has_child"
+     },
+     {
+      "claim": "compound :has():has() multi-condition aggregate",
+      "role": "semantic_probe",
+      "task_id": "r3_dC_h_has_compound"
+     },
+     {
+      "claim": ":has() + :nth-child(of) combined + interaction",
+      "role": "semantic_probe",
+      "task_id": "r3_dC_h_has_nth_combo"
+     },
+     {
+      "claim": ":has(> child) on async-injected items",
+      "role": "semantic_probe",
+      "task_id": "r3_dC_m_has_child_inject"
+     },
+     {
+      "claim": ":not(:has()) selector",
+      "role": "diagnostic",
+      "task_id": "r3_probe_c20_not_has"
+     },
+     {
+      "claim": "Element.matches(:has())",
+      "role": "diagnostic",
+      "task_id": "r3_probe_c21_matches_has"
+     },
+     {
+      "claim": ":has() sale summary",
+      "role": "semantic_probe",
+      "task_id": "r4_q08_sale_has"
+     },
+     {
+      "claim": ":not(:has()) selector",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c20_not_has"
+     },
+     {
+      "claim": "Element.matches(:has())",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c21_matches_has"
+     },
+     {
+      "claim": ":has() with nested forgiving :is() child combinator",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_css_has_forgiving"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_dC_e_has_child",
+     "r3_dC_h_has_compound",
+     "r3_dC_h_has_nth_combo",
+     "r3_dC_m_has_child_inject",
+     "r3_probe_c20_not_has",
+     "r3_probe_c21_matches_has",
+     "r4_q08_sale_has",
+     "v2_leg_probe_c20_not_has",
+     "v2_leg_probe_c21_matches_has",
+     "v2_wpt_css_has_forgiving"
+    ],
+    "title": "css / selector / has"
+   },
+   {
+    "capability_id": "web.css.selector.is_where_specificity",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": ":is()/:where() selector",
+      "role": "diagnostic",
+      "task_id": "r3_probe_c7_is_where"
+     },
+     {
+      "claim": ":is()/:where() selector",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c7_is_where"
+     },
+     {
+      "claim": ":is() specificity equals its most specific argument",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_css_is_specificity"
+     },
+     {
+      "claim": ":where() contributes zero specificity",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_css_where_zero"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_c7_is_where",
+     "v2_leg_probe_c7_is_where",
+     "v2_wpt_css_is_specificity",
+     "v2_wpt_css_where_zero"
+    ],
+    "title": "css / selector / is where specificity"
+   },
+   {
+    "capability_id": "web.css.selector.nth_of",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": ":nth-child(n of S) selector",
+      "role": "semantic_probe",
+      "task_id": "r3_dC_e_nth_of"
+     },
+     {
+      "claim": ":nth-last-child(n of S) selector",
+      "role": "semantic_probe",
+      "task_id": "r3_dC_m_nthlast_of"
+     },
+     {
+      "claim": ":nth-child(of S) leaderboard",
+      "role": "semantic_probe",
+      "task_id": "r4_q10_leaderboard_nth"
+     },
+     {
+      "claim": ":nth-child(An+B of S) filtered structural match",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_css_nth_child_of"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_dC_e_nth_of",
+     "r3_dC_m_nthlast_of",
+     "r4_q10_leaderboard_nth",
+     "v2_wpt_css_nth_child_of"
+    ],
+    "title": "css / selector / nth of"
+   },
+   {
+    "capability_id": "web.css.selector.scope",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": ":scope selector",
+      "role": "diagnostic",
+      "task_id": "r3_probe_c23_scope_sel"
+     },
+     {
+      "claim": ":scope selector",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c23_scope_sel"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_c23_scope_sel",
+     "v2_leg_probe_c23_scope_sel"
+    ],
+    "title": "css / selector / scope"
+   },
+   {
+    "capability_id": "web.css.supports",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "CSS.supports()",
+      "role": "diagnostic",
+      "task_id": "r3_fv_css_supports"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_fv_css_supports"
+    ],
+    "title": "css / supports"
+   },
+   {
+    "capability_id": "web.css.target_state",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": ":target pseudo-class reveal",
+      "role": "semantic_probe",
+      "task_id": "r3_dA_e_target_reveal"
+     },
+     {
+      "claim": "multi :target tab walk + aggregate",
+      "role": "semantic_probe",
+      "task_id": "r3_dA_h_tabs_target"
+     },
+     {
+      "claim": ":target reveal via in-page anchor click",
+      "role": "semantic_probe",
+      "task_id": "r3_dA_m_target_click"
+     },
+     {
+      "claim": ":target version summary",
+      "role": "semantic_probe",
+      "task_id": "r4_q02_target_section"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_dA_e_target_reveal",
+     "r3_dA_h_tabs_target",
+     "r3_dA_m_target_click",
+     "r4_q02_target_section"
+    ],
+    "title": "css / target state"
+   },
+   {
+    "capability_id": "web.css.typed_custom_properties",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "CSS Houdini registerProperty",
+      "role": "diagnostic",
+      "task_id": "r3_fv_css_registerproperty"
+     },
+     {
+      "claim": "@property at-rule initial-value resolution",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_css_at_property"
+     },
+     {
+      "claim": "registered property inherits:true vs false",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_css_property_inherits"
+     },
+     {
+      "claim": "CSS.registerProperty <length> typed validation + initial fallback",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_css_register_syntax"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_fv_css_registerproperty",
+     "v2_wpt_css_at_property",
+     "v2_wpt_css_property_inherits",
+     "v2_wpt_css_register_syntax"
+    ],
+    "title": "css / typed custom properties"
+   },
+   {
+    "capability_id": "web.css.typed_om",
+    "category": "css",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "CSS Typed OM (computedStyleMap)",
+      "role": "diagnostic",
+      "task_id": "r3_fv_computedstylemap"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_fv_computedstylemap"
+    ],
+    "title": "css / typed om"
+   },
+   {
+    "capability_id": "web.dom.abort_signal",
+    "category": "dom",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "AbortSignal removes listener on abort; aborted/reason state",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_dom_abortsignal"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_dom_abortsignal"
+    ],
+    "title": "dom / abort signal"
+   },
+   {
+    "capability_id": "web.dom.adopt_node",
+    "category": "dom",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "adoptNode / importNode cross-document ownership",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_dom_adoptnode"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_dom_adoptnode"
+    ],
+    "title": "dom / adopt node"
+   },
+   {
+    "capability_id": "web.dom.clone_node",
+    "category": "dom",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "cloneNode deep vs shallow semantics",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_dom_clonenode"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_dom_clonenode"
+    ],
+    "title": "dom / clone node"
+   },
+   {
+    "capability_id": "web.dom.event_dispatch",
+    "category": "dom",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "CustomEvent capture/target/bubble listener order",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_dom_event_order"
+     },
+     {
+      "claim": "stopPropagation blocks ancestors but not same-target listeners",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_dom_event_stopprop"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_dom_event_order",
+     "v2_wpt_dom_event_stopprop"
+    ],
+    "title": "dom / event dispatch"
+   },
+   {
+    "capability_id": "web.dom.layout_geometry",
+    "category": "dom",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "getBoundingClientRect width (layout geometry)",
+      "role": "diagnostic",
+      "task_id": "r3_fv_geom_gbcr"
+     },
+     {
+      "claim": "offsetWidth (layout geometry)",
+      "role": "diagnostic",
+      "task_id": "r3_fv_geom_offsetwidth"
+     },
+     {
+      "claim": "scrollHeight layout geometry",
+      "role": "diagnostic",
+      "task_id": "r3_fv_geom_scrollheight"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_fv_geom_gbcr",
+     "r3_fv_geom_offsetwidth",
+     "r3_fv_geom_scrollheight"
+    ],
+    "title": "dom / layout geometry"
+   },
+   {
+    "capability_id": "web.dom.mutation_observer",
+    "category": "dom",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "MutationObserver attributeFilter + attributeOldValue",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_dom_mo_attributes"
+     },
+     {
+      "claim": "MutationObserver characterData oldValue records",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_dom_mo_chardata"
+     },
+     {
+      "claim": "MutationObserver childList added/removed record aggregation",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_dom_mo_childlist"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_dom_mo_attributes",
+     "v2_wpt_dom_mo_chardata",
+     "v2_wpt_dom_mo_childlist"
+    ],
+    "title": "dom / mutation observer"
+   },
+   {
+    "capability_id": "web.dom.parser",
+    "category": "dom",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "DOMParser.parseFromString",
+      "role": "diagnostic",
+      "task_id": "r3_probe_c11_domparser"
+     },
+     {
+      "claim": "DOMParser.parseFromString",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c11_domparser"
+     },
+     {
+      "claim": "DOMParser XML parsererror vs HTML tolerance",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_dom_domparser"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_c11_domparser",
+     "v2_leg_probe_c11_domparser",
+     "v2_wpt_dom_domparser"
+    ],
+    "title": "dom / parser"
+   },
+   {
+    "capability_id": "web.dom.ranges",
+    "category": "dom",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "Range.cloneContents",
+      "role": "diagnostic",
+      "task_id": "r3_probe_c18_range_fragment"
+     },
+     {
+      "claim": "Range.cloneContents",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c18_range_fragment"
+     },
+     {
+      "claim": "Range.extractContents partial text-node boundary split",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_dom_range_extract"
+     },
+     {
+      "claim": "Range.surroundContents wrapping semantics",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_dom_range_surround"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_c18_range_fragment",
+     "v2_leg_probe_c18_range_fragment",
+     "v2_wpt_dom_range_extract",
+     "v2_wpt_dom_range_surround"
+    ],
+    "title": "dom / ranges"
+   },
+   {
+    "capability_id": "web.dom.rendered_text_extraction",
+    "category": "dom",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "CSS-aware innerText (display:none exclusion)",
+      "role": "diagnostic",
+      "task_id": "r3_fv_cssaware_innertext"
+     },
+     {
+      "claim": "CSS-aware extraction via getComputedStyle(display) on simple class rule",
+      "role": "diagnostic",
+      "task_id": "r3_probe_a11_cssaware_extract"
+     },
+     {
+      "claim": "CSS-aware extraction via getComputedStyle(display) on simple class rule",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_a11_cssaware_extract"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_fv_cssaware_innertext",
+     "r3_probe_a11_cssaware_extract",
+     "v2_leg_probe_a11_cssaware_extract"
+    ],
+    "title": "dom / rendered text extraction"
+   },
+   {
+    "capability_id": "web.dom.shadow_root",
+    "category": "dom",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "open Shadow DOM attach/read",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c1_shadow"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_leg_probe_c1_shadow"
+    ],
+    "title": "dom / shadow root"
+   },
+   {
+    "capability_id": "web.dom.structured_clone",
+    "category": "dom",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "structuredClone()",
+      "role": "diagnostic",
+      "task_id": "r3_probe_c4_structuredclone"
+     },
+     {
+      "claim": "structuredClone()",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c4_structuredclone"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_c4_structuredclone",
+     "v2_leg_probe_c4_structuredclone"
+    ],
+    "title": "dom / structured clone"
+   },
+   {
+    "capability_id": "web.dom.templates",
+    "category": "dom",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "<template>.content clone",
+      "role": "diagnostic",
+      "task_id": "r3_probe_c2_template_slot"
+     },
+     {
+      "claim": "<template>.content clone",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c2_template_slot"
+     },
+     {
+      "claim": "template.content inert DocumentFragment and inert script",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_dom_template_content"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_c2_template_slot",
+     "v2_leg_probe_c2_template_slot",
+     "v2_wpt_dom_template_content"
+    ],
+    "title": "dom / templates"
+   },
+   {
+    "capability_id": "web.dom.traversal",
+    "category": "dom",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "document.createTreeWalker",
+      "role": "diagnostic",
+      "task_id": "r3_probe_c12_treewalker"
+     },
+     {
+      "claim": "document.createTreeWalker",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c12_treewalker"
+     },
+     {
+      "claim": "NodeIterator SHOW_TEXT traversal with acceptNode filter",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_dom_nodeiterator"
+     },
+     {
+      "claim": "TreeWalker acceptNode FILTER_REJECT vs FILTER_SKIP",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_dom_treewalker_filter"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_c12_treewalker",
+     "v2_leg_probe_c12_treewalker",
+     "v2_wpt_dom_nodeiterator",
+     "v2_wpt_dom_treewalker_filter"
+    ],
+    "title": "dom / traversal"
+   },
+   {
+    "capability_id": "web.dom.visibility",
+    "category": "dom",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "Element.checkVisibility()",
+      "role": "diagnostic",
+      "task_id": "r3_fv_checkvisibility"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_fv_checkvisibility"
+    ],
+    "title": "dom / visibility"
+   },
+   {
+    "capability_id": "web.encoding.decode",
+    "category": "encoding",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "TextDecoder strips UTF-8 BOM",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_enc_bom_strip"
+     },
+     {
+      "claim": "TextDecoder fatal mode throws on invalid byte",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_enc_fatal_throws"
+     },
+     {
+      "claim": "TextDecoder label aliases canonicalize",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_enc_labels"
+     },
+     {
+      "claim": "TextDecoder non-fatal replacement char",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_enc_nonfatal_replacement"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_enc_bom_strip",
+     "v2_wpt_enc_fatal_throws",
+     "v2_wpt_enc_labels",
+     "v2_wpt_enc_nonfatal_replacement"
+    ],
+    "title": "encoding / decode"
+   },
+   {
+    "capability_id": "web.encoding.encode",
+    "category": "encoding",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "TextEncoder/TextDecoder",
+      "role": "diagnostic",
+      "task_id": "r3_probe_c17_textencoder"
+     },
+     {
+      "claim": "TextEncoder/TextDecoder",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c17_textencoder"
+     },
+     {
+      "claim": "TextEncoder.encodeInto read/written counts",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_enc_encode_into"
+     },
+     {
+      "claim": "TextEncoder.encoding is utf-8",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_enc_encoding_prop"
+     },
+     {
+      "claim": "TextEncoder replaces lone surrogate",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_enc_surrogate_replace"
+     },
+     {
+      "claim": "TextEncoder UTF-8 of astral (4-byte) char",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_enc_utf8_astral"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_c17_textencoder",
+     "v2_leg_probe_c17_textencoder",
+     "v2_wpt_enc_encode_into",
+     "v2_wpt_enc_encoding_prop",
+     "v2_wpt_enc_surrogate_replace",
+     "v2_wpt_enc_utf8_astral"
+    ],
+    "title": "encoding / encode"
+   },
+   {
+    "capability_id": "web.encoding.streaming_decode",
+    "category": "encoding",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "TextDecoder stream splits a multibyte char",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_enc_stream_split"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_enc_stream_split"
+    ],
+    "title": "encoding / streaming decode"
+   },
+   {
+    "capability_id": "web.html.dialog",
+    "category": "html",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "<dialog>.showModal()",
+      "role": "diagnostic",
+      "task_id": "r3_g_dialog"
+     },
+     {
+      "claim": "<dialog>.showModal()",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_g_dialog"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_g_dialog",
+     "v2_leg_g_dialog"
+    ],
+    "title": "html / dialog"
+   },
+   {
+    "capability_id": "web.intl.duration_format",
+    "category": "intl",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "Intl.DurationFormat",
+      "role": "diagnostic",
+      "task_id": "r3_g_durationformat"
+     },
+     {
+      "claim": "Intl.DurationFormat",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_g_durationformat"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_g_durationformat",
+     "v2_leg_g_durationformat"
+    ],
+    "title": "intl / duration format"
+   },
+   {
+    "capability_id": "web.intl.number_format",
+    "category": "intl",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "Intl.NumberFormat",
+      "role": "diagnostic",
+      "task_id": "r3_probe_c13_intl"
+     },
+     {
+      "claim": "Intl.NumberFormat",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c13_intl"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_c13_intl",
+     "v2_leg_probe_c13_intl"
+    ],
+    "title": "intl / number format"
+   },
+   {
+    "capability_id": "web.intl.segmenter",
+    "category": "intl",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "Intl.Segmenter",
+      "role": "diagnostic",
+      "task_id": "r3_g_segmenter"
+     },
+     {
+      "claim": "Intl.Segmenter",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_g_segmenter"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_g_segmenter",
+     "v2_leg_g_segmenter"
+    ],
+    "title": "intl / segmenter"
+   },
+   {
+    "capability_id": "web.media.match_media",
+    "category": "media",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "matchMedia()",
+      "role": "diagnostic",
+      "task_id": "r3_probe_c8_matchmedia"
+     },
+     {
+      "claim": "matchMedia()",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_c8_matchmedia"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_c8_matchmedia",
+     "v2_leg_probe_c8_matchmedia"
+    ],
+    "title": "media / match media"
+   },
+   {
+    "capability_id": "web.observer.intersection",
+    "category": "observer",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "IntersectionObserver callback",
+      "role": "diagnostic",
+      "task_id": "r3_g_io"
+     },
+     {
+      "claim": "IntersectionObserver callback",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_g_io"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_g_io",
+     "v2_leg_g_io"
+    ],
+    "title": "observer / intersection"
+   },
+   {
+    "capability_id": "web.storage.cache_api",
+    "category": "storage",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "storage_state",
+    "probes": [
+     {
+      "claim": "CacheStorage API",
+      "role": "diagnostic",
+      "task_id": "r3_fv_cache_api"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_fv_cache_api"
+    ],
+    "title": "storage / cache api"
+   },
+   {
+    "capability_id": "web.storage.cookies",
+    "category": "storage",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "storage_state",
+    "probes": [
+     {
+      "claim": "document.cookie read/write",
+      "role": "diagnostic",
+      "task_id": "r3_probe_b3_cookie"
+     },
+     {
+      "claim": "document.cookie read/write",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_b3_cookie"
+     },
+     {
+      "claim": "document.cookie stores multiple cookies",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_store_cookie_multiple"
+     },
+     {
+      "claim": "document.cookie write then read",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_store_cookie_readwrite"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_b3_cookie",
+     "v2_leg_probe_b3_cookie",
+     "v2_wpt_store_cookie_multiple",
+     "v2_wpt_store_cookie_readwrite"
+    ],
+    "title": "storage / cookies"
+   },
+   {
+    "capability_id": "web.storage.indexeddb.bulk_read",
+    "category": "storage",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "storage_state",
+    "probes": [
+     {
+      "claim": "IndexedDB autoIncrement + getAll aggregate",
+      "role": "semantic_probe",
+      "task_id": "r3_dB_m_idb_getall"
+     },
+     {
+      "claim": "IndexedDB reader list",
+      "role": "semantic_probe",
+      "task_id": "r4_q05_reader_idb"
+     },
+     {
+      "claim": "IndexedDB cart total",
+      "role": "semantic_probe",
+      "task_id": "r4_q07_cart_idb"
+     },
+     {
+      "claim": "IndexedDB getAll / getAllKeys / count semantics",
+      "role": "semantic_probe",
+      "task_id": "v2_idb_getall_keys_count"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_dB_m_idb_getall",
+     "r4_q05_reader_idb",
+     "r4_q07_cart_idb",
+     "v2_idb_getall_keys_count"
+    ],
+    "title": "storage / indexeddb / bulk read"
+   },
+   {
+    "capability_id": "web.storage.indexeddb.cursor",
+    "category": "storage",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "storage_state",
+    "probes": [
+     {
+      "claim": "IndexedDB cursor iterate + aggregate sum",
+      "role": "semantic_probe",
+      "task_id": "r3_dB_h_idb_cursor"
+     },
+     {
+      "claim": "IndexedDB cursor advance(n) skip semantics",
+      "role": "semantic_probe",
+      "task_id": "v2_idb_cursor_advance"
+     },
+     {
+      "claim": "IndexedDB openCursor forward continue traversal",
+      "role": "semantic_probe",
+      "task_id": "v2_idb_cursor_forward"
+     },
+     {
+      "claim": "IndexedDB openCursor reverse (prev) traversal",
+      "role": "semantic_probe",
+      "task_id": "v2_idb_cursor_reverse"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_dB_h_idb_cursor",
+     "v2_idb_cursor_advance",
+     "v2_idb_cursor_forward",
+     "v2_idb_cursor_reverse"
+    ],
+    "title": "storage / indexeddb / cursor"
+   },
+   {
+    "capability_id": "web.storage.indexeddb.index_query",
+    "category": "storage",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "storage_state",
+    "probes": [
+     {
+      "claim": "IndexedDB index query",
+      "role": "semantic_probe",
+      "task_id": "r3_dB_m_idb_index"
+     },
+     {
+      "claim": "IndexedDB notes lookup",
+      "role": "semantic_probe",
+      "task_id": "r4_q06_notes_idb"
+     },
+     {
+      "claim": "IndexedDB createIndex + index.getAll query",
+      "role": "semantic_probe",
+      "task_id": "v2_idb_index_query"
+     },
+     {
+      "claim": "IndexedDB multiEntry index query",
+      "role": "semantic_probe",
+      "task_id": "v2_idb_multientry_index"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_dB_m_idb_index",
+     "r4_q06_notes_idb",
+     "v2_idb_index_query",
+     "v2_idb_multientry_index"
+    ],
+    "title": "storage / indexeddb / index query"
+   },
+   {
+    "capability_id": "web.storage.indexeddb.key_paths",
+    "category": "storage",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "storage_state",
+    "probes": [
+     {
+      "claim": "IndexedDB compound key path ordering and lookup",
+      "role": "semantic_probe",
+      "task_id": "v2_idb_compound_key"
+     },
+     {
+      "claim": "IndexedDB nested keyPath extraction",
+      "role": "semantic_probe",
+      "task_id": "v2_idb_nested_keypath"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_idb_compound_key",
+     "v2_idb_nested_keypath"
+    ],
+    "title": "storage / indexeddb / key paths"
+   },
+   {
+    "capability_id": "web.storage.indexeddb.key_ranges",
+    "category": "storage",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "storage_state",
+    "probes": [
+     {
+      "claim": "IndexedDB index count over key range",
+      "role": "semantic_probe",
+      "task_id": "v2_idb_index_range_count"
+     },
+     {
+      "claim": "IndexedDB IDBKeyRange.bound inclusive/exclusive boundaries",
+      "role": "semantic_probe",
+      "task_id": "v2_idb_keyrange_bound"
+     },
+     {
+      "claim": "IndexedDB IDBKeyRange.only and upperBound exclusive",
+      "role": "semantic_probe",
+      "task_id": "v2_idb_keyrange_only_upper"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_idb_index_range_count",
+     "v2_idb_keyrange_bound",
+     "v2_idb_keyrange_only_upper"
+    ],
+    "title": "storage / indexeddb / key ranges"
+   },
+   {
+    "capability_id": "web.storage.indexeddb.object_store",
+    "category": "storage",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "storage_state",
+    "probes": [
+     {
+      "claim": "IndexedDB single keyPath record",
+      "role": "semantic_probe",
+      "task_id": "r3_dB_e_idb_record"
+     },
+     {
+      "claim": "IndexedDB two records read-back",
+      "role": "semantic_probe",
+      "task_id": "r3_dB_e_idb_two"
+     },
+     {
+      "claim": "Read seeded inventory from IndexedDB",
+      "role": "semantic_probe",
+      "task_id": "storage_indexeddb_inventory_001"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_dB_e_idb_record",
+     "r3_dB_e_idb_two",
+     "storage_indexeddb_inventory_001"
+    ],
+    "title": "storage / indexeddb / object store"
+   },
+   {
+    "capability_id": "web.storage.indexeddb.structured_clone",
+    "category": "storage",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "storage_state",
+    "probes": [
+     {
+      "claim": "IndexedDB Blob and ArrayBuffer value round-trip",
+      "role": "semantic_probe",
+      "task_id": "v2_idb_blob_value"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_idb_blob_value"
+    ],
+    "title": "storage / indexeddb / structured clone"
+   },
+   {
+    "capability_id": "web.storage.indexeddb.transactions",
+    "category": "storage",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "storage_state",
+    "probes": [
+     {
+      "claim": "IndexedDB multi-store single-transaction atomicity",
+      "role": "semantic_probe",
+      "task_id": "v2_idb_multistore_atomic"
+     },
+     {
+      "claim": "IndexedDB transaction abort rollback",
+      "role": "semantic_probe",
+      "task_id": "v2_idb_txn_abort_rollback"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_idb_multistore_atomic",
+     "v2_idb_txn_abort_rollback"
+    ],
+    "title": "storage / indexeddb / transactions"
+   },
+   {
+    "capability_id": "web.storage.indexeddb.upgrade",
+    "category": "storage",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "storage_state",
+    "probes": [
+     {
+      "claim": "IndexedDB version upgrade migration + index",
+      "role": "semantic_probe",
+      "task_id": "r3_dB_h_idb_upgrade"
+     },
+     {
+      "claim": "IndexedDB onupgradeneeded version migration retains old store and adds new store",
+      "role": "semantic_probe",
+      "task_id": "v2_idb_upgrade_migrate"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_dB_h_idb_upgrade",
+     "v2_idb_upgrade_migrate"
+    ],
+    "title": "storage / indexeddb / upgrade"
+   },
+   {
+    "capability_id": "web.storage.local_storage",
+    "category": "storage",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "storage_state",
+    "probes": [
+     {
+      "claim": "localStorage get/set",
+      "role": "diagnostic",
+      "task_id": "r3_probe_b1_localstorage"
+     },
+     {
+      "claim": "localStorage get/set",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_b1_localstorage"
+     },
+     {
+      "claim": "localStorage coerces value to string",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_store_coerce_string"
+     },
+     {
+      "claim": "localStorage key()/length contract (order-insensitive)",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_store_key_order"
+     },
+     {
+      "claim": "localStorage set/get/length/key/removeItem",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_store_local_setget"
+     },
+     {
+      "claim": "localStorage overwrite keeps length",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_store_overwrite_length"
+     },
+     {
+      "claim": "localStorage removeItem on missing key is a no-op",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_store_removeitem_missing"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_b1_localstorage",
+     "v2_leg_probe_b1_localstorage",
+     "v2_wpt_store_coerce_string",
+     "v2_wpt_store_key_order",
+     "v2_wpt_store_local_setget",
+     "v2_wpt_store_overwrite_length",
+     "v2_wpt_store_removeitem_missing"
+    ],
+    "title": "storage / local storage"
+   },
+   {
+    "capability_id": "web.storage.session_storage",
+    "category": "storage",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "storage_state",
+    "probes": [
+     {
+      "claim": "sessionStorage get/set",
+      "role": "diagnostic",
+      "task_id": "r3_probe_b2_sessionstorage"
+     },
+     {
+      "claim": "sessionStorage get/set",
+      "role": "semantic_probe",
+      "task_id": "v2_leg_probe_b2_sessionstorage"
+     },
+     {
+      "claim": "sessionStorage is independent of localStorage",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_store_session_local_independent"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_probe_b2_sessionstorage",
+     "v2_leg_probe_b2_sessionstorage",
+     "v2_wpt_store_session_local_independent"
+    ],
+    "title": "storage / session storage"
+   },
+   {
+    "capability_id": "web.storage.storage_event",
+    "category": "storage",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "storage_state",
+    "probes": [
+     {
+      "claim": "storage event fires in another same-origin context",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_store_event_fires"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_store_event_fires"
+    ],
+    "title": "storage / storage event"
+   },
+   {
+    "capability_id": "web.url.idn",
+    "category": "url",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "URL IDN host converts to punycode",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_url_idn_punycode"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_url_idn_punycode"
+    ],
+    "title": "url / idn"
+   },
+   {
+    "capability_id": "web.url.parser_normalization",
+    "category": "url",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "URL normalizes backslash in special scheme",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_url_backslash"
+     },
+     {
+      "claim": "URL empty query preserves trailing ?",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_url_empty_query"
+     },
+     {
+      "claim": "URL lowercases host and scheme",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_url_lowercase_host"
+     },
+     {
+      "claim": "URL non-special scheme keeps opaque path",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_url_nonspecial_opaque"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_url_backslash",
+     "v2_wpt_url_empty_query",
+     "v2_wpt_url_lowercase_host",
+     "v2_wpt_url_nonspecial_opaque"
+    ],
+    "title": "url / parser normalization"
+   },
+   {
+    "capability_id": "web.url.percent_encoding",
+    "category": "url",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "URL percent-encodes space in path",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_url_pct_space_path"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_url_pct_space_path"
+    ],
+    "title": "url / percent encoding"
+   },
+   {
+    "capability_id": "web.url.port_normalization",
+    "category": "url",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "URL drops default port 80",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_url_default_port_http"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_url_default_port_http"
+    ],
+    "title": "url / port normalization"
+   },
+   {
+    "capability_id": "web.url.relative_resolution",
+    "category": "url",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "URL protocol-relative //host resolution",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_url_protocol_relative"
+     },
+     {
+      "claim": "URL relative resolution (./ dot segment)",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_url_rel_dot"
+     },
+     {
+      "claim": "URL relative resolution (../ dot segments)",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_url_rel_dotdot"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_url_protocol_relative",
+     "v2_wpt_url_rel_dot",
+     "v2_wpt_url_rel_dotdot"
+    ],
+    "title": "url / relative resolution"
+   },
+   {
+    "capability_id": "web.url.search_params",
+    "category": "url",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "URLSearchParams getAll on repeated key",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_url_sp_getall"
+     },
+     {
+      "claim": "URLSearchParams decodes + as space",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_url_sp_plus_space"
+     },
+     {
+      "claim": "URLSearchParams set replaces all values",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_url_sp_set_replace"
+     },
+     {
+      "claim": "URLSearchParams sort orders keys",
+      "role": "semantic_probe",
+      "task_id": "v2_wpt_url_sp_sort"
+     }
+    ],
+    "selected_task_ids": [
+     "v2_wpt_url_sp_getall",
+     "v2_wpt_url_sp_plus_space",
+     "v2_wpt_url_sp_set_replace",
+     "v2_wpt_url_sp_sort"
+    ],
+    "title": "url / search params"
+   },
+   {
+    "capability_id": "web.view_transitions",
+    "category": "view_transitions",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "dom_state",
+    "probes": [
+     {
+      "claim": "View Transitions API",
+      "role": "diagnostic",
+      "task_id": "r3_fv_view_transitions"
+     }
+    ],
+    "selected_task_ids": [
+     "r3_fv_view_transitions"
+    ],
+    "title": "view transitions"
+   },
+   {
+    "capability_id": "workflow.authenticated_filter",
+    "category": "workflow",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "workflow_result",
+    "probes": [
+     {
+      "claim": "real Puppeteer login -> list -> premium filter",
+      "role": "driver_cross_check",
+      "task_id": "v3_pp_flow_login_filter"
+     },
+     {
+      "claim": "real Playwright login -> list -> premium filter",
+      "role": "semantic_probe",
+      "task_id": "v3_pw_flow_login_filter"
+     }
+    ],
+    "selected_task_ids": [
+     "v3_pp_flow_login_filter",
+     "v3_pw_flow_login_filter"
+    ],
+    "title": "authenticated filter"
+   },
+   {
+    "capability_id": "workflow.filtered_aggregate",
+    "category": "workflow",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "workflow_result",
+    "probes": [
+     {
+      "claim": "real Puppeteer select filter -> aggregated stat",
+      "role": "driver_cross_check",
+      "task_id": "v3_pp_flow_records_stat"
+     },
+     {
+      "claim": "real Playwright select filter -> aggregated stat",
+      "role": "semantic_probe",
+      "task_id": "v3_pw_flow_records_stat"
+     }
+    ],
+    "selected_task_ids": [
+     "v3_pp_flow_records_stat",
+     "v3_pw_flow_records_stat"
+    ],
+    "title": "filtered aggregate"
+   },
+   {
+    "capability_id": "workflow.paginated_cart",
+    "category": "workflow",
+    "description": "All semantic probes below are correlated evidence for this primary capability and jointly contribute one all-probes-pass verdict.",
+    "observable": "workflow_result",
+    "probes": [
+     {
+      "claim": "real Puppeteer paged shop add-to-cart across three pages",
+      "role": "driver_cross_check",
+      "task_id": "v3_pp_flow_shop_cart"
+     },
+     {
+      "claim": "real Playwright paged shop add-to-cart across three pages",
+      "role": "semantic_probe",
+      "task_id": "v3_pw_flow_shop_cart"
+     }
+    ],
+    "selected_task_ids": [
+     "v3_pp_flow_shop_cart",
+     "v3_pw_flow_shop_cart"
+    ],
+    "title": "paginated cart"
+   }
+  ],
+  "evaluation_axis": "web_platform_workflow_semantic_correctness",
+  "path": "config/l2_semantic_capabilities.json",
+  "probe_roles": {
+   "diagnostic": "Failure-localization evidence only; excluded from semantic scoring.",
+   "driver_cross_check": "Representative alternate-driver evidence; excluded from semantic scoring.",
+   "semantic_probe": "Observable semantic evidence included in the capability verdict."
+  },
+  "schema_version": 1,
+  "score_unit": "semantic_capability_attempt",
+  "sha256": "6ba3ab247d1f1eba2defd6f6ad99e0229215108188e609ad9b7ca51bff6599bf"
+ },
+ "resource_profile": {
+  "affects_functional_score": false,
+  "calibration_baseline": null,
+  "control_plane_traffic": "unavailable in portable backend",
+  "engine_order": "benchmark_default",
+  "engine_order_algorithm": null,
+  "engine_scope": "engine root plus all descendants",
+  "fixture_traffic_semantics": "application headers+bodies; grader/event endpoints excluded",
+  "harness_scope": "reported separately and excluded from engine comparison",
+  "max_observer_effect_pct": 10.0,
+  "mode": "off",
+  "sample_interval_ms": 250,
+  "schema": "abb_engine_resources/1",
+  "wire_traffic": "unavailable in portable backend"
+ },
+ "run_id": "item540_chrome_full",
+ "runner": {
+  "artifact_write_order": "artifact_then_results_jsonl",
+  "browser_reuse": "per_worker_process_per_engine",
+  "compiled_adapters": {
+   "binaries": {
+    "chromedp": {
+     "path": "runner/scripts/adapters/chromedp_adapter/chromedp_adapter",
+     "sha256": "c3bed281ad6a3939e907459327fe18549d2f69865d2391611c53f31207c37baa"
+    },
+    "chromiumoxide": {
+     "path": "runner/scripts/adapters/chromiumoxide_adapter/target/debug/chromiumoxide_adapter",
+     "sha256": "e202cbcba7f6183e7e372df6c0e439b41eb7f2b91ba39f6b73f355bfe401e247"
+    },
+    "rod": {
+     "path": "runner/scripts/adapters/rod_adapter/rod_adapter",
+     "sha256": "9d944b9d85713c93e996dd0951eb153b91580f88cac665db58808b939eebed6e"
+    }
+   },
+   "schema": "abb_compiled_adapters/1"
+  },
+  "fixtures": {
+   "file_count": 269,
+   "schema": "abb_fixture_tree/1",
+   "tree_sha256": "6235b86f3a119337c50c9a5e91e40f97ac5bd1fa02b69c6f3ca2492b1c5de5be"
+  },
+  "harness_pins": {
+   "drivers": {
+    "agent-browser": {
+     "installed": "0.31.1",
+     "pinned": "0.31.1"
+    },
+    "cdp-use": {
+     "installed": "1.4.5",
+     "pinned": "1.4.5"
+    },
+    "chrome-devtools-mcp": {
+     "installed": "1.6.0",
+     "pinned": "1.6.0"
+    },
+    "chrome-remote-interface": {
+     "installed": "0.34.0",
+     "pinned": "0.34.0"
+    },
+    "chromedp": {
+     "installed": "v0.16.0",
+     "pinned": "v0.16.0"
+    },
+    "chromedriver": {
+     "installed": "150.0.7871.49",
+     "pinned": "150.0.7871.49"
+    },
+    "chromiumoxide": {
+     "installed": "0.9.1",
+     "pinned": "0.9.1"
+    },
+    "ferrum": {
+     "installed": "0.17.2",
+     "pinned": "0.17.2"
+    },
+    "playwright-core": {
+     "installed": "1.61.1",
+     "pinned": "1.61.1"
+    },
+    "puppeteer-core": {
+     "installed": "25.3.0",
+     "pinned": "25.3.0"
+    },
+    "pydoll-python": {
+     "installed": "2.23.1",
+     "pinned": "2.23.1"
+    },
+    "rod": {
+     "installed": "v0.116.2",
+     "pinned": "v0.116.2"
+    },
+    "selenium": {
+     "installed": "4.46.0",
+     "pinned": "4.46.0"
+    },
+    "stagehand": {
+     "installed": "3.7.0",
+     "pinned": "3.7.0"
+    }
+   },
+   "manifest": "harness_pins.json"
+  },
+  "jobs": 4,
+  "node": "v20.19.2",
+  "python": "3.13.5",
+  "source": {
+   "file_count": 35,
+   "files": [
+    {
+     "path": "runner/__init__.py",
+     "sha256": "8c4fee0100ef98075203d17b84870bb962cdcb33009533a17f14dce3444367a7"
+    },
+    {
+     "path": "runner/bindings.py",
+     "sha256": "1a01db34012e4765b1f0e4c885d8bb62b89719d8f928cdb01950c9662f1c1a3d"
+    },
+    {
+     "path": "runner/coverage.py",
+     "sha256": "853266c30dfc4967ce49f0aad3ccc3572e88b0d2f1828d80ac1d299d5efd68e4"
+    },
+    {
+     "path": "runner/launch_profiles.py",
+     "sha256": "b10fa36a2d8f48bddea13b07fa056d719bb397da92f23fa2424d416075fef3f9"
+    },
+    {
+     "path": "runner/layout.py",
+     "sha256": "8e274bc712db689936acb1f1b65037bae18db08bdbf58fd11032846c4fa8b763"
+    },
+    {
+     "path": "runner/resources.py",
+     "sha256": "16941753b127d9b58a345c85864de48ae6aeebeb500769ccabc3c8cf36698dcc"
+    },
+    {
+     "path": "runner/run.py",
+     "sha256": "c8e350879fd1aa09fb9c5b762f2c0b4f017a1b97925a164a7dde922d77f6520d"
+    },
+    {
+     "path": "runner/scenario.py",
+     "sha256": "131d5a07706627f864289684609f8a505e2e85086b433d052cc72c744e20d88a"
+    },
+    {
+     "path": "runner/scripts/adapters/ab_scenario_adapter.js",
+     "sha256": "10396d52ed2101e0c1edbd34f0b09963db59b650d3f537dc73c7c65c0c37850e"
+    },
+    {
+     "path": "runner/scripts/adapters/cdp_use_adapter.py",
+     "sha256": "d81c2884d7209d270d829bc4924588e40552762f5cc416d75084a6fd0d2ca096"
+    },
+    {
+     "path": "runner/scripts/adapters/cdt_mcp_adapter.js",
+     "sha256": "32e5e72a8ef8a6d3a08901cdbecbceea27cb2cfe7ee5a5458209a4c333149dbf"
+    },
+    {
+     "path": "runner/scripts/adapters/chromedp_adapter/go.mod",
+     "sha256": "2bcadcbb46e2a8021dae6ffc98f0aa6dd3e57da029126328ce47f3b33c308257"
+    },
+    {
+     "path": "runner/scripts/adapters/chromedp_adapter/go.sum",
+     "sha256": "04eb870ca24e58c6411d792fba75ddeee070efde311f8614ce7052e767fc3809"
+    },
+    {
+     "path": "runner/scripts/adapters/chromedp_adapter/main.go",
+     "sha256": "e0e4f8388a7c26cc48bf918bb7122ee02e8572084c12a2998567da90d2b82685"
+    },
+    {
+     "path": "runner/scripts/adapters/chromiumoxide_adapter/Cargo.lock",
+     "sha256": "04570654354107161e77c24eaaa8e21478ae9989a9183acf760b3b63433da8f8"
+    },
+    {
+     "path": "runner/scripts/adapters/chromiumoxide_adapter/Cargo.toml",
+     "sha256": "cd243a9b23ad031490afc354288d29e331d6762dcf53e40d5eaa199cde8fe7a4"
+    },
+    {
+     "path": "runner/scripts/adapters/chromiumoxide_adapter/examples/np.rs",
+     "sha256": "da7c86e5969af91b3ebb5ae288fa7a0eee6f3cca8dc8b70fda3032f8ae990487"
+    },
+    {
+     "path": "runner/scripts/adapters/chromiumoxide_adapter/src/main.rs",
+     "sha256": "9ebd53fa3324c83cf64b4ddbb725bebb72cc77be2c3d14bc1e17fd8d26d195bb"
+    },
+    {
+     "path": "runner/scripts/adapters/cri_adapter.js",
+     "sha256": "01c89c56f0512b2481fd216c04a425d03af8fcfc050f96149c63f53466a706b2"
+    },
+    {
+     "path": "runner/scripts/adapters/ferrum_adapter.rb",
+     "sha256": "131bf62269a35312abd8a9fe5e53ad97276309081348b3176efa46983e78bdf2"
+    },
+    {
+     "path": "runner/scripts/adapters/pydoll_adapter.py",
+     "sha256": "94757a6aa9049a265e6137ba370690f68a4bf411afce13a216871558ef0ba41a"
+    },
+    {
+     "path": "runner/scripts/adapters/rod_adapter/go.mod",
+     "sha256": "be39562e79f7c0e747f6f3e7812820d37cad80a407d71c30af1d2701e9b2e458"
+    },
+    {
+     "path": "runner/scripts/adapters/rod_adapter/go.sum",
+     "sha256": "a5afaa6899686e3d4cbe7fd5a13d7654a4ffdc14b9ca2a209a38129dd5b59154"
+    },
+    {
+     "path": "runner/scripts/adapters/rod_adapter/main.go",
+     "sha256": "91e357fa28ff49487b11ad958365bfd0d85b33cfa89c5ed5d304b23aff20cd2c"
+    },
+    {
+     "path": "runner/scripts/adapters/selenium_adapter.py",
+     "sha256": "942b8d54d19cf776b45f73b948cb1f8bfaece524e2b471d2f31cae3abc4ee1c0"
+    },
+    {
+     "path": "runner/scripts/adapters/stagehand_adapter.js",
+     "sha256": "10f00b64b6edc799eed17f5825f11abeb2a5517f47d957091495574667a7781e"
+    },
+    {
+     "path": "runner/scripts/framework_probe.js",
+     "sha256": "3470f52b0d4bba67896bd4b372ad55cc89d5c52e7cb63a727b911d5df31de8ec"
+    },
+    {
+     "path": "runner/scripts/l1_ab_probe.js",
+     "sha256": "8dc39cad1e72389bb800f6301e16f7f8f12ad771182b08007ea57d7d5d734969"
+    },
+    {
+     "path": "runner/scripts/l2_fixture_probe.js",
+     "sha256": "fe3852768a09579ac150c1a178e19e43615767db67568f289c68390302cfdcc0"
+    },
+    {
+     "path": "runner/scripts/lib/download_completion.js",
+     "sha256": "1bc181def0225e3578d5fff545ec30b1262d29b8b64e0f62298de6f1789022a6"
+    },
+    {
+     "path": "runner/scripts/lib/rawws.js",
+     "sha256": "a71e982dd94def8aad74b2c4c31e96366f9f5f3d6502dd43141b51c40c2402c1"
+    },
+    {
+     "path": "runner/scripts/lib/transport_fault.js",
+     "sha256": "96f0301c463e105371786d37d064948eafbd1b8c2a6d673294e2931ce6ff2087"
+    },
+    {
+     "path": "runner/scripts/storage_indexeddb_inventory_001.js",
+     "sha256": "8d8afc9dcf1a008caf9779e3e7d871bb26ea1d947b6bf108dfa42199ec39619e"
+    },
+    {
+     "path": "runner/semantics.py",
+     "sha256": "defaabad18adbd494aa07fa1844372c72c135fe871ce9d40a7a772b44f46875a"
+    },
+    {
+     "path": "runner/version.py",
+     "sha256": "7d8aab6488b91dd08accece69012867fc7c4bd8a186313718c572c28bc241e6c"
+    }
+   ],
+   "schema": "abb_runner_source/1",
+   "tree_sha256": "9556c99a390ad8875d95fdc7739822a75cf96d2699a32177d8399a6d42984dee"
+  }
+ },
+ "score_eligible": false,
+ "score_mode": "independent",
+ "scored_engines": [
+  "chrome",
+  "moli",
+  "lightpanda",
+  "obscura",
+  "webfold"
+ ],
+ "seed": "official20260709",
+ "selected_engines": [
+  "chrome"
+ ],
+ "selected_layers": [
+  "L1",
+  "L2"
+ ],
+ "site": {
+  "base_url": "http://127.0.0.1:41283"
+ },
+ "started_at": "2026-12-14T18:50:41+00:00",
+ "resolved_tasks_omitted": "1928 per-task digests removed for size; the task set is pinned by bench_manifest.sha256"
+}
