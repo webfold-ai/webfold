@@ -1,0 +1,29 @@
+# webfold extraction re-run
+
+date: 2026-12-14T16:23:34Z
+binary: /root/webfold/target/release/webfold
+host: sweep-540-build
+kernel: 7.0.14-33-pve
+machine: x86_64
+cores: 4
+mem_total_mb: 6144
+container: lxc
+rustc: rustc 1.97.0 (2d8144b78 2026-07-07)
+
+version: webfold v0.2.0
+
+cold start (webfold --version, 50 runs): median 0.61 ms, min 0.59 ms
+
+md examples/fixtures/cli-examples/article.html (30 runs): median 0.75 ms, min 0.72 ms
+
+extraction throughput (44 HTML fixtures, one process per document, 3 rounds): 584.5, 575.3, 603.6 docs/s; median 584.5 docs/s
+  fixtures with an empty result (exit 0): 11 distinct, 33 calls across the rounds
+
+CLI examples (offline):
+  ok   md: exit 0, 355 bytes stdout, 1 ms
+  ok   scrape file --json: exit 0, 613 bytes stdout, 1 ms
+  ok   crawl a directory: exit 0, 388 bytes stdout, 1 ms
+  ok   pdf: exit 0, 392 bytes stdout, 2 ms
+  ok   webmcp: exit 0, 347 bytes stdout, 1 ms
+
+failures: 0

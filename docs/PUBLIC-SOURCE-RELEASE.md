@@ -16,7 +16,7 @@ build box at publication; their results are in the publication PR.
   state was clean. Source candidate checkpoint: **3f9db260446295a989e407f580e16d561a8f8727** (the accompanying
   release-packet commit supplies the final draft PR HEAD).
 - Read-only iotaDB default `main`: **e43484fc8d61b5b208fc1081e2b70c3e4d39ab57**, private.
-  Its separately owned [draft114](https://github.com/webfold-ai/iotadb/pull/114) remains
+  Its separately owned draft114 remains
   open/draft at **247a6968d0c40c08665f4ef31ee20d564f5e029d**. No iotaDB file was changed.
 - Registered iotaDB checkout is older (`d3b82148`) and has unrelated untracked
   worktrees; only status/identity were read there. All current iotaDB source below
@@ -72,7 +72,7 @@ Exact source identities and compiler-free receipts: [release-boundary-evidence.j
 ## iotaDB read-only boundary audit (anchor)
 
 Pinned source links use
-[`e43484fc`](https://github.com/webfold-ai/iotadb/tree/e43484fc8d61b5b208fc1081e2b70c3e4d39ab57).
+`e43484fc`.
 
 | Capability | Actual owner/path and feature path | Self-host configuration / SaaS relationship | Concrete action and owner |
 |---|---|---|---|

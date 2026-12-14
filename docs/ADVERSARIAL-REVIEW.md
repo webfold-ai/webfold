@@ -3,8 +3,8 @@
 Baseline: `23e727347950138aa9fefd36d6fee89689990465` on
 `feat/tiered-algebraic-extraction`. This review separates executable failures,
 source findings, mathematical counterexamples and documentation corrections.
-Raw review results are in [evidence.json](../benchmarks/review/evidence.json);
-[file inventory](../benchmarks/review/inventory.json) records coverage and hashes.
+Raw review results are in evidence.json;
+file inventory records coverage and hashes.
 
 ## Findings
 
@@ -118,11 +118,11 @@ read against the source and retained evidence.
 
 | Receipt | Manual source scope | Evidence grade |
 |---|---|---|
-| [Core](../benchmarks/review/core-audit.json) | 18 files: extraction, DOM, CSS, documents and detached htmlfold/pdfcn source | Static review plus 15 bounded release-CLI probes |
-| [Runtime](../benchmarks/review/runtime-audit.json) | 11 files: lifting, execution, headless, WASM, layout/rendering, workflows and HTTP router | Static review plus bounded probes and parser repair tests |
-| [Application](../benchmarks/review/application-audit.json) | 40 files: acquisition, crawling, metadata, protocols, scanner and two service binaries | Static source/caller review |
-| [Harness](../benchmarks/review/harness-audit.json) | 48 files: integration tests, examples, benchmark/protocol scripts and packs | Static review plus four bounded reporting/control probes |
-| [CLI and configuration](../benchmarks/review/cli-harness-audit.json) | Library orchestration, main CLI, benchmark/scanner binaries and public configuration | Static review plus real CLI fetch tests and finite control |
+| Core | 18 files: extraction, DOM, CSS, documents and detached htmlfold/pdfcn source | Static review plus 15 bounded release-CLI probes |
+| Runtime | 11 files: lifting, execution, headless, WASM, layout/rendering, workflows and HTTP router | Static review plus bounded probes and parser repair tests |
+| Application | 40 files: acquisition, crawling, metadata, protocols, scanner and two service binaries | Static source/caller review |
+| Harness | 48 files: integration tests, examples, benchmark/protocol scripts and packs | Static review plus four bounded reporting/control probes |
+| CLI and configuration | Library orchestration, main CLI, benchmark/scanner binaries and public configuration | Static review plus real CLI fetch tests and finite control |
 
 The receipts identify exact hashes and read ranges. Later repairs have their own
 source/control records; a pre-repair read hash is not silently relabelled as the
@@ -159,9 +159,9 @@ score remain scoped as stated above.
 
 ## Research and paper foundation
 
-The [GitHub research repository](https://github.com/webfold-ai/research) contains
+The GitHub research repository contains
 the draft
-[Twenty-Four Architectures, One Primitive](https://github.com/webfold-ai/research/blob/8a141a90f21ce5a54e10b078744827d62fa6bac6/drafts/fold-architectures/paper.md),
+Twenty-Four Architectures, One Primitive,
 plus other research drafts. This is adjacent accumulator research, not a
 Webfold correctness or benchmark authority. No Webfold paper was found in the
 inspected research/default tree or benchmark main/paper branch trees.
@@ -171,10 +171,10 @@ currently says “Coming soon.” Anonymous GitLab research-project discovery re
 visible projects and the configured authenticated API returned 401. GitLab
 coverage is incomplete. No external publication was modified.
 
-The [working manuscript](https://github.com/webfold-ai/webfold-research/blob/main/paper/webfold.md) now states the implemented model,
+The working manuscript now states the implemented model,
 checked results, experimental method, counterexamples and submission obligations.
 
-The [dataset and research tasks](https://github.com/webfold-ai/webfold-research/blob/main/paper/DATASET-TASKS.md) define a 1,200-page
+The dataset and research tasks define a 1,200-page
 collection target, domain-separated splits and role-based deliverables. The
 manifest currently contains zero collected pages.
 

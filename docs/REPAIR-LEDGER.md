@@ -1,8 +1,8 @@
 # Repair ledger
 
-Current merge-review cut: 2026-10-03. The source inventory has been reconciled with main; all 184 finding IDs remain. Changed-source findings are marked `recheck_required` in the JSON ledger rather than inheriting closure. See [the current review plan](../benchmarks/review/repairs/pr6-merge-ready/PLAN.md). The receipts and counts below describe the historical 2026-10-01 cut. They are not a fresh whole-project acceptance claim. Hosted CI and dependency licence policy remain separate merge prerequisites.
+Current merge-review cut: 2026-10-03. The source inventory has been reconciled with main; all 184 finding IDs remain. Changed-source findings are marked `recheck_required` in the JSON ledger rather than inheriting closure. See [the current review plan](../bench/webfold/benchmarks/review/repairs/pr6-merge-ready/PLAN.md). The receipts and counts below describe the historical 2026-10-01 cut. They are not a fresh whole-project acceptance claim. Hosted CI and dependency licence policy remain separate merge prerequisites.
 
-Evidence cut: 2026-10-01. The [native trace recovery wave](../benchmarks/review/repairs/recovery-native-trace/README.md) captures 98 runtime source members. All 1,388 saved-input calls remain byte-identical to the accepted preceding coordinator cut. The original frozen 58 cohort remains **47 empty and 11 nonempty**. Separately, fresh acquisition verifies **15 of the original 47 URLs, leaving 32 unresolved** under finite content contracts. Both full aggregate gates exit 0 with 842 Rust test executions and exact source restoration; the preceding rendered candidate passed its check but failed controls at a nonunique fault anchor and was not accepted. All older accepted receipts remain preserved.
+Evidence cut: 2026-10-01. The [native trace recovery wave](../bench/webfold/benchmarks/review/repairs/recovery-native-trace/README.md) captures 98 runtime source members. All 1,388 saved-input calls remain byte-identical to the accepted preceding coordinator cut. The original frozen 58 cohort remains **47 empty and 11 nonempty**. Separately, fresh acquisition verifies **15 of the original 47 URLs, leaving 32 unresolved** under finite content contracts. Both full aggregate gates exit 0 with 842 Rust test executions and exact source restoration; the preceding rendered candidate passed its check but failed controls at a nonunique fault anchor and was not accepted. All older accepted receipts remain preserved.
 
 All 184 existing finding IDs and their dispositions remain preserved. Their statuses are separate from the fresh recovery counter. This wave retains bounded Chromium capture and adds observed native terminal routes, optional backend metadata and same-execution page/specification source bytes. Independent webpage accuracy and current performance remain uncollected.
 
@@ -29,7 +29,7 @@ All 184 existing finding IDs and their dispositions remain preserved. Their stat
 
 ## Current repair evidence
 
-The [fresh report](../benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/report.json)
+The [fresh report](../bench/webfold/benchmarks/review/repairs/recovery-native-trace/cumulative-native-final/report.json)
 binds actual Webfold commands, complete outputs, source observations and immutable
 runtime versions. Fifteen finite contracts pass; 26 remain unestablished, five
 unavailable and one rejected. Native case977 now binds its actual terminal URI
@@ -38,18 +38,18 @@ Unrelated case345 content remains rejected and further live attempts are blocked
 by browser site-safety policy. Authentication, parking and partial previews do
 not count as recovered documents.
 
-The [current source cut](../benchmarks/review/repairs/recovery-native-trace/cut/provenance.json)
+The [current source cut](../bench/webfold/benchmarks/review/repairs/recovery-native-trace/cut/provenance.json)
 pins 98 members to `594a0b2f4bd3cfd701893014dd9ed8c84a1aec6198156c6761be8341997e51e9`.
 Focused native transport, source and CLI gates passed; four compiling faults
 reached assertion failures and returned green after exact source restoration.
 The unchanged formal scope contains 149 authored declarations, 64 required
 public theorem names and thirteen extracted roots with zero transitive axioms.
 Transport and browser effects are tested separately. Both explicit zero targets
-remain red. The [current acceptance receipt](../benchmarks/review/repairs/recovery-native-trace/cut/verification.json) binds both full gates, 138 inherited repair faults, 12 acquisition faults, 11 browser faults, two native-header faults, one rendered-CLI fault and four native-trace faults.
+remain red. The [current acceptance receipt](../bench/webfold/benchmarks/review/repairs/recovery-native-trace/cut/verification.json) binds both full gates, 138 inherited repair faults, 12 acquisition faults, 11 browser faults, two native-header faults, one rendered-CLI fault and four native-trace faults.
 
 ### Preceding coordinator evidence
 
-The [coordinator provenance](../benchmarks/review/repairs/coordinator-wave1/cut/provenance.json)
+The [coordinator provenance](../bench/webfold/benchmarks/review/repairs/coordinator-wave1/cut/provenance.json)
 pins 97 runtime/adapter source members to
 `358c7934ed36a32713663bd4dd7112c64fd9745c2855df8b2c6a32b818288865`.
 Only the library dispatcher and new pure coordinator differ from the preceding
@@ -61,7 +61,7 @@ The selector is called by the actual budgeted library entry point. The exhaustiv
 six-pair test covers the pure table; the selected-operation test covers actual
 classification, dispatch, exact requests and exclusion of unrelated operations.
 The new selector, capability and dispatcher-bypass faults join the nine existing
-acquisition controls. The [current acceptance record](../benchmarks/review/repairs/coordinator-wave1/cut/verification.json)
+acquisition controls. The [current acceptance record](../bench/webfold/benchmarks/review/repairs/coordinator-wave1/cut/verification.json)
 binds both full gates, 796 Rust test executions, all 138 inherited repair faults
 and twelve acquisition faults with exact source restoration. The current CLI
 retrieves case977's selected operation and passes four finite content checks.
@@ -73,7 +73,7 @@ reachable recovery/refusal choices. The reviewed adapter removes exactly three
 numeric-discriminant annotations, preserves types/constructors/bodies and rejects
 unaccounted generated text; numeric representation operations remain unadmitted.
 
-The [accepted acquisition pilot](../benchmarks/review/repairs/acquisition-pilot/cut/verification.json)
+The [accepted acquisition pilot](../bench/webfold/benchmarks/review/repairs/acquisition-pilot/cut/verification.json)
 preserves the real CLI retrieval of case977's selected operation, passing gates
 and nine acquisition faults under its 96-source identity. Earlier fresh-page
 policy captures and the perf-cut remain historical; they were not recollected

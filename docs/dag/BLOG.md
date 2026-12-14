@@ -2,7 +2,7 @@
 
 `docs/dag/blog/` lived here. It is marketing copy, so it now lives where marketing lives:
 
-**https://github.com/webfold-ai/webfold-marketing/tree/main/blog**
+**`webfold-marketing: blog**`
 
 Moved 2026-11-25, all seven posts and the h2h dataset, unchanged except the competitive piece:
 

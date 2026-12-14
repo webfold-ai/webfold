@@ -14,7 +14,7 @@
 review cannot independently reconstruct every observation from retained artifacts.
 **Conformance:** fixes SHALL conform to `docs/rust-implementation-spec.md`
 (apeiron faces, LOOP-EXEMPT discipline, REG-1 three-column gates) and slot
-into the component model in [`ARCHITECTURE.md`](../ARCHITECTURE.md).
+into the component model in `ARCHITECTURE.md`.
 
 Failure classes are labeled **S** (search/discovery), **P** (page acquisition),
 **I** (infrastructure). Reference engines are listed per issue; the stealth

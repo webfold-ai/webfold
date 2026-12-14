@@ -1,10 +1,9 @@
 # Performance contracts
 
 The current HTML result is in the [README](../README.md), with raw samples and
-commands in the [measurement manifest](../benchmarks/review/h2h/manifest.json).
+commands in the measurement manifest.
 The earlier receipt remains in [`proof/verification.json`](../proof/verification.json). Historical
-conversion experiments are in the
-[benchmark repository](https://github.com/webfold-ai/webfold-bench/blob/main/bench/STRUCTURED-CONVERSION.md).
+conversion experiments are in [`bench/STRUCTURED-CONVERSION.md`](../bench/STRUCTURED-CONVERSION.md).
 Different tracks answer different questions.
 
 | Track | Timed work | Required disclosure |
@@ -61,7 +60,7 @@ from these repeats.
 For RSS and cost, measure the full declared process/service boundary. A combined
 runner's `/usr/bin/time` peak is not a per-arm memory comparison. Wall time,
 CPU time, resident memory, transferred bytes and monetary charges are distinct
-quantities. The [paper draft](https://github.com/webfold-ai/webfold-research/blob/main/paper/webfold.md) specifies the next experiments.
+quantities. The paper draft specifies the next experiments.
 
 ## Diagnostic CLI boundaries
 
@@ -70,8 +69,8 @@ The parallel timer excludes the whole-file load. Unbounded record lengths,
 silent malformed-record stops and early decompressor shutdown still need repair.
 The legacy live CSV benchmark is a separate diagnostic path; its dataset and
 scoring contract do not reproduce the restricted Firecrawl evaluation. The
-[CLI review](../benchmarks/review/cli-harness-audit.json) and
-[harness review](../benchmarks/review/harness-audit.json) record these boundaries.
+CLI review and
+harness review record these boundaries.
 
 Later byte-identical HTML repeats have their own load-confounded manifest. The
 first cohort's CPU affinity is not an exclusive reservation, and neither cohort

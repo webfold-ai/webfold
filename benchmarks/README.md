@@ -1,0 +1,82 @@
+# Benchmarks
+
+Every benchmark number in the README, where it comes from, and how to run it again.
+
+Three rules decide what is on this page:
+
+1. A number is listed only when its raw output is committed in this repository (or was produced by a
+   run recorded on this page). A number with no receipt does not appear in the README either.
+2. Every row names the command, the fixtures, the machine, the date and the raw output. When a
+   historical run did not record something (often the machine's RAM), the row says so instead of
+   filling it in.
+3. Timings move between runs - the verification pass of 2026-11-03 measured 15 to 100% drift on
+   harnesses that could be repeated - so read ratios, not digits, and compare rows produced on the
+   same machine in the same session.
+
+The detailed per-harness inventory (what each one does, covers, leaves out and whether it is
+repeatable) is [`bench/docs/BENCHMARK-CATALOG.md`](../bench/docs/BENCHMARK-CATALOG.md) with its four
+reference files under [`bench/docs/catalog/`](../bench/docs/catalog/). This page is the index of
+numbers, not a second copy of that catalog.
+
+## Re-run for this README (2026-12-14)
+
+| # | Measurement | Command | Fixtures | Machine | Raw output |
+|---|---|---|---|---|---|
+| R1 | Extraction throughput **584.5 docs/s** (median of 3 rounds; 44 HTML fixtures, one process per document); `md` on one fixture 0.75 ms median; `webfold --version` cold start 0.61 ms median; 5/5 offline CLI examples exit 0 | `python3 benchmarks/rerun/extract.py --bin target/release/webfold` | `examples/fixtures/**/*.html` (44) and `examples/fixtures/cli-examples/` | Proxmox LXC, Debian 13, **4 cores**, **6,144 MB RAM**, rustc 1.97.0, container `lxc` | [`rerun/out-2026-12-14.txt`](rerun/out-2026-12-14.txt) |
+| R2 | **1,158 of 1,158** incumbent rule entries mapped across eight families; **105 of 105** axe-core 4.14.0 rules implemented (66 with a Lighthouse audit, 39 axe-only) | `python3 tools/seo_coverage.py --require-full` | `docs/seo/incumbents/*` (eight families), `crates/webfold-seo/src/lighthouse/axe/rule_ids.json` | workstation `ctwn-lpt.corp.tas.twn.network`, 16 cores, 15,722 MB, Debian 13, python 3.13.7 | [`receipts/2026-12-14-seo-coverage.txt`](receipts/2026-12-14-seo-coverage.txt); the regenerated [`docs/SEO-COVERAGE.md`](../docs/SEO-COVERAGE.md) |
+
+R1's empty results: 11 distinct fixtures return an empty document with exit 0 (pages with no
+extractable main content). They are counted, not hidden, and no fixture exits non-zero.
+R2 before the repair: `tools/seo_coverage.py` crashed with `FileNotFoundError: src/seo.rs` because
+the SEO code moved to `crates/webfold-seo/`; the paths are corrected in the same commit.
+
+## Every number in the README
+
+Machine "not recorded" means the result file does not carry it; the harness's own README is the
+authority for what it does.
+
+| # | Number | Face | Harness | Command | Fixtures | Machine | Date | Raw output |
+|---|---|---|---|---|---|---|---|---|
+| E1 | WCXB held-out test **F1 0.8608** | Engine | `bench/wcxb` | `python3 verify.py` (re-scores the committed predictions); `python3 run_webfold.py` for a fresh run | WCXB public corpus (2,008 pages, 511 held-out) and the committed prediction files | not recorded in the harness README; verification run 2026-11-03 | 2026-11-03 | `bench/wcxb/predictions/webfold-selection-test.text.json.gz`, `expected.json` |
+| E2 | Document conversion **5.95x** anydoc (hot median per fixture, min 2.16x, max 97.6x, webfold faster on 45/45) | Engine | `bench/document-h2h` | `taskset -c 8 ./target/release/webfold-document-h2h --corpus <anydoc fixtures> --out <json> --warmup 2 --samples 7 --iterations 20` | 45 public office/ebook fixtures from `firecrawl/anydoc` rev `261fc257` | Intel i5-1340P, rustc 1.96.1; RAM not recorded | 2026-09-24 | `bench/results/document-rust-cold-hot-2026-09-24.json` + `.provenance.json` |
+| E3 | CDP server cold start **8 ms** vs headless Chrome **240 ms**; **8.8x** concurrent tasks/s (106.6 vs 12.1), **24x** less RSS (30 vs 724 MB), **15x** less CPU (0.8 vs 12.1 s); warm median 70.7 vs 164.7 ms | Engine | `bench/engine-h2h` (Rust client `bench/tests/harness/engine-h2h`) | `WEBFOLD_BIN=… CHROME_BIN=… cargo run --release -p webfold-engine-h2h -- --repeats 3 --warm 40 --workers 8 --per-worker 10 --engines webfold,chrome` | one local fixture page (`/app` + `/api/data`), 363 tasks per engine | 4-core shared VM; Chrome chromium-1194 headless-new `--no-sandbox`; RAM of the VM not recorded | 2026-10-29 (repeat 2026-11-03: webfold 76.6 ms / 75.4 tasks/s, Chrome 226.8 / 9.0) | `bench/engine-h2h/README.md` table (no JSON committed) |
+| E4 | Lexbench suite is **1,928 tasks** in 18 subsets | Engine | `bench/tests/lexbench` | `cd bench/tests/lexbench && python3 -m runner.run validate` | `tasks/L1` 1,740 + `tasks/L2` 188, `manifest.json` (dataset 0.4.2) | one 4-core host for the published runs; a count does not depend on it | dataset 0.4.2 | `bench/tests/lexbench/{tasks,manifest.json}`; the committed run report is `bench/tests/lexbench/docs/reports/webfold-2026-10-26.md` (278/1,928 at k=1; later k=1 full runs live in the git-ignored `runs/`) |
+| C1 | Crawl4AI **11.74x** (90.55 vs 8.19 docs/s, 250/250 pages both) | Crawl | `bench/competitive/crawl4ai` | see `bench/competitive/crawl4ai/scripts/` (`run_crawl4ai_job.py`, `run_content_adapter.py`) | T2 local HTTP site, 5x50 pages | not recorded | 2026-09-15 | `bench/competitive/crawl4ai/REPORT.md` |
+| C2 | **5.1 pages/s** with per-host politeness enforced at 100 ms (20 pages in 3.91 s) | Crawl | crawl against BBC News RSS seed | see `bench/competitive/` | live BBC News RSS seed | not recorded | 2026-10-02 | `bench/docs/catalog/competitive-peers.md` (cites `bench/competitive/`) |
+| A1 | **105 of 105** axe-core 4.14.0 rules implemented | Audit | `tools/seo_coverage.py` | `python3 tools/seo_coverage.py --require-full` | `crates/webfold-seo/src/lighthouse/axe/rule_ids.json` (generated by `tools/axe_rule_list.py` from axe-core 4.14.0) | see R2 | 2026-12-14 (R2) | `docs/SEO-COVERAGE.md` |
+| A2 | **1,158 of 1,158** incumbent entries across eight families | Audit | `tools/seo_coverage.py` | `python3 tools/seo_coverage.py --require-full` | `docs/seo/incumbents/*` | see R2 | 2026-12-14 (R2) | `docs/SEO-COVERAGE.md` |
+| A3 | **8 of 8** seeded accessibility defects found live; Chrome and webfold agree on 6 of 6 fixtures | Audit | `bench/tests/a11y-live` | `CHROME_BIN=… WEBFOLD_BIN=… python3 bench/tests/a11y-live/run.py --json out.json` | 6 fixture pages with `fixtures/expected.json` (8 seeded defects) | Chrome chromium-1194 + webfold binary; RAM not recorded | 2026-10-29 (re-run 2026-11-03: same) | `bench/tests/a11y-live/recorded/out-2026-10-29.json` |
+
+## Other committed evidence in `bench/`
+
+These harnesses have results committed but no number in the README today. Same rules apply.
+
+| Result | Harness | Machine (as recorded) | Date | Raw output |
+|---|---|---|---|---|
+| Document cache warm speedup 4.4x median (17 fixtures, 199 hits / 0 misses) | `bench/document-cache-h2h` | rustc 1.96.1; CPU not recorded | 2026-09-25 | `bench/results/document-cache-cold-hot-2026-09-25.json` |
+| Sustained conversion throughput at 1/4/16/64 workers | `bench/document-throughput` | not recorded | 2026-09-25 | `bench/results/document-throughput-2026-09-25.json` |
+| webfold in-process 128,531 docs/s at 16 workers vs Pandoc 329, MarkItDown 2.8 | `bench/document-vs-incumbents` | not recorded | 2026-09-25 | `bench/results/document-vs-incumbents-2026-09-25.json` |
+| Calamine fork digest parity 17/17; hot ratio median 0.99 | `bench/calamine-h2h` | not recorded | 2026-09-24 | `bench/results/calamine-apeiron-cold-hot-2026-09-24.json` |
+| CDP per-command latency: navigate 0.64 ms (0 rows) to 4.8 ms (78 KB) | `bench/cdp-latency` | not recorded | 2026-11-04 | `bench/results/cdp-latency-2026-11-04.json` |
+| Scrapling 0.5 h2h: parse 8.4 vs 7.2 ms, static fetch 9.3 vs 12.0 ms | `bench/scrapling-h2h` | not recorded | 2026-11-04 | `bench/results/scrapling-h2h-2026-11-04.json` |
+| xerj h2h: hit@1 0.846 vs 0.783 on 240 queries | `bench/xerj-h2h` | not recorded | 2026-11-04, 2026-11-13 | `bench/results/xerj-h2h-2026-11-{04,13}.json` |
+| PDF-to-text CER/latency vs pdftotext, tesseract, markitdown | `bench/ocr-vs-incumbents` | 4 logical CPUs, tesseract 5.3.4 | 2026-10-14 | `bench/results/ocr-vs-incumbents-2026-10-14.{json,md,prom}` |
+| SERP parser 49.30 MiB/s over 19 saved SERPs | `bench/serp-vs-openserp` | not recorded | 2026-09-25 | `bench/results/serp-vs-openserp-2026-09-25.json` |
+| SEO audit bench vs SEOmator 8.0.1 and squirrelscan 0.0.190 | `bench/seo-audit-bench` | not recorded | 2026-11-23 (wave 2) | `bench/seo-audit-bench/results/2026-11-23-wave2/report.md` |
+
+## Not reproducible from a clean checkout today
+
+Recorded by the 2026-11-03 verification pass over the absorbed `webfold-bench` tree
+([`bench/docs/verification-2026-11-03/README.md`](../bench/docs/verification-2026-11-03/README.md)).
+The fix is named for each; none is done in this lane unless stated.
+
+| Harness | Why it does not build/run clean | Fix |
+|---|---|---|
+| `document-h2h`, `document-vs-incumbents`, `document-throughput`, `document-cache-h2h`, `structured-h2h`, `serp-vs-openserp` | Each pins webfold rev `391c3e29`, whose `transport` dependency pulls `hashtrinity` from a private GitLab host; the `[patch]` to a public GitHub rev was still unreachable in the verification run | Re-pin the harness to current `webfold` and fetch its data through `bench-fetch` / `SOURCES.toml` |
+| `ocr-vs-incumbents` | `path =` dependencies on sibling checkouts under a developer home directory | Use git dependencies at pinned revs, and the committed fixtures |
+| `bench/benches/warc_bench` | `webfold = { path = "../../webfold" }`, and that directory is empty in this layout | Make it a workspace member dependency on the in-repo crate |
+| `engine-h2h`, `a11y-live`, `js-expr-parity`, `kernel-contract`, `login-mfa`, `net-chaos`, `cdp-coverage` | Need engine/browser binaries and Node/Python packages that are built or fetched separately (`build_artifacts/`, `node_modules/`, `npm ci`) | One documented setup script plus `bench-fetch` entries for the pinned binaries |
+| `lexbench` full runs | Needs `build_artifacts/` (Chrome for Testing + 13 driver stacks) and `node_modules/`; runs are k=1 and the harness's k=3 score is not applied to a single-engine run | `bench-fetch fetch lexbench`, `npm ci`, and a webfold-only run documented with its k=1 limit |
+
+The Rust harnesses that build from the committed tree (`calamine-h2h`, and `bench-fetch` itself)
+build with plain `cargo` in `bench/`.

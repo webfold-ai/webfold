@@ -118,8 +118,8 @@ credential helper (`.github/workflows/ci.yml`); no token is written to a URL or 
 | [`PLAN.md`](./PLAN.md) | Milestones M0-M3, task-level gates, and the per-task status with evidence. |
 | [`CLAIMS.md`](./CLAIMS.md) | The claims ledger: what `webfold-view` may and may not say about itself, with the current status of each claim. |
 | [`TEST-PLAN.md`](./TEST-PLAN.md) | The four-layer test pyramid (UNIT, INTEGRATION, E2E, PARITY): named oracles, negative controls, and what has run. |
-| [`bench/README.md`](./bench/README.md) | The seven bench binaries, their gates and recorded runs. |
-| [`proof/TRACEABILITY.md`](./proof/TRACEABILITY.md) | Lean theorem to SPEC section to Rust file map. |
+| `bench/README.md` | The seven bench binaries, their gates and recorded runs. |
+| `proof/TRACEABILITY.md` | Lean theorem to SPEC section to Rust file map. |
 
 ## License
 

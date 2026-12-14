@@ -204,8 +204,8 @@ flowchart LR
 
 ## Cross-references
 
-- [`../../.agent-work/scratch/hosting-runtime-ref/hosting-runtime/docs/system-diagrams.md`](../../.agent-work/scratch/hosting-runtime-ref/hosting-runtime/docs/system-diagrams.md) — the format spec
-- [`../../.agent-work/scratch/hosting-runtime-ref/hosting-runtime/docs/saga-executor.md`](../../.agent-work/scratch/hosting-runtime-ref/hosting-runtime/docs/saga-executor.md) — the state-machine convention
+- `../../.agent-work/scratch/hosting-runtime-ref/hosting-runtime/docs/system-diagrams.md` — the format spec
+- `../../.agent-work/scratch/hosting-runtime-ref/hosting-runtime/docs/saga-executor.md` — the state-machine convention
 - PLANNER B Part 1 (`CiQ3R9Yb0CHmzT9t1eUXI4`) — tier A vs tier B split
 - ARCHITECTURE doc (`BJERzHCTElqktM2fjIjw9A`) — serving tier design
 - SPEC-X (`El0DVeeBS7TBjmqVu7t3VZ`) — embedding plane requirements R-01..R-08

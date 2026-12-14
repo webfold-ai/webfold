@@ -51,26 +51,26 @@ Git history keeps every removed file, so a clone is still large. Shrinking `.git
 
 ## Layout
 
-The [structured conversion harness](bench/STRUCTURED-CONVERSION.md) compares
+The [structured conversion harness ](STRUCTURED-CONVERSION.md) compares
 Webfold and Firecrawl's HTML extractor on shared offline fixtures and tracks
 the separate search, funding and document benchmark contracts.
 
 Peer / competitive benchmarks (Firecrawl, Maxun, Crawl4AI, OpenSERP, Steel,
-NEEDLE) live in [`bench/competitive/`](bench/competitive/) — moved here from
+NEEDLE) live in [`bench/competitive/` ](competitive/) — moved here from
 `webfold-ai/webfold`'s `benchmarks/competitive/` directory in 2026-09.
 
 - `bench/docs/` — requirements, performance comparisons, SRE runbook, chaos catalogue, tuning notes.
 - `bench/scripts/` — repository-level checks (`check-links.py`, see [How to check](#how-to-check)).
 - `bench/` — measurement scripts and dated result logs (spbench-format where applicable).
-  - `bench/competitive/` — peer benchmarks + parity contracts (see [README](bench/competitive/README.md))
+  - `bench/competitive/` — peer benchmarks + parity contracts (see [README ](competitive/README.md))
 - `bench/parity-harness/` — inventory of every parity/regression harness, the per-peer parity matrix,
   and the regression plan.
 - `bench/peer-lanes/` — lanes designed but not yet run: TLS impersonation and stealth browsers
-  ([LANES-EXTENSION](bench/peer-lanes/LANES-EXTENSION.md)), WARC/archive tools
-  ([ARCHIVE-LANE](bench/peer-lanes/ARCHIVE-LANE.md)), and security-observation / CTI peers such as
-  MISP, OpenCTI, ransomware.live and the onion crawlers ([CTI-LANE](bench/peer-lanes/CTI-LANE.md)),
+  ([LANES-EXTENSION ](peer-lanes/LANES-EXTENSION.md)), WARC/archive tools
+  ([ARCHIVE-LANE ](peer-lanes/ARCHIVE-LANE.md)), and security-observation / CTI peers such as
+  MISP, OpenCTI, ransomware.live and the onion crawlers ([CTI-LANE ](peer-lanes/CTI-LANE.md)),
   and internet-scale scan/grab/enrichment engines such as ZMap, ZGrab2, ZDNS, masscan, nmap,
-  recog, JARM/JA4, MaxMind GeoIP and IVRE ([INTERNET-SCAN-LANE](bench/peer-lanes/INTERNET-SCAN-LANE.md)) —
+  recog, JARM/JA4, MaxMind GeoIP and IVRE ([INTERNET-SCAN-LANE ](peer-lanes/INTERNET-SCAN-LANE.md)) —
   each with a `webfold-scanner` fingerprint pack in `bench/peer-lanes/packs/`.
 - `bench/stealth/` — stealth surface probes, results and the stealth parity plan.
 - `bench/research/` — webfold-specific findings migrated from `webfold-ai/research` (copied, not moved —
@@ -123,9 +123,9 @@ checks `file.md#heading` anchors with GitHub's slug rules, reports every `file:/
 internal marketing repository (this repository is meant to go public). Targets with a scheme (`http`, `https`) are not
 fetched. Captured converter output and byte-pinned historical snapshots are listed under `SKIPPED` with the reason, and
 links to raw review artifacts that live only inside the byte-pinned `bench/webfold/benchmarks/review-bundle` are counted
-as `BUNDLED` once the manifest pins their path. The [`Evidence self-check`](.github/workflows/evidence.yml) workflow runs it
+as `BUNDLED` once the manifest pins their path. The [`Evidence self-check`](../.github/workflows/bench-evidence.yml) workflow runs it
 on every push and pull request, together with the JSON and harness-script checks it already had. The demo has its own
-Playwright test: see [`bench/demo/au-public-docs/README.md`](bench/demo/au-public-docs/README.md).
+Playwright test: see [`bench/demo/au-public-docs/README.md` ](demo/au-public-docs/README.md).
 
 ## Where things live
 
@@ -144,7 +144,7 @@ webfold is one of the evidence repos in a small set. Each kind of content has ex
 **Evidence (benchmarks, evals, chaos).** [`evaluations-documentation`](https://github.com/webfold-ai/evaluations-documentation) is the index: its `registry.toml` maps every stack layer to the bench that covers it, the command, the baseline and the pass/fail thresholds. Each bench repo keeps its raw results next to its harness:
 
 - [`webfold`](https://github.com/webfold-ai/webfold/tree/main/bench) — web acquisition: competitive runs (Firecrawl, Crawl4AI, OpenSERP, Steel, Maxun), SERP, chaos/load, capacity; also the published conversion write-up (`bench/STRUCTURED-CONVERSION.md`, Tracks A–F)
-- [`superdocuments-bench`](https://github.com/webfold-ai/superdocuments-bench) — conversion and OCR quality/latency (new conversion benchmarks go here)
+- `superdocuments-bench` — conversion and OCR quality/latency (new conversion benchmarks go here)
 - [`caretaker-spbench`](https://github.com/webfold-ai/caretaker/tree/main/caretaker-spbench) (the `spbench` binary, merged from `webfold-ai/spbench`) — the runner behind the conversion tracks (`caretaker-spbench/lanes/webfold-structured/run.sh`) and persona-driven CDP task benchmarks
 - [`caretaker-chaos`](https://github.com/webfold-ai/caretaker/tree/main/caretaker-chaos) (`faultbox`) — fault injection: toxiproxy-compatible TCP chaos proxy plus process/container/VM chaos, used for the failure mode of every layer
 - [`hashtrinity-bench`](https://github.com/webfold-ai/hashtrinity-bench) — base data structures (tables, maps, signature hashing)
@@ -158,9 +158,9 @@ webfold is one of the evidence repos in a small set. Each kind of content has ex
 
 Rule of thumb: code lives where its dependencies are lightest, numbers live in a bench repo next to the raw results (indexed by evaluations-documentation), and claims live in that material, pointing at those numbers.
 
-The HTML and document conversion tracks in [`bench/STRUCTURED-CONVERSION.md`](bench/STRUCTURED-CONVERSION.md)
+The HTML and document conversion tracks in [`bench/STRUCTURED-CONVERSION.md` ](STRUCTURED-CONVERSION.md)
 (Tracks A–D) measure code that now lives in superdocuments (webfold re-exports it); new conversion
-benchmarks go to [`superdocuments-bench`](https://github.com/webfold-ai/superdocuments-bench). Each bench
+benchmarks go to `superdocuments-bench`. Each bench
 crate pins webfold by revision, so a result names the exact code it measured.
 
 ## Measured baseline (2026-09-20, this repo's first commit)

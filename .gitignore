@@ -45,7 +45,13 @@ webfold-dag/proof/.lake/packages/
 webfold-dag/tools/target/
 # webfold-bench checkout and its links (tools/webfold/link_bench.sh)
 /.webfold-bench/
-/benchmarks
+/benchmarks/*
+# The benchmark index and the receipts it points at are tracked (benchmarks/README.md).
+!/benchmarks/README.md
+!/benchmarks/receipts/
+!/benchmarks/receipts/**
+!/benchmarks/rerun/
+!/benchmarks/rerun/**
 /bench/*
 # bench-fetch and the pins that replace stored third-party data (bench/README.md).
 !/bench/SOURCES.toml

@@ -1,0 +1,8 @@
+# tools/seo_coverage.py --require-full
+# 2026-12-14, workstation ctwn-lpt.corp.tas.twn.network, 16 cores, 15722 MB, Debian 13, python 3.13.7
+# before the path repair: FileNotFoundError: src/seo.rs
+
+mapped 1158/1158; unknown ids in tables: []
+  lighthouse audits registered: 162; claims on codes never emitted: []
+  axe-core rules: 105/105 implemented; 66 with a Lighthouse audit, 39 axe-only
+exit=0
