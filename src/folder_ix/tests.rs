@@ -1,6 +1,8 @@
 use super::rank::{search_weighted, Weights};
+#[cfg(feature = "native")]
 use super::serve::{serve_stream, Shared};
 use super::*;
+#[cfg(feature = "native")]
 use std::io::Cursor;
 use std::time::Duration;
 
@@ -216,6 +218,7 @@ fn a_file_that_is_not_utf8_has_no_passages_and_breaks_nothing() {
     let _ = fs::remove_dir_all(&d);
 }
 
+#[cfg(feature = "native")]
 #[test]
 fn serve_answers_json_and_plain_lines_and_survives_bad_ones() {
     let d = scratch("serve");
@@ -254,6 +257,7 @@ fn serve_answers_json_and_plain_lines_and_survives_bad_ones() {
     let _ = fs::remove_dir_all(&d);
 }
 
+#[cfg(feature = "native")]
 #[test]
 fn serve_picks_up_a_changed_file_when_the_refresh_interval_has_passed() {
     let d = scratch("serve-refresh");

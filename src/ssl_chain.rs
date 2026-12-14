@@ -11,6 +11,7 @@
 //! means wrong/missing metadata in a report; it can never weaken the actual trust decision,
 //! because that decision is made by rustls before this module ever sees the bytes.
 
+#[cfg(feature = "native")]
 use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone, Default)]

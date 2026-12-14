@@ -81,6 +81,11 @@ cookie-import = [
     "native",
     "dep:iotadb", "dep:ring", "dep:aes", "dep:cbc", "dep:pbkdf2", "dep:hmac", "dep:sha1",
 ]
+# Stackful coroutines (`corosensei`) for suspending JavaScript generators (`yield`) and async
+# functions (`await`) inside the in-process page-script interpreter (`src/cdp/pw/coro.rs`).
+# Deliberately NOT part of `native` or `default` (Orca item 422): synchronous async functions still
+# run without it, while suspending generators/`await` return `Ctl::Unsupported` unless enabled.
+js-coroutines = ["native", "dep:corosensei"]
 # Internet-scan target planning + SYN packet build (pure, network-free). See src/scan.rs.
 scan = []
 # Real raw-socket send/recv path (needs CAP_NET_RAW at runtime; authorization-gated). Implies `scan`.
@@ -96,13 +101,13 @@ sandbox = ["dep:landlock"]
 # reaching this crate's default features failed on `cdp.rs`'s `use tokio_tungstenite::...`.
 native = [
     "dep:tokio", "dep:futures-util",
-    "dep:serde", "dep:serde_json", "dep:uuid", "dep:tokio-tungstenite", "dep:transport",
+    "dep:serde", "dep:serde_json", "dep:tokio-tungstenite", "dep:transport",
     "dep:rustls", "dep:tokio-rustls", "dep:rustls-pki-types", "dep:rustls-native-certs",
-    "dep:calamine", "dep:quick-xml", "dep:chrono",
+    "dep:calamine", "dep:quick-xml",
+    # Text layout/rendering Unicode tables (src/layout/, src/render/).
+    "dep:unicode-bidi", "dep:unicode-linebreak", "dep:unicode-width",
     # Document and form encodings (WHATWG labels, windows-1252 and the rest): src/headless.rs and src/cdp/input/forms.rs.
     "dep:encoding_rs",
-    # Generators and async functions of the page-script interpreter (src/cdp/pw/coro.rs).
-    "dep:corosensei",
 ]
 # The `residential_proxy` module (src/residential_proxy.rs) is always compiled now: it has no dependencies, and gating it
 # off by default meant `BrowserConfig::target_proxy(Country/Zip)` could never resolve and a geo-targeted request went
@@ -184,6 +189,11 @@ name = "dev-search-bench"
 path = "src/bin/dev_search_bench.rs"
 required-features = ["native"]
 
+[[bin]]
+name = "registry_bench"
+path = "src/bin/registry_bench.rs"
+required-features = ["native"]
+
 [lib]
 path = "src/lib.rs"
 
@@ -194,11 +204,11 @@ memchr = "2"
 memmap2 = "0.9"
 # UAX #9 bidi reordering and UAX #14 line-break opportunities for the vector text layout
 # (src/layout/bidi.rs, src/layout/inline.rs). Pure Rust, no unsafe, no host data.
-unicode-bidi = "0.3.18"
-unicode-linebreak = "0.1.5"
+unicode-bidi = { version = "0.3.18", optional = true }
+unicode-linebreak = { version = "0.1.5", optional = true }
 # East Asian Width (F and W are width 2) for rule LB30 on wide opening brackets
 # (src/layout/linebreak.rs). Pure Rust, no unsafe.
-unicode-width = "0.2.2"
+unicode-width = { version = "0.2.2", optional = true }
 transcode = { version = "0.2.0",  git = "https://github.com/webfold-ai/transcode", rev = "8e65c5afeb8adb9663511760b80e19156970207e" }
 ruler = { version = "0.1.0",  git = "https://github.com/webfold-ai/ruler", rev = "6994c74203641fecf16b0d7b147a950f0e1fae06" }
 # Shared document conversion; `document.rs` preserves Webfold's compatibility API.
@@ -262,7 +272,8 @@ tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "rt
 serde = { version = "1.0", features = ["derive"], optional = true }
 serde_json = { version = "1.0", optional = true }
 futures-util = { version = "0.3", features = ["sink"], optional = true }
-uuid = { version = "1", features = ["v4"], optional = true }
+# WARC record IDs (`src/warc/`) stay available in `--no-default-features` builds.
+uuid = { version = "1", features = ["v4"] }
 # Restored 2026-08-22 from MR !8 (bb3d9be1) — the reconcile merges dropped this dep line while
 # keeping the module that uses it (`diff.rs` needs similar).
 similar = { version = "2", default-features = false, features = ["text"] }
@@ -300,7 +311,8 @@ rustls-pki-types = { version = "1", optional = true }
 rustls-native-certs = { version = "0.8", optional = true }
 # src/sink/ — moved from extract4llm/auspublic-core + extract4llm/iceberg-sink (both archived).
 async-trait = { version = "0.1", optional = true }
-chrono = { version = "0.4", features = ["serde"], optional = true }
+# WARC timestamps (`src/warc/`) and citations (`src/citation/`) stay available in `--no-default-features` builds.
+chrono = { version = "0.4", features = ["serde"] }
 # Pinned to 58, not auspublic-core's original 53: iceberg 0.11 (below) transitively needs
 # arrow/parquet 58, and one crate can only declare one direct `parquet` dependency — 58 is the
 # version both `sink::parquet` and `sink::iceberg` share, so there's exactly one `parquet`

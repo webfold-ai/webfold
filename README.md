@@ -49,6 +49,26 @@ let (markdown, kept, dropped) = webfold::render(&blocks, None, 1);
 
 `webfold capture <url> -o page.warc.gz` writes a WARC archive, `webfold replay page.warc.gz --out audit.html` joins it with the canonical extraction into one audit file, and `webfold dump page.warc.gz out/` pulls the records back out. When a page needs JavaScript, point webfold at a Chromium you run over CDP (`WEBFOLD_BROWSER_CDP_URL`, [docs/BROWSER.md](docs/BROWSER.md)); webfold never starts a browser itself, so the browser stays your choice and your sandbox.
 
+## Cargo features
+
+Default features are `native`, `bundled-fonts`, `osint`, `view`, and `secrets`. Heavy sink, cookie-store, coroutine, and platform surfaces are opt-in and stay out of `native` (and out of a `--no-default-features` core library build).
+
+| Feature | Default | What it enables |
+|---|---:|---|
+| `native` | yes | Async runtime (`tokio`), native HTTP/TLS (`transport`, `rustls`), CDP/engine/layout/render, CLI/MCP/API binaries. Does **not** pull lakehouse sinks, SQLite, or `corosensei`. |
+| `bundled-fonts` | yes | Twelve subset Liberation Fonts faces compiled into the binary for `render::render_page`. |
+| `osint` | yes | OSINT faces and collection doctrine (`policy`, `corpus::source`). |
+| `view` | yes | Embedded render/interaction surface (`src/view/`) and `view_*` bench binaries. |
+| `secrets` | yes | Sealed secrets (`kleis`) and TOTP (`webfold totp`, `webfold secret-put`). |
+| `sink` | no | Lakehouse writers (`jsonl`, `parquet`, `iceberg`, `iceberg-catalog-rest`, `arrow-*`) and `webfold sink`. |
+| `cookie-import` | no | Read-only Chrome/Firefox cookie import via `iotadb::sqlite` (zero C SQLite build) and cookie decryptors. |
+| `js-coroutines` | no | Stackful coroutines (`corosensei`) for suspending JavaScript generators (`yield`) and `await` inside the page-script interpreter. |
+| `platform-auth` | no | Optional platform device login and session sync (`webfold-auth`). |
+| `scan` / `scan-raw` | no | Internet-scan target planning (`scan`) and raw-socket send/recv (`scan-raw`). |
+| `sandbox` | no | Optional Linux 5.13+ Landlock filesystem sandbox (`webfold sandbox`). |
+
+A library consumer that only needs HTML/DOM extraction, `fetch` traits, local search (`crawl_index`, `folder`, `folder_ix`, `postings`, `rrf`), and `warc` / `citation` can disable defaults (`--no-default-features`): that build compiles zero browser-engine modules (`a11y`, `cdp`, `engine`, `layout`, `render`, `pdf_out`, `view`), zero `tokio`/`rustls`/`transport`, zero lakehouse/SQLite crates, and zero `corosensei`.
+
 ## Status
 
 Status: preview - the crate is not published on crates.io, so build it from source, and the receipts for everything below are linked at the end of this section.

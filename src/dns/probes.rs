@@ -6,13 +6,15 @@
 //! as presence of DS and DNSKEY records. The chain of trust is not validated. The lookalike and
 //! subdomain scans check fixed candidate lists, not passive data.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr};
+#[cfg(feature = "native")]
+use std::net::{Ipv6Addr, SocketAddr};
 
 #[cfg(feature = "native")]
-use std::net::SocketAddr;
-
 use super::mail::parse_caa_rdata;
-use super::{read_name, Answer, RecordType};
+#[cfg(any(feature = "native", test))]
+use super::Answer;
+use super::{read_name, RecordType};
 
 // ── Pure decoders ───────────────────────────────────────────────────────────
 

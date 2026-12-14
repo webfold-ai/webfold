@@ -13,6 +13,7 @@
 // `unused_variables`, `unused_assignments` and `unreachable_patterns` are enforced; `clippy::all` is still allowed.
 #![allow(clippy::all)]
 
+#[cfg(feature = "native")]
 pub mod a11y;
 #[cfg(feature = "native")]
 pub mod arxiv; // arXiv search, retrieval and warming (native): see src/arxiv/mod.rs
@@ -40,6 +41,7 @@ pub mod acquisition {
 #[cfg(feature = "native")]
 pub mod cdp;
 pub mod citation; // content-addressed Statement over the existing WARC/ArchiveRef coordinates
+#[cfg(feature = "native")]
 pub mod claim_ledger; // Atlas-shaped claim audit (W-1 wave 2): grounded | computed | exhausted
 #[cfg(feature = "cookie-import")]
 pub mod cookie_import; // Chrome/Firefox cookie-store import (iotadb's read-only SQLite reader, AES decryptors)
@@ -86,6 +88,7 @@ pub mod bulk; // sitemap or URL list -> one Markdown file per page, with manifes
 pub mod doctree; // PageIndex-shaped document tree + vectorless BM25 beam walk (ported from memoryfold)
 #[cfg(feature = "native")]
 pub mod http_cache;
+#[cfg(feature = "native")]
 pub mod layout;
 pub mod lexical; // the ONE lexical tokeniser: how text becomes terms (the BM25 formula itself is iotaDB's)
 pub use webfold_core::lift;
@@ -99,6 +102,7 @@ pub mod node_signature;
 #[cfg(feature = "native")]
 pub mod osint; // account-existence checks over a maigret-format site database
 pub mod pdf_guard; // refuse PDFs whose Flate streams inflate beyond a budget, before a parser inflates them
+#[cfg(feature = "native")]
 pub mod pdf_out; // vector PDF output (embedded fonts, paths, per-op raster) for CDP Page.printToPDF
 pub mod pii;
 #[cfg(feature = "osint")]
@@ -112,8 +116,11 @@ pub mod record;
 #[cfg(feature = "native")]
 #[path = "acquisition/redoc.rs"]
 pub mod redoc;
+#[cfg(feature = "native")]
 pub mod registry; // registry::resolve — deterministic single-variable-delta fanout over the seven kernel-anchored dimensions (R-2)
+#[cfg(feature = "native")]
 pub mod registry_bench; // kernel-aligned egress measurement (R-7)
+#[cfg(feature = "native")]
 pub mod render;
 pub mod residential_proxy; // residential-rotation URL builder (Bright Data / Oxylabs / Smartproxy), used by `Browser` for Country/Zip targets. Wire-format only; sticky sessions and pool rotation are a follow-up crate.
 #[cfg(feature = "residential-proxy")]
@@ -132,6 +139,7 @@ pub mod secrets; // TOTP codes from kleis-sealed secrets
 pub mod serp;
 #[cfg(feature = "sink")]
 pub mod sink; // webfold sink jsonl|parquet|iceberg — extract4llm/auspublic-core + iceberg-sink migration
+#[cfg(feature = "native")]
 pub mod site_evidence; // per-(target, config) evidence ledger on the (iotadb_core-shaped) Log<T> face (R-1)
 pub mod social;
 pub use webfold_core::stealth;
@@ -155,6 +163,7 @@ pub use webfold_core::wasm;
 pub mod webmcp;
 #[cfg(feature = "native")]
 pub mod workflow;
+#[cfg(feature = "native")]
 pub mod workflow_intent; // typed IntentKind → in-webfold Workflow + EffectEvidence → site_evidence (R-3)
 #[cfg(feature = "native")] // serde and serde_json are optional, enabled by `native`
 pub mod youtube; // YouTube transcripts: Innertube player -> caption track -> timed text
@@ -182,6 +191,7 @@ pub mod verify; // batch URL liveness probe (status, type, length, latency, redi
 
 #[cfg(feature = "native")]
 pub mod au_l0; // AU-L0 open-data core connectors (CKAN/ABR/ASIC) — see au_l0/mod.rs
+#[cfg(feature = "native")]
 pub mod au_l2; // AU-L2 universities + research harvest (seed + OAI-PMH + rights) — see au_l2/mod.rs
 #[cfg(feature = "native")]
 pub mod catalogue; // typed saved items (product, listing, job, event ...) from JSON-LD, microdata and meta tags
@@ -610,6 +620,7 @@ impl<B: FetchBackend + Clone> Webfold<B> {
         if !crate::acquisition::core::action_eligible(action_budget, true) {
             return Err("acquisition action budget exhausted".to_string());
         }
+        #[cfg_attr(not(feature = "native"), allow(unused_mut))]
         let mut remaining = crate::acquisition::core::reserve_action(action_budget, true);
         let opts = FetchOptions {
             follow_redirects: true,
@@ -695,8 +706,11 @@ impl<B: FetchBackend + Clone> Webfold<B> {
         let capability = crate::acquisition::coordinator::RuntimeCapability::ConversionOnly;
         let strategy = crate::acquisition::coordinator::select_strategy(response_kind, capability);
 
+        #[cfg_attr(not(feature = "native"), allow(unused_mut))]
         let mut openapi_observation = None;
+        #[cfg_attr(not(feature = "native"), allow(unused_mut))]
         let mut selected_operation = None;
+        #[cfg_attr(not(feature = "native"), allow(unused_mut))]
         let mut used_headless = false;
 
         let markdown = match strategy {

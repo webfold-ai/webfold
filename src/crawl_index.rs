@@ -213,6 +213,7 @@ pub struct PageNode {
     /// "unknown = refuse to store content, map facts only", the node
     /// carries no text. Ordinary web pages are not rights-gated and
     /// keep `None` with their content.
+    #[cfg(feature = "native")]
     pub license: Option<crate::au_l0::source::License>,
 }
 
@@ -272,7 +273,19 @@ impl PageNode {
     /// [`PageNode::from_html`].
     pub fn from_crawl(url: &str, html: &str) -> Self {
         if rights_governed(url) {
-            Self::with_rights(url, html, None, None)
+            #[cfg(feature = "native")]
+            {
+                Self::with_rights(url, html, None, None)
+            }
+            #[cfg(not(feature = "native"))]
+            {
+                // Fail-closed: unknown licence drops extracted content and keeps map facts only.
+                let mut node = Self::from_html(url, html);
+                node.markdown.clear();
+                node.term_freq = apeiron::map::hashtrinity::Table::new();
+                node.total_terms = 0;
+                node
+            }
         } else {
             Self::from_html(url, html)
         }
@@ -317,6 +330,7 @@ impl PageNode {
             term_freq,
             total_terms,
             archive: None,
+            #[cfg(feature = "native")]
             license: None,
         }
     }
@@ -332,6 +346,7 @@ impl PageNode {
     /// map facts only". The page still lands in the index so the
     /// graph (URL, title, outlinks) stays intact, but the
     /// extracted text is dropped at the gate.
+    #[cfg(feature = "native")]
     pub fn with_rights(
         url: &str,
         html: &str,
@@ -1154,6 +1169,7 @@ fn append_crawl_discovered(
     }
 }
 
+#[cfg(feature = "native")]
 pub mod json_records;
 
 #[cfg(test)]

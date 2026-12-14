@@ -22,10 +22,12 @@ pub mod ask;
 pub mod citation;
 pub mod doctree;
 pub mod postings;
+#[cfg(feature = "osint")]
 pub mod source;
 
 pub use ask::{Answer, AskRequest};
 pub use citation::{Citation, CitationId};
+#[cfg(feature = "osint")]
 pub use source::{Source, SourceId, SourceKind, SourceStatus};
 
 /// Where a source came from. Provenance starts at the request, not at the
