@@ -26,7 +26,7 @@ The crawler follows robots.txt and the destination policy, identifies itself hon
 ./target/release/webfold replay page.warc.gz --out audit.html
 ```
 
-Measured: **11.74x** Crawl4AI's throughput on the T2 local-HTTP lane (**90.55** against **8.19 docs/s**, 250/250 pages on both; 2026-09-15 run - the 2026-12-14 re-run is recorded in [benchmarks/](benchmarks/README.md)); **5.1 pages/s** with per-host politeness enforced at 100 ms.
+Measured: **31.2x** Crawl4AI's throughput on the T2 local-HTTP lane (250/250 documents on both arms, five paired blocks, whole-job wall time; re-run 2026-12-14); **5.1 pages/s** with per-host politeness enforced at 100 ms.
 
 ### Audit - check what came back, and prove it
 

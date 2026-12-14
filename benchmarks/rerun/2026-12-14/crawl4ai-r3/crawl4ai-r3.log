@@ -1,0 +1,8 @@
+
+== whole-job wall ratios (the /usr/bin/time elapsed line, the method the 2026-09-15 report used)
+block-01: webfold 0.12s crawl4ai 3.74s ratio 31.17x
+block-02: webfold 0.13s crawl4ai 3.75s ratio 28.85x
+block-03: webfold 0.12s crawl4ai 3.74s ratio 31.17x
+block-04: webfold 0.12s crawl4ai 3.75s ratio 31.25x
+block-05: webfold 0.12s crawl4ai 3.70s ratio 30.83x
+median wall ratio 31.17x (the in-harness elapsed_ns ratio is 90.36x)
