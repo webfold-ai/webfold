@@ -252,10 +252,12 @@ fn serial(value: &SqlVal) -> (u64, Vec<u8>) {
         SqlVal::Int(0) => (8, Vec::new()),
         SqlVal::Int(1) => (9, Vec::new()),
         SqlVal::Int(number) => {
-            for len in [1usize, 2, 3, 4, 6] {
-                let shift = len * 8;
+            // SQLite integer serial types: 1..=4 are 1..=4-byte big-endian signed integers,
+            // 5 is a 6-byte big-endian signed integer, and 6 is an 8-byte big-endian signed integer.
+            for (serial_type, len) in [(1u64, 1usize), (2, 2), (3, 3), (4, 4), (5, 6)] {
+                let shift = len * 8 - 1;
                 if (number >> shift) == if *number < 0 { -1 } else { 0 } {
-                    return (len as u64, number.to_be_bytes()[8 - len..].to_vec());
+                    return (serial_type, number.to_be_bytes()[8 - len..].to_vec());
                 }
             }
             (6, number.to_be_bytes().to_vec())
@@ -1059,6 +1061,28 @@ fn encrypt_raw_cbc(prefix: &[u8; 3], key: &[u8; 16], plaintext: &[u8]) -> Vec<u8
     let mut out = prefix.to_vec();
     out.extend_from_slice(&ciphertext);
     out
+}
+
+#[test]
+fn fixture_writer_encodes_boundary_integer_widths_accurately() -> anyhow::Result<()> {
+    let dir = ScratchDir::new("test-fixture-int-widths")?;
+    // Boundary values across SQLite's 1-, 2-, 3-, 4-, 6- and 8-byte signed integer encodings:
+    // 200 requires 2 bytes (serial type 2, not 1-byte -56); 10_000_000_000 requires 6 bytes
+    // (serial type 5, not serial type 6 with 6 bytes).
+    firefox_profile(
+        &dir.0,
+        &[
+            ("i8_hi", "v", "a.test", "/", 200, 1, 0, 1, ""),
+            ("i48", "v", "a.test", "/", 10_000_000_000, 1, 0, 2, ""),
+            ("neg", "v", "a.test", "/", -129, 0, 0, -1, ""),
+        ],
+    );
+    let cookies = import_firefox_cookies(&dir.0)?;
+    assert_eq!(cookies.len(), 3);
+    assert_eq!(cookies[0].expires, 200.0);
+    assert_eq!(cookies[1].expires, 10_000_000_000.0);
+    assert_eq!(cookies[2].expires, -1.0);
+    Ok(())
 }
 
 fn hex_bytes(text: &str) -> Vec<u8> {
