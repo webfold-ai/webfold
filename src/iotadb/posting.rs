@@ -1,6 +1,7 @@
 //! iotaDB's HTTP posting face. The address is operator configuration, never request input.
 //! No redirects, no retry of writes, and no in-process storage fallback.
 use super::{io_err, key_from_env, IoResult};
+use crate::http_header::header_value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use transport::{
@@ -62,7 +63,7 @@ impl PostingClient {
     }
     fn authed(&self, req: RequestBuilder) -> RequestBuilder {
         match &self.key {
-            Some(k) => req.header("authorization", format!("Bearer {k}").as_str()),
+            Some(k) => req.header("authorization", header_value(&format!("Bearer {k}"))),
             None => req,
         }
     }
@@ -101,7 +102,7 @@ impl PostingClient {
             .send(
                 self.http
                     .post(format!("{}/{table}/posting/{op}", self.base))
-                    .header("content-type", "application/x-ndjson")
+                    .header("content-type", header_value("application/x-ndjson"))
                     .body(body),
             )
             .await

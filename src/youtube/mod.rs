@@ -11,6 +11,7 @@ pub mod id;
 pub mod timedtext;
 pub mod tracks;
 
+use crate::http_header::header_value;
 use std::future::Future;
 use std::pin::Pin;
 
@@ -153,8 +154,8 @@ impl PlayerPost for NativePlayerPost {
             crate::fetch::hop_guard::check_url(url)?;
             let client = transport::http_client::Client::builder().build();
             let mut headers = transport::http_types::HeaderMap::new();
-            headers.insert("User-Agent", user_agent);
-            headers.insert("Content-Type", "application/json");
+            headers.insert("User-Agent", header_value(user_agent));
+            headers.insert("Content-Type", header_value("application/json"));
             let resp = client
                 .post(url)
                 .headers(&headers)

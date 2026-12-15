@@ -109,9 +109,10 @@ pub mod registry_bench; // kernel-aligned egress measurement (R-7)
 pub use webfold_core::residential_proxy;
 #[cfg(feature = "view")]
 pub use webfold_view::render;
+#[cfg(feature = "native")]
+pub mod http_header; // checked header values for transport
 #[cfg(feature = "residential-proxy")]
 pub mod residential_session; // W-2 v2 real rotation: SessionManager with sticky sessions + auto-rotation on errors. The session is the state machine behind the URL the stub builds.
-#[cfg(feature = "native")]
 pub mod router; // minimal HTTP/1.1 Router/serve — used by src/bin/flaresolverr.rs
 #[cfg(feature = "sandbox")]
 pub mod sandbox; // Landlock-backed sandbox primitive — closes CTI-LANE.md §7 sandbox gap

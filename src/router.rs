@@ -9,6 +9,7 @@
 //! Request/Response/HeaderMap/Method/StatusCode all come from `transport::http_types` — the
 //! same wire types the client side (`fetch.rs`) already uses.
 
+use crate::http_header::header_value;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -289,7 +290,7 @@ async fn write_response<W: AsyncWriteExt + Unpin>(
     if response.headers().get(header::CONNECTION).is_none() {
         response
             .headers_mut()
-            .insert(header::CONNECTION, "keep-alive");
+            .insert(header::CONNECTION, header_value("keep-alive"));
     }
     let has_content_length = response.headers().get(header::CONTENT_LENGTH).is_some();
     let status = response.status();

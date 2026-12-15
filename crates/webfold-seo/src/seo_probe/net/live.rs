@@ -22,9 +22,18 @@ pub(super) fn time_to_head(
         .resolve(hop.origin.host.clone(), hop.pin)
         .build();
     let mut headers = transport::http_types::HeaderMap::new();
-    headers.insert("Accept", "text/html,*/*;q=0.8");
-    headers.insert("Accept-Encoding", "identity");
-    headers.insert("User-Agent", concat!("webfold/", env!("CARGO_PKG_VERSION")));
+    headers.insert(
+        "Accept",
+        webfold::http_header::header_value("text/html,*/*;q=0.8"),
+    );
+    headers.insert(
+        "Accept-Encoding",
+        webfold::http_header::header_value("identity"),
+    );
+    headers.insert(
+        "User-Agent",
+        webfold::http_header::header_value(concat!("webfold/", env!("CARGO_PKG_VERSION"))),
+    );
     let started = Instant::now();
     let request = client.get(url).headers(&headers).send_streaming();
     // The timer is created inside the runtime's context, so it is built in the async block.

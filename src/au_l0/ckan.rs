@@ -45,6 +45,7 @@
 //!   tests pin against (no I/O, no clock, no threading). `parse_ckan_*`
 //!   are helpers the same way.
 
+use crate::http_header::header_value;
 use std::time::Duration;
 
 #[cfg(test)]
@@ -529,10 +530,13 @@ impl CkanHarvester {
         let req = self
             .http
             .get(&url)
-            .header(transport::http_types::header::USER_AGENT, self.ua.clone())
+            .header(
+                transport::http_types::header::USER_AGENT,
+                header_value(&self.ua),
+            )
             .header(
                 transport::http_types::header::ACCEPT,
-                "application/json".to_string(),
+                header_value("application/json"),
             );
         let resp = req.send().await.map_err(|e| Error::Transport {
             url: url.clone(),

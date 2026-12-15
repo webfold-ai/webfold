@@ -14,6 +14,7 @@
 //! settings from YAML, `clap`-based arg parsing) are application-bootstrap concerns this crate
 //! has no opinion on and doesn't reach for — an honest scope limit, not a hidden one.
 
+use crate::http_header::header_value;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -259,7 +260,7 @@ impl Registry {
         let registry = self.clone();
         move |_req: Request| {
             Response::new(StatusCode::OK, registry.render())
-                .with_header("content-type", "text/plain; version=0.0.4")
+                .with_header("content-type", header_value("text/plain; version=0.0.4"))
         }
     }
 }

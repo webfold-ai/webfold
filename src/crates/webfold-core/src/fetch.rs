@@ -8,6 +8,16 @@
 use std::pin::Pin;
 use std::sync::Arc;
 
+/// A header value from a runtime string. transport 0.5 validates a value when it is built
+/// (`From<&str>` is gone), so this parses it and falls back to an empty value: a header a
+/// caller supplied must never panic the fetch.
+pub(crate) fn header_value(value: &str) -> transport::http_types::HeaderValue {
+    match value.parse() {
+        Ok(v) => v,
+        Err(_) => transport::http_types::HeaderValue::from_static(""),
+    }
+}
+
 /// Platform-agnostic HTTP response.
 #[derive(Debug, Clone)]
 pub struct FetchResponse {
@@ -425,24 +435,24 @@ pub mod native {
             let mut headers = transport::http_types::HeaderMap::new();
             headers.insert(
                 "Accept",
-                "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+                header_value("text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8"),
             );
-            headers.insert("Accept-Encoding", "identity");
-            headers.insert("Accept-Language", "en-US,en;q=0.9");
-            headers.insert("Cache-Control", "no-cache");
-            headers.insert("Pragma", "no-cache");
-            headers.insert("Upgrade-Insecure-Requests", "1");
+            headers.insert("Accept-Encoding", header_value("identity"));
+            headers.insert("Accept-Language", header_value("en-US,en;q=0.9"));
+            headers.insert("Cache-Control", header_value("no-cache"));
+            headers.insert("Pragma", header_value("no-cache"));
+            headers.insert("Upgrade-Insecure-Requests", header_value("1"));
             // Each fetch runs on its own runtime, and a kept-alive connection pooled by one is reused on another, where
             // its readiness is never delivered: a same-origin subrequest on it waits out its timeout.
             if !self.keep_alive {
-                headers.insert("Connection", "close");
+                headers.insert("Connection", header_value("close"));
             }
             // The agent this request announces: the caller's, else the stealth profile's Chrome agent (so it agrees with
             // the client hints below), else webfold's own. The transport writes exactly one `User-Agent` line, and a
             // caller-supplied one wins (transport 30fdaf7); before that fix every direct request said `bedrock/0.1.0`.
-            headers.insert("User-Agent", self.user_agent_for(options));
+            headers.insert("User-Agent", header_value(&self.user_agent_for(options)));
             for (name, value) in self.stealth.client_hint_headers() {
-                headers.insert(name, value);
+                headers.insert(name, header_value(&value));
             }
             // The fixed set is a HeaderMap; the adapter's scope operates on pairs, so
             // the caller's extras go through it and come back as pairs to insert.
@@ -456,7 +466,7 @@ pub mod native {
                 scope,
             );
             for (k, v) in scoped.headers {
-                headers.insert(k.as_str(), v.as_str());
+                headers.insert(k.as_str(), header_value(&v));
             }
             headers
         }

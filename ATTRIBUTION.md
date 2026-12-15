@@ -43,7 +43,7 @@ alternatives. `deny.toml` enforces the allow-list and the source list; `cargo de
 sources` and `cargo deny --locked --all-features check licenses sources` (cargo-deny 0.20.2) both exit 0.
 
 Git dependencies, all from public repositories under `github.com/webfold-ai`: `apeiron`, `wirefold`,
-`transcode` (MIT), `ruler`, `superdocuments` (which also provides the `calamine` fork), `transport`, and
+`transcode` (MIT), `ruler`, `superdocuments` (which also provides the `sheetfold` spreadsheet reader), `transport`, and
 `iotadb-bm25` and `kleis` from `iotadb`. The corpus-review tool (`tools/corpus_review/`) and the benchmark
 harnesses (`bench/`) keep their own lockfiles; the harnesses pin older webfold revisions and are described in
 `bench/docs/REPRODUCIBILITY.md`.
