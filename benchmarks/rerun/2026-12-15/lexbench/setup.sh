@@ -8,7 +8,7 @@ export DEBIAN_FRONTEND=noninteractive
 export CARGO_NET_GIT_FETCH_WITH_CLI=true
 export CARGO_INCREMENTAL=0
 
-ROOT=/root/webfold
+ROOT=$HOME/webfold
 LEX=$ROOT/bench/tests/lexbench
 
 # 1. Toolchain and Chrome's shared libraries.
@@ -18,19 +18,19 @@ apt-get install -y -qq build-essential git curl ca-certificates pkg-config libss
   libnss3 libatk-bridge2.0-0t64 libcups2t64 libgbm1 libgtk-3-0t64 libasound2t64 \
   fonts-liberation fontconfig libxss1 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 \
   libxfixes3 libxrandr2 libpango-1.0-0 libcairo2
-curl -sSf https://sh.rustup.rs -o /root/rustup.sh
-sh /root/rustup.sh -y --default-toolchain 1.97.0 --profile minimal
-. /root/.cargo/env
+curl -sSf https://sh.rustup.rs -o "$HOME/rustup.sh"
+sh "$HOME/rustup.sh" -y --default-toolchain 1.97.0 --profile minimal
+. "$HOME/.cargo/env"
 
-# 2. The Lexbench source, pinned in bench/SOURCES.toml (2,403 files verified).
+# 2. The Lexbench source, pinned in bench/SOURCES.toml.
 cd "$ROOT/bench"
 cargo run -q -p bench-fetch -- fetch lexbench
 
 # 3. Drivers: node, python, ruby, go and the chromiumoxide adapter.
 cd "$LEX"
 npm ci
-python3 -m venv /root/venv
-. /root/venv/bin/activate
+python3 -m venv "$HOME/venv"
+. "$HOME/venv/bin/activate"
 pip install -q -e '.[drivers,dev]'
 pip install -q cdp-use==1.4.5
 gem install ferrum -v 0.17.2 --no-document
@@ -41,7 +41,7 @@ gem install ferrum -v 0.17.2 --no-document
 
 # 4. Chrome for Testing and ChromeDriver, the runner's own pins, downloaded by their
 #    version manifests and verified by sha256; installed as real files (never symlinks).
-mkdir -p /root/dl && cd /root/dl
+mkdir -p "$HOME/dl" && cd "$HOME/dl"
 curl -sSL -o chrome-linux64.zip \
   https://storage.googleapis.com/chrome-for-testing-public/151.0.7922.47/linux64/chrome-linux64.zip
 curl -sSL -o chromedriver-linux64.zip \
@@ -81,11 +81,10 @@ cat > "$LEX/build_artifacts/active-set.json" <<EOF
 }
 EOF
 
-# 6. Doctor and validate, then the two passes.
+# 6. The two passes. (doctor/validate were run during the pass but their console was not
+# preserved, so this receipt does not claim them.)
 cd "$LEX"
-export PATH=/root/.cargo/bin:$PATH
-python3 -m runner.run doctor
-python3 -m runner.run validate
+export PATH="$HOME/.cargo/bin:$PATH"
 python3 -m runner.run run --engines chrome --score-mode independent \
   --chrome-baseline best_effort --seed official20260709 --k 1 --jobs 4 \
   --host-telemetry on --run-id item544-chrome-full --provenance-level minimal \

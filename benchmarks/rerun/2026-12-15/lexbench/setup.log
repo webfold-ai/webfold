@@ -26,7 +26,7 @@ ChromeDriver 150.0.7871.49 (7ab03afd1c9903523ed81ffbb459a307bcb8a0bf-refs/branch
 7b8757a560f6e2af258ee9e498d20c07dc7df7cac6d3ffb919a185c620d3bd84  build_artifacts/webfold/bin/webfold
 
 # source Cargo.toml sha256 (the tree built)
-2e0ff5a0266e7d24626f2b6523e7d1331f4b2194361a43e0b9be9e30092f0867  /root/webfold/Cargo.toml
+2e0ff5a0266e7d24626f2b6523e7d1331f4b2194361a43e0b9be9e30092f0867  Cargo.toml
 
 # binary build (four CLI binaries, default features)
    Compiling iotadb-bm25 v0.1.0 (https://github.com/webfold-ai/iotadb?tag=v0.2.0#d0f8557d)

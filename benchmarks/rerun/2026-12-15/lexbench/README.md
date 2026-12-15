@@ -82,7 +82,7 @@ green, and `cargo tree -p webfold --no-default-features -e normal | grep -c coro
 
 | Path | Contents |
 |:--|:--|
-| `setup.sh` | The environment recipe: packages, Rust 1.97.0, Lexbench fetch, driver installs, pinned Chrome/ChromeDriver, the four-binary build, the no-default proof, doctor/validate and the two run commands. |
+| `setup.sh` | The environment recipe: packages, Rust 1.97.0, Lexbench fetch, driver installs, pinned Chrome/ChromeDriver, the four-binary build, the no-default proof and the two run commands. |
 | `setup.log` | The console of the machine/toolchain/pin checks, the release build, and the no-default proof. |
 | `make-receipt.py` | Derives `per-task.tsv`, `summary.txt`, `results.jsonl.gz` and the trimmed manifest from a run directory; it does not re-score anything. |
 | `chrome/`, `webfold/` | `results.jsonl.gz`: the runner's raw per-task rows (status, failure class, duration, engine provenance); `per-task.tsv`: one line per task; `summary.txt`: the counts; `run.log`: the runner's console; `run_manifest.json`: the runner's manifest with the `resolved_tasks` digest array removed for size; `scorecard.md`, `scores.json`; `host_summary.json`. |
@@ -98,5 +98,6 @@ green, and `cargo tree -p webfold --no-default-features -e normal | grep -c coro
 - `WEBFOLD_ALLOW_LOOPBACK=1` was exported for the webfold run because the fixtures are served on
   loopback; the round-4 receipt recorded a check that the engine reaches a loopback fixture with
   and without the switch, so it did not decide a row.
+- The fetch, validate and doctor console was not preserved in this receipt; only the two run consoles (and the setup checks in `setup.log`) are committed, so this receipt makes no claim about their output.
 - The 1,928/1,928 webfold runs from 2026-11-03 have no committed rows and no recorded build; the
   closest receipted figures are this pass and the round-4 one.

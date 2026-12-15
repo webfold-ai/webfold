@@ -14,6 +14,6 @@ resources   host=on; engine_profile=off
 artifacts   runs/item544_chrome_full
 > Running 1928 task attempts with 4 workers
 completed 1928/1928 result rows in 5:55; pass=1928
-wrote /root/webfold/bench/tests/lexbench/runs/item544_chrome_full/scores.json
-wrote /root/webfold/bench/tests/lexbench/runs/item544_chrome_full/scorecard.md
-run_dir=/root/webfold/bench/tests/lexbench/runs/item544_chrome_full
+wrote <run-dir>/scores.json
+wrote <run-dir>/scorecard.md
+run_dir=<run-dir>
