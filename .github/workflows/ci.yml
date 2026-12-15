@@ -80,7 +80,6 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
       - name: Build pinned Charon and Aeneas
-        if: false # DEBUG ONLY: skip the long nix build while finding test failures
         shell: bash
         run: |
           set -euo pipefail
@@ -151,10 +150,11 @@ jobs:
           echo "WEBFOLD_BROWSER_CDP_URL=http://127.0.0.1:9222" >> "$GITHUB_ENV"
 
       - name: Pillar 1, 2 & 5 - Workspace Tests
-        run: RUST_TEST_THREADS=1 cargo test --workspace --locked --all-features --no-fail-fast # DEBUG ONLY: collect every failing binary
+        # --all-features: feature-gated tests (js-coroutines, sink, ...) must run too;
+        # the compile and clippy steps above already build with --all-features.
+        run: RUST_TEST_THREADS=1 cargo test --workspace --locked --all-features
 
       - name: Pillar 3 - Formal Proofs (Lean 4, Charon, Aeneas)
-        if: false # DEBUG ONLY: needs the Charon build above
         run: |
           WEBFOLD_SCAN_MODEL_OUT="$GITHUB_WORKSPACE/proof/ScanMath.lean" proof/regen.sh --check
           cd proof
