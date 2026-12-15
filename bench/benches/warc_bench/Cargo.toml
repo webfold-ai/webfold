@@ -29,6 +29,10 @@ warc_parser  = "2"
 
 # Benchmark harness.
 criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+# Used directly by warc_compare (payload hashing, gzip framing, record timestamp).
+sha2 = "0.10"
+chrono = "0.4"
+flate2 = "1"
 
 [profile.release]
 opt-level = 3
