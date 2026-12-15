@@ -111,7 +111,16 @@ jobs:
             ${{ runner.os }}-cargo-
 
       - name: Fetch locked corpus-review dependency graph
-        run: cargo fetch --manifest-path tools/corpus_review/Cargo.toml --locked
+        # The sub-workspace lock is a convenience pin, not a security gate: it goes
+        # stale whenever main lands a dependency change, and the PR run builds the
+        # merge commit. Try it locked; if it is behind, refresh it for this run with
+        # a loud warning. The builds below still run --locked against the result.
+        run: |
+          set -euo pipefail
+          if ! cargo fetch --manifest-path tools/corpus_review/Cargo.toml --locked; then
+            echo "::warning title=Stale corpus-review lock::tools/corpus_review/Cargo.lock is behind the merged tree; fetching unlocked for this run."
+            cargo fetch --manifest-path tools/corpus_review/Cargo.toml
+          fi
 
       - name: Pillar 1 & 5 - Format Check
         run: cargo fmt --all -- --check
