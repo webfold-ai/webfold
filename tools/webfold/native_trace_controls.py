@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / os.environ.get('WEBFOLD_NATIVE_TRACE_CONTROL_OUT', '.bench-out/native-trace-controls')
 FAULTS = [
     ('terminal-route', 'src/crates/webfold-core/src/fetch.rs', 'Some(resp.url().to_string())', 'Some(url.to_string())', 'fetch_metadata_review', 'direct_metadata_records_terminal_uri_and_exact_binary_body'),
-    ('arc-metadata', 'src/crates/webfold-core/src/fetch.rs', '(**self).fetch_with_metadata(url, options)', 'Box::pin(async move { let response = (**self).fetch(url, options).await?; Ok(FetchedResponse { response, effective_url: None }) })', 'fetch_metadata_review', 'arc_backend_forwards_actual_metadata_and_legacy_body_stays_exact'),
+    ('arc-metadata', 'src/crates/webfold-core/src/fetch.rs', '(**self).fetch_with_metadata(url, options)', 'Box::pin(async move { let response = (**self).fetch(url, options).await?; Ok(FetchedResponse { response, effective_url: None, protocol: None, ttfb_ms: None }) })', 'fetch_metadata_review', 'arc_backend_forwards_actual_metadata_and_legacy_body_stays_exact'),
     ('source-bytes', 'src/lib.rs', 'body_hex.push(HEX[(byte >> 4) as usize] as char);', "body_hex.push('0');", 'native_trace_review', 'trace_contains_same_call_page_and_spec_bytes_and_exact_operation'),
     ('cli-final-route', 'src/acquisition/cli.rs', 'return serde_json::to_string(&trace).map_err(|error| error.to_string());', 'return serde_json::to_value(&trace).and_then(|mut payload| { payload["final_url"] = serde_json::Value::Null; serde_json::to_string(&payload) }).map_err(|error| error.to_string());', 'cli_acquisition_review', 'native_json_cli_retains_terminal_route_and_exact_source_without_refetch'),
 ]
