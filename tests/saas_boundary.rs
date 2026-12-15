@@ -108,7 +108,9 @@ fn the_engine_does_not_depend_on_the_control_plane() {
         .current_dir(repo_root())
         .args([
             "tree",
-            "--offline",
+            // Not --offline: the graph is --target all, so cargo needs the
+            // Windows/macOS-only crates too, and a runner cache need not have
+            // every target's .crate file. --locked keeps the graph exact.
             "--locked",
             "--workspace",
             "--all-features",

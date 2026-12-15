@@ -142,7 +142,7 @@ jobs:
           echo "WEBFOLD_BROWSER_CDP_URL=http://127.0.0.1:9222" >> "$GITHUB_ENV"
 
       - name: Pillar 1, 2 & 5 - Workspace Tests
-        run: RUST_TEST_THREADS=1 cargo test --workspace --locked --no-fail-fast # DEBUG ONLY: collect every failing binary
+        run: RUST_TEST_THREADS=1 cargo test --workspace --locked --all-features --no-fail-fast # DEBUG ONLY: collect every failing binary
 
       - name: Pillar 3 - Formal Proofs (Lean 4, Charon, Aeneas)
         if: false # DEBUG ONLY: needs the Charon build above
