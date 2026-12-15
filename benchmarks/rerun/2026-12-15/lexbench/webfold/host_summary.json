@@ -1,0 +1,11 @@
+{
+  "ended_at": "2026-12-15T06:19:31+0000",
+  "flags": [
+    "swap_activity",
+    "swap_in_use"
+  ],
+  "max_bench_descendant_process_count": 16,
+  "polluted": true,
+  "sample_count": 133,
+  "started_at": "2026-12-15T06:15:07+0000"
+}
