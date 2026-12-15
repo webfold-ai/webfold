@@ -2016,11 +2016,10 @@ dependencies = [
 
 [[package]]
 name = "glossa"
-version = "0.1.0"
-source = "git+https://github.com/webfold-ai/glossa?rev=5ea0ad1d986be6d6818b70aa63885a444817aded#5ea0ad1d986be6d6818b70aa63885a444817aded"
+version = "0.2.0"
+source = "git+https://github.com/webfold-ai/glossa?tag=v0.2.0#84b808738a8245d49890c9fcbcc75f1f53c02677"
 dependencies = [
  "async-trait",
- "chrono",
  "clap",
  "regex",
  "reqwest",
@@ -2559,8 +2558,8 @@ dependencies = [
 
 [[package]]
 name = "iotadb"
-version = "0.1.0"
-source = "git+https://github.com/webfold-ai/iotadb?tag=v0.1.1#d08c504e513046e16158a76d20c01ff8c27bb6bf"
+version = "0.2.0"
+source = "git+https://github.com/webfold-ai/iotadb?tag=v0.2.0#d0f8557d6a1e4d518810af57e7260a4ce5e8d9ca"
 dependencies = [
  "aim-core",
  "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc)",
@@ -2588,6 +2587,7 @@ dependencies = [
  "servelet-router",
  "servelet-tls",
  "sha2 0.10.9",
+ "statfold",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -2601,12 +2601,12 @@ dependencies = [
 [[package]]
 name = "iotadb-bm25"
 version = "0.1.0"
-source = "git+https://github.com/webfold-ai/iotadb?tag=v0.1.1#d08c504e513046e16158a76d20c01ff8c27bb6bf"
+source = "git+https://github.com/webfold-ai/iotadb?tag=v0.2.0#d0f8557d6a1e4d518810af57e7260a4ce5e8d9ca"
 
 [[package]]
 name = "iotadb-log"
 version = "0.1.0"
-source = "git+https://github.com/webfold-ai/iotadb?tag=v0.1.1#d08c504e513046e16158a76d20c01ff8c27bb6bf"
+source = "git+https://github.com/webfold-ai/iotadb?tag=v0.2.0#d0f8557d6a1e4d518810af57e7260a4ce5e8d9ca"
 
 [[package]]
 name = "ipnet"
@@ -2753,7 +2753,7 @@ dependencies = [
 [[package]]
 name = "kleis"
 version = "0.1.0"
-source = "git+https://github.com/webfold-ai/iotadb?tag=v0.1.1#d08c504e513046e16158a76d20c01ff8c27bb6bf"
+source = "git+https://github.com/webfold-ai/iotadb?tag=v0.2.0#d0f8557d6a1e4d518810af57e7260a4ce5e8d9ca"
 dependencies = [
  "sha2 0.10.9",
 ]
@@ -3898,8 +3898,8 @@ dependencies = [
 
 [[package]]
 name = "ruler"
-version = "0.1.0"
-source = "git+https://github.com/webfold-ai/ruler?rev=6994c74203641fecf16b0d7b147a950f0e1fae06#6994c74203641fecf16b0d7b147a950f0e1fae06"
+version = "0.1.1"
+source = "git+https://github.com/webfold-ai/ruler?tag=v0.1.1#19b53336fb48ee8cf6c9aca99f4cec51528b9ef8"
 
 [[package]]
 name = "rustc_version"
@@ -4400,6 +4400,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "sheetfold"
+version = "0.36.1"
+source = "git+https://github.com/webfold-ai/superdocuments?tag=v0.10.0#615a1364a5a5f266e63f8f99f23d518dd8bcef94"
+dependencies = [
+ "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
+ "atoi_simd",
+ "byteorder",
+ "codepage",
+ "encoding_rs",
+ "fast-float2",
+ "log",
+ "quick-xml",
+ "serde",
+ "zip",
+]
+
+[[package]]
 name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4500,6 +4517,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
+name = "statfold"
+version = "0.1.0"
+source = "git+https://github.com/webfold-ai/statfold?rev=f7fda2a6ee278a297e3d0df81110968825fbc303#f7fda2a6ee278a297e3d0df81110968825fbc303"
+
+[[package]]
 name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4540,16 +4562,16 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "superdocuments"
-version = "0.9.1"
-source = "git+https://github.com/webfold-ai/superdocuments?rev=ea1dbe5714a3923136c1dd61e3e4ae4051e13147#ea1dbe5714a3923136c1dd61e3e4ae4051e13147"
+version = "0.10.0"
+source = "git+https://github.com/webfold-ai/superdocuments?tag=v0.10.0#615a1364a5a5f266e63f8f99f23d518dd8bcef94"
 dependencies = [
  "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
- "calamine",
  "encoding_rs",
  "quick-xml",
  "serde",
  "serde_json",
- "wirefold 0.1.0 (git+https://github.com/webfold-ai/wirefold?rev=98df8bfb8051fb24ca43ce3ddc446641684ef8f9)",
+ "sheetfold",
+ "wirefold 0.1.0 (git+https://github.com/webfold-ai/wirefold?rev=c4e9b7d066b2a4e285baa1b7dc9b1ed7db1ebba7)",
  "zip",
 ]
 
@@ -5035,7 +5057,7 @@ source = "git+https://github.com/webfold-ai/transcode?rev=86f18808c43789c8c43f87
 [[package]]
 name = "transcode"
 version = "0.2.0"
-source = "git+https://github.com/webfold-ai/transcode?rev=8e65c5afeb8adb9663511760b80e19156970207e#8e65c5afeb8adb9663511760b80e19156970207e"
+source = "git+https://github.com/webfold-ai/transcode?tag=v0.2.0#eaaff2a3937827dedbf90927c2199579c6ef1c12"
 
 [[package]]
 name = "transport"
@@ -5906,14 +5928,6 @@ source = "git+https://github.com/webfold-ai/wirefold?rev=28d875794d4541eb952d239
 dependencies = [
  "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc)",
  "wirefold_derive 0.1.0 (git+https://github.com/webfold-ai/wirefold?rev=28d875794d4541eb952d23984be411348dc3f1c0)",
-]
-
-[[package]]
-name = "wirefold"
-version = "0.1.0"
-source = "git+https://github.com/webfold-ai/wirefold?rev=98df8bfb8051fb24ca43ce3ddc446641684ef8f9#98df8bfb8051fb24ca43ce3ddc446641684ef8f9"
-dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
 ]
 
 [[package]]
