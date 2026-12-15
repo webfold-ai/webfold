@@ -524,18 +524,24 @@ async fn selected_scrape_strips_the_fragment_before_the_backend_sees_it() {
             &'a self,
             _url: &'a str,
             _options: &'a FetchOptions,
-        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>>
-        {
+        ) -> std::pin::Pin<
+            Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>,
+        > {
             Box::pin(async {
-                Ok(FetchResponse { status: 200, headers: Vec::new(), body: b"<p>hello</p>".to_vec() })
+                Ok(FetchResponse {
+                    status: 200,
+                    headers: Vec::new(),
+                    body: b"<p>hello</p>".to_vec(),
+                })
             })
         }
         fn fetch_with_metadata<'a>(
             &'a self,
             url: &'a str,
             _options: &'a FetchOptions,
-        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<FetchedResponse, String>> + Send + 'a>>
-        {
+        ) -> std::pin::Pin<
+            Box<dyn std::future::Future<Output = Result<FetchedResponse, String>> + Send + 'a>,
+        > {
             Box::pin(async move {
                 self.0.lock().unwrap().push(url.to_string());
                 Ok(FetchedResponse {
@@ -555,7 +561,9 @@ async fn selected_scrape_strips_the_fragment_before_the_backend_sees_it() {
     let recording = Recording::default();
     let seen = recording.0.clone();
     let webfold = Webfold::new(recording);
-    let _ = webfold.scrape_selected("https://example.test/page#section", 0.1).await;
+    let _ = webfold
+        .scrape_selected("https://example.test/page#section", 0.1)
+        .await;
     assert_eq!(
         seen.lock().unwrap().as_slice(),
         ["https://example.test/page"],

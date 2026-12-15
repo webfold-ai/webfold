@@ -1133,7 +1133,7 @@
    "current_sha256": "68ac2cb00b72d93dee4afad25b63b1a6fcd2b6b47533e5a212d74bdcf6d57808",
    "current_bytes": 51551,
    "state": "unchanged",
-   "reason": "fix(capture): root-independent identity comparison; adapter compared only when present (Orca item 543); CSS Grid layout through proved kernels (G1 item 2) (#96); fix(review): lock the comparator adapter to the current dependency graph"
+   "reason": "fix(corpus-review): re-pin the provenance to the current tree, scope exact (Orca item 543); fix(capture): root-independent identity comparison; adapter compared only when present (Orca item 543); CSS Grid layout through proved kernels (G1 item 2) (#96); fix(review): lock the comparator adapter to the current dependency graph"
   },
   {
    "captured_path": "tools/corpus_review/main.rs",
