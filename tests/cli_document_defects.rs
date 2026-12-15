@@ -9,6 +9,7 @@
 //! webfold starts and what it prints, and need neither tool installed.
 
 use std::io::Write as _;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -129,6 +130,10 @@ impl Shims {
                 .unwrap()
                 .write_all(body.as_bytes())
                 .unwrap();
+            // The stand-ins are shell scripts; only a Unix host needs the
+            // executable bit. Windows compiles this test but does not run it
+            // (the OCR stand-ins are /bin/sh scripts).
+            #[cfg(unix)]
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         };
         let log = dir.join("calls.log");

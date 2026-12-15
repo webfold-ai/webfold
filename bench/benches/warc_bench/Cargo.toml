@@ -14,8 +14,9 @@ path = "src/bin/real_data_incumbents.rs"
 
 [dependencies]
 # webfold::warc is the substrate impl we're benchmarking.
-# Path-dep on the local webfold checkout; webfold is the same Cargo workspace member.
-webfold = { path = "../../webfold", features = ["native"] }
+# Path-dep on the webfold checkout at this repository's root (the monorepo
+# absorbed webfold-bench; there is no separate checkout to point at).
+webfold = { path = "../../..", features = ["native"] }
 
 # The Rust WARC libraries we're comparing against. Each is a baseline.
 #
