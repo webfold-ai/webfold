@@ -38,7 +38,7 @@ serde_json = { version = "1.0", optional = true }
 superdocuments = { version = "0.10.1", git = "https://github.com/webfold-ai/superdocuments", tag = "v0.10.1", optional = true }
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"], optional = true }
 tokio-tungstenite = { version = "0.24", optional = true, features = ["rustls-tls-native-roots"] }
-transport = { version = "0.5", git = "https://github.com/webfold-ai/transport", tag = "v0.5.0", default-features = false, features = ["native"], optional = true }
+transport = { version = "0.5", git = "https://github.com/webfold-ai/transport", tag = "v0.5.1", default-features = false, features = ["native"], optional = true }
 
 [dev-dependencies]
 serde_json = "1"

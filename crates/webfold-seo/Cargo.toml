@@ -25,7 +25,7 @@ chrono = { version = "0.4", features = ["serde"] }
 flate2 = "1"
 sha2 = "0.10"
 regex = { version = "1", default-features = false, features = ["unicode-case", "unicode-perl"] }
-transport = { version = "0.5", git = "https://github.com/webfold-ai/transport", tag = "v0.5.0", default-features = false, features = ["native"] }
+transport = { version = "0.5", git = "https://github.com/webfold-ai/transport", tag = "v0.5.1", default-features = false, features = ["native"] }
 apeiron = { version = "0.2.0", git = "https://github.com/webfold-ai/apeiron", tag = "v0.2.0" }
 
 [features]
