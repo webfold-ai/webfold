@@ -224,9 +224,9 @@ wirefold = { version = "0.2.1", git = "https://github.com/webfold-ai/wirefold", 
 # scores through this dependency-free crate from the iotaDB workspace. Public repositories are consumed by semver
 # tag, never a commit pin (owner ruling 2026-12-09); v0.1.1 carries the post-rewrite history and a lock consistent
 # with its manifests.
-iotadb-bm25 = { version = "0.1.0", git = "https://github.com/webfold-ai/iotadb", tag = "v0.2.1" }
+iotadb-bm25 = { version = "0.1.0", git = "https://github.com/webfold-ai/iotadb", tag = "v0.2.2" }
 # kleis lives in the one iotadb repo now (auth/kleis); its former standalone repository is archived.
-kleis = { version = "0.1.0", git = "https://github.com/webfold-ai/iotadb", tag = "v0.2.1", package = "kleis", optional = true }
+kleis = { version = "0.1.0", git = "https://github.com/webfold-ai/iotadb", tag = "v0.2.2", package = "kleis", optional = true }
 zip = { version = "9", default-features = false, features = ["deflate"], optional = true }
 quick-xml = { version = "0.42", optional = true }
 # For the legislation.gov.au EPUB walk: parse the iframe `src` and
@@ -257,7 +257,7 @@ encoding_rs = { version = "0.8", optional = true }
 # needed anything bedrock provides. `optional`/gated into `native` below: unlike bedrock, which
 # was pulled in unconditionally just to reach `dom`, this crate only needs an HTTP client under
 # `native` — a `--no-default-features` (WASM) build now carries zero bedrock/transport weight.
-transport = { version = "0.5", git = "https://github.com/webfold-ai/transport", tag = "v0.5.0", default-features = false, features = ["native"], optional = true }
+transport = { version = "0.5", git = "https://github.com/webfold-ai/transport", tag = "v0.5.1", default-features = false, features = ["native"], optional = true }
 # `src/bin/flaresolverr.rs`'s Router/Request/Response/serve — bedrock's OTHER role beyond the
 # HTTP client (see its own Cargo.toml: "HTTP client/router/proxy today"). `transport` only took
 # over the client half (it's the renamed `bedrock-transport`); the server/router half has no
@@ -326,7 +326,7 @@ arrow-schema = { version = "58", optional = true }
 # src/cookie_import/ reads Chrome/Firefox cookie SQLite stores with iotadb's own read-only SQLite
 # reader (`iotadb::sqlite`, zero dependencies, WAL-aware) instead of a bundled SQLite C build.
 # Optional: `cookie-import` turns it (and the decryptors below) on; `native` does not.
-iotadb = { version = "0.2.1", git = "https://github.com/webfold-ai/iotadb", tag = "v0.2.1", default-features = false, optional = true }
+iotadb = { version = "0.2.2", git = "https://github.com/webfold-ai/iotadb", tag = "v0.2.2", default-features = false, optional = true }
 # Already in Cargo.lock (0.17.14, via rustls). Used directly only for AES-256-GCM of Chrome v10 cookie
 # values; no new crate is downloaded.
 ring = { version = "0.17.14", optional = true }
