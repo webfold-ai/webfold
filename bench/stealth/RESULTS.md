@@ -15,7 +15,7 @@ an engine regression does not establish browser fingerprint parity.
 | Hidden void element suppressed following article content | `src/html_extract.rs::handle_open` excludes HTML void tags from `hidden_stack` pushes using `is_void_tag`. An `aria-hidden="true"` image therefore has no unmatched hidden-stack entry. | **anchor**: inspected parser branch. The handover's live Wikipedia timing is separate from this source observation. |
 
 Fresh test receipts and exact source/binary provenance are retained in the
-[2026-09-30 evidence bundle](../bench/results/parity-refresh-2026-09-30.json).
+[2026-09-30 evidence bundle](../results/parity-refresh-2026-09-30.json).
 `./tools/webfold/check.sh`, `./tools/webfold/controls.sh`, and the explicit
 red-team suite exit 0. Those exits establish their tested scope. The check
 harness prints a zero-axiom claim, but a separate Lean axiom audit finds

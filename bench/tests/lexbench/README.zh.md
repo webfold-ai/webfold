@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="bench/docs/assets/lexbench-hero.png" alt="Lexbench-Headless-Browser — Benchmarking headless browsers as agent runtimes" width="100%">
-</p>
-
 <h1 align="center">Lexbench-Headless-Browser</h1>
 
 <p align="center">
@@ -38,8 +34,8 @@ Lexbench-Headless-Browser 把"这个前提"变成了可以测量、可以复现�
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="bench/docs/assets/four-engine-overview-dark.png">
-    <img alt="四个无头浏览器在 1,928 道任务上的成功率：Chrome 99.9%、Moli 80.7%、Lightpanda 43.8%、Obscura 39.5%" src="bench/docs/assets/four-engine-overview-light.png" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/four-engine-overview-dark.png">
+    <img alt="四个无头浏览器在 1,928 道任务上的成功率：Chrome 99.9%、Moli 80.7%、Lightpanda 43.8%、Obscura 39.5%" src="docs/assets/four-engine-overview-light.png" width="100%">
   </picture>
 </div>
 
@@ -59,8 +55,8 @@ Lexbench-Headless-Browser 把"这个前提"变成了可以测量、可以复现�
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="bench/docs/assets/five-engine-caliber-b-dark.png">
-    <img alt="五个无头浏览器在 1,308 道可比任务上的成功率：Chrome 99.8%、Moli 81.9%、Kitesurf 62.1%、Lightpanda 53.3%、Obscura 44.9%" src="bench/docs/assets/five-engine-caliber-b-light.png" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/five-engine-caliber-b-dark.png">
+    <img alt="五个无头浏览器在 1,308 道可比任务上的成功率：Chrome 99.8%、Moli 81.9%、Kitesurf 62.1%、Lightpanda 53.3%、Obscura 44.9%" src="docs/assets/five-engine-caliber-b-light.png" width="100%">
   </picture>
 </div>
 
@@ -80,7 +76,7 @@ Lexbench-Headless-Browser 把"这个前提"变成了可以测量、可以复现�
 
 </details>
 
-本次 run 的参数：run id `four_engine_full_20260812`、bench tag `2026.08.02-v0_4.1`、seed `official20260709`、k=3，共 23,136 条结果行。计分规则为 k=3 全通过制：每道题要尝试三次，三次全部成功才算通过；每个引擎只按自己的尝试计分（`--score-mode independent`），Chrome 仅作参照。完整报告见 [four-engine-report-20260812.md](bench/docs/reports/four-engine-report-20260812.md)。
+本次 run 的参数：run id `four_engine_full_20260812`、bench tag `2026.08.02-v0_4.1`、seed `official20260709`、k=3，共 23,136 条结果行。计分规则为 k=3 全通过制：每道题要尝试三次，三次全部成功才算通过；每个引擎只按自己的尝试计分（`--score-mode independent`），Chrome 仅作参照。完整报告见 [four-engine-report-20260812.md](docs/reports/four-engine-report-20260812.md)。
 
 > [!NOTE]
 > 如果你关心 Cloudflare 新发布的 agent-first 云端浏览器 [Kitesurf](https://blog.cloudflare.com/kitesurf/)，它的评测在 [`kitesurf-eval`](https://github.com/lexmount/Lexbench-Headless-Browser/blob/kitesurf-eval/README.zh.md) 分支。Kitesurf 目前只以远程端点形态存在，没有二进制、无法测量资源，五引擎结果在该分支发布。
@@ -93,16 +89,16 @@ Lexbench-Headless-Browser 把"这个前提"变成了可以测量、可以复现�
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="bench/docs/assets/efficiency-map-dark.png">
-    <img alt="任务成功率与单题内存峰值中位数的关系：Chrome 99.9%、697 MiB，Moli 80.7%、92 MiB，Lightpanda 43.8%、34 MiB，Obscura 39.5%、39 MiB" src="bench/docs/assets/efficiency-map-light.png" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/efficiency-map-dark.png">
+    <img alt="任务成功率与单题内存峰值中位数的关系：Chrome 99.9%、697 MiB，Moli 80.7%、92 MiB，Lightpanda 43.8%、34 MiB，Obscura 39.5%、39 MiB" src="docs/assets/efficiency-map-light.png" width="100%">
   </picture>
 </div>
 
-单题进程树内存峰值的中位数：Lightpanda 34 MiB、Obscura 39 MiB、Moli 92 MiB、Chrome 697 MiB；同一批任务的单题引擎 CPU 时间中位数分别是 36 ms、38 ms、101 ms、687 ms。细节与校准记录见[资源卡片](bench/docs/reports/resource-card-20260812.md)。
+单题进程树内存峰值的中位数：Lightpanda 34 MiB、Obscura 39 MiB、Moli 92 MiB、Chrome 697 MiB；同一批任务的单题引擎 CPU 时间中位数分别是 36 ms、38 ms、101 ms、687 ms。细节与校准记录见[资源卡片](docs/reports/resource-card-20260812.md)。
 
 ## 测试集构成
 
-当前数据集版本 `0.4.2`：共 1,928 道 task、18 个子集，分两层（L1 / L2）。上文发布的 run 仍固定在 `0.4.1`（其 manifest 里记为 `2026.08.02-v0_4.1`，那是版本号统一之前的带日期旧标签）。两者的差异是一个 PATCH：只调整了 task 描述和不参与执行的元数据，没有改变任务集、driver、grader、fixture 或 capability 归属。数据集版本与 harness 版本各自怎么递增，见 [版本号](bench/docs/RESULTS.zh.md#版本号)。
+当前数据集版本 `0.4.2`：共 1,928 道 task、18 个子集，分两层（L1 / L2）。上文发布的 run 仍固定在 `0.4.1`（其 manifest 里记为 `2026.08.02-v0_4.1`，那是版本号统一之前的带日期旧标签）。两者的差异是一个 PATCH：只调整了 task 描述和不参与执行的元数据，没有改变任务集、driver、grader、fixture 或 capability 归属。数据集版本与 harness 版本各自怎么递增，见 [版本号](docs/RESULTS.zh.md#版本号)。
 
 **L1：测协议与 driver 兼容性，共 1,740 道，走两条路径**
 
@@ -153,7 +149,7 @@ Lexbench-Headless-Browser 把"这个前提"变成了可以测量、可以复现�
 
 ## 快速开始
 
-前提：Linux（启用 cgroup v2）、Python 3.11+、Node 20，以及一个引擎二进制（获取与放置位置见 [bench/docs/RUNNING.zh.md](bench/docs/RUNNING.zh.md)）。然后两条命令：
+前提：Linux（启用 cgroup v2）、Python 3.11+、Node 20，以及一个引擎二进制（获取与放置位置见 [bench/docs/RUNNING.zh.md](docs/RUNNING.zh.md)）。然后两条命令：
 
 ```bash
 npm ci
@@ -161,7 +157,7 @@ python3 -m runner.run run --subset l1.raw_cdp --tag purpose.smoke \
   --engines chrome --score-mode independent --seed smoke
 ```
 
-几分钟跑完一轮冒烟测试，每道题的 pass/fail 都在 `runs/<run-id>/results.jsonl` 里（单引擎 run 用于验证环境，不计正式分）。想更省事：把 [bench/docs/RUNNING.zh.md](bench/docs/RUNNING.zh.md) 直接交给你的 coding agent，让它照着文档装好环境、替你把 bench 跑起来。
+几分钟跑完一轮冒烟测试，每道题的 pass/fail 都在 `runs/<run-id>/results.jsonl` 里（单引擎 run 用于验证环境，不计正式分）。想更省事：把 [bench/docs/RUNNING.zh.md](docs/RUNNING.zh.md) 直接交给你的 coding agent，让它照着文档装好环境、替你把 bench 跑起来。
 
 ## 文档
 
@@ -169,10 +165,10 @@ python3 -m runner.run run --subset l1.raw_cdp --tag purpose.smoke \
 
 | 文档 | 回答什么 |
 |:---|:---|
-| [bench/docs/RUNNING.zh.md](bench/docs/RUNNING.zh.md) | 怎么装引擎和 driver，怎么把 bench 跑起来 |
-| [bench/docs/REPRODUCE.zh.md](bench/docs/REPRODUCE.zh.md) | 怎么复现已发布的 run，怎么重新生成报告 |
-| [bench/docs/RESULTS.zh.md](bench/docs/RESULTS.zh.md) | 结果怎么读：判定边界与适用范围 |
-| [bench/docs/reports/](bench/docs/reports/) | 报告本身，由 run 产物生成 |
+| [bench/docs/RUNNING.zh.md](docs/RUNNING.zh.md) | 怎么装引擎和 driver，怎么把 bench 跑起来 |
+| [bench/docs/REPRODUCE.zh.md](docs/REPRODUCE.zh.md) | 怎么复现已发布的 run，怎么重新生成报告 |
+| [bench/docs/RESULTS.zh.md](docs/RESULTS.zh.md) | 结果怎么读：判定边界与适用范围 |
+| [bench/docs/reports/](docs/reports/) | 报告本身，由 run 产物生成 |
 
 </div>
 
@@ -190,7 +186,7 @@ python3 -m runner.run run --subset l1.raw_cdp --tag purpose.smoke \
 | [`manifest.json`](manifest.json) | bench id 与版本、subset 注册表 |
 | [`harness_pins.json`](harness_pins.json) | 各生态的 driver 版本 pin |
 | [`test/`](test/) | 框架单元测试（stdlib + pytest，不需要引擎二进制） |
-| [`bench/docs/`](bench/docs/) | 怎么跑、怎么复现、结果怎么读，以及报告 |
+| [`bench/docs/`](docs/) | 怎么跑、怎么复现、结果怎么读，以及报告 |
 
 </div>
 

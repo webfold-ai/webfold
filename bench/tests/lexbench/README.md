@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="bench/docs/assets/lexbench-hero.png" alt="Lexbench-Headless-Browser — Benchmarking headless browsers as agent runtimes" width="100%">
-</p>
-
 <h1 align="center">Lexbench-Headless-Browser</h1>
 
 <p align="center">
@@ -38,8 +34,8 @@ Lexbench-Headless-Browser turns that premise into something testable: every task
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="bench/docs/assets/four-engine-overview-dark.png">
-    <img alt="Task success rate of four headless browsers over 1,928 tasks: Chrome 99.9%, Moli 80.7%, Lightpanda 43.8%, Obscura 39.5%" src="bench/docs/assets/four-engine-overview-light.png" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/four-engine-overview-dark.png">
+    <img alt="Task success rate of four headless browsers over 1,928 tasks: Chrome 99.9%, Moli 80.7%, Lightpanda 43.8%, Obscura 39.5%" src="docs/assets/four-engine-overview-light.png" width="100%">
   </picture>
 </div>
 
@@ -59,8 +55,8 @@ Lexbench-Headless-Browser turns that premise into something testable: every task
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="bench/docs/assets/five-engine-caliber-b-dark.png">
-    <img alt="Task success rate of five headless browsers over 1,308 comparable tasks: Chrome 99.8%, Moli 81.9%, Kitesurf 62.1%, Lightpanda 53.3%, Obscura 44.9%" src="bench/docs/assets/five-engine-caliber-b-light.png" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/five-engine-caliber-b-dark.png">
+    <img alt="Task success rate of five headless browsers over 1,308 comparable tasks: Chrome 99.8%, Moli 81.9%, Kitesurf 62.1%, Lightpanda 53.3%, Obscura 44.9%" src="docs/assets/five-engine-caliber-b-light.png" width="100%">
   </picture>
 </div>
 
@@ -80,7 +76,7 @@ This comparison uses a subset of the same 1,928-task set: tasks whose failures c
 
 </details>
 
-Run parameters: run id `four_engine_full_20260812`, bench tag `2026.08.02-v0_4.1`, seed `official20260709`, k=3, 23,136 result rows. A task counts as passed only when all three attempts pass. Each engine is scored on its own attempts (`--score-mode independent`); Chrome is the reference column. Full report: [bench/docs/reports/four-engine-report-20260812.md](bench/docs/reports/four-engine-report-20260812.md).
+Run parameters: run id `four_engine_full_20260812`, bench tag `2026.08.02-v0_4.1`, seed `official20260709`, k=3, 23,136 result rows. A task counts as passed only when all three attempts pass. Each engine is scored on its own attempts (`--score-mode independent`); Chrome is the reference column. Full report: [bench/docs/reports/four-engine-report-20260812.md](docs/reports/four-engine-report-20260812.md).
 
 > [!NOTE]
 > If you care about [Kitesurf](https://blog.cloudflare.com/kitesurf/), the agent-first cloud browser Cloudflare just launched, its evaluation lives on the [`kitesurf-eval`](https://github.com/lexmount/Lexbench-Headless-Browser/blob/kitesurf-eval/README.md) branch. Kitesurf currently exists only as a remote endpoint, with no binary digest and no resource measurement, and the five-engine results are published on that branch.
@@ -93,16 +89,16 @@ Because observing a process can itself distort the numbers, the measurement is a
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="bench/docs/assets/efficiency-map-dark.png">
-    <img alt="Task success rate plotted against median peak memory per task: Chrome at 99.9% and 697 MiB, Moli at 80.7% and 92 MiB, Lightpanda at 43.8% and 34 MiB, Obscura at 39.5% and 39 MiB" src="bench/docs/assets/efficiency-map-light.png" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/efficiency-map-dark.png">
+    <img alt="Task success rate plotted against median peak memory per task: Chrome at 99.9% and 697 MiB, Moli at 80.7% and 92 MiB, Lightpanda at 43.8% and 34 MiB, Obscura at 39.5% and 39 MiB" src="docs/assets/efficiency-map-light.png" width="100%">
   </picture>
 </div>
 
-Median peak process-tree memory per task: Lightpanda 34 MiB, Obscura 39 MiB, Moli 92 MiB, Chrome 697 MiB. Median engine CPU time per task on the same set: 36 ms, 38 ms, 101 ms, 687 ms. Details and the calibration record are in the [resource card](bench/docs/reports/resource-card-20260812.md).
+Median peak process-tree memory per task: Lightpanda 34 MiB, Obscura 39 MiB, Moli 92 MiB, Chrome 697 MiB. Median engine CPU time per task on the same set: 36 ms, 38 ms, 101 ms, 687 ms. Details and the calibration record are in the [resource card](docs/reports/resource-card-20260812.md).
 
 ## Quick Start
 
-Prerequisites: Linux with cgroup v2, Python 3.11+, Node 20, and one engine binary in place (where to get and put it: [bench/docs/RUNNING.md](bench/docs/RUNNING.md)). Then two commands:
+Prerequisites: Linux with cgroup v2, Python 3.11+, Node 20, and one engine binary in place (where to get and put it: [bench/docs/RUNNING.md](docs/RUNNING.md)). Then two commands:
 
 ```bash
 npm ci
@@ -110,7 +106,7 @@ python3 -m runner.run run --subset l1.raw_cdp --tag purpose.smoke \
   --engines chrome --score-mode independent --seed smoke
 ```
 
-A smoke round finishes in minutes, with per-task pass/fail in `runs/<run-id>/results.jsonl` (a single-engine run verifies the environment and is never formally scored). In a hurry? Hand [bench/docs/RUNNING.md](bench/docs/RUNNING.md) to your coding agent and let it set up the environment and run the bench for you.
+A smoke round finishes in minutes, with per-task pass/fail in `runs/<run-id>/results.jsonl` (a single-engine run verifies the environment and is never formally scored). In a hurry? Hand [bench/docs/RUNNING.md](docs/RUNNING.md) to your coding agent and let it set up the environment and run the bench for you.
 
 ## Documentation
 
@@ -118,16 +114,16 @@ A smoke round finishes in minutes, with per-task pass/fail in `runs/<run-id>/res
 
 | Document | What it answers |
 |:---|:---|
-| [bench/docs/RUNNING.md](bench/docs/RUNNING.md) | Installing the engines and drivers, and running the bench |
-| [bench/docs/REPRODUCE.md](bench/docs/REPRODUCE.md) | Reproducing the published runs and regenerating their reports |
-| [bench/docs/RESULTS.md](bench/docs/RESULTS.md) | Reading the results: scoring boundaries and limits |
-| [bench/docs/reports/](bench/docs/reports/) | The reports themselves, generated from run artifacts |
+| [bench/docs/RUNNING.md](docs/RUNNING.md) | Installing the engines and drivers, and running the bench |
+| [bench/docs/REPRODUCE.md](docs/REPRODUCE.md) | Reproducing the published runs and regenerating their reports |
+| [bench/docs/RESULTS.md](docs/RESULTS.md) | Reading the results: scoring boundaries and limits |
+| [bench/docs/reports/](docs/reports/) | The reports themselves, generated from run artifacts |
 
 </div>
 
 ## Benchmark Composition
 
-Current dataset version `0.4.2`: 1,928 tasks in 18 subsets, on two layers. The published run above remains pinned to `0.4.1` (recorded in its manifest as `2026.08.02-v0_4.1`, the dated label used before the version scheme was unified). The difference is a PATCH: task descriptions and non-executable metadata, not task membership, drivers, graders, fixtures, or capability assignments. How the dataset and harness versions are bumped: [Versioning](bench/docs/RESULTS.md#versioning).
+Current dataset version `0.4.2`: 1,928 tasks in 18 subsets, on two layers. The published run above remains pinned to `0.4.1` (recorded in its manifest as `2026.08.02-v0_4.1`, the dated label used before the version scheme was unified). The difference is a PATCH: task descriptions and non-executable metadata, not task membership, drivers, graders, fixtures, or capability assignments. How the dataset and harness versions are bumped: [Versioning](docs/RESULTS.md#versioning).
 
 **L1 measures protocol and driver compatibility (1,740 tasks) across two paths:**
 
@@ -190,7 +186,7 @@ Functional and resource rounds never share a run. Resource figures come from the
 | [`manifest.json`](manifest.json) | Bench id and version, subset registry |
 | [`harness_pins.json`](harness_pins.json) | Pinned driver versions per ecosystem |
 | [`test/`](test/) | Harness unit tests (stdlib + pytest, no engine binaries needed) |
-| [`bench/docs/`](bench/docs/) | How to run, how to reproduce, how to read the results, and the reports |
+| [`bench/docs/`](docs/) | How to run, how to reproduce, how to read the results, and the reports |
 
 </div>
 
