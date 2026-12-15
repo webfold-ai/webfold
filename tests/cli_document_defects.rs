@@ -198,10 +198,12 @@ fn no_ocr_flag_starts_neither_pdftoppm_nor_tesseract() {
             text(&out.stderr)
         );
     }
-    // without the flag the same file does start OCR (so the stand-ins are on the path)
+    // without the flag the same file does start OCR (so the stand-ins are on the path).
+    // The OCR engine is the contract here: the page renderer may be in-process
+    // (webfold's own PDF rendering) instead of the pdftoppm stand-in.
     let out = shims.run(&["pdf", file]);
     assert!(
-        shims.calls().contains("pdftoppm"),
+        shims.calls().contains("tesseract"),
         "{}{}",
         text(&out.stdout),
         text(&out.stderr)
