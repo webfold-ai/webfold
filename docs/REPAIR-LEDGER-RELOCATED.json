@@ -11,6 +11,213 @@
       "moved_in": "Orca item 59 publication clearing PR"
     },
     {
+      "path": "AGENTS.md",
+      "ledger_sha256": "e3ac365a1b21215f7d409452808312a99ced4cde7019b3511a3c7728f9efe086",
+      "moved_sha256": "81dfc2df0962908cbe2939285729940489f01b8d7e50ab3326aff02d84d5245a",
+      "moved_bytes": 15892,
+      "destination": "docs/view/AGENTS.md",
+      "moved_in": "Delete AGENTS.md; docs: engine direction decisions, and pointers from AGENTS.md; docs(evidence): fix broken links and drop internal marketing references (Orca item 543); +4 more",
+      "reason": "Delete AGENTS.md; docs: engine direction decisions, and pointers from AGENTS.md; docs(evidence): fix broken links and drop internal marketing references (Orca item 543); chore(release): publication scrub of the published text; dead artefacts removed; +3 more"
+    },
+    {
+      "path": "ARCHITECTURE.md",
+      "ledger_sha256": "75ed972f95afa2dda663bbf3a8ecd513ffb673e329752c8d6b6a65c7b2b3794c",
+      "moved_sha256": "75ed972f95afa2dda663bbf3a8ecd513ffb673e329752c8d6b6a65c7b2b3794c",
+      "moved_bytes": 8019,
+      "destination": "removed from the tree",
+      "moved_in": "Delete ARCHITECTURE.md; browser: connect to a CDP endpoint; webfold no longer launches or requires Chrome (#114); docs: conformance matrix after native in-page function handling (Playwright 39/40, Puppeteer 18/18); +5 more",
+      "reason": "Delete ARCHITECTURE.md; browser: connect to a CDP endpoint; webfold no longer launches or requires Chrome (#114); docs: conformance matrix after native in-page function handling (Playwright 39/40, Puppeteer 18/18); cdp: Accessibility, CSS, DOMSnapshot and webfold.auditAccessibility; +4 more"
+    },
+    {
+      "path": "benchmarks/competitive/FAILURE-LEDGER.json",
+      "ledger_sha256": "9aaf8fe2e58c173992342864f7b1be577e55e1cfb5537af11f89fcb24234feb5",
+      "moved_sha256": "c794027577aa8fe443dbf83cfd8bc6a5af494181b33fd77ec42b400ec2e87df1",
+      "moved_bytes": 10487,
+      "destination": "bench/webfold/benchmarks/competitive/FAILURE-LEDGER.json",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 1; Pin calamine-apeiron; document where each kind of content lives; +2 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 1; Pin calamine-apeiron; document where each kind of content lives; chore(release): publication scrub of the published text; dead artefacts removed; +1 more"
+    },
+    {
+      "path": "benchmarks/competitive/VALIDATION-BACKLOG.md",
+      "ledger_sha256": "5f1c18c6743256490a1e004d0759cbe9fedf2ffdaec3a16f3a906218c001d7fb",
+      "moved_sha256": "63900d793bbe9ca9b6a84b97695e856bdc72b32cd2d7f4d6fa9a47fb9c654527",
+      "moved_bytes": 11126,
+      "destination": "bench/webfold/benchmarks/competitive/VALIDATION-BACKLOG.md",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; Repair extraction and bind acquisition evidence to actual sources; chore(release): publication scrub of the published text; dead artefacts removed; +1 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; Repair extraction and bind acquisition evidence to actual sources; chore(release): publication scrub of the published text; dead artefacts removed; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
+      "path": "benchmarks/competitive/capabilities/probe.py",
+      "ledger_sha256": "b117e3e97e556631328d7eefc5a07c1d2831eacc539023a18e17f6932c2c9775",
+      "moved_sha256": "84a735fc077d24b2375f98c57f09b9894e6bb3ece6703e630d384c2806f516e9",
+      "moved_bytes": 3730,
+      "destination": "bench/webfold/benchmarks/competitive/capabilities/probe.py",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 1; Pin calamine-apeiron; document where each kind of content lives; +2 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 1; Pin calamine-apeiron; document where each kind of content lives; chore(release): publication scrub of the published text; dead artefacts removed; +1 more"
+    },
+    {
+      "path": "benchmarks/competitive/capabilities/summary.json",
+      "ledger_sha256": "cd545016b7a8f008d7167b0687100f5dda9008039dc06f0a6856d77fd2ab6705",
+      "moved_sha256": "5b3291a0eebea73cd8ecacaf34f94e8194f89a030565df5f745d18647ed655b5",
+      "moved_bytes": 3159,
+      "destination": "bench/webfold/benchmarks/competitive/capabilities/summary.json",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 1; Pin calamine-apeiron; document where each kind of content lives; +2 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 1; Pin calamine-apeiron; document where each kind of content lives; chore(release): publication scrub of the published text; dead artefacts removed; +1 more"
+    },
+    {
+      "path": "benchmarks/competitive/contract_checks/run_workflow_contracts.py",
+      "ledger_sha256": "38883599a04100042d5a87b80fd62121ca6e49e8297c1ac03e780bc2294e9b4a",
+      "moved_sha256": "38883599a04100042d5a87b80fd62121ca6e49e8297c1ac03e780bc2294e9b4a",
+      "moved_bytes": 21728,
+      "destination": "bench/webfold/benchmarks/competitive/contract_checks/run_workflow_contracts.py",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 2; Pin calamine-apeiron; document where each kind of content lives; +1 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 2; Pin calamine-apeiron; document where each kind of content lives; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
+      "path": "benchmarks/competitive/crawl4ai/scripts/run_content_adapter.py",
+      "ledger_sha256": "ef3e2f88daa14f2a9ff99971e1dff65e0d6baa7b668c6b7c97502551bc1db67d",
+      "moved_sha256": "ef3e2f88daa14f2a9ff99971e1dff65e0d6baa7b668c6b7c97502551bc1db67d",
+      "moved_bytes": 1497,
+      "destination": "bench/webfold/benchmarks/competitive/crawl4ai/scripts/run_content_adapter.py",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 2; Pin calamine-apeiron; document where each kind of content lives; +1 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 2; Pin calamine-apeiron; document where each kind of content lives; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
+      "path": "benchmarks/competitive/crawl4ai/scripts/run_crawl4ai_job.py",
+      "ledger_sha256": "32c89ffb70872eac9f6bc8136a484463ff30a449be8e95e20bfd39c2c118c665",
+      "moved_sha256": "32c89ffb70872eac9f6bc8136a484463ff30a449be8e95e20bfd39c2c118c665",
+      "moved_bytes": 2580,
+      "destination": "bench/webfold/benchmarks/competitive/crawl4ai/scripts/run_crawl4ai_job.py",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 2; Pin calamine-apeiron; document where each kind of content lives; +1 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 2; Pin calamine-apeiron; document where each kind of content lives; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
+      "path": "benchmarks/competitive/firecrawl_maxun/raw/maxun-t3.json",
+      "ledger_sha256": "87a454fe0f44d8dbb9b3c7222310a5ee53899bb732c1b442dd6be43c933a52f8",
+      "moved_sha256": "87a454fe0f44d8dbb9b3c7222310a5ee53899bb732c1b442dd6be43c933a52f8",
+      "moved_bytes": 2022,
+      "destination": "bench/webfold/benchmarks/competitive/firecrawl_maxun/raw/maxun-t3.json",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 3; Pin calamine-apeiron; document where each kind of content lives; +1 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 3; Pin calamine-apeiron; document where each kind of content lives; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
+      "path": "benchmarks/competitive/firecrawl_maxun/raw/webfold-t3-headless.txt",
+      "ledger_sha256": "82956995a5da5c946ba70e3fd84c2afd3c84d96134bb475ddf5b893a390c559f",
+      "moved_sha256": "82956995a5da5c946ba70e3fd84c2afd3c84d96134bb475ddf5b893a390c559f",
+      "moved_bytes": 78,
+      "destination": "bench/webfold/benchmarks/competitive/firecrawl_maxun/raw/webfold-t3-headless.txt",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 3; Pin calamine-apeiron; document where each kind of content lives; +1 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 3; Pin calamine-apeiron; document where each kind of content lives; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
+      "path": "benchmarks/competitive/firecrawl_maxun/raw/webfold-t3-workflow.json",
+      "ledger_sha256": "516b07c841dcd8d04211f815b2c91d8f6880534b211070a1e90174efddf152db",
+      "moved_sha256": "516b07c841dcd8d04211f815b2c91d8f6880534b211070a1e90174efddf152db",
+      "moved_bytes": 1128,
+      "destination": "bench/webfold/benchmarks/competitive/firecrawl_maxun/raw/webfold-t3-workflow.json",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 3; Pin calamine-apeiron; document where each kind of content lives; +1 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 3; Pin calamine-apeiron; document where each kind of content lives; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
+      "path": "benchmarks/competitive/firecrawl_maxun/summary.json",
+      "ledger_sha256": "f7e3484375773b4b5bce055df52c85385b945b6f7315a06d60c4c9c798b57faa",
+      "moved_sha256": "f7e3484375773b4b5bce055df52c85385b945b6f7315a06d60c4c9c798b57faa",
+      "moved_bytes": 1340,
+      "destination": "bench/webfold/benchmarks/competitive/firecrawl_maxun/summary.json",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 4; Pin calamine-apeiron; document where each kind of content lives; +1 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 4; Pin calamine-apeiron; document where each kind of content lives; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
+      "path": "benchmarks/competitive/openserp/REPORT.md",
+      "ledger_sha256": "ecd76c60461220eef4459111bf298e017ebd25b256eddc5521253f9c5875829b",
+      "moved_sha256": "40da009638d9cb70295f772d203212cd98051a281e72f873320e9de8caeb936c",
+      "moved_bytes": 4059,
+      "destination": "bench/webfold/benchmarks/competitive/openserp/REPORT.md",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; Repair extraction and bind acquisition evidence to actual sources; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)",
+      "reason": "docs: move benchmark evidence to webfold-bench; Repair extraction and bind acquisition evidence to actual sources; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
+      "path": "benchmarks/competitive/openserp/raw/openserp-oracle.jsonl",
+      "ledger_sha256": "78221dd1cfb914e3d9e07cb022d2adb743d6addf59f9ae0b52a1a17aae3b32cf",
+      "moved_sha256": "78221dd1cfb914e3d9e07cb022d2adb743d6addf59f9ae0b52a1a17aae3b32cf",
+      "moved_bytes": 6573,
+      "destination": "bench/webfold/benchmarks/competitive/openserp/raw/openserp-oracle.jsonl",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 4; Pin calamine-apeiron; document where each kind of content lives; +1 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 4; Pin calamine-apeiron; document where each kind of content lives; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
+      "path": "benchmarks/competitive/openserp/raw/webfold-serp-normalized.jsonl",
+      "ledger_sha256": "87f577923a236772a0692e4d23cb941363a51ac41cedfef04bd86e1e5f7c4934",
+      "moved_sha256": "87f577923a236772a0692e4d23cb941363a51ac41cedfef04bd86e1e5f7c4934",
+      "moved_bytes": 8504,
+      "destination": "bench/webfold/benchmarks/competitive/openserp/raw/webfold-serp-normalized.jsonl",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 4; Pin calamine-apeiron; document where each kind of content lives; +1 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 4; Pin calamine-apeiron; document where each kind of content lives; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
+      "path": "benchmarks/competitive/openserp/scripts/bench-openserp/main.go",
+      "ledger_sha256": "4741ad6436f7c54b8a3117182c8316e0a157aabd808430e5a0e469d9828eb516",
+      "moved_sha256": "4741ad6436f7c54b8a3117182c8316e0a157aabd808430e5a0e469d9828eb516",
+      "moved_bytes": 3818,
+      "destination": "bench/webfold/benchmarks/competitive/openserp/scripts/bench-openserp/main.go",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 5; Pin calamine-apeiron; document where each kind of content lives; +1 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 5; Pin calamine-apeiron; document where each kind of content lives; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
+      "path": "benchmarks/competitive/openserp/scripts/run_perf.sh",
+      "ledger_sha256": "01f38a92e4052fd10c12542706e304a8f0041341cfcd042b3dbb1db967c6b98f",
+      "moved_sha256": "66b72d3d022a4e7142ce1bb551501d723a0703cd1ae11f4409a94d58a16cc7b9",
+      "moved_bytes": 4548,
+      "destination": "bench/webfold/benchmarks/competitive/openserp/scripts/run_perf.sh",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; Repair extraction and bind acquisition evidence to actual sources; chore(release): publication scrub of the published text; dead artefacts removed; +1 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; Repair extraction and bind acquisition evidence to actual sources; chore(release): publication scrub of the published text; dead artefacts removed; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
+      "path": "benchmarks/competitive/openserp/scripts/run_webfold_probe.py",
+      "ledger_sha256": "0742ed513d5894c614b25bf7c12ecf43ae6c6c7c8f277d63bfb59229a64116e4",
+      "moved_sha256": "0742ed513d5894c614b25bf7c12ecf43ae6c6c7c8f277d63bfb59229a64116e4",
+      "moved_bytes": 2273,
+      "destination": "bench/webfold/benchmarks/competitive/openserp/scripts/run_webfold_probe.py",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 5; Pin calamine-apeiron; document where each kind of content lives; +1 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 5; Pin calamine-apeiron; document where each kind of content lives; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
+      "path": "benchmarks/competitive/robustness/load/monitor_process_tree.py",
+      "ledger_sha256": "4c417d32eba84ca9b9d60a82a5a6dc0e17269da19bda32c63a7f4ac916ebc14a",
+      "moved_sha256": "4c417d32eba84ca9b9d60a82a5a6dc0e17269da19bda32c63a7f4ac916ebc14a",
+      "moved_bytes": 2950,
+      "destination": "bench/webfold/benchmarks/competitive/robustness/load/monitor_process_tree.py",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; tools: ship the monitor the units checker defaults to; Pin calamine-apeiron; document where each kind of content lives; +1 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; tools: ship the monitor the units checker defaults to; Pin calamine-apeiron; document where each kind of content lives; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
+      "path": "benchmarks/competitive/robustness/load/webfold_cdp.js",
+      "ledger_sha256": "52c74c9b3ccd375b04a7a7df6a8819a505059fa50594ec1e86998ce96ac5c4ba",
+      "moved_sha256": "52c74c9b3ccd375b04a7a7df6a8819a505059fa50594ec1e86998ce96ac5c4ba",
+      "moved_bytes": 8506,
+      "destination": "bench/webfold/benchmarks/competitive/robustness/load/webfold_cdp.js",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 5; Pin calamine-apeiron; document where each kind of content lives; +1 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 5; Pin calamine-apeiron; document where each kind of content lives; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
+      "path": "benchmarks/competitive/steel/scripts/run_t3.mjs",
+      "ledger_sha256": "7bd2c5e0bd2cbceac28e958d1f7789b7f5e5ebc703e774acb9cdf922ada00194",
+      "moved_sha256": "010b2c52a4d6ca94e5eee2dbaafbde4ee98e718bd50a71f942ed420c254e1616",
+      "moved_bytes": 2560,
+      "destination": "bench/webfold/benchmarks/competitive/steel/scripts/run_t3.mjs",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 6; Pin calamine-apeiron; document where each kind of content lives; +2 more",
+      "reason": "docs: move benchmark evidence to webfold-bench; chore(bench): preserve pending scripts and historical probe records 6; Pin calamine-apeiron; document where each kind of content lives; chore(release): publication scrub of the published text; dead artefacts removed; +1 more"
+    },
+    {
+      "path": "benchmarks/dataset/manifest.json",
+      "ledger_sha256": "57b5af14954e488348876c2f8b19a226bebd915b5b046d892bd74652fc60da64",
+      "moved_sha256": "57b5af14954e488348876c2f8b19a226bebd915b5b046d892bd74652fc60da64",
+      "moved_bytes": 440,
+      "destination": "bench/webfold/benchmarks/dataset/manifest.json",
+      "moved_in": "docs: move benchmark evidence to webfold-bench; Repair extraction and bind acquisition evidence to actual sources; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)",
+      "reason": "docs: move benchmark evidence to webfold-bench; Repair extraction and bind acquisition evidence to actual sources; chore: absorb the webfold-bench repository into webfold/bench (webfold hygiene)"
+    },
+    {
       "path": "paper/DATASET-TASKS.md",
       "ledger_sha256": "0ddd1c06f0c5282d37f7f8f7a98dcda4ddc09a9d39483f264e33ea374960a22a",
       "ledger_bytes": 7553,
@@ -27,92 +234,727 @@
       "moved_bytes": 52775,
       "destination": "https://github.com/webfold-ai/webfold-research/blob/main/paper/webfold.md",
       "moved_in": "webfold-ai/webfold#251 (removal), webfold-ai/webfold-research#70 (add)"
-    }
-  ],
-  "edited_sources": [
-    {
-      "path": "Cargo.toml",
-      "ledger_sha256": "050864f65cbbf13626bbfb49f91250eaf6d4966f3890eb57e9cc315399575087",
-      "edited_sha256": "70dba1324114997302d71484b5b858d8ca22398fba20921e23a7f1ecd83508dc",
-      "edited_bytes": 22772,
-      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): iotadb-bm25 and kleis re-pinned from the dead rev 62cf42e (removed by iotadb's history rewrite) to the public main rev deb7b7ad, plus the comment naming the merge; no dependency added or removed"
     },
     {
-      "path": "README.md",
-      "ledger_sha256": "6060a0cadd1221b3133072b9c04d4a8ce08f982ce9f62fd7ba52ff79eea55c3b",
-      "edited_sha256": "881697a403c9d89695b5494c01ff4626d84c04c4753259188fec0778252c2e93",
-      "edited_bytes": 5161,
-      "reason": "publication scrub (Orca item 59): status text rewritten to what was measured; dependency-access sentences updated for public sources"
+      "path": "src/a11y.rs",
+      "ledger_sha256": "a2d8a345dd62cfd1eb2c1c1e4812fbac8dcea5747c066e2f7b290fe09f1ee454",
+      "moved_sha256": "f7da8e37d09e338d98557105ebe06e7c8c650b31fe5504846b224b5d60804060",
+      "moved_bytes": 18759,
+      "destination": "crates/webfold-seo/src/seo_rules/a11y.rs",
+      "moved_in": "a11y/css: !important + origin + layers cascade, pseudo-class states, @media, accname completion; Reconcile local superdocuments-delegation work with merged main (PR #2): keep upstream superdocuments-backed document/html_extract paths, restore local legacy-XLS adapter and Cargo pins; webfold: the SEO surface moves to the webfold-seo consumer crate (#290)",
+      "reason": "a11y/css: !important + origin + layers cascade, pseudo-class states, @media, accname completion; Reconcile local superdocuments-delegation work with merged main (PR #2): keep upstream superdocuments-backed document/html_extract paths, restore local legacy-XLS adapter and Cargo pins; webfold: the SEO surface moves to the webfold-seo consumer crate (#290)"
     },
     {
-      "path": "docs/ADVERSARIAL-REVIEW.md",
-      "ledger_sha256": "458aa905f81f1a3f512d42914046513095624bae7fb1540feb21f68d70b9ba00",
-      "edited_sha256": "4fe57f2928124fb6337b89e75820ca38d435492237ddaa4073a6499e01eb0ad0",
-      "edited_bytes": 18538,
-      "reason": "publication scrub (Orca item 59): org and host names, home paths; one status word rephrased"
+      "path": "src/acquisition/browser.rs",
+      "ledger_sha256": "d919bb83e9054e905fd9384d8f65b9d947c8e71171723603a8a0dac08381d734",
+      "moved_sha256": "5862bf173d63372a626af3aee496e608db04ca067869ab5326b569eb80be3eb6",
+      "moved_bytes": 60233,
+      "destination": "src/crates/webfold-core/src/acquisition/browser.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); engine: document.currentScript for classic scripts (stack; null for modules and after-load); render path honours --allow-loopback; Split nine over-ceiling source files into modules (file-length gate); browser: connect to a CDP endpoint; webfold no longer launches or requires Chrome (#114); +2 more"
     },
     {
-      "path": "docs/REPAIR-LEDGER.md",
-      "ledger_sha256": "74e1e8d3d9b99d64f0d33b23fb39d23d3579cdc65f509780d6052a074f8ffbe4",
-      "edited_sha256": "d0698b918c5dcea520092d76049a701c03e7a2e48e76b428693a61e61cfd3743",
-      "edited_bytes": 86794,
-      "reason": "publication scrub (Orca item 59): the ledger's historical status value renamed `historical_unconfirmed` (JSON, MD and checker together); one phrase rephrased"
+      "path": "src/acquisition/coordinator.rs",
+      "ledger_sha256": "b5d4812f6cb81ee8c3ee0b8816c40300c185e08e730545364a838bf26ea08e8b",
+      "moved_sha256": "6669d94b813e2bf058ac926da0d7569c432e7d54119f155bdaa386c3044376ac",
+      "moved_bytes": 16499,
+      "destination": "src/crates/webfold-core/src/acquisition/coordinator.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119); acquisition: route rendered readiness through the typed capability; readiness: route the rendered path through the coordinator's readiness plan; +4 more"
+    },
+    {
+      "path": "src/acquisition/core.rs",
+      "ledger_sha256": "cbce9e5319d8daee34871eb10a9296e55b80475750559cdd04f91b634513c20f",
+      "moved_sha256": "cbce9e5319d8daee34871eb10a9296e55b80475750559cdd04f91b634513c20f",
+      "moved_bytes": 521,
+      "destination": "src/crates/webfold-core/src/acquisition/core.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "src/acquisition/redoc.rs",
+      "ledger_sha256": "1c45c2e9d5c4e9f9b8242918fad3b4c9f9159ffbd2b821fbd9b43ef04dc1343d",
+      "moved_sha256": "d0db9c58cb7e0c13151bcd8fc1060f2016c5d45a32209bef1140b69c6d76069b",
+      "moved_bytes": 40525,
+      "destination": "src/crates/webfold-core/src/acquisition/redoc.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119); Fix the rustdoc gate and the stale render goldens (#105); +1 more"
+    },
+    {
+      "path": "src/bin/webfold_scanner.rs",
+      "ledger_sha256": "386f482ca8e76339d2a9beda03083cfbd446c1eb30a499741607fbdf7bec8a0a",
+      "moved_sha256": "386f482ca8e76339d2a9beda03083cfbd446c1eb30a499741607fbdf7bec8a0a",
+      "moved_bytes": 3351,
+      "destination": "removed from the tree",
+      "moved_in": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); Fix the rustdoc gate and the stale render goldens (#105)",
+      "reason": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); Fix the rustdoc gate and the stale render goldens (#105)"
     },
     {
       "path": "src/cdp.rs",
       "ledger_sha256": "0c24ed24a0017bc07aded64e2a0ebd2049d14ddb58703874934b75ffacb02dad",
-      "edited_sha256": "2d9ea2ae1187d70620ec6c7c54ceb9ee617d32bdd5689c8b3352e67bb2473662",
-      "edited_bytes": 22245,
-      "reason": "publication scrub (Orca item 59) and/or cargo fmt --all (rustfmt 1.97.0, pinned toolchain): identifier, string or comment text and/or formatting only; no semantic change"
+      "moved_sha256": "49529545fa90113b334ca2aec8c1500d2ba148d003ef3238d1397568b08b12e7",
+      "moved_bytes": 22535,
+      "destination": "src/crates/webfold-view/src/cdp.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "publication scrub (Orca item 59) and/or cargo fmt --all (rustfmt 1.97.0, pinned toolchain): identifier, string or comment text and/or formatting only; no semantic change | moved to src/crates/webfold-view/src/cdp.rs by the crate split"
     },
     {
-      "path": "src/crawl_index.rs",
-      "ledger_sha256": "ca6dacc5db78f57b203818fae544057010ef1ef9ec6a53db82718f00fadfd4ed",
-      "edited_sha256": "a1bf1078f16375c491e6934ca7f902218fcf79ad7c92907b5d05077f431209f7",
-      "edited_bytes": 46487,
-      "reason": "publication scrub (Orca item 59): one doc comment (crate name)"
+      "path": "src/css.rs",
+      "ledger_sha256": "7022293e1d52aa3fda723992ae19ee416c95aea13f6c76d34703c324dca539a2",
+      "moved_sha256": "7022293e1d52aa3fda723992ae19ee416c95aea13f6c76d34703c324dca539a2",
+      "moved_bytes": 30426,
+      "destination": "src/crates/webfold-view/src/css/",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "a11y/css: !important + origin + layers cascade, pseudo-class states, @media, accname completion; visibility: exclude the stylesheet-hidden case-39 message; feat(split): create standalone webfold-view crate with THREAT-MODEL and 13 engine modules (Orca item 422 step 3) (#300)"
+    },
+    {
+      "path": "src/document.rs",
+      "ledger_sha256": "6cd49cdc8483027c9192142966c0e3fa7a68d57cdff56c14d80025e6da3ca9ee",
+      "moved_sha256": "288b43c5c7aade931e5ed7f86c2d936dddfea28a769c593df4f715b786de74d0",
+      "moved_bytes": 7728,
+      "destination": "src/crates/webfold-core/src/document.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); document: ship the rewritten DOCX/PPTX/XLSX readers; legacy XLS dates and booleans; reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119); Merge remote-tracking branch 'origin/main' into feat/tiered-algebraic-extraction; +4 more"
+    },
+    {
+      "path": "src/document/cache.rs",
+      "ledger_sha256": "f5dbecbeba0738efffcadd9c6ea15ef39046d1eaede666038d9c8b66e53c71e4",
+      "moved_sha256": "11253256482525d81f147bb11ff44e0655faf6407ab8a56ddd3f065bae4d58ca",
+      "moved_bytes": 3968,
+      "destination": "src/crates/webfold-core/src/document/cache.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); deps: remove hashtrinity from the dependency graph; use wirefold + apeiron; build: make the branch compile again; Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "src/document/table.rs",
+      "ledger_sha256": "17b7f7c4f2e1736d02e27587c9157da7ffcf74730a2432651e9e1bc4670fcdd8",
+      "moved_sha256": "17b7f7c4f2e1736d02e27587c9157da7ffcf74730a2432651e9e1bc4670fcdd8",
+      "moved_bytes": 2594,
+      "destination": "src/crates/webfold-core/src/document/table.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "src/dom.rs",
+      "ledger_sha256": "e4f9be48838f4269681297070c5595e003c7f0cb63c2ce75df280dff4c543344",
+      "moved_sha256": "438b8b67126e0bffa2e5922b41354b05e9a4dca7a4679dd1dfc620d1005ad6b7",
+      "moved_bytes": 41140,
+      "destination": "src/crates/webfold-core/src/dom.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); render: resolve link media before layout, keep an intranet page's own CSS; render: honour a link sheet's conditions, bound its fetch, re-check every hop; render: apply fetched <link rel=stylesheet> CSS to layout; +15 more"
     },
     {
       "path": "src/engine.rs",
       "ledger_sha256": "dff5e388157a263e9065ab629af239411e341cc44607d454a91704df1c531a0b",
-      "edited_sha256": "5efb3e235c34112e30d29f46415c1c40026840f510401ffd5bc21d74b1388b46",
-      "edited_bytes": 183951,
-      "reason": "publication scrub (Orca item 59) and/or cargo fmt --all (rustfmt 1.97.0, pinned toolchain): identifier, string or comment text and/or formatting only; no semantic change"
+      "moved_sha256": "965e9c0e6b55817906b24dbdcfcda427445483485ddc76eaf195114a71a0fd5b",
+      "moved_bytes": 199770,
+      "destination": "src/crates/webfold-view/src/engine.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "publication scrub (Orca item 59) and/or cargo fmt --all (rustfmt 1.97.0, pinned toolchain): identifier, string or comment text and/or formatting only; no semantic change | moved to src/crates/webfold-view/src/engine.rs by the crate split"
     },
     {
       "path": "src/fetch.rs",
       "ledger_sha256": "864b45037053c5651a46453c27b489d6bdd56b86e70ec421f4dd67d170712a49",
-      "edited_sha256": "981f9c219a9ae54d7b3d5413b6eb22ac667e7150d9e3ec053639a1ef8f5c850a",
-      "edited_bytes": 68729,
-      "reason": "publication scrub (Orca item 59) and/or cargo fmt --all (rustfmt 1.97.0, pinned toolchain): identifier, string or comment text and/or formatting only; no semantic change"
+      "moved_sha256": "264e8cd2ae9c0bc2988ee32d559acc44ca945c3962fa885212847bb5a22e6d96",
+      "moved_bytes": 69278,
+      "destination": "src/crates/webfold-core/src/fetch.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "publication scrub (Orca item 59) and/or cargo fmt --all (rustfmt 1.97.0, pinned toolchain): identifier, string or comment text and/or formatting only; no semantic change | moved to src/crates/webfold-core/src/fetch.rs by the crate split"
+    },
+    {
+      "path": "src/fold.rs",
+      "ledger_sha256": "cb34557caf0017e7f33c5b7de7bed2e184c7b0eb3e9bc7dbded643db2f136dc0",
+      "moved_sha256": "9860f1cd9384f0985ed0889a13ae35001c9beb9117fd91c36e7aafc50240303a",
+      "moved_bytes": 22858,
+      "destination": "src/crates/webfold-core/src/fold.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "webfold-core: the base crate, cut from webfold (Orca item 422) (#294); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); chore: remove the retired hashtrinity crate from nix, CI comments, docs and source prose; deps: remove hashtrinity from the dependency graph; use wirefold + apeiron; +1 more"
     },
     {
       "path": "src/headless.rs",
       "ledger_sha256": "51883cb8b0c50c4bc7ad08c8bb2f8cf3e76d553ebb28a3b2ed38739ab85eb135",
-      "edited_sha256": "39daa47c1257d1a0502a581b3c6479c72483d4de1f3f704aa67e2b0a47fc32a0",
-      "edited_bytes": 124246,
-      "reason": "publication scrub (Orca item 59): one test bot identifier"
+      "moved_sha256": "80a53f9a0fc378df9326cce004f26b788911eea269707711a03038ee12d4c9ae",
+      "moved_bytes": 124494,
+      "destination": "src/crates/webfold-core/src/headless.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "publication scrub (Orca item 59): one test bot identifier | moved to src/crates/webfold-core/src/headless.rs by the crate split"
     },
     {
-      "path": "src/lib.rs",
-      "ledger_sha256": "5a73b3ccf7f1aa7599e076f4336e72eb482e3b102ca39919a6622bbe09b37a82",
-      "edited_sha256": "6b0a54ab6f6687348f0d9b604aa631af9ff8ab678280fcbf1c52ca4041544fd2",
-      "edited_bytes": 53393,
-      "reason": "publication scrub (Orca item 59) and/or cargo fmt --all (rustfmt 1.97.0, pinned toolchain): identifier, string or comment text and/or formatting only; no semantic change"
+      "path": "src/html_extract.rs",
+      "ledger_sha256": "00a2f510a459eda55ffc9c3efb441c7d6fc980284a8987301087dd6d89766c69",
+      "moved_sha256": "4b93ed12246ae305e583d4a41213eaae0367b2f7feec33dd8ec5163e5b51ec2e",
+      "moved_bytes": 53187,
+      "destination": "src/crates/webfold-core/src/html_extract.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); fix(acquisition): bound DOM depth, loopback access, robots.txt, workflow contract (#176); chore: remove the retired hashtrinity crate from nix, CI comments, docs and source prose; +11 more"
     },
     {
-      "path": "src/main.rs",
-      "ledger_sha256": "8d540959e95c186b993f99b1aa337c673226e62ecbf6e764e7918e51f5e3e6f0",
-      "edited_sha256": "98914e29b32c1e6c9ea58af839c82fdc3b599a9283704ddc71bbac8f4577d752",
-      "edited_bytes": 118621,
-      "reason": "publication scrub (Orca item 59): two help strings (a status word rephrased)"
+      "path": "src/html_extract/booking.rs",
+      "ledger_sha256": "e73c6f92e3cb58d4cca9163afbe08601044b6a3a63c83ca35e0d819efe7fd19d",
+      "moved_sha256": "e73c6f92e3cb58d4cca9163afbe08601044b6a3a63c83ca35e0d819efe7fd19d",
+      "moved_bytes": 13188,
+      "destination": "src/crates/webfold-core/src/html_extract/booking.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "src/html_extract/cms.rs",
+      "ledger_sha256": "366b53c65374c0e7f9c0a238b8ca1d244f60efd6652512fa74080c183e4cc2a6",
+      "moved_sha256": "366b53c65374c0e7f9c0a238b8ca1d244f60efd6652512fa74080c183e4cc2a6",
+      "moved_bytes": 7492,
+      "destination": "src/crates/webfold-core/src/html_extract/cms.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "src/html_extract/content.rs",
+      "ledger_sha256": "6bf9a1737b0f3ee19992d648903bff61b5dc9b73372b200d52001a04dc441a8b",
+      "moved_sha256": "f9338e975f8daa2ca4dc6a4852be3900b04d2cce02d8aad346675fd002f93982",
+      "moved_bytes": 27247,
+      "destination": "src/crates/webfold-core/src/html_extract/content.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); scrape: native fetch + PDF conversion + charset decoding for scrape --json; keep body display:none content; bound inline formatting nesting; html_extract: keep role=note/admonition asides inside main; keep line breaks in div-per-line code; Main-content selection (WCXB test F1 0.815 \u2192 0.861), search consensus + ask, username checks (#99); +4 more"
+    },
+    {
+      "path": "src/html_extract/next_data_fallback.rs",
+      "ledger_sha256": "5656c34683df826cae635a5a97ea615c4a5097d7378799eea5beb5f495191d9f",
+      "moved_sha256": "5656c34683df826cae635a5a97ea615c4a5097d7378799eea5beb5f495191d9f",
+      "moved_bytes": 4222,
+      "destination": "src/crates/webfold-core/src/html_extract/next_data_fallback.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "src/html_extract/photo.rs",
+      "ledger_sha256": "1eabf6515184eb432128cc40b291665aa78c4a903c0fada7c1e41c0640ffad95",
+      "moved_sha256": "1eabf6515184eb432128cc40b291665aa78c4a903c0fada7c1e41c0640ffad95",
+      "moved_bytes": 10595,
+      "destination": "src/crates/webfold-core/src/html_extract/photo.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "src/html_extract/scan.rs",
+      "ledger_sha256": "44f8a2c7066304d47d5ee4b9d364e65ce89fd7a7a9269d7da1d51448b20b609e",
+      "moved_sha256": "1cc51d3ed12cd46010a0d676dac469d85b469e44e56de385a126840e98ad94f7",
+      "moved_bytes": 8634,
+      "destination": "src/crates/webfold-core/src/html_extract/scan.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119); test(extract): boundary tests and mutation control for the single-pass scanners; +3 more"
+    },
+    {
+      "path": "src/html_extract/script_authority.rs",
+      "ledger_sha256": "585126a0838ed8d0bcfbd2c8173d09c5ed22e26fa92a23bfa73e1980d5556e1c",
+      "moved_sha256": "585126a0838ed8d0bcfbd2c8173d09c5ed22e26fa92a23bfa73e1980d5556e1c",
+      "moved_bytes": 5524,
+      "destination": "src/crates/webfold-core/src/html_extract/script_authority.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "src/html_extract/table.rs",
+      "ledger_sha256": "55159a672ee20c76ba456356ca5d042f867508499db306d2b83f4d43d6e9ea58",
+      "moved_sha256": "55a2f7c61a0e4ea64caad3763e718c69580f914414c5ac08876604fa945cfd5f",
+      "moved_bytes": 12261,
+      "destination": "src/crates/webfold-core/src/html_extract/table.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); scrape: native fetch + PDF conversion + charset decoding for scrape --json; keep body display:none content; bound inline formatting nesting; Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "src/html_extract/url.rs",
+      "ledger_sha256": "bf981dc8fce20329ea7e63c828ecc89460909c0e886e22b4edc8000e7ef3af1b",
+      "moved_sha256": "e390f8bdc7b3d1950dee1559640604814d8fe6c6825d057a6724b7e67cf4e70c",
+      "moved_bytes": 13220,
+      "destination": "src/crates/webfold-core/src/html_extract/url.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); refactor(extract): move attribute scanners into scan.rs to keep html_extract.rs under 1,500 lines; perf(extract): single-pass attribute and raw-text scans on the to_blocks hot path; extract: resolve relative links against file:// bases; +1 more"
+    },
+    {
+      "path": "src/html_extract/video.rs",
+      "ledger_sha256": "30df85ea8f4004310efc9ad4b2fe660264a2b367a2d6aaec6515af5a3b117a02",
+      "moved_sha256": "30df85ea8f4004310efc9ad4b2fe660264a2b367a2d6aaec6515af5a3b117a02",
+      "moved_bytes": 5056,
+      "destination": "src/crates/webfold-core/src/html_extract/video.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "src/layout.rs",
+      "ledger_sha256": "0049f1e4545e09e204c3963981c9ff23f3266ee74d48e1b6a36f86bf100a3fe2",
+      "moved_sha256": "0049f1e4545e09e204c3963981c9ff23f3266ee74d48e1b6a36f86bf100a3fe2",
+      "moved_bytes": 75345,
+      "destination": "src/crates/webfold-view/src/layout/",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "feat(split): create standalone webfold-view crate with THREAT-MODEL and 13 engine modules (Orca item 422 step 3) (#300); engine: a failed var() declaration invalidates only itself at its cascade position; img/CSS url() prefetch (#289); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); Split nine over-ceiling source files into modules (file-length gate); +10 more"
+    },
+    {
+      "path": "src/lift.rs",
+      "ledger_sha256": "825ca3a7bfb4038828ac988900d0d8fd6069f4b037eaca1665fa998fb715446b",
+      "moved_sha256": "6a1aba5dba89c89eef3248eaf5c1c238e53993da7fe280f248327a3baf33e374",
+      "moved_bytes": 47099,
+      "destination": "src/crates/webfold-core/src/lift.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "webfold-core: the base crate, cut from webfold (Orca item 422) (#294); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); chore: remove the retired hashtrinity crate from nix, CI comments, docs and source prose; Split nine over-ceiling source files into modules (file-length gate); +10 more"
     },
     {
       "path": "src/render.rs",
       "ledger_sha256": "8b246d1c954b8c2e8d713850d071176654d8f13e84a7b79ea99e32312945c7f1",
-      "edited_sha256": "72fe29d8eb73a8ee6410613405c278f7c2c00da0c75e32db5d005a6c15f6933a",
-      "edited_bytes": 26022,
-      "reason": "publication scrub (Orca item 59): copyright holder line"
+      "moved_sha256": "72fe29d8eb73a8ee6410613405c278f7c2c00da0c75e32db5d005a6c15f6933a",
+      "moved_bytes": 26022,
+      "destination": "src/crates/webfold-view/src/render.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "publication scrub (Orca item 59): copyright holder line | moved to src/crates/webfold-view/src/render.rs by the crate split"
+    },
+    {
+      "path": "src/scanner/analyze.rs",
+      "ledger_sha256": "aad25ec8a2d26ed61d52f76d20366a0db0ff159f3ed27bf14526e5e0815e2c08",
+      "moved_sha256": "aad25ec8a2d26ed61d52f76d20366a0db0ff159f3ed27bf14526e5e0815e2c08",
+      "moved_bytes": 6276,
+      "destination": "crates/webfold-seo/src/scanner/analyze.rs",
+      "moved_in": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301)",
+      "reason": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301)"
+    },
+    {
+      "path": "src/scanner/ghfetch.rs",
+      "ledger_sha256": "d07d44717211156887dc7426d29dff2745706f4acecdc3f9f7e194f120290200",
+      "moved_sha256": "e70fe08fbce27e6f71d75de3931c7b8ee4451e71bf5f66165a2a326e23a95167",
+      "moved_bytes": 6284,
+      "destination": "crates/webfold-seo/src/scanner/ghfetch.rs",
+      "moved_in": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119)",
+      "reason": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119)"
+    },
+    {
+      "path": "src/scanner/mod.rs",
+      "ledger_sha256": "4b45f5beb1e4e2fc307c07dd251ecf50dca650efaf2d52ea4a162a13db359627",
+      "moved_sha256": "4b45f5beb1e4e2fc307c07dd251ecf50dca650efaf2d52ea4a162a13db359627",
+      "moved_bytes": 1154,
+      "destination": "crates/webfold-seo/src/scanner/mod.rs",
+      "moved_in": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301)",
+      "reason": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301)"
+    },
+    {
+      "path": "src/scanner/registry.rs",
+      "ledger_sha256": "124b26ce289868465051c154b3adde659091d04da9d482363fc1c5d2da7ec5a8",
+      "moved_sha256": "23a453ec18a18e1816327505c7789a86a4d96bb5473a51361b5e677dd039316b",
+      "moved_bytes": 4219,
+      "destination": "crates/webfold-seo/src/scanner/registry.rs",
+      "moved_in": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); Move nix to deploy, drop the vendored tas-nix layer, fold more top-level folders (#248)",
+      "reason": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); Move nix to deploy, drop the vendored tas-nix layer, fold more top-level folders (#248)"
+    },
+    {
+      "path": "src/scanner/report.rs",
+      "ledger_sha256": "9a78b6c30a9cd4fb9d0dc79f4890b7eba5c48490d72769cbd63f38cb4739a77d",
+      "moved_sha256": "9a78b6c30a9cd4fb9d0dc79f4890b7eba5c48490d72769cbd63f38cb4739a77d",
+      "moved_bytes": 4263,
+      "destination": "crates/webfold-seo/src/scanner/report.rs",
+      "moved_in": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301)",
+      "reason": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301)"
+    },
+    {
+      "path": "src/scanner/scan.rs",
+      "ledger_sha256": "45f747334a07ad058131f60f40beec9640210e76077451d71d8a6d75554d6d02",
+      "moved_sha256": "af91fd235b87ebe93642e31aba05ed8ac089f4eb746548b011a7f1cdb8f0035f",
+      "moved_bytes": 32437,
+      "destination": "crates/webfold-seo/src/scanner/scan.rs",
+      "moved_in": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); Move nix to deploy, drop the vendored tas-nix layer, fold more top-level folders (#248); reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119)",
+      "reason": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); Move nix to deploy, drop the vendored tas-nix layer, fold more top-level folders (#248); reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119)"
+    },
+    {
+      "path": "src/seo.rs",
+      "ledger_sha256": "3488817f3e53b26c080c680e1bf2d1ce49996c2888dbe7163b11fa38d853302e",
+      "moved_sha256": "d60e72f63683dfdc549f42cb94a6a77ec4ff5300c7df45371b3fd8c8d74fef0e",
+      "moved_bytes": 48845,
+      "destination": "crates/webfold-seo/src/seo.rs",
+      "moved_in": "webfold: the SEO surface moves to the webfold-seo consumer crate (#290); SEO wave 2 + axe-core (39 of 105), rebased onto main and mergeable (#216); SEO: integrate all rule families; fix JSON-LD @type read; add coverage table; +2 more",
+      "reason": "webfold: the SEO surface moves to the webfold-seo consumer crate (#290); SEO wave 2 + axe-core (39 of 105), rebased onto main and mergeable (#216); SEO: integrate all rule families; fix JSON-LD @type read; add coverage table; SEO: rule-family contract and probes; family implementations in progress; +1 more"
+    },
+    {
+      "path": "src/stealth.rs",
+      "ledger_sha256": "f34c66c9f3e1837643389ad2b87b5fc0f189344cbfbb51b204c334191ec2df7a",
+      "moved_sha256": "cb5370bb845f64b2bd7fb1d16e7c8324a8c826fa4b3934f54c38b2a56ef80c94",
+      "moved_bytes": 28795,
+      "destination": "src/crates/webfold-core/src/stealth.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "webfold-core: the base crate, cut from webfold (Orca item 422) (#294); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); deps: remove hashtrinity from the dependency graph; use wirefold + apeiron; Connect the unconnected code: dead_code enforced, caller User-Agent on the wire, geo proxies fail closed"
+    },
+    {
+      "path": "src/substrate.rs",
+      "ledger_sha256": "2a57a30d48ce95ce85a986cd407939184c86cbf06b5508042883a29a5a98d096",
+      "moved_sha256": "0d7c3eae12ca767393f4588d265215fadf3b96c43d124375f7421ea96e89f8bf",
+      "moved_bytes": 28461,
+      "destination": "src/crates/webfold-core/src/substrate.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "webfold-core: the base crate, cut from webfold (Orca item 422) (#294); chore: remove the retired hashtrinity crate from nix, CI comments, docs and source prose; CDP bindings: Playwright exposeFunction through proved kernels (G6, G7) (#92); cdp: Input with real focus, hover, scroll, form-control and navigation effects; +1 more"
+    },
+    {
+      "path": "src/syscall.rs",
+      "ledger_sha256": "c73cf97ad1f60d5a26179e5432c95e3da696c0ad8323649f11c4e110432a3e4f",
+      "moved_sha256": "cfa2d4dcb81351be7c9be9d1ae4fb6af6f2bf3366c6618bc7080ff894aa71c85",
+      "moved_bytes": 36666,
+      "destination": "src/crates/webfold-view/src/syscall.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "publication scrub (Orca item 59): one comment (a status word rephrased) | moved to src/crates/webfold-view/src/syscall.rs by the crate split"
+    },
+    {
+      "path": "src/wasm.rs",
+      "ledger_sha256": "eaf17918052c2e9ff6716529aa2d8a854b12210138b5bb6f81a674f857d43513",
+      "moved_sha256": "a0fffa5ba4e5b15c671923d17185d1ba2b570422b49332652d4ece08f8df4d4b",
+      "moved_bytes": 88287,
+      "destination": "src/crates/webfold-core/src/wasm.rs",
+      "moved_in": "Orca item 422 crate split",
+      "reason": "webfold-core: the base crate, cut from webfold (Orca item 422) (#294); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); wasm: pop the control frame on a false if and a taken else; wasm: bound the interpreter's budget, call depth, tables and locals (phase 0); +3 more"
+    }
+  ],
+  "edited_sources": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "ledger_sha256": "18fe90b8d6d656315fd87c2276c272539b6148ce917eb510fdf997090e779fa6",
+      "edited_sha256": "98697de7202d069ab8fced9a93046d80588abb559597ef63717100326b809ad6",
+      "edited_bytes": 7659,
+      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): the PR #280 'Maintainer applies' patch applied on-branch over SSH \u2014 dead GitLab-mirror credential rewrite removed, Ptyktos/webfold repointed to webfold-ai/webfold, and the review-bundle materialization path fixed to bench/webfold/benchmarks/review-bundle (the path check.sh uses) | refreshed 2026-12-15: ci: run the workspace tests with --all-features; fix the mutation-control paths (Orca item 543); ci: tolerate a stale corpus-review sub-lock; merge main (Orca item 543); debug: test with --all-features; fix moved paths and the view doctest (Orca item 543); debug: no-fail-fast test collection; manifest coordinator path (Orca item 543); +22 more"
+    },
+    {
+      "path": ".github/workflows/supply-chain.yml",
+      "ledger_sha256": "83773a8040fc943d09a2e797c09aaeb04eeb65709dfbf9efc12d999f6913f47d",
+      "edited_sha256": "15c00c0886d2ff9ea7de20a1e0b4b9505a3a8901614558e4b3345617740463e1",
+      "edited_bytes": 5065,
+      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): the PR #280 'Maintainer applies' patch applied on-branch over SSH \u2014 dead GitLab-mirror credential rewrite removed, Ptyktos/caretaker and Ptyktos/webfold repointed to webfold-ai/*; the ptyktos.supply_chain.audit event name kept (caretaker contract)"
+    },
+    {
+      "path": ".gitignore",
+      "ledger_sha256": "7210f01a6d022b6a72766ef317c58983450e89bceaf5c81de940341960e57ab0",
+      "edited_sha256": "b301e1187ae63faccfd8ea842e05f1cad91d0f5fc99eca59976c265b670a1869",
+      "edited_bytes": 2216,
+      "reason": "docs: README truth for the three faces and a reproducible benchmark index (Orca item 540) (#302); bench: fetch third-party benchmark data from its original source (bench-fetch) (#254); Move compat/ and crates/ into src/ (#249); The search core, cell-first: the plan and its harness, rebased onto main (#217); +11 more"
+    },
+    {
+      "path": "Cargo.lock",
+      "ledger_sha256": "875f870c3e6ba4e3873440cb3e95ab06440ead8f7f928b583adb7bd1b3fab3b2",
+      "edited_sha256": "085771cdfdf2de9e3d54b0dd4afad0276fb0eb59d55c13ded84c168be140906b",
+      "edited_bytes": 154312,
+      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): cargo fetch on the build box re-locked exactly the two iotadb git packages to rev deb7b7ad (two source lines); 517 packages before and after; sha256 e59cedf11c9ffdd00573c0cd1dc530f39c76bbf0f6b7cac659b5af2d125359a1 | refreshed 2026-12-15: Merge origin/main (b8c6976c) into the item-543 branch (Orca item 543); deps: consume the first-party ladder by release tag (Orca item 426) (#310); Merge origin/main (fd438d12) into the item-543 branch (Orca item 543); deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); +81 more"
+    },
+    {
+      "path": "Cargo.toml",
+      "ledger_sha256": "050864f65cbbf13626bbfb49f91250eaf6d4966f3890eb57e9cc315399575087",
+      "edited_sha256": "33b3275300011d6d3e202ab802d0410de939292743960dc42b1a700cd34d1e4a",
+      "edited_bytes": 24592,
+      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): iotadb-bm25 and kleis re-pinned from the dead rev 62cf42e (removed by iotadb's history rewrite) to the public main rev deb7b7ad, plus the comment naming the merge; no dependency added or removed | refreshed 2026-12-15: Merge origin/main (b8c6976c) into the item-543 branch (Orca item 543); deps: consume the first-party ladder by release tag (Orca item 426) (#310); Merge remote-tracking branch 'origin/main' into yokoszn/sweep-543-actions-green; feat(default): the CLI binaries build with js-coroutines on, the library keeps it optional (Orca item 544) (#309); +125 more"
+    },
+    {
+      "path": "README.md",
+      "ledger_sha256": "6060a0cadd1221b3133072b9c04d4a8ce08f982ce9f62fd7ba52ff79eea55c3b",
+      "edited_sha256": "3c666299a4d0a9214b515fa21c95c8e816a694d25de6dfe33b4fa381afdaa291",
+      "edited_bytes": 11186,
+      "reason": "publication scrub (Orca item 59): status text rewritten to what was measured; dependency-access sentences updated for public sources | refreshed 2026-12-15: feat(default): the CLI binaries build with js-coroutines on, the library keeps it optional (Orca item 544) (#309); benchmarks: Lexbench full pass for webfold and Chrome with receipts - 1,681 (1,925 with js-coroutines) and 1,928 of 1,928 (Orca item 540 round 4) (#305); docs: README truth for the three faces and a reproducible benchmark index (Orca item 540) (#302); refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); +33 more"
+    },
+    {
+      "path": "SECURITY.md",
+      "ledger_sha256": "07cb88148ca935128333fcc419f8f93701bd9af93f4ea4d02c428f2a3cd8bd51",
+      "edited_sha256": "ccea88481f733686a04de5bb0620e2b5a7a7770f30180dde743385595a978954",
+      "edited_bytes": 3444,
+      "reason": "SECURITY.md: name security@webfold.ai as the disclosure address (#292); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "docs/ACQUISITION-ISSUES.md",
+      "ledger_sha256": "071fdbbf7073e09e274c258893874601f6024f6ce2bb0f9c7eb30fd6c77f4f9b",
+      "edited_sha256": "0afae28b55643a49a9ebffedd95bb9e4fa80ac5b7c465c6520f64625e22fefa6",
+      "edited_bytes": 10564,
+      "reason": "docs: README truth for the three faces and a reproducible benchmark index (Orca item 540) (#302); docs: the public names - iotadb, not sangdb; no Ptyktos in the public text (#172); chore: remove the retired hashtrinity crate from nix, CI comments, docs and source prose; Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "docs/ADVERSARIAL-REVIEW.md",
+      "ledger_sha256": "458aa905f81f1a3f512d42914046513095624bae7fb1540feb21f68d70b9ba00",
+      "edited_sha256": "fe089221ce2217ab878963e2721820e3bb1d87b9412df5bf770aff41d7ff71d0",
+      "edited_bytes": 17916,
+      "reason": "publication scrub (Orca item 59): org and host names, home paths; one status word rephrased | refreshed 2026-12-15: docs: README truth for the three faces and a reproducible benchmark index (Orca item 540) (#302); chore(release): publication scrub of the published text; dead artefacts removed; paper: move webfold.md and DATASET-TASKS.md to webfold-research (DO NOT MERGE before the ledger decision) (#251); test: make F1\u2013F4 pass in a clean clone (review fixtures, gearhaven, CDP lifecycle, proxy status) (#110); +1 more"
+    },
+    {
+      "path": "docs/CONTENT-RECOVERY-PLAN.md",
+      "ledger_sha256": "dbf909ed4dc9ba1c0ec884bb65b6f7308e12b45147ce8b02dc17e19bd907fb00",
+      "edited_sha256": "fab24479d8381eae5f4ba770ef5b2440e6704a3c63a51a24d1188dfc44677efa",
+      "edited_bytes": 2302,
+      "reason": "docs: README truth for the three faces and a reproducible benchmark index (Orca item 540) (#302); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "docs/EXTRACTION-PIPELINE.md",
+      "ledger_sha256": "2d27b8808764a84ca32e26f9a4019e7e497b3dc2fa2efaca8eccb36c7d8c9878",
+      "edited_sha256": "1a18162c820976ba3d3f02a6328febd9a32e0b035498304cffc8d29b96bda4e5",
+      "edited_bytes": 8545,
+      "reason": "docs: README truth for the three faces and a reproducible benchmark index (Orca item 540) (#302); browser: connect to a CDP endpoint; webfold no longer launches or requires Chrome (#114); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "docs/REPAIR-LEDGER.md",
+      "ledger_sha256": "74e1e8d3d9b99d64f0d33b23fb39d23d3579cdc65f509780d6052a074f8ffbe4",
+      "edited_sha256": "3ec051560125f52e94e0355414a179c6ca288800d9b1ea1268b80fc9c1e5d32d",
+      "edited_bytes": 86906,
+      "reason": "publication scrub (Orca item 59): the ledger's historical status value renamed `historical_unconfirmed` (JSON, MD and checker together); one phrase rephrased | refreshed 2026-12-15: docs: README truth for the three faces and a reproducible benchmark index (Orca item 540) (#302); chore(release): publication scrub of the published text; dead artefacts removed; Move compat/ and crates/ into src/ (#249); Consolidate top-level folders; drop vendored transport (#247); +13 more"
+    },
+    {
+      "path": "docs/VERIFIED-RECOVERY-ENGINE.md",
+      "ledger_sha256": "a8b51609285319a10486d2af9dc11d0850087499e1913c9be12ac170e9e82de2",
+      "edited_sha256": "635149fa5f2f27189f7e7621abab1d6a39b1a7c844a777ba75858f9bd86bcc2c",
+      "edited_bytes": 40399,
+      "reason": "docs: README truth for the three faces and a reproducible benchmark index (Orca item 540) (#302); docs(review): refresh source identities without blanket finding closure; capability: name the missing runtime capabilities the recipes need; Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "exempt.txt",
+      "ledger_sha256": "774f86c3f8cab79134b420cf10b842628d12f41092b440332bd8238caea42738",
+      "edited_sha256": "df72968d67ab7bf0e4cf1f7d6e1cf260528352f82167e1bfef02933b34daea6d",
+      "edited_bytes": 1209,
+      "reason": "Move the computer-use crates out to webfold-saas-api (item 267); Move compat/ and crates/ into src/ (#249); Split nine over-ceiling source files into modules (file-length gate); AU-MAP-1 W0: cross-host parallel crawl + ArchiveRef and licence on index records"
+    },
+    {
+      "path": "proof/AcquisitionMath.lean",
+      "ledger_sha256": "4d5e8f507df0518c56ff4c9cee2297d6e1e3c9c4c656816662d522714bee9c3d",
+      "edited_sha256": "cd78127cb5b0ed89f70ccb1b21765abff82293e0489557ade6ba49bbc3e4deb7",
+      "edited_bytes": 3339,
+      "reason": "proof(acquisition): point the extraction harness at the moved acquisition sources (Orca item 543); proof: repair the acquisition harness boundary and seed the pinned manifest; Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "proof/README.md",
+      "ledger_sha256": "a52c575384e19c23db52d16e6b78870b3ca90178b9f6dfeab790df223c4f19bd",
+      "edited_sha256": "66edfac4c26e324e1590426ed8ae5141e3a6a22d6e14d7b8854df0f11ed62191",
+      "edited_bytes": 13133,
+      "reason": "docs(evidence): fix broken links and drop internal marketing references (Orca item 543); Text shaping: GSUB ligatures and GPOS mark attachment through proved kernels (G2) (#95); fix(proof): bound scanner inverses and state the audited scope; Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "proof/audit.py",
+      "ledger_sha256": "4300cac4453b5a6c298a1ca5cbb23d4716faab1f19044f6c2b989dfcfd7e583f",
+      "edited_sha256": "58bc074c7766c9d5d1cbb65d101dba28b2980729997f61eda2f7942062f71667",
+      "edited_bytes": 37174,
+      "reason": "CSS floats through proved kernels, onto main (#97 never reached main) (#104); CSS Grid layout through proved kernels (G1 item 2) (#96); Text shaping: GSUB ligatures and GPOS mark attachment through proved kernels (G2) (#95); proof(G5): restore the HeldCdp refinement proofs lost in the #93 merge (#94); +5 more"
+    },
+    {
+      "path": "proof/controls.py",
+      "ledger_sha256": "0a5608c29c9b4255cfa5c4de3da954415e9c283400709675aa46b0154a3b2ca4",
+      "edited_sha256": "22bdd6f6e4f66030c0cf639167ab45bf9c35bdb4715ebfae1b881930eb369e4d",
+      "edited_bytes": 11460,
+      "reason": "proof(controls): follow the crate split in the proof control suite (Orca item 543); CSS Grid layout through proved kernels (G1 item 2) (#96); docs(proof): state the fresh-build dependency boundary; proof: bind the state module in the fresh leg and register the edge contracts; +1 more"
+    },
+    {
+      "path": "proof/extract_acquisition.rs",
+      "ledger_sha256": "85223b493935487924f4302883198559927144dee74c7e7cd7be3055c3c92fc4",
+      "edited_sha256": "27060a5ba2303d128087adf1702b54cda729f5c6fd88bd2ecc23782e7447df4e",
+      "edited_bytes": 5314,
+      "reason": "proof(acquisition): point the extraction harness at the moved acquisition sources (Orca item 543); frames: extract the edge-bound decision as a scalar core; proof: repair the acquisition harness boundary and seed the pinned manifest; Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "proof/extract_algebra.rs",
+      "ledger_sha256": "4cb6225553fcdabd8f48366de9b1dfdef4adc3fb1661bb6c49949d3fc886a15d",
+      "edited_sha256": "778dd9daeaeff984f6aa6721ff93b513d27a2a8aaeddf3c1a8834c3cc65153a3",
+      "edited_bytes": 4046,
+      "reason": "CSS floats through proved kernels, onto main (#97 never reached main) (#104); CSS Grid layout through proved kernels (G1 item 2) (#96); Text shaping: GSUB ligatures and GPOS mark attachment through proved kernels (G2) (#95); CDP: implement the held methods through proved kernels (G5) (#93); +5 more"
+    },
+    {
+      "path": "proof/lakefile.lean",
+      "ledger_sha256": "1ca2cc0e53ba1bad35b5df1548f23900e4c4fa02195252c95b0c9b8ef3c71196",
+      "edited_sha256": "9971ff0ffe1606b228d32c0a4cd25bbd39113e7904eead44fff3502c3e944000",
+      "edited_bytes": 607,
+      "reason": "Moli port: proof-driven closure of G1, G2, G4, G6\u2013G11 with Charon/Aeneas-extracted kernels (#90); fix(proof): restore portable pinned regeneration and scanner model; Wave 2 \u2014 caretakers HMAC + replay guard in webfold/proof/; GitHub-only deps + verified scanner kernel and implementation (#7)"
+    },
+    {
+      "path": "proof/regen_acquisition.sh",
+      "ledger_sha256": "f519de59132470ab8e34c7d9927a1525f6560b9f95b421afe71cccddc14a308a",
+      "edited_sha256": "35ecc3263153f8625cf53566b65d8c239b9fe89f8249c7489707d0b094d46763",
+      "edited_bytes": 9027,
+      "reason": "proof(controls): follow the crate split in the proof control suite (Orca item 543); proof: repair the acquisition harness boundary and seed the pinned manifest; Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "src/acquisition/cli.rs",
+      "ledger_sha256": "feb3588ab8fbbcdee999a2b8f20e00aa03249e1ab015ec87ea3cc70439aa6912",
+      "edited_sha256": "9227f6778a2f8b724b5fef569c3cb161bb3538dd1d509eab182569351126c9cc",
+      "edited_bytes": 6376,
+      "reason": "browser: connect to a CDP endpoint; webfold no longer launches or requires Chrome (#114); policy: deliver the explicit 295/651 policies through the coordinator; Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "src/batch.rs",
+      "ledger_sha256": "a65060c7679cfca3ec8e8e3f60e1b6511ac8fa1270f99f8f06bc960c42c5d717",
+      "edited_sha256": "b0ba2c43af83410ac833dd1076388aa917f7dd834e563a3e1aec30bb78286d19",
+      "edited_bytes": 3559,
+      "reason": "reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119)"
+    },
+    {
+      "path": "src/bin/bench.rs",
+      "ledger_sha256": "e956733bd61aa06e2427e01ba1c95966e94cd706109a50eebe72da24f13b56dd",
+      "edited_sha256": "80ec6f60add6db3e184b2beb86c6fb78a724cf71ce1f7ffa05f02ccf6a2f1daf",
+      "edited_bytes": 20362,
+      "reason": "deps: remove hashtrinity from the dependency graph; use wirefold + apeiron; Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "src/bin/flaresolverr.rs",
+      "ledger_sha256": "9a26ab5332df33c3f2442e86353c57036bd2b9faab0f8a266067d93701bebacc",
+      "edited_sha256": "fe8d683d90d3248f9bcec94b8894845d766387a42503686ffcc90f761de718f9",
+      "edited_bytes": 46401,
+      "reason": "deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); deps: remove hashtrinity from the dependency graph; use wirefold + apeiron; Generic sign-in, kleis TOTP, persistent profile, Chrome-style HTTP discovery and shared context, document.readyState (#113); +3 more"
+    },
+    {
+      "path": "src/bin/webfold_mcp.rs",
+      "ledger_sha256": "647066951cb1a6f7e8fa2bfb1a2e617485d9dbbbb58db5fe831797f9251fcfe8",
+      "edited_sha256": "5d5768dd59e651c5366716ad2f836dfef5620bc5ebc78eb101206859ba26161c",
+      "edited_bytes": 109070,
+      "reason": "deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); fix(clippy): clear the 17 findings that blocked gate step 2 (#197); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); fix(acquisition): bound DOM depth, loopback access, robots.txt, workflow contract (#176); +19 more"
+    },
+    {
+      "path": "src/cli/document.rs",
+      "ledger_sha256": "cbd62d557665f2d60819fe2642b4d389a35f394179cb548f28ce30cd124148d7",
+      "edited_sha256": "0e751de82cd5c8d23750026df5ab284cfb2d8762bcacd9d19b449ecc70ffe09f",
+      "edited_bytes": 26393,
+      "reason": "fix: webfold compiles again (the #216 producer), and a retired pdffold can no longer return raw PDF bytes (#221); fix(clippy): clear the 17 findings that blocked gate step 2 (#197); fix(acquisition): bound DOM depth, loopback access, robots.txt, workflow contract (#176); rustfmt cli/document.rs after the merge with main; +6 more"
+    },
+    {
+      "path": "src/clients/Cargo.toml",
+      "ledger_sha256": "522e0d3a5ab0764c6507256981f0a191b6f3a08367fa9f0c1f29427ef08a1560",
+      "edited_sha256": "4df44be39b6f0e68b4073c5a9be9b22ad4ec6b7c72df1316d6caa7edcab089cd",
+      "edited_bytes": 233,
+      "reason": "chore: rename the orphan src/clients package away from biota"
+    },
+    {
+      "path": "src/clients/mod.rs",
+      "ledger_sha256": "9ffc95c8721e794df87fa4924a0e714fad1d2b03ce823448144f5ea23fc44363",
+      "edited_sha256": "6a9729779115b1ec1cf65cadf1cb8fc5048c47dca376dfce2298826795c8a914",
+      "edited_bytes": 9964,
+      "reason": "chore: remove the retired hashtrinity crate from nix, CI comments, docs and source prose; deps: remove hashtrinity from the dependency graph; use wirefold + apeiron"
+    },
+    {
+      "path": "src/compat/parity.mjs",
+      "ledger_sha256": "bfcf9dbaedc065e47035b4d5e3a42efabdf6dc65406e2d76f369eb2a61df7524",
+      "edited_sha256": "d38ea4995caf45c5405c2401697a94dabe7751bcf88afa7b55d2b1a871fe302c",
+      "edited_bytes": 9035,
+      "reason": "Move compat/ and crates/ into src/ (#249)"
+    },
+    {
+      "path": "src/crawl_index.rs",
+      "ledger_sha256": "ca6dacc5db78f57b203818fae544057010ef1ef9ec6a53db82718f00fadfd4ed",
+      "edited_sha256": "40fe4c7fc4cf4f86ece8c80b1820ae0b3f0c447b92c55f31798afacbc264d21a",
+      "edited_bytes": 47087,
+      "reason": "publication scrub (Orca item 59): one doc comment (crate name) | refreshed 2026-12-15: feat(split): move corosensei out of native, restate README features, prove --no-default-features (Orca item 422) (#297); refactor(tests): identifiers without the former org name; BM25 corpus re-frozen; saas_boundary scan scoped to src/; rustfmt; style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); fix(acquisition): bound DOM depth, loopback access, robots.txt, workflow contract (#176); +25 more"
+    },
+    {
+      "path": "src/dns.rs",
+      "ledger_sha256": "dd20370d1b5cf4f5affd06150c6f3da2c5b948446de47997aef4b8066dac6f6a",
+      "edited_sha256": "239795ea194cd918c2082d5ed9ff59a846f0b8647b4190c96c885b128986e201",
+      "edited_bytes": 18707,
+      "reason": "feat(dns): add the record generators, checkers and analysers from the mail/DNS toolkit; feat(dns): add CAA, DKIM, MTA-STS, TLS-RPT, SPF detail and SMTP STARTTLS checks; feat(dns): bulk domain DNS audit with SPF/DMARC status and CSV/JSON reports; reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119); +1 more"
+    },
+    {
+      "path": "src/htmlfold/cascade.rs",
+      "ledger_sha256": "9eef8031745ecb0d63e0273309a0549d9c16d41ec09e2edda0bc49d454f4300c",
+      "edited_sha256": "0bbbc73fbb689d7ed1e8fb856e5d2e684c727d9ae2fde271dcc06c7f648e104e",
+      "edited_bytes": 17282,
+      "reason": "deps: remove hashtrinity from the dependency graph; use wirefold + apeiron"
+    },
+    {
+      "path": "src/htmlfold/css.rs",
+      "ledger_sha256": "2f67197e7880011bab11d73946e7f7b8b49c52dafd4c50de850b9575b97886f9",
+      "edited_sha256": "afc62b813ab7628d8af8d49d5fd102c4d2ed8c1daba25213dd4c071c513c8da3",
+      "edited_bytes": 27501,
+      "reason": "deps: remove hashtrinity from the dependency graph; use wirefold + apeiron"
+    },
+    {
+      "path": "src/htmlfold/dom.rs",
+      "ledger_sha256": "356c628d05f1e26b45c6a38684035c62f60f411c086b0ab5fc9750c29c2eb491",
+      "edited_sha256": "9cbf1879af47ae662940cde40f98ca140da4ca68de5a4ca77e396005141bf45b",
+      "edited_bytes": 13459,
+      "reason": "style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); Merge main into claude/wire-login-mfa; reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119); Connect the unconnected code: dead_code enforced, caller User-Agent on the wire, geo proxies fail closed"
+    },
+    {
+      "path": "src/htmlfold/emit.rs",
+      "ledger_sha256": "e195990abc47dd54be4233b4cf65628ea642df3b84eea8033982a46a8c1f1210",
+      "edited_sha256": "08a426a98fbb0d616835a6fc3e5f12ca132362797084b1497499ef04f6533f8a",
+      "edited_bytes": 40406,
+      "reason": "deps: remove hashtrinity from the dependency graph; use wirefold + apeiron"
+    },
+    {
+      "path": "src/htmlfold/layout.rs",
+      "ledger_sha256": "c5839784e8d95bb8a5544847b03203139f90cc7381687ad330e3c94ab819c7a1",
+      "edited_sha256": "b0552822967b5fc75189829ee6de3ec403c63ea0994c3fb9ff11474fc3d5f3a4",
+      "edited_bytes": 44869,
+      "reason": "deps: remove hashtrinity from the dependency graph; use wirefold + apeiron"
+    },
+    {
+      "path": "src/htmlfold/pdf.rs",
+      "ledger_sha256": "30738f6229ad3a5c3550e892f47bea3931f5fed2c07b964296a5410e19c3f1c7",
+      "edited_sha256": "8eefabe557724001cc367e4dc6117edc8e917d111c8d63755145c69356f307d3",
+      "edited_bytes": 11431,
+      "reason": "deps: remove hashtrinity from the dependency graph; use wirefold + apeiron"
+    },
+    {
+      "path": "src/jobs.rs",
+      "ledger_sha256": "5bdbe74b933a7196a9f1dc4baba9410fe6b1a46a4d57917359dba71fae0ad480",
+      "edited_sha256": "88ba088e80ceb0d59287f0bfd3c3be962ebde2470e2ade588b8478bcdfba8f57",
+      "edited_bytes": 14119,
+      "reason": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); webfold: the SEO surface moves to the webfold-seo consumer crate (#290); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "src/lib.rs",
+      "ledger_sha256": "5a73b3ccf7f1aa7599e076f4336e72eb482e3b102ca39919a6622bbe09b37a82",
+      "edited_sha256": "701617e58c8a3794075ce3fb0aef67adbc0d3722da6fb8f02238115ef8f062d8",
+      "edited_bytes": 53100,
+      "reason": "publication scrub (Orca item 59) and/or cargo fmt --all (rustfmt 1.97.0, pinned toolchain): identifier, string or comment text and/or formatting only; no semantic change | refreshed 2026-12-15: Merge origin/main (fd438d12) into the item-543 branch (Orca item 543); deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); docs(evidence): fix broken links and drop internal marketing references (Orca item 543); refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); +79 more"
+    },
+    {
+      "path": "src/llm.rs",
+      "ledger_sha256": "a249e9043d1cae5cbfeb73ec90d1c3db2a3729bdf21573ba3df9d8bb93316f43",
+      "edited_sha256": "1ec2d5ca6eabab5dbc2027e597f1525c7d721d85051e1944417805bb9b2ef679",
+      "edited_bytes": 3258,
+      "reason": "deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308)"
+    },
+    {
+      "path": "src/main.rs",
+      "ledger_sha256": "8d540959e95c186b993f99b1aa337c673226e62ecbf6e764e7918e51f5e3e6f0",
+      "edited_sha256": "ed6cf4a454b90507c5845b76962d845e2763c53d1adeff68ee8d8b48ccc1f605",
+      "edited_bytes": 118209,
+      "reason": "publication scrub (Orca item 59): two help strings (a status word rephrased) | refreshed 2026-12-15: deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); engine split (first cut) + the SQLite deletion + the dependency-disposition table (Orca item 422) (#293); webfold: the SEO surface moves to the webfold-seo consumer crate (#290); +75 more"
+    },
+    {
+      "path": "src/mcp.rs",
+      "ledger_sha256": "783d567d8d907a797a3b630320c6cd0984bfa3b1f85dfe66f33b4444e894c89b",
+      "edited_sha256": "1e790376238ed8c12a6aeac49a884c073ba73a7dfae6b3d182b866f9dbe4e526",
+      "edited_bytes": 104458,
+      "reason": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); webfold: the SEO surface moves to the webfold-seo consumer crate (#290); SEO wave 2 + axe-core (39 of 105), rebased onto main and mergeable (#216); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); +14 more"
+    },
+    {
+      "path": "src/metrics/mod.rs",
+      "ledger_sha256": "976d4b547e4d35cea1445606416dab3d392fba628a7c4382f56c833c8c3ec3eb",
+      "edited_sha256": "d2c318e526e90f2607de2e216bcbed6f3059d26738b0f77a0c156fc226b23caf",
+      "edited_bytes": 12919,
+      "reason": "deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); chore: remove the retired hashtrinity crate from nix, CI comments, docs and source prose; deps: remove hashtrinity from the dependency graph; use wirefold + apeiron; refactor(metrics): reduce source directory fanout"
+    },
+    {
+      "path": "src/node_signature.rs",
+      "ledger_sha256": "82d0cdb8c0fec65ca2acc1857eab93b550d5924c1dbd8d790d09b3849dd1ca81",
+      "edited_sha256": "c237a132a1dfe2cf0cc74b9417dd58af180ac182620bf2c0d835459ea162cea1",
+      "edited_bytes": 4247,
+      "reason": "deps: remove hashtrinity from the dependency graph; use wirefold + apeiron"
+    },
+    {
+      "path": "src/proxy.rs",
+      "ledger_sha256": "a6c48c1c4d18fb25fd03ef22ed33ce7ce3f836bbe879b07556f2f5eef317fecc",
+      "edited_sha256": "4363037c6efbd6b54a01fcf0b4fffab981d89b408d53d4f664ec7ca5eee058c7",
+      "edited_bytes": 59882,
+      "reason": "proxy test: tell the guard's refusal from the network's Connection refused; proxy: carry request bodies, bounded and framed; proxy: decide every egress before it dials, and screen the resolved address"
+    },
+    {
+      "path": "src/record.rs",
+      "ledger_sha256": "b51e96d03fd76c896596927582536f9c0ec3181d58c98e0951110578fa9de456",
+      "edited_sha256": "8ffa847c29e863a41cb468fb4af09fd03c04f424779bb05fbb12d11411289801",
+      "edited_bytes": 6248,
+      "reason": "style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119)"
+    },
+    {
+      "path": "src/router.rs",
+      "ledger_sha256": "d42f74bbcf8443395109ab9fec6118ad1f412829dfb3eed115b7f120c8ae8eb1",
+      "edited_sha256": "5da96abf5c4e7774f99aeb0f5a03218d1e5ac9bf9a74eeec9dd7e74ada7e39bc",
+      "edited_bytes": 12553,
+      "reason": "deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); core: standalone iotaDB-backed search and crawl API (#161); Reconcile local superdocuments-delegation work with merged main (PR #2): keep upstream superdocuments-backed document/html_extract paths, restore local legacy-XLS adapter and Cargo pins"
+    },
+    {
+      "path": "src/scrape_options.rs",
+      "ledger_sha256": "cbd1d321e1835bd3aa457224a9d98937ce22a30bf44585a70bce7123d6aa0bec",
+      "edited_sha256": "32dd7f83771c204d9045b658380e8059e492fef95622de2c566abb0f9ddb2b70",
+      "edited_bytes": 12303,
+      "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
     },
     {
       "path": "src/serp.rs",
@@ -122,11 +964,158 @@
       "reason": "publication scrub (Orca item 59) and/or cargo fmt --all (rustfmt 1.97.0, pinned toolchain): identifier, string or comment text and/or formatting only; no semantic change"
     },
     {
-      "path": "src/syscall.rs",
-      "ledger_sha256": "c73cf97ad1f60d5a26179e5432c95e3da696c0ad8323649f11c4e110432a3e4f",
-      "edited_sha256": "cfa2d4dcb81351be7c9be9d1ae4fb6af6f2bf3366c6618bc7080ff894aa71c85",
-      "edited_bytes": 36666,
-      "reason": "publication scrub (Orca item 59): one comment (a status word rephrased)"
+      "path": "src/social.rs",
+      "ledger_sha256": "a905388dc5c7356b63e0b2d401bf47496bb6d91c13d685d13f3fa47ece02e694",
+      "edited_sha256": "a19e0e40a00baad62c7735e67ce7ca35897bb437ea8f43063c2cdee92b124943",
+      "edited_bytes": 34978,
+      "reason": "deps: remove hashtrinity from the dependency graph; use wirefold + apeiron; Fix the rustdoc gate and the stale render goldens (#105); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "src/ssl_chain.rs",
+      "ledger_sha256": "f6714dbf7a725e2951bee7c0a71769ea4da24c5001beb7daa9ee6dac6255bd2c",
+      "edited_sha256": "29a2bee2bc1e70f888a79418239456f4e8d987fc5c36320090f2bdbef962c562",
+      "edited_bytes": 21756,
+      "reason": "feat(split): move corosensei out of native, restate README features, prove --no-default-features (Orca item 422) (#297); SEO: snapshot of the collectors and the seo-audit CLI in progress; Reconcile local superdocuments-delegation work with merged main (PR #2): keep upstream superdocuments-backed document/html_extract paths, restore local legacy-XLS adapter and Cargo pins"
+    },
+    {
+      "path": "src/streaming_crawl.rs",
+      "ledger_sha256": "7773a9d001f0b3b5f9a3b9e3598e7d7d1ff8c131007d0a7092cedbc2a1c7889f",
+      "edited_sha256": "97abb46ff58b4cfb752c3af22a30bd69cfc9ecf066cab8753fdcae504537678d",
+      "edited_bytes": 67447,
+      "reason": "style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); Split nine over-ceiling source files into modules (file-length gate); Merge main into claude/wire-login-mfa; reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119); +11 more"
+    },
+    {
+      "path": "src/summarize.rs",
+      "ledger_sha256": "aa67196907023011d3c47b2c85c845cb0b688b4fa24c327b78dc476551c331ad",
+      "edited_sha256": "1a122da62d2ce36ee9b2a1bdd8a08b963258f26a6a67375b019c70a7837a172f",
+      "edited_bytes": 3398,
+      "reason": "ai surface: caller-supplied LLM endpoint/key for summarize, public extract_content, tells detector_names() + hits()"
+    },
+    {
+      "path": "src/tells/mod.rs",
+      "ledger_sha256": "4df94136a07f36bdba125acf0891a5a00595d57ff9e45eb6a262159af5d9db42",
+      "edited_sha256": "0d7d4beeb4d8c4f55d169999d59f736dad8dd6684e2076550bd6f35fccb5eca7",
+      "edited_bytes": 21282,
+      "reason": "ai surface: caller-supplied LLM endpoint/key for summarize, public extract_content, tells detector_names() + hits(); chore: remove the retired hashtrinity crate from nix, CI comments, docs and source prose; deps: remove hashtrinity from the dependency graph; use wirefold + apeiron; refactor(tells): reduce source directory fanout"
+    },
+    {
+      "path": "src/tools.rs",
+      "ledger_sha256": "63eb4faa9b9d05a666b84d280848b0f26cd3f72d34175e589b0dc49ee8a4c6ec",
+      "edited_sha256": "8a924d76eb04a711554032f134468c450384bf19ba5da916dc20104405d4462b",
+      "edited_bytes": 18456,
+      "reason": "webfold: the SEO surface moves to the webfold-seo consumer crate (#290); SEO: snapshot of the collectors and the seo-audit CLI in progress; SEO: site-level audit, per-page checks, and hashtrinity removal"
+    },
+    {
+      "path": "src/watch.rs",
+      "ledger_sha256": "590c65842458754f8bca8fa5cd50f7bf81d92d57461f17a0c57bb8a2390519c1",
+      "edited_sha256": "b730c88457c10ce82d43a3f869d03e093de8972298e7b43e084d2508106a7e60",
+      "edited_bytes": 20835,
+      "reason": "style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); catalogue: typed saved items (9 templates) from JSON-LD/microdata/meta; watch::compare over structured snapshots; ci: authenticate private deps, keep chrome, fix the audit and fmt gates; diff: classify replacements as modified, and keep the watch expectation true"
+    },
+    {
+      "path": "src/whois.rs",
+      "ledger_sha256": "ecc4bed6226a750ea008f27c2889a743f5d5effc9ee297006db4cbcac6f9f26c",
+      "edited_sha256": "9c0cad1906b245bc04e11fcaeda949789d9cca44754c954f32ac9243327e2c6f",
+      "edited_bytes": 24882,
+      "reason": "feat(whois): RDAP lookups with IANA bootstrap, per-registry rate limits, and HTTPS proxy support; Reconcile local superdocuments-delegation work with merged main (PR #2): keep upstream superdocuments-backed document/html_extract paths, restore local legacy-XLS adapter and Cargo pins"
+    },
+    {
+      "path": "src/workflow.rs",
+      "ledger_sha256": "077527b99ff35126c78ad81800d222799ae06003cac6eeb6f7a9a3670670a27d",
+      "edited_sha256": "7f9be99ac75b66f62a95bfcaa3afaae294d68258ed3d00713b26aeaeeb46dd55",
+      "edited_bytes": 87547,
+      "reason": "Consolidate top-level folders; drop vendored transport (#247); fix(clippy): clear the 17 findings that blocked gate step 2 (#197); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); fix(acquisition): bound DOM depth, loopback access, robots.txt, workflow contract (#176); +4 more"
+    },
+    {
+      "path": "tests/aria_policy_review.rs",
+      "ledger_sha256": "62b2ddde7fe4c942cc53713675b507c9df077b8068e989ab0f2a64fa10daa1be",
+      "edited_sha256": "074606dcee27a2fbdfc4bef841c053e9b17e17316639eaa86ddf3e3cd03179f2",
+      "edited_bytes": 4006,
+      "reason": "test: make F1\u2013F4 pass in a clean clone (review fixtures, gearhaven, CDP lifecycle, proxy status) (#110); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tests/browser_acquisition_review.rs",
+      "ledger_sha256": "d4441616d1e3b227ae4521263b2bf3e0019c6e4a8201b33332ca47dd3f29bef9",
+      "edited_sha256": "7f987f4d7e2ca671af4ad0bf88795949e8a568f343b15282d7d8eae3473b6451",
+      "edited_bytes": 51130,
+      "reason": "browser: connect to a CDP endpoint; webfold no longer launches or requires Chrome (#114); acquisition: route rendered readiness through the typed capability; Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tests/cli_acquisition_review.rs",
+      "ledger_sha256": "1b68f483a1ade08beef0ec7f5ba4c5c4bbdb6d29c9dd037a86f093670449d330",
+      "edited_sha256": "e2e05c2d9e8d4cd5b58fe06c857693e8d3e644ef01371d2007c8ae1d3734144b",
+      "edited_bytes": 23942,
+      "reason": "test(acquisition): a gate that observes the fragment strip; acquisition_controls is green (Orca item 543); Consolidate top-level folders; drop vendored transport (#247); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); scrape: native fetch + PDF conversion + charset decoding for scrape --json; keep body display:none content; bound inline formatting nesting; +3 more"
+    },
+    {
+      "path": "tests/empty_cms_review.rs",
+      "ledger_sha256": "201a63f455467ab46a45353ee3939295d70e03d4cb9212756dc67abb0f1735b1",
+      "edited_sha256": "d56a97f49279a5844c84671b8e1758dd4aa7e7054763b1ef74b640b5423c1335",
+      "edited_bytes": 7189,
+      "reason": "test: make F1\u2013F4 pass in a clean clone (review fixtures, gearhaven, CDP lifecycle, proxy status) (#110); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tests/empty_forms_review.rs",
+      "ledger_sha256": "faa8695265bb6f7daa114000e81449337ba620319779a8a8f013fcbe38d3905b",
+      "edited_sha256": "23e07eeb3b637a6f9825246daf53a7df3bcb89de06aacaff5761319af9eb0db5",
+      "edited_bytes": 2026,
+      "reason": "test: make F1\u2013F4 pass in a clean clone (review fixtures, gearhaven, CDP lifecycle, proxy status) (#110); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tests/empty_hydration_review.rs",
+      "ledger_sha256": "58af387ed258729ef644c5e62629c94f1dd1119198777bd20837bd2337566e4d",
+      "edited_sha256": "3c72b12aa20b7fd00a395807c55c867937ab42cf931a57fcc5b42089f7cc4a49",
+      "edited_bytes": 5954,
+      "reason": "test: make F1\u2013F4 pass in a clean clone (review fixtures, gearhaven, CDP lifecycle, proxy status) (#110); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tests/fetch_metadata_review.rs",
+      "ledger_sha256": "59b1f20e690a6f4d88ebecd44da86d91bdb46cc4887fc5532aacfd62ed15471a",
+      "edited_sha256": "247daf4a5b4dd7ecf3791abd0b63356db92e7073528995487ea9d0574d6476ac",
+      "edited_bytes": 10878,
+      "reason": "test: make F1\u2013F4 pass in a clean clone (review fixtures, gearhaven, CDP lifecycle, proxy status) (#110); fetch: keep the proxied status line out of the body and refuse 3xx; fetch: guard the caller's URL and every hop against a destination policy; Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tests/form_content_policy_review.rs",
+      "ledger_sha256": "e6f80a6747df5f74393e0e6402f8675ab8f86ea26cf78886ce51e5b265d23a2a",
+      "edited_sha256": "e77a433343572c132e6a6d412f4f9e9ef78de468ae9ffbb585bb06305b624c6e",
+      "edited_bytes": 6911,
+      "reason": "test: make F1\u2013F4 pass in a clean clone (review fixtures, gearhaven, CDP lifecycle, proxy status) (#110); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tests/headless_response_review.rs",
+      "ledger_sha256": "ea7fa77b31cfe43046b7b9da6263dff5e4a3bf320fecb8113632eceecf94a414",
+      "edited_sha256": "2d034257e105f3aae5d3ecdf7a6a6cf518e6a89cfe14771a2873d07df1327674",
+      "edited_bytes": 6211,
+      "reason": "style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); Connect the unconnected code: dead_code enforced, caller User-Agent on the wire, geo proxies fail closed; headless: widen the fixture's destination policy through the test seam; Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tests/hydration_scope_review.rs",
+      "ledger_sha256": "26990318516465e7382bd82790df870b74e8e5e24952e621106f998dea858d51",
+      "edited_sha256": "ae35a5f753f2d8e4e9b22b0ec1bf0a58c52cb5edf3fd863abfa8a7caf498da8d",
+      "edited_bytes": 4443,
+      "reason": "test: make F1\u2013F4 pass in a clean clone (review fixtures, gearhaven, CDP lifecycle, proxy status) (#110); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tests/inline_structure_review.rs",
+      "ledger_sha256": "8e65eba30e316433acd344f54a6638d9577008d25282316f06b25c6888a1d019",
+      "edited_sha256": "bccc4e506d96a47b52c897a3f040f9fab6ae403fda069985a0922c24235cd3e5",
+      "edited_bytes": 4965,
+      "reason": "test: make F1\u2013F4 pass in a clean clone (review fixtures, gearhaven, CDP lifecycle, proxy status) (#110); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tests/native_response_review.rs",
+      "ledger_sha256": "29b40f2cf7f55ca90651c1bf9e4f909ba28429432a1a0fc6b688ab92d19326aa",
+      "edited_sha256": "cbd079599b5078b718ab5034efbf81fa3af75e1944b66e3ecefa0259a9e72db2",
+      "edited_bytes": 4950,
+      "reason": "style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); Connect the unconnected code: dead_code enforced, caller User-Agent on the wire, geo proxies fail closed; fix(tests): authorize TLS fixtures without weakening the shipped CLI; Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tests/native_trace_review.rs",
+      "ledger_sha256": "edc2e76b9790ee6c953548c9ea18f39ce1ca17c86cd591532da7781141db0ce7",
+      "edited_sha256": "e2ea0cdab00c561b2abebb12c39d2510dfc2c9c78cf47a448cfa0c1b1861e3e5",
+      "edited_bytes": 11765,
+      "reason": "SEO wave 2 + axe-core (39 of 105), rebased onto main and mergeable (#216); Repair extraction and bind acquisition evidence to actual sources"
     },
     {
       "path": "tests/real_world_stress.rs",
@@ -136,11 +1125,39 @@
       "reason": "publication scrub (Orca item 59): repository URLs in the test fixture"
     },
     {
+      "path": "tests/redoc_acquisition_review.rs",
+      "ledger_sha256": "316f20c6111ed4426f686c3a7182d2c9fd57c4d9463967b5343baa55d3876ae9",
+      "edited_sha256": "3ce3e639c93c48faf905b3352a600499331bbeefd716bda906f893d2d546ef79",
+      "edited_bytes": 17752,
+      "reason": "test: make F1\u2013F4 pass in a clean clone (review fixtures, gearhaven, CDP lifecycle, proxy status) (#110); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tests/rendered_cli_review.rs",
+      "ledger_sha256": "b96f070f5794d685c8deed02ebb741c59881ad472ee15aa0c0ad6cf523ed7cd2",
+      "edited_sha256": "c47f70139f8fc4ef21e5dc8edfa8f0731c518a90dcf5fb49948bee8dc4392e15",
+      "edited_bytes": 2455,
+      "reason": "browser: connect to a CDP endpoint; webfold no longer launches or requires Chrome (#114); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
       "path": "tools/corpus_review/Cargo.lock",
       "ledger_sha256": "88a89f710e4100a0065cb290ec23500eef60f1bfb6df4872ce9c4f25a83112fd",
-      "edited_sha256": "677d6f02b1e141cfcaf0e83295ae8e338855902492a6c2d74a8d6cd6dff94e9f",
-      "edited_bytes": 104045,
-      "reason": "publication scrub (Orca item 59): git source URLs renamed from the former org name to github.com/webfold-ai (same commits)"
+      "edited_sha256": "a97516228ac6ed462375347e5ec178dd8fa3dfb6061e35f332fe04863c46ee98",
+      "edited_bytes": 79100,
+      "reason": "publication scrub (Orca item 59): git source URLs renamed from the former org name to github.com/webfold-ai (same commits) | refreshed 2026-12-15: Merge origin/main (b8c6976c) into the item-543 branch (Orca item 543); ci: tolerate a stale corpus-review sub-lock; merge main (Orca item 543); Merge origin/main (fd438d12) into the item-543 branch (Orca item 543); chore(corpus-review): relock against the merged first-party release tags (Orca item 543); +11 more"
+    },
+    {
+      "path": "tools/corpus_review/Cargo.toml",
+      "ledger_sha256": "821012d8969595818d1f6022741a5ae570ea0133ef120fd410c6d307bfcf2b8e",
+      "edited_sha256": "bd0d6c2ac7ea9eb8f015fa44af89a8d6bf00559239a56644aea467a066ae3419",
+      "edited_bytes": 378,
+      "reason": "fix(deps): drop the /tmp html-extractor patch from tools/corpus_review; build(deps): converge wirefold/apeiron pins; chore: drop dead hashtrinity/apeiron [patch] redirects from sub-workspaces; CI follow-up: the parts of #100 main did not receive (pins, zip 9, lockfile, fmt) (#103); +2 more"
+    },
+    {
+      "path": "tools/corpus_review/capture.py",
+      "ledger_sha256": "e41695f513c4ce9047ea6fdf41ced1122ada95c52d02ce5dbd0e00178c1a1832",
+      "edited_sha256": "c2546bb489d1fc78a3886160ff966d26a2e8c2d601d22402e5f6f2e67b9f2fd6",
+      "edited_bytes": 48620,
+      "reason": "CSS Grid layout through proved kernels (G1 item 2) (#96); fix(review): lock the comparator adapter to the current dependency graph; Repair extraction and bind acquisition evidence to actual sources"
     },
     {
       "path": "tools/mcp-smoke.py",
@@ -150,6 +1167,34 @@
       "reason": "publication scrub (Orca item 59) and/or cargo fmt --all (rustfmt 1.97.0, pinned toolchain): identifier, string or comment text and/or formatting only; no semantic change"
     },
     {
+      "path": "tools/webfold/acquisition_controls.py",
+      "ledger_sha256": "810b08f09a2b317e45474b419594bd014690ac3125cea8fb8309590a6152171d",
+      "edited_sha256": "2bbf821e6558889f759f07dbe48578d49c616909ebcf31fb44bbf49ab94714e7",
+      "edited_bytes": 15388,
+      "reason": "test(acquisition): a gate that observes the fragment strip; acquisition_controls is green (Orca item 543); test(controls): repaired_controls is green; acquisition anchor follows the split (Orca item 543); test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); fix(tests): authorize TLS fixtures without weakening the shipped CLI; +1 more"
+    },
+    {
+      "path": "tools/webfold/browser_controls.py",
+      "ledger_sha256": "0d2e7686c43b87292683064468cb5144f3215e3908b420e8e27b79b536f037a1",
+      "edited_sha256": "e8afc131b4c4c30598ca8fc3577605b52e53c7fb33b76e7c6afca6dd4ce1e8f0",
+      "edited_bytes": 6209,
+      "reason": "test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tools/webfold/check.sh",
+      "ledger_sha256": "17b98fe4da84d2cd83ef203896212a4d3864ee4e4cdee5b512916e4159937cab",
+      "edited_sha256": "31ce9885c5ccc69ac6b4a52bc7f45022721af8ec5edc0ffbac386335894e6d4e",
+      "edited_bytes": 7631,
+      "reason": "test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Move the computer-use crates out to webfold-saas-api (item 267); Separate optional platform auth and public-source build boundary (#265); chore: repo hygiene \u2014 one spelling per thing, and no exad (webfold hygiene); +7 more"
+    },
+    {
+      "path": "tools/webfold/check_dataset.py",
+      "ledger_sha256": "8fc363d5fdb3249edbc89d028a01681716f62ce88497bbf7b82965f99847fc14",
+      "edited_sha256": "2f99fef8f7e45ac23178a1950f31193aff35a848e204949d5c4a33ae3ad6bf39",
+      "edited_bytes": 16550,
+      "reason": "Separate optional platform auth and public-source build boundary (#265); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
       "path": "tools/webfold/check_repair_ledger.py",
       "ledger_sha256": "c69966cc3750570e4ee540abe3ef1d65fc7b9bd23c6406df46f5fd78d2ff8c4a",
       "edited_sha256": "50f512ea54b54accccef9418191e850d6db28ec4d1c4f724569002f2b3f79ee2",
@@ -157,25 +1202,46 @@
       "reason": "publication scrub (Orca item 59): the ledger's historical status value renamed `historical_unconfirmed`; `.gitlab-ci.yml` stays a required source through the sidecar"
     },
     {
-      "path": "Cargo.lock",
-      "ledger_sha256": "875f870c3e6ba4e3873440cb3e95ab06440ead8f7f928b583adb7bd1b3fab3b2",
-      "edited_sha256": "e59cedf11c9ffdd00573c0cd1dc530f39c76bbf0f6b7cac659b5af2d125359a1",
-      "edited_bytes": 130026,
-      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): cargo fetch on the build box re-locked exactly the two iotadb git packages to rev deb7b7ad (two source lines); 517 packages before and after; sha256 e59cedf11c9ffdd00573c0cd1dc530f39c76bbf0f6b7cac659b5af2d125359a1"
+      "path": "tools/webfold/controls.sh",
+      "ledger_sha256": "27be80a0309d599b78485e596df4fdbbfe1b68090d7f95343570a61c1d8f24a3",
+      "edited_sha256": "346eff75bb2bc2f4efb5bc4642ca42143d7cf0bdc8a9ea70becf5be134a14550",
+      "edited_bytes": 17447,
+      "reason": "ci: run the workspace tests with --all-features; fix the mutation-control paths (Orca item 543); Separate optional platform auth and public-source build boundary (#265); chore: repo hygiene \u2014 one spelling per thing, and no exad (webfold hygiene); Merge remote-tracking branch 'origin/claude/extract-hot-path-single-pass' into claude/webfold-consolidated; +8 more"
     },
     {
-      "path": ".github/workflows/ci.yml",
-      "ledger_sha256": "18fe90b8d6d656315fd87c2276c272539b6148ce917eb510fdf997090e779fa6",
-      "edited_sha256": "917d18d48f3bf483c20f0e6b434cc3a30c6757d280a7d878dda68595f5ea2ea5",
-      "edited_bytes": 7132,
-      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): the PR #280 'Maintainer applies' patch applied on-branch over SSH — dead GitLab-mirror credential rewrite removed, Ptyktos/webfold repointed to webfold-ai/webfold, and the review-bundle materialization path fixed to bench/webfold/benchmarks/review-bundle (the path check.sh uses)"
+      "path": "tools/webfold/empty_forms_controls.py",
+      "ledger_sha256": "ed667a6bc8c010eb9d69ccc58f65eb85ba39e9b7a0a618b97d36976a5561f0ee",
+      "edited_sha256": "4e5e72ddfec90b9ddf0545e5e393f07c9eff83132a47eae7fd4efc779dda334d",
+      "edited_bytes": 2634,
+      "reason": "test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Repair extraction and bind acquisition evidence to actual sources"
     },
     {
-      "path": ".github/workflows/supply-chain.yml",
-      "ledger_sha256": "83773a8040fc943d09a2e797c09aaeb04eeb65709dfbf9efc12d999f6913f47d",
-      "edited_sha256": "15c00c0886d2ff9ea7de20a1e0b4b9505a3a8901614558e4b3345617740463e1",
-      "edited_bytes": 5065,
-      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): the PR #280 'Maintainer applies' patch applied on-branch over SSH — dead GitLab-mirror credential rewrite removed, Ptyktos/caretaker and Ptyktos/webfold repointed to webfold-ai/*; the ptyktos.supply_chain.audit event name kept (caretaker contract)"
+      "path": "tools/webfold/native_response_controls.py",
+      "ledger_sha256": "301f370bc2aa2bc7e757c07117fabddd23c352cc1fa6dff6b6bbbfbbbd3b5bbc",
+      "edited_sha256": "29094f12e08f9238a7bafd387552d6ae665212e26b68c6eb33bc6d3078c5bcc7",
+      "edited_bytes": 2720,
+      "reason": "test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tools/webfold/native_trace_controls.py",
+      "ledger_sha256": "8a69174ead2369c75c1fffcc4fbe96405b784b569dc32b434bdc947a609b2c36",
+      "edited_sha256": "fca1eb2104d371d1ba5cd461df2dc5879361518441d2ce9fa22c7fc6bcbd1c5b",
+      "edited_bytes": 4385,
+      "reason": "test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tools/webfold/parser_controls.py",
+      "ledger_sha256": "44853be6f9bcb27fbfb18fe4585480a409dfdcb73fdc3d38c17052b731a322ec",
+      "edited_sha256": "951a89b9cba25d6513829fe347a5503ab047ee1a4174aa8ae25be90c459e3b61",
+      "edited_bytes": 5663,
+      "reason": "test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); fix(controls): copy the real build script into disposable test workspaces; Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tools/webfold/repaired_controls.py",
+      "ledger_sha256": "d2035a6ce7dcbde35c46207d16575fdbdabb28c9487ecd5c651f32ff4de353f1",
+      "edited_sha256": "30482c333170beebe0a033f1b6bea00cd1ea9777515e141fba44676b42b58a2d",
+      "edited_bytes": 33872,
+      "reason": "test(controls): repaired_controls is green; acquisition anchor follows the split (Orca item 543); test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); CSS Grid layout through proved kernels (G1 item 2) (#96); test(controls): falsify depth refusal and carried CLI conversion repairs; +1 more"
     }
   ]
 }
