@@ -95,9 +95,8 @@ def execute() -> int:
         for name in ("Cargo.toml", "Cargo.lock", "build.rs", "LICENSE"):
             shutil.copy2(ROOT / name, workspace / name)
         ignore_transients = shutil.ignore_patterns(".lake", "__pycache__")
-        shutil.copytree(ROOT / "src", workspace / "src", ignore=ignore_transients)
-        shutil.copytree(ROOT / "proof", workspace / "proof", ignore=ignore_transients)
-        shutil.copytree(ROOT / "benchmarks", workspace / "benchmarks", ignore=ignore_transients)
+        for name in ("src", "crates", "assets", "proof", "tests", "tools", "benchmarks"):
+            shutil.copytree(ROOT / name, workspace / name, ignore=ignore_transients)
         cargo_config = ROOT / ".cargo"
         if cargo_config.exists():
             shutil.copytree(cargo_config, workspace / ".cargo")

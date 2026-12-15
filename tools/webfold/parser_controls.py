@@ -19,14 +19,14 @@ with tempfile.TemporaryDirectory(prefix='webfold-parser-controls-') as directory
     copy = Path(directory)
     for name in ('Cargo.toml', 'Cargo.lock', 'build.rs'):
         shutil.copy2(root / name, copy / name)
-    for name in ('src', 'proof', 'tests'):
+    for name in ('src', 'crates', 'assets', 'proof', 'tests', 'tools'):
         shutil.copytree(root / name, copy / name, ignore=shutil.ignore_patterns('.lake', '__pycache__'))
     (copy / '.cargo').mkdir()
     shutil.copy2(root / '.cargo/config.toml', copy / '.cargo/config.toml')
-    source = copy / 'src/html_extract.rs'
-    scanner = copy / 'src/html_extract/scan.rs'
-    content = copy / 'src/html_extract/content.rs'
-    url = copy / 'src/html_extract/url.rs'
+    source = copy / 'src/crates/webfold-core/src/html_extract.rs'
+    scanner = copy / 'src/crates/webfold-core/src/html_extract/scan.rs'
+    content = copy / 'src/crates/webfold-core/src/html_extract/content.rs'
+    url = copy / 'src/crates/webfold-core/src/html_extract/url.rs'
     originals = {path: path.read_bytes() for path in (source, scanner, content, url)}
     env = dict(os.environ, CARGO_TARGET_DIR=str(root / 'target' / 'review-controls'))
     command = ['cargo', 'test', '--locked', '--test', 'parser_review']
@@ -56,15 +56,15 @@ with tempfile.TemporaryDirectory(prefix='webfold-parser-controls-') as directory
          'tag_terminators_respect_quoted_attribute_values'),
         ('tag-case', source, '.any(u8::is_ascii_uppercase)', '.any(|_| false)',
          'tag_names_preserve_structure_without_ascii_case_differences'),
-        ('rawtext-boundary', source, 'rawtext_end(b, i, end).unwrap_or(n)', 'find_ci(b, i, end).unwrap_or(n)',
+        ('rawtext-boundary', source, 'rawtext_end(b, i, end).unwrap_or(n)', "b[i..].windows(end.len()).position(|w| w == end).map(|p| i + p).unwrap_or(n)",
          'raw_text_close_requires_a_tag_name_delimiter'),
         ('hidden-hydration', source, '''if eqi(tag, b"script")
                         && allow_hydration
                         && w.containment.allows_hydration()
                         && !is_hidden_element(attr_region)''', 'if eqi(tag, b"script")',
          'hidden_scripts_do_not_supply_hydration_content'),
-        ('hidden-form', content, '|| is_non_aria_hidden_element_with_class(attrs, &class)',
-         '|| (is_non_aria_hidden_element_with_class(attrs, &class) && !is_aspnet_form(attrs))',
+        ('hidden-form', content, '                tag == b"body" || tag == b"html",',
+         '                true,',
          'hidden_subtrees_keep_same_tag_descendants_contained'),
         ('origin-root-join', url, '.rfind(\'/\').map_or("/", |p| &base.path[..=p]);',
          '.rfind(\'/\').map_or("/", |p| if p == 0 { "//" } else { &base.path[..=p] });',

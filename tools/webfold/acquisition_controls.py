@@ -26,7 +26,7 @@ LOCK_PATH = Path('/tmp/webfold-repair-cargo.lock')
 FAULTS = [
     (
         'selector-empty-prefers-specification',
-        'src/acquisition/coordinator.rs',
+        'src/crates/webfold-core/src/acquisition/coordinator.rs',
         '(Empty, CanNavigate) => OpenApiThenDomNavigation,',
         '(Empty, CanNavigate) => DomNavigation,',
         'redoc_acquisition_review',
@@ -35,7 +35,7 @@ FAULTS = [
     ),
     (
         'selector-conversion-only-refuses-navigation',
-        'src/acquisition/coordinator.rs',
+        'src/crates/webfold-core/src/acquisition/coordinator.rs',
         '(Blocked, ConversionOnly) => RefuseBlocked,',
         '(Blocked, ConversionOnly) => DomNavigation,',
         'redoc_acquisition_review',
@@ -53,7 +53,7 @@ FAULTS = [
     ),
     (
         'budget-zero-threshold',
-        'src/acquisition/core.rs',
+        'src/crates/webfold-core/src/acquisition/core.rs',
         'remaining > 0 && authorized',
         'remaining > 1 && authorized',
         'acquisition_core_review',
@@ -62,7 +62,7 @@ FAULTS = [
     ),
     (
         'budget-reservation-charge',
-        'src/acquisition/core.rs',
+        'src/crates/webfold-core/src/acquisition/core.rs',
         'remaining - 1',
         'remaining',
         'acquisition_core_review',
@@ -98,7 +98,7 @@ FAULTS = [
     ),
     (
         'redoc-secondary-budget-guard',
-        'src/acquisition/redoc.rs',
+        'src/crates/webfold-core/src/acquisition/redoc.rs',
         'if !crate::acquisition::core::action_eligible(*remaining, true) {',
         'if false {',
         'acquisition_core_review',

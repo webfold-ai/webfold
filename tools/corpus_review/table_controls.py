@@ -26,13 +26,13 @@ def main():
         copy = Path(directory)
         for name in ('Cargo.toml', 'Cargo.lock', 'build.rs'):
             shutil.copy2(ROOT / name, copy / name)
-        for name in ('src', 'proof', 'tests'):
+        for name in ('src', 'crates', 'assets', 'proof', 'tests', 'tools'):
             shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns('.lake', '__pycache__'))
         (copy / '.cargo').mkdir()
         shutil.copy2(ROOT / '.cargo/config.toml', copy / '.cargo/config.toml')
-        source = copy / 'src/html_extract/table.rs'
+        source = copy / 'src/crates/webfold-core/src/html_extract/table.rs'
         clean = source.read_bytes()
-        pre_source = copy / 'src/html_extract/content.rs'
+        pre_source = copy / 'src/crates/webfold-core/src/html_extract/content.rs'
         pre_clean = pre_source.read_bytes()
         originals = {source: clean, pre_source: pre_clean}
         command = ['cargo', 'test', '--locked', '--test', 'corpus_review']

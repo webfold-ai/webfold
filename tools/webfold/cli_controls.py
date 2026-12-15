@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory(prefix='webfold-cli-controls-') as directory:
     copy = Path(directory)
     for name in ('Cargo.toml', 'Cargo.lock', 'build.rs'):
         shutil.copy2(root / name, copy / name)
-    for name in ('src', 'proof', 'tests'):
+    for name in ('src', 'crates', 'assets', 'proof', 'tests', 'tools'):
         shutil.copytree(root / name, copy / name, ignore=shutil.ignore_patterns('.lake', '__pycache__'))
     (copy / '.cargo').mkdir()
     shutil.copy2(root / '.cargo/config.toml', copy / '.cargo/config.toml')

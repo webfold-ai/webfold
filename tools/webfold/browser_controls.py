@@ -8,7 +8,7 @@ import subprocess
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "src/acquisition/browser.rs"
+SOURCE = ROOT / "src/crates/webfold-core/src/acquisition/browser.rs"
 
 
 def main():

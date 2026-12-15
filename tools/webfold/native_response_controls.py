@@ -18,8 +18,8 @@ def main():
     logs = args.receipt.parent / "native-control-logs"
     logs.mkdir(parents=True, exist_ok=True)
     rows = []
-    for source_name, suite in [("src/fetch.rs", "native_response_review"),
-                               ("src/headless.rs", "headless_response_review")]:
+    for source_name, suite in [("src/crates/webfold-core/src/fetch.rs", "native_response_review"),
+                               ("src/crates/webfold-core/src/headless.rs", "headless_response_review")]:
         source = ROOT / source_name
         clean = source.read_bytes()
         anchor = b"        let mut headers = transport::http_types::HeaderMap::new();"

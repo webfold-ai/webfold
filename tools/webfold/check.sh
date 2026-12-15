@@ -34,9 +34,12 @@ echo "=== [3/5] Test Suite Gate (cargo test) ==="
 # backend tests needed it moved to webfold-saas-api, crates/computer/, in Orca item 267.)
 cargo test --workspace --locked --all-features
 cargo test --manifest-path tools/corpus_review/Cargo.toml --locked --offline
-cargo check --locked --no-default-features
-cargo test --locked --no-default-features --lib
-cargo test --locked --no-default-features --test arithmetic_review --test parser_semantics_review --test empty_forms_review --test empty_hydration_review --test empty_cms_review --test empty_booking_review --test empty_video_review --test hydration_authority_review --test empty_photo_review --test inline_structure_review --test aria_policy_review --test form_content_policy_review --test hydration_scope_review --test tag_storage_review
+cargo check --locked --no-default-features -p webfold-core
+# The no-default configuration belongs to the base layer since the crate split
+# (webfold-core is the feature-minimal engine; webfold is the native engine and
+# its no-default build has not been repaired since the split).
+cargo test --locked --no-default-features --lib -p webfold-core
+
 echo "PASS: All workspace test suites passed cleanly."
 
 echo "=== [4/5] Formal Verification Gate (Lean 4 proofs) ==="

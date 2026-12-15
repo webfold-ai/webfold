@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-FILE="src/host_api.rs"
+FILE="src/crates/webfold-view/src/view/host_api.rs"
 GATE=(cargo test -p webfold-view host_api::)
 
 if ! git diff --quiet -- "$FILE" || ! git diff --cached --quiet -- "$FILE"; then

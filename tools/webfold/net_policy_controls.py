@@ -2,7 +2,7 @@
 """Negative mutation controls for the C3 network authority adapter.
 
 Protocol per AGENTS.md §4 Pillar 4: BASELINE GREEN -> MUTANT RED -> RESTORE GREEN.
-Each mutant edits the real `src/net_policy.rs`, and the gate it must turn red is the
+Each mutant edits the real `src/crates/webfold-core/src/net_policy.rs`, and the gate it must turn red is the
 network-policy test (`tests/net_policy.rs`) that asserts the corresponding refusal.
 
 Four mutants, one per C3 refusal the table names:
@@ -41,13 +41,13 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SOURCE = os.path.join(ROOT, "src", "net_policy.rs")
+SOURCE = os.path.join(ROOT, "src", "crates", "webfold-core", "src", "net_policy.rs")
 BACKUP = os.path.join(SOURCE + ".net_policy_bak")
 LOCK = "/tmp/webfold-repair-cargo.lock"
 TEST_TARGET = "net_policy"
 
 # ── anchors ───────────────────────────────────────────────────────────────────
-# Each is a verbatim slice of src/net_policy.rs and must occur EXACTLY once, so a
+# Each is a verbatim slice of src/crates/webfold-core/src/net_policy.rs and must occur EXACTLY once, so a
 # control that lands on the wrong code is a failed control, not a red gate.
 
 RFC1918 = """        if a == 10 || (a == 172 && (16..=31).contains(&b)) || (a == 192 && b == 168) {
@@ -232,7 +232,7 @@ def main() -> int:
     fcntl.flock(lock, fcntl.LOCK_EX)
     pristine = digest(SOURCE)
     shutil.copy(SOURCE, BACKUP)
-    print(f"[pristine] src/net_policy.rs sha256={pristine}")
+    print(f"[pristine] src/crates/webfold-core/src/net_policy.rs sha256={pristine}")
     try:
         run_gate("baseline", expect_pass=True, must_fail=[])
         for name in selected:
@@ -240,9 +240,9 @@ def main() -> int:
             print(f"[{name}] mutated: {MUTANTS[name]['claim']}")
             run_gate(name, expect_pass=False, must_fail=MUTANTS[name]["must_fail"])
             restore(pristine)
-            print(f"[{name}] restored src/net_policy.rs")
+            print(f"[{name}] restored src/crates/webfold-core/src/net_policy.rs")
         run_gate("restore", expect_pass=True, must_fail=[])
-        print(f"[all] restored src/net_policy.rs sha256={pristine}")
+        print(f"[all] restored src/crates/webfold-core/src/net_policy.rs sha256={pristine}")
         print("[all] CONTROL_SUITE_PASS")
         return 0
     finally:
