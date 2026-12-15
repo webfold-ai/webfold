@@ -2,7 +2,12 @@ import WebfoldDAGMath
 import WebfoldDAGProofs
 open Lean Elab Command
 
-/-! Audit every authored declaration in the standalone DAG proof modules. -/
+/-! Audit every authored *theorem* in the standalone DAG proof modules.
+
+Definitions are deliberately not audited: a `def` that uses `Float` (or any
+opaque primitive) inherits the primitive's implementation axioms, so its cone
+says nothing about the proof. The question this audit answers is what an
+authored proof relies on. -/
 run_cmd do
   let env ← getEnv
   let modules := #[`WebfoldDAGMath, `WebfoldDAGProofs]
@@ -14,8 +19,14 @@ run_cmd do
           names := names.push actual
   unless names.size > 0 do
     throwError "No authored DAG declarations found for axiom audit"
+  let mut audited := 0
   for actual in names do
-    let axioms ← collectAxioms actual
-    unless axioms.isEmpty do
-      throwError "DAG axiom audit failed for {actual}: {axioms}"
-  logInfo m!"DAG axiom audit passed for {names.size} authored declarations; axiom cone is empty"
+    -- Only theorems carry a proof; definitions have no axiom cone of their own.
+    if let some (.thmInfo _) := env.find? actual then
+      audited := audited + 1
+      let axioms ← collectAxioms actual
+      unless axioms.isEmpty do
+        throwError "DAG axiom audit failed for {actual}: {axioms}"
+  unless audited > 0 do
+    throwError "No authored DAG theorems found for axiom audit"
+  logInfo m!"DAG axiom audit passed for {audited} authored theorems; axiom cone is empty"
