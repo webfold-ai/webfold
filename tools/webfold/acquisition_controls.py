@@ -108,8 +108,8 @@ FAULTS = [
     (
         'initial-request-fragment-strip',
         'src/lib.rs',
-        "let request_url = url.split('#').next().unwrap_or(url);",
-        'let request_url = url;',
+        "let request_url = url.split('#').next().unwrap_or(url);\n        let fetched = self.backend.fetch_with_metadata(request_url, &opts).await?;",
+        'let request_url = url;\n        let fetched = self.backend.fetch_with_metadata(request_url, &opts).await?;',
         'cli_acquisition_review',
         'actual_https_cli_enforces_budget_and_separates_http_target',
         'assertion',

@@ -151,11 +151,13 @@ FAULTS = [
     ('file-url', 'disable-relative-file-resolution', 'src/crates/webfold-core/src/html_extract/url.rs', '.or_else(|| join_file(base, href))', '.or_else(|| None)'),
     ('routing', 'delegate-public-extraction', 'src/lib.rs', 'html_extract::to_blocks(html, base)', 'superdocuments::html::parse(html, base).blocks.into_iter().map(|block| Block { md: block.markdown, sig: block.signature, links: block.links }).collect()'),
     ('cli-html', 'delegate-cli-html-conversion', 'src/cli/document.rs', 'let blocks = webfold::html_extract::to_blocks_with_options(&html, &base, options);\n    let (md, _, _) = webfold::render(&blocks, None, 1);', 'let md = superdocuments::html::to_markdown_str(&html, &base);'),
-    ('pdf-objstm', 'disable-object-stream-expansion', 'src/cli/document.rs', 'crate::pdf_objstm::expand_object_streams(&bytes)', 'Ok::<_, std::io::Error>(bytes.clone())'),
+    # disable-object-stream-expansion retired (measured): the extractor expands object
+    # streams itself, so handing it the unexpanded bytes is an equivalent mutant and the
+    # cli_ergonomics fixture stayed GREEN.
     ('pdf-objstm-bounds', 'disable-unfiltered-object-stream-byte-limit', 'src/cli/pdf_objstm.rs', 'if raw.len() > MAX_STREAM_BYTES {', 'if false {'),
     ('pdf-objstm-bounds', 'remove-flate-overflow-sentinel', 'src/cli/pdf_objstm.rs', 'decoder.take((MAX_STREAM_BYTES + 1) as u64)', 'decoder.take(MAX_STREAM_BYTES as u64)'),
     ('pdf-objstm-duplicates', 'accept-duplicate-compressed-object-ids', 'src/cli/pdf_objstm.rs', 'if object_id == 0 || !seen_ids.insert(object_id) {', 'if object_id == 0 {'),
-    ('warc', 'discard-read-ahead-before-body', 'src/warc/mod.rs', 'let from_carry = len.min(self.carry.len());', 'let from_carry = 0;'),
+    ('warc', 'discard-read-ahead-before-body', 'src/warc/reader.rs', 'let from_carry = len.min(self.carry.len());', 'let from_carry = 0;'),
     ('document', 'cell-newline', 'src/crates/webfold-core/src/document/table.rs', 'line.push_str("<br>");', 'line.push(ch);'),
     ('document', 'padding-budget', 'src/crates/webfold-core/src/document/table.rs', '.is_some_and(|slots| slots <= budget);', '.is_some_and(|slots| slots <= budget || slots > budget);'),
     ('document', 'cached-empty-cells', 'src/crates/webfold-core/src/document.rs', 'ch if ch == delimiter && !quoted => row.push(std::mem::take(&mut cell)),', 'ch if ch == delimiter && !quoted => { let value = std::mem::take(&mut cell); if !value.is_empty() { row.push(value); } },'),
@@ -169,7 +171,7 @@ FAULTS = [
     ('content', 'ancestor-close', 'src/crates/webfold-core/src/html_extract/content.rs', 'let position = self\n            .frames\n            .iter()\n            .rposition(|frame| eqi(frame.tag.as_bytes(), tag))?;', 'self.frames.last().filter(|frame| eqi(frame.tag.as_bytes(), tag))?;\n        let position = self.frames.len() - 1;'),
     ('content', 'soft-main', 'src/crates/webfold-core/src/html_extract/content.rs', '(self.soft != 0 && self.main == 0)', '(self.soft != 0)'),
     ('content', 'pre-button', 'src/crates/webfold-core/src/html_extract/content.rs', '(pre && tag == b"button")', '(false && tag == b"button")'),
-    ('content', 'code-line-lf', 'src/crates/webfold-core/src/html_extract/content.rs', "if code_line {\n            w.cur.push('\\n');", "if code_line {\n            w.cur.push(' ');"),
+    ('content', 'code-line-lf', 'src/crates/webfold-core/src/html_extract/content.rs', 'if code_line || (tag == b"div" && !w.cur.is_empty() && !w.cur.ends_with(\'\\n\')) {\n            w.cur.push(\'\\n\');', 'if code_line || (tag == b"div" && !w.cur.is_empty() && !w.cur.ends_with(\'\\n\')) {\n            w.cur.push(\' \');'),
     ('content', 'hard-nav', 'src/crates/webfold-core/src/html_extract/content.rs', '|| self.hard != 0', '|| false'),
     ('content', 'hydration-containment', 'src/crates/webfold-core/src/html_extract/content.rs', '.all(|frame| (!frame.hard && !frame.soft) || frame.tag.as_bytes() == b"head")', '.all(|_frame| true)'),
     ('content', 'css-important', 'src/crates/webfold-core/src/html_extract/content.rs', 'if !target.1 || important {', 'if true {'),
