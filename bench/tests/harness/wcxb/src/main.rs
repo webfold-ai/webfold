@@ -252,7 +252,8 @@ fn score_split(repo: &Path, split: &str, predictions: &serde_json::Map<String, V
 fn verify(args: &[String]) -> Result<bool, String> {
     let repo = std::fs::canonicalize(args.first().ok_or("usage: webfold-wcxb verify <wcxb_repo_checkout>")?).map_err(|e| format!("wcxb checkout: {e}"))?;
     // committed files live next to the crate sources: <repo root>/bench/wcxb
-    let here = PathBuf::from(std::env::var("WCXB_DIR").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../../bench/wcxb").into()));
+    // The crate is bench/tests/harness/wcxb, four components below the root.
+    let here = PathBuf::from(std::env::var("WCXB_DIR").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../bench/wcxb").into()));
     let expected: Value = serde_json::from_slice(&std::fs::read(here.join("expected.json")).map_err(|e| format!("expected.json: {e}"))?).map_err(|e| e.to_string())?;
     let mut failed = false;
     for e in expected["runs"].as_array().ok_or("expected.json: no runs")? {
