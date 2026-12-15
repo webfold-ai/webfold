@@ -16,7 +16,7 @@ trap 'rm -rf "$TMP"' EXIT
 # that cannot be hosted from `proof/` (see the boundary note in
 # `extract_acquisition.rs`). Fail by name when the two copies diverge, so the
 # stand-in cannot drift into an unchecked model.
-python3 - "$PROOF_DIR/../src/html_extract.rs" "$PROOF_DIR/extract_acquisition.rs" <<'PY'
+python3 - "$PROOF_DIR/../src/crates/webfold-core/src/html_extract.rs" "$PROOF_DIR/extract_acquisition.rs" <<'PY'
 import pathlib
 import re
 import sys
@@ -28,7 +28,7 @@ pattern = re.compile(
     re.S | re.M,
 )
 match = pattern.search(production)
-assert match, 'src/html_extract.rs no longer declares the extraction policy types'
+assert match, 'src/crates/webfold-core/src/html_extract.rs no longer declares the extraction policy types'
 policy = match.group(0)
 assert policy.count('pub enum') == 2 and policy.count('pub struct') == 1, (
     'Unexpected production extraction-policy surface; review required'
@@ -41,7 +41,7 @@ mirrors = pattern.findall(harness)
 # harness's; the declarations themselves must be identical item for item.
 flat = lambda text: [line.strip() for line in text.splitlines() if line.strip()]
 assert flat(mirrors[0]) == flat(policy), (
-    'Harness extraction-policy stand-in drifted from src/html_extract.rs; review required'
+    'Harness extraction-policy stand-in drifted from src/crates/webfold-core/src/html_extract.rs; review required'
 )
 PY
 
