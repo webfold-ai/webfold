@@ -1,6 +1,7 @@
 //! Standalone HTTP data-plane contract; one operator-selected scope per instance.
 //! Tenant routing/authentication belongs to the embedding caller, never to a body field.
 use super::host::HostService;
+use crate::http_header::header_value;
 use crate::{
     fetch::FetchBackend,
     router::{Request, Response, Router, StatusCode},
@@ -21,7 +22,8 @@ struct CrawlReq {
     max_depth: Option<usize>,
 }
 fn json(status: StatusCode, value: serde_json::Value) -> Response {
-    Response::new(status, value.to_string()).with_header("content-type", "application/json")
+    Response::new(status, value.to_string())
+        .with_header("content-type", header_value("application/json"))
 }
 fn authorized(req: &Request, token: &str) -> bool {
     let expected = format!("Bearer {token}");

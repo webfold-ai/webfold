@@ -36,6 +36,7 @@ pub mod headless;
 pub mod html_extract;
 #[cfg(feature = "native")]
 pub mod http_cache;
+pub mod http_header; // checked header values for transport
 pub mod identity;
 pub mod lift;
 pub mod net_policy;

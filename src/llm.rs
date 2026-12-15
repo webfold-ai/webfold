@@ -57,8 +57,11 @@ pub fn chat_completion(prompt: &str, opts: &ChatOptions) -> Result<String, Strin
         let resp = transport::http_client::Client::builder()
             .build()
             .post(url)
-            .header("Authorization", auth)
-            .header("Content-Type", "application/json")
+            .header("Authorization", crate::http_header::header_value(&auth))
+            .header(
+                "Content-Type",
+                crate::http_header::header_value("application/json"),
+            )
             .body(body.into_bytes())
             .send()
             .await

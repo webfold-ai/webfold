@@ -54,6 +54,7 @@
 
 #[cfg(test)]
 use crate::au_l0::source::{SourceKind, SourceOrigin};
+use crate::http_header::header_value;
 use std::time::Duration;
 
 use crate::au_l0::rights::{SourceClaim, SourceRights};
@@ -227,12 +228,12 @@ impl OaiPmhClient {
             if !self.rate.is_zero() {
                 tokio::time::sleep(self.rate).await;
             }
-            let mut req = self
-                .http
-                .get(url)
-                .header(transport::http_types::header::USER_AGENT, self.ua.clone());
+            let mut req = self.http.get(url).header(
+                transport::http_types::header::USER_AGENT,
+                header_value(&self.ua),
+            );
             if let Some(since) = self.last_modified.get(base_url) {
-                req = req.header("if-modified-since", since.clone());
+                req = req.header("if-modified-since", header_value(since));
             }
             let resp = req.send().await.map_err(|e| OaiPmhError::Transport {
                 url: url.to_string(),

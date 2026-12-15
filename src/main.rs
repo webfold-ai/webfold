@@ -1481,7 +1481,7 @@ fn doctor_cmd(args: &[String]) {
                     "apeiron": env!("WEBFOLD_PIN_APEIRON"),
                     "superdocuments": env!("WEBFOLD_PIN_SUPERDOCUMENTS"),
                     "transport": env!("WEBFOLD_PIN_TRANSPORT"),
-                    "calamine_apeiron": env!("WEBFOLD_PIN_CALAMINE"),
+                    "sheetfold_apeiron": env!("WEBFOLD_PIN_SHEETFOLD"),
                 },
                 "source_id_check": env!("WEBFOLD_SOURCEID_CHECK"),
             })
@@ -1504,8 +1504,8 @@ fn doctor_cmd(args: &[String]) {
         env!("WEBFOLD_PIN_TRANSPORT")
     );
     println!(
-        "  calamine (apeiron fork): {}",
-        env!("WEBFOLD_PIN_CALAMINE")
+        "  sheetfold (apeiron fork): {}",
+        env!("WEBFOLD_PIN_SHEETFOLD")
     );
     println!(
         "  SourceId check:          {}",

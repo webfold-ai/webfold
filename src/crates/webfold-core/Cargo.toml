@@ -11,7 +11,7 @@ description = "The base layer of webfold: primitives (substrate, wasm, lift, fol
 default = ["native"]
 native = [
     "dep:anyhow",
-    "dep:calamine",
+    "dep:sheetfold",
     "dep:encoding_rs",
     "dep:futures-util",
     "dep:serde",
@@ -24,13 +24,13 @@ native = [
 residential-proxy = []
 
 [dependencies]
-apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", rev = "85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc" }
+apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", rev = "1c3d4a1da565cde409f6f3cb343086aa6853eb9c" }
 memchr = "2"
 sha2 = "0.10"
 url = "2"
 
 anyhow = { version = "1", optional = true }
-calamine = { version = "0.36.1", git = "https://github.com/webfold-ai/superdocuments", rev = "ea1dbe5714a3923136c1dd61e3e4ae4051e13147", optional = true }
+sheetfold = { version = "0.36.1", git = "https://github.com/webfold-ai/superdocuments", tag = "v0.10.0", package = "sheetfold", optional = true }
 encoding_rs = { version = "0.8", optional = true }
 futures-util = { version = "0.3", features = ["sink"], optional = true }
 serde = { version = "1.0", features = ["derive"], optional = true }
@@ -38,7 +38,7 @@ serde_json = { version = "1.0", optional = true }
 superdocuments = { version = "0.10.0", git = "https://github.com/webfold-ai/superdocuments", tag = "v0.10.0", optional = true }
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"], optional = true }
 tokio-tungstenite = { version = "0.24", optional = true, features = ["rustls-tls-native-roots"] }
-transport = { version = "0.4", git = "https://github.com/webfold-ai/transport", rev = "da83e13b408629393bd38e467fd49dba11da037d", default-features = false, features = ["native"], optional = true }
+transport = { version = "0.5", git = "https://github.com/webfold-ai/transport", tag = "v0.5.0", default-features = false, features = ["native"], optional = true }
 
 [dev-dependencies]
 serde_json = "1"

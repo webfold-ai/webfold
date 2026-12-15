@@ -343,17 +343,18 @@ async fn eventsource_task(
     mut rx: tokio::sync::mpsc::UnboundedReceiver<Cmd>,
 ) {
     use transport::http_types::{HeaderMap, Method};
+    use webfold_core::http_header::header_value;
     let mut parser = eventsource::EventSourceParser::new(String::new(), 3_000);
     loop {
         let mut hm = HeaderMap::new();
-        hm.insert("Accept", "text/event-stream");
-        hm.insert("Cache-Control", "no-cache");
-        hm.insert("Connection", "close");
+        hm.insert("Accept", header_value("text/event-stream"));
+        hm.insert("Cache-Control", header_value("no-cache"));
+        hm.insert("Connection", header_value("close"));
         if !parser.last_event_id().is_empty() {
-            hm.insert("Last-Event-ID", parser.last_event_id());
+            hm.insert("Last-Event-ID", header_value(parser.last_event_id()));
         }
         for (k, v) in &headers {
-            hm.insert(k.as_str(), v.as_str());
+            hm.insert(k.as_str(), header_value(v.as_str()));
         }
         let client = transport::http_client::Client::builder()
             .redirect(true)
