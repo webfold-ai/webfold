@@ -41,7 +41,7 @@ column.
 | Feature or binary | Linux | macOS | Windows | Evidence |
 |---|---|---|---|---|
 | HTML extraction, DOM arena, CSS cascade, Markdown, boilerplate split | works (by reading) | works (by reading) | works (by reading) | `src/html_extract.rs`, `src/dom.rs`, `src/css.rs`, `src/fold.rs`; no `cfg` on target OS, no `libc` |
-| Document conversion (PDF, DOCX, XLSX, CSV) via `superdocuments`, `calamine`, `quick-xml` | not run | not run | not run | `Cargo.toml` git deps `superdocuments`, `calamine` |
+| Document conversion (PDF, DOCX, XLSX, CSV) via `superdocuments`, `sheetfold`, `quick-xml` | not run | not run | not run | `Cargo.toml` git deps `superdocuments`, `sheetfold` |
 | `flaresolverr` binary: `POST /v1`, `GET /health`, optional `/metrics` | works (by reading) | works (by reading) | works (by reading) | `src/bin/flaresolverr.rs`, `main`; `src/router.rs`, `serve` binds whatever `HOST:PORT` says |
 | `webfold-mcp` (stdio JSON-RPC) | works (by reading) | works (by reading) | works (by reading) | `src/bin/webfold_mcp.rs`, `main` reads stdin; no listener |
 | `webfold-mcp` test helper `sleep` | runtime gap in tests only | works | runtime gap in tests only | `src/bin/webfold_mcp/tests.rs:65` runs `sleep` |

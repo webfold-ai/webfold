@@ -31,7 +31,7 @@ These consumer-boundary moves are landed:
 | `iotadb-bm25` | The one BM25 formula |
 | `kleis` | Sealed secrets, TOTP keys |
 | `transport` | The native HTTP client (pooled, redirects, cookies, retries, system-CA TLS) |
-| `superdocuments` | Document conversion (DOCX/PPTX/XLSX/ODF/EPUB/RTF), and `calamine` through its workspace |
+| `superdocuments` | Document conversion (DOCX/PPTX/XLSX/ODF/EPUB/RTF), and `sheetfold` through its workspace |
 | `transcode` | Media probing/decoding |
 | `ruler` | The text ruler used by layout |
 | `webfold-auth` | Platform sign-in (device grant) and bearer tokens |
@@ -69,7 +69,7 @@ graph (not direct `[dependencies]` of `webfold`'s root `Cargo.toml`).
 | `sha2` | Content hashes (citation ids, CSP, auth stores, MCP dataset hash) | `apeiron::crypto::sha256` | REPLACE: one SHA-256, the house one (this PR temporarily moves `webfold_mcp/dataset.rs` from `ring` to `sha2` so `ring` can leave `native` for `cookie-import`; all `sha2` call sites migrate to `apeiron::crypto::sha256` together) |
 | `tokio-tungstenite` | The CDP WebSocket server, browser acquisition | servelet-h1 is HTTP only | KEEP: reason recorded |
 | `corosensei` | Stackful coroutines for suspending generators/`await` in the page-script interpreter (`cdp/pw/coro.rs`) | apeiron has no coroutine face; a WASM boundary cannot preserve Rust frames | KEEP behind non-default `js-coroutines` feature (out of `native` and `default`); revisit if apeiron grows a coroutine face |
-| `calamine` | Workbook reading | arrives through `superdocuments` | HOUSE (through superdocuments) |
+| `sheetfold` (renamed from `calamine`) | Workbook reading | arrives through `superdocuments` | HOUSE (through superdocuments) |
 | `ring` | AES-256-GCM for Chrome `v10`/`v20` cookie values | `apeiron::crypto` has AES-128 block, ChaCha20-Poly1305, not AES-GCM | REPLACE with the house crypto face once it has AES-GCM; behind `cookie-import` until then |
 | `aes` | AES-128-CBC for Chrome `v10`/`v11` cookie values | `apeiron::crypto::aes` | REPLACE |
 | `cbc` | CBC mode for the same values | the house crypto face | REPLACE |

@@ -165,11 +165,14 @@ async fn send_post(
     use transport::http_types::{HeaderMap, Method};
     let method: Method = "POST".parse().map_err(|_| "bad method".to_string())?;
     let mut hm = HeaderMap::new();
-    hm.insert("Accept", "*/*");
-    hm.insert("Accept-Encoding", "identity");
-    hm.insert("Connection", "close");
+    hm.insert("Accept", webfold::http_header::header_value("*/*"));
+    hm.insert(
+        "Accept-Encoding",
+        webfold::http_header::header_value("identity"),
+    );
+    hm.insert("Connection", webfold::http_header::header_value("close"));
     for (k, v) in &headers {
-        hm.insert(k.as_str(), v.as_str());
+        hm.insert(k.as_str(), webfold::http_header::header_value(v.as_str()));
     }
     let client = transport::http_client::Client::builder()
         .redirect(false)

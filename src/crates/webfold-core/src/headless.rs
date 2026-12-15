@@ -7,6 +7,7 @@
 //!   Adjacency list = children adjacency, proxy routing
 
 use crate::dom::Document;
+use crate::fetch::header_value;
 use crate::html_extract::{render, to_blocks, Block};
 use crate::stealth::{StealthConfig, StealthFlag, TlsProfile};
 use std::collections::HashMap; // LOOP-EXEMPT: remove/get_mut needed for page lifecycle
@@ -758,20 +759,20 @@ async fn fetch_via_transport(
     let mut headers = transport::http_types::HeaderMap::new();
     headers.insert(
         "Accept",
-        "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+        header_value("text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8"),
     );
-    headers.insert("Accept-Encoding", "identity");
-    headers.insert("Accept-Language", "en-US,en;q=0.9");
-    headers.insert("Cache-Control", "no-cache");
-    headers.insert("Pragma", "no-cache");
-    headers.insert("Upgrade-Insecure-Requests", "1");
+    headers.insert("Accept-Encoding", header_value("identity"));
+    headers.insert("Accept-Language", header_value("en-US,en;q=0.9"));
+    headers.insert("Cache-Control", header_value("no-cache"));
+    headers.insert("Pragma", header_value("no-cache"));
+    headers.insert("Upgrade-Insecure-Requests", header_value("1"));
     // Each fetch runs on its own runtime, and a kept-alive connection pooled by one is reused on another, where its
     // readiness is never delivered: a same-origin subrequest on it waits out its timeout. A server that honours this
     // answers `Connection: close`, which keeps the connection out of the transport's pool.
-    headers.insert("Connection", "close");
-    headers.insert("User-Agent", ua);
+    headers.insert("Connection", header_value("close"));
+    headers.insert("User-Agent", header_value(ua));
     for (name, value) in client_hints {
-        headers.insert(*name, value.as_str());
+        headers.insert(*name, header_value(value.as_str()));
     }
     for (k, v) in extra_headers {
         let lower = k.to_ascii_lowercase();
@@ -782,7 +783,7 @@ async fn fetch_via_transport(
         ) {
             continue;
         }
-        headers.insert(k.as_str(), v.as_str());
+        headers.insert(k.as_str(), header_value(v.as_str()));
     }
     if let Some(bi) = bot_identity {
         // Extract the authority (host[:port]) for the signature base. The signature covers
@@ -800,9 +801,15 @@ async fn fetch_via_transport(
                 .map(|d| d.as_secs())
                 .unwrap_or(0);
             if let Some(signed) = bi.sign(&authority, now) {
-                headers.insert("Signature-Agent", signed.signature_agent.as_str());
-                headers.insert("Signature-Input", signed.signature_input.as_str());
-                headers.insert("Signature", signed.signature.as_str());
+                headers.insert(
+                    "Signature-Agent",
+                    header_value(signed.signature_agent.as_str()),
+                );
+                headers.insert(
+                    "Signature-Input",
+                    header_value(signed.signature_input.as_str()),
+                );
+                headers.insert("Signature", header_value(signed.signature.as_str()));
             }
         }
     }
@@ -823,11 +830,11 @@ async fn fetch_via_transport(
         }
         cookie.extend(jar.header_for(&current));
         if !cookie.is_empty() {
-            hop_headers.insert("Cookie", cookie.join("; ").as_str());
+            hop_headers.insert("Cookie", header_value(&cookie.join("; ")));
         }
         let request = match &post {
             Some(body) => {
-                hop_headers.insert("Content-Type", post_content_type(body).as_str());
+                hop_headers.insert("Content-Type", header_value(&post_content_type(body)));
                 client
                     .post(&current)
                     .headers(&hop_headers)

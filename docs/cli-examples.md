@@ -214,7 +214,7 @@ webfold v0.1.0 (debug)
   apeiron:                 d0eda3226193542949306f767d7280404921546f
   superdocuments:          38ff1bedb05e5abc512f3aa63048ddde90b26799
   transport:               7d18e36924acc18922b51b41f9739c04a63547b6 (unpinned in Cargo.toml — tracks default branch)
-  calamine (apeiron fork): 0f6ca0e5f8bddc67b701fad5cf5aa15088c84f1e (unpinned in Cargo.toml — tracks default branch)
+  sheetfold (apeiron fork): v0.10.0
   SourceId check:          OK — 1 apeiron SourceId in the resolved dependency graph
 ```
 Covered by `tests/cli_ergonomics.rs::doctor_reports_build_identity_and_exits_0` and `::doctor_json_is_valid_and_carries_the_same_facts`.

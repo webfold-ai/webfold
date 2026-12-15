@@ -272,8 +272,10 @@ fn now_ms() -> i64 {
 }
 
 fn json_response(status: StatusCode, v: Json) -> Response {
-    Response::new(status, render_surface(&v, Surface::Json))
-        .with_header(header::CONTENT_TYPE, "application/json")
+    Response::new(status, render_surface(&v, Surface::Json)).with_header(
+        header::CONTENT_TYPE,
+        webfold::http_header::header_value("application/json"),
+    )
 }
 
 fn error_response(message: impl Into<String>, start: i64) -> Response {
