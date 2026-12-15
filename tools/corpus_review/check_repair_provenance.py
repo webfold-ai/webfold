@@ -96,14 +96,17 @@ def verify(record, overrides=None, check_current=True, repin=None):
                     # A re-pin can only restate the two sides it finds: the
                     # reviewed hash must be the archived member's, and the
                     # current hash must be the file's hash now.
-                    row = (repin.get('members') or {}).get(info.filename)
-                    require(row is not None and row.get('reviewed_sha256') == descriptor['sha256'],
+                    rows = [row for row in repin.get('members') or []
+                            if row.get('captured_path') == info.filename]
+                    require(len(rows) == 1 and rows[0].get('reviewed_sha256') == descriptor['sha256'],
                             f'member is not re-pinned: {info.filename}')
-                    # artifact_data refuses a file whose hash or size is not the
-                    # recorded one: that is the 'changed since the re-pin' red.
-                    capture.artifact_data(ROOT, dict(path=info.filename,
-                                                     sha256=row.get('current_sha256'),
-                                                     bytes=row.get('current_bytes')))
+                    row = rows[0]
+                    if row.get('current_path') is not None:
+                        # artifact_data refuses a file whose hash or size is not
+                        # the recorded one: that is the 'changed since the re-pin' red.
+                        capture.artifact_data(ROOT, dict(path=row['current_path'],
+                                                         sha256=row.get('current_sha256'),
+                                                         bytes=row.get('current_bytes')))
     # Existing verifiers check every retained input, baseline, output, stderr,
     # diff and status reference; source verification also detects new source files.
     corpus_result = capture.verify(ROOT / record['manifests']['corpus_final']['path'],
@@ -174,22 +177,26 @@ def controls(record, check_current=True, repin=None):
         else:
             raise ValueError(f'finite corruption survived: {name}')
     # The normalized check's own mutations (Orca item 543): an altered member
-    # hash is red, an altered relative path is red, a differing root is green.
+    # hash is red, an altered relative path is red, a differing root is green,
+    # and an unlisted addition is red.
     require(repin is not None, 'the re-pin controls need the sidecar')
     saved = json.loads((ROOT / record['manifests']['corpus_final']['path']).read_text())['identities']['webfold']
     current = capture.project_identity(ROOT)
     require(capture.identity_matches(saved, current, repin), 'the real tree does not match the re-pin')
-    member = next(iter(repin['members']))
+    first = next(row for row in repin['members'] if row.get('current_path'))
     altered_hash = copy.deepcopy(repin)
-    altered_hash['members'][member]['current_sha256'] = '0' * 64
+    next(row for row in altered_hash['members'] if row['captured_path'] == first['captured_path'])['current_sha256'] = '0' * 64
     require(not capture.identity_matches(saved, current, altered_hash), 'altered member hash was accepted')
     altered_path = copy.deepcopy(repin)
-    altered_path['members'][member + '-renamed'] = altered_path['members'].pop(member)
+    next(row for row in altered_path['members'] if row['captured_path'] == first['captured_path'])['current_path'] += '-renamed'
     require(not capture.identity_matches(saved, current, altered_path), 'altered relative path was accepted')
+    dropped_addition = copy.deepcopy(repin)
+    dropped_addition['additions']['paths'].pop()
+    require(not capture.identity_matches(saved, current, dropped_addition), 'an unlisted addition was accepted')
     other_root = dict(saved, root='/somewhere/else/webfold')
     require(capture.identity_matches(other_root, current, repin), 'a differing root alone was rejected')
-    rejected += ['repin-member-hash', 'repin-relative-path']
-    require(len(rejected) == 13, 'control denominator differs')
+    rejected += ['repin-member-hash', 'repin-relative-path', 'repin-unlisted-addition']
+    require(len(rejected) == 14, 'control denominator differs')
     return rejected
 
 

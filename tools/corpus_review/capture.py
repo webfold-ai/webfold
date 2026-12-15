@@ -106,27 +106,38 @@ def identity_matches(saved: dict, current: dict, repin: dict | None = None) -> b
     """Compare two project identities by content, never by where they were checked out.
 
     The recorded root is a location, not evidence: it is not compared at all.
-    Member relative paths and their SHA-256 are compared exactly. With a
-    re-pin, each member's reviewed hash must still be the saved one and its
-    current hash must be the file's hash now - a re-pin can never invent either
-    side (Orca item 543).
+    Member relative paths and their SHA-256 are compared exactly. A re-pin
+    records, for every reviewed member, its reviewed hash and its current
+    path/hash; it must restate the saved side exactly and match the current
+    file exactly, and it lists what the tree has beyond the reviewed set. A
+    re-pin can never invent either side (Orca item 543).
     """
     saved_hashes = saved.get("source_hashes") or {}
     current_hashes = current.get("source_hashes") or {}
-    if set(saved_hashes) != set(current_hashes):
-        return False
     if repin is None:
         return saved_hashes == current_hashes
-    members = repin.get("members") or {}
-    if set(members) != set(saved_hashes):
+    by_captured = {}
+    for row in repin.get("members") or []:
+        captured = row.get("captured_path")
+        if not isinstance(captured, str) or captured in by_captured:
+            return False
+        by_captured[captured] = row
+    if set(by_captured) != set(saved_hashes):
         return False
+    claimed = set()
     for relative, reviewed in saved_hashes.items():
-        row = members[relative]
+        row = by_captured[relative]
         if row.get("reviewed_sha256") != reviewed:
             return False
-        if row.get("current_sha256") != current_hashes[relative]:
+        target = row.get("current_path")
+        if target is None:
+            continue
+        if target in claimed or current_hashes.get(target) != row.get("current_sha256"):
             return False
-    return True
+        claimed.add(target)
+    additions = {row.get("path") for row in (repin.get("additions") or {}).get("paths") or []}
+    uncaptured = {row.get("path") for row in (repin.get("uncaptured_at_cut") or {}).get("paths") or []}
+    return claimed | additions | uncaptured == set(current_hashes)
 
 
 def resolve_file_argument(value: str) -> Path:
@@ -621,7 +632,16 @@ def verify(manifest_path: Path, check_current: bool = False, check_source: bool 
         for key in ("webfold", "html_extractor"):
             saved = identities.get(key)
             saved_root = Path(saved["root"])
-            project = saved_root if saved_root.is_absolute() else ROOT
+            if saved_root.is_absolute() and saved_root.is_dir():
+                project = saved_root
+            elif key == "webfold":
+                # A relative root (new captures) or a capture made elsewhere:
+                # compare the checkout we are running in.
+                project = ROOT
+            else:
+                # The external comparator checkout is not present; its archived
+                # evidence is still verified below.
+                continue
             current = project_identity(project)
             # The root is a location: identity_matches ignores it. A re-pin is
             # accepted only for the repository's own identity.
