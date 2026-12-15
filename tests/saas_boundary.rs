@@ -214,11 +214,11 @@ fn the_shared_primitives_are_not_duplicated() {
     assert_eq!(
         classifiers.len(),
         1,
-        "the destination policy is defined more than once: {classifiers:?}. `src/net_policy.rs` \
+        "the destination policy is defined more than once: {classifiers:?}. `src/crates/webfold-core/src/net_policy.rs` \
          is the engine's answer to 'may this fetch reach that address'; a second classifier \
          makes the answer depend on which crate you asked."
     );
-    assert_eq!(classifiers[0], "src/net_policy.rs");
+    assert_eq!(classifiers[0], "src/crates/webfold-core/src/net_policy.rs");
 }
 
 #[test]
