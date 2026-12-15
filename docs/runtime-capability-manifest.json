@@ -205,7 +205,7 @@
       "surface": "acquisition::coordinator",
       "evidence": {
         "kind": "source",
-        "path": "src/acquisition/coordinator.rs",
+        "path": "src/crates/webfold-core/src/acquisition/coordinator.rs",
         "symbol": "pub enum RuntimeCapability"
       },
       "note": "The rendered adapter now carries its own typed capability, BrowserRenderCapability::{Held, Absent} (of_target, name()), held exactly when the request registers a target literal. It is a selection surface beside RuntimeCapability, not a variant of it, and nothing selects it yet.",
@@ -732,7 +732,7 @@
     "external_browser_spike_reason": "The local headless Chromium adapter is the executing browser and the saved later observation for case 457 contains the recipe body; the open work is capability routing and target-fact acceptance, which the focused fixture checks offline.",
     "source": [
       "src/crates/webfold-core/src/acquisition/browser.rs",
-      "src/acquisition/coordinator.rs",
+      "src/crates/webfold-core/src/acquisition/coordinator.rs",
       "src/lib.rs"
     ]
   },
