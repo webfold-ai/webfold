@@ -1,0 +1,50 @@
+# Lexbench re-run setup, Orca item 544
+Tue Dec 15 06:21:23 UTC 2026
+
+# machine
+js544-build
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+cores=4
+               total        used        free      shared  buff/cache   available
+Mem:            6144          18        4147           0        1977        6125
+
+# toolchain
+rustc 1.97.0 (2d8144b78 2026-07-07)
+cargo 1.97.0 (c980f4866 2026-06-30)
+Python 3.13.5
+Python 3.13.5
+v20.19.2
+9.2.0
+go version go1.24.4 linux/amd64
+ruby 3.3.14 (2026-11-19 revision f4c37f481b) [x86_64-linux-gnu]
+
+# pins (version and sha256)
+Google Chrome for Testing 151.0.7922.47 
+ChromeDriver 150.0.7871.49 (7ab03afd1c9903523ed81ffbb459a307bcb8a0bf-refs/branch-heads/7871@{#2042})
+3b0be9872ea937893cb1e1523fde071d38c1ed4ef866b3f7976240094a868c93  build_artifacts/chrome-for-testing/bin/chrome
+3969c40b8e13817350b3f41558459374fe42028586cb2af2f9256e7b07ce21b7  build_artifacts/chromedriver/bin/chromedriver
+7b8757a560f6e2af258ee9e498d20c07dc7df7cac6d3ffb919a185c620d3bd84  build_artifacts/webfold/bin/webfold
+
+# source Cargo.toml sha256 (the tree built)
+2e0ff5a0266e7d24626f2b6523e7d1331f4b2194361a43e0b9be9e30092f0867  /root/webfold/Cargo.toml
+
+# binary build (four CLI binaries, default features)
+   Compiling iotadb-bm25 v0.1.0 (https://github.com/webfold-ai/iotadb?tag=v0.2.0#d0f8557d)
+   Compiling similar v2.7.0
+    Finished `release` profile [optimized] target(s) in 3m 58s
+
+# no-default proof
+# cargo check -p webfold --no-default-features
+Tue Dec 15 06:04:32 UTC 2026
+99 | fn parse_referral(iana_response: &str) -> Option<String> {
+   |    ^^^^^^^^^^^^^^
+
+warning: `webfold` (lib) generated 35 warnings
+    Finished `dev` profile [unoptimized] target(s) in 14.58s
+EXIT=0
+
+# cargo tree -p webfold --no-default-features -e normal | grep corosensei
+0
+
+# default tree
+│   ├── corosensei v0.3.4

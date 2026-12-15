@@ -14,7 +14,7 @@ cargo build --release
 ./target/release/webfold folder-search . "rotate wal segment" -n 5
 ```
 
-Measured: main-content extraction scores **F1 0.8608** on WCXB's held-out test split; document conversion is **5.95x** faster than anydoc on the public fixture set (hot median, 45 fixtures); extracting the committed example corpus runs at about **600 docs/s** on four cores, one process per document (three-round medians 536-612 across re-runs); the CDP server starts in **7 ms** against headless Chrome's **102 ms**, and serves **8.3x** the concurrent tasks with **37.8x** less memory and **13.8x** less CPU (re-run 2026-12-14 on Chromium 156). On the Lexbench Headless Browser suite it runs - **1,928 tasks** in 18 subsets, k=1 - it passes **1,681** with the default build and **1,925** with the `js-coroutines` feature, where Chrome for Testing 151.0.7922.47 passes **1,928** (2026-12-14; [receipts](benchmarks/rerun/2026-12-14/lexbench/README.md)).
+Measured: main-content extraction scores **F1 0.8608** on WCXB's held-out test split; document conversion is **5.95x** faster than anydoc on the public fixture set (hot median, 45 fixtures); extracting the committed example corpus runs at about **600 docs/s** on four cores, one process per document (three-round medians 536-612 across re-runs); the CDP server starts in **7 ms** against headless Chrome's **102 ms**, and serves **8.3x** the concurrent tasks with **37.8x** less memory and **13.8x** less CPU (re-run 2026-12-14 on Chromium 156). On the Lexbench Headless Browser suite it runs - **1,928 tasks** in 18 subsets, k=1 - it passes **1,925**, where Chrome for Testing 151.0.7922.47 passes **1,928** (2026-12-15; [receipts](benchmarks/rerun/2026-12-15/lexbench/README.md)).
 
 ### Crawl - follow a site politely and keep what you read
 
@@ -81,7 +81,7 @@ let (markdown, kept, dropped) = webfold::render(&blocks, None, 1);
 
 ## Cargo features
 
-Default features are `native`, `bundled-fonts`, `osint`, `view`, and `secrets`. Heavy sink, cookie-store, coroutine, and platform surfaces are opt-in and stay out of `native` (and out of a `--no-default-features` core library build).
+Default features are `native`, `bundled-fonts`, `osint`, `view`, `secrets`, and `js-coroutines`. Heavy sink, cookie-store, and platform surfaces are opt-in and stay out of `native` (and out of a `--no-default-features` core library build).
 
 | Feature | Default | What it enables |
 |---|---:|---|
@@ -92,7 +92,7 @@ Default features are `native`, `bundled-fonts`, `osint`, `view`, and `secrets`. 
 | `secrets` | yes | Sealed secrets (`kleis`) and TOTP (`webfold::secrets`, `webfold::totp`, `webfold totp`, `webfold secret-put`; implies `view` via `webfold-view/secrets`). |
 | `sink` | no | Lakehouse writers (`jsonl`, `parquet`, `iceberg`, `iceberg-catalog-rest`, `arrow-*`) and `webfold sink`. |
 | `cookie-import` | no | Read-only Chrome/Firefox cookie import via `iotadb::sqlite` (zero C SQLite build) and cookie decryptors. |
-| `js-coroutines` | no | Stackful coroutines (`corosensei` in `webfold-view`) for suspending JavaScript generators (`yield`) and `await` inside the page-script interpreter. |
+| `js-coroutines` | yes | Stackful coroutines (`corosensei` in `webfold-view`) for suspending JavaScript generators (`yield`) and `await` inside the page-script interpreter. On in the CLI binaries by default; the library never requires it (`--no-default-features` builds without it). |
 | `platform-auth` | no | Optional platform device login and session sync (`webfold-auth`). |
 | `scan` / `scan-raw` | no | Internet-scan target planning (`scan`) and raw-socket send/recv (`scan-raw`). |
 | `scanner` | no | The scanner family's extraction modules: brand-asset extraction (`brand`) and tech-stack fingerprinting (`tech_stack`); implies `scan`. Not enabled by `native`, `view`, `osint` or the defaults. |

@@ -18,8 +18,8 @@ These consumer-boundary moves are landed:
 - the lakehouse stack leaves `native` for its own non-default `sink` feature;
 - the Chrome/Firefox cookie-store import leaves `native` for non-default `cookie-import`, and its
   SQLite reader is now iotadb's read-only SQLite reader instead of a bundled SQLite C build;
-- `corosensei` leaves `native` for non-default `js-coroutines`, so `native` and `default`
-  builds carry no stackful-coroutine runtime unless a consumer opts in.
+- `corosensei` leaves `native` for `js-coroutines`; the package default enables it so the CLI
+  binaries ship with it, while a `--no-default-features` build carries no stackful-coroutine runtime.
 
 ## The house stack (by definition)
 
@@ -68,7 +68,7 @@ graph (not direct `[dependencies]` of `webfold`'s root `Cargo.toml`).
 | `rustls`, `tokio-rustls`, `rustls-pki-types`, `rustls-native-certs` | Certificate-chain inspection and the TLS types under `transport` | the house crypto face has no TLS stack | KEEP: reason recorded |
 | `sha2` | Content hashes (citation ids, CSP, auth stores, MCP dataset hash) | `apeiron::crypto::sha256` | REPLACE: one SHA-256, the house one (this PR temporarily moves `webfold_mcp/dataset.rs` from `ring` to `sha2` so `ring` can leave `native` for `cookie-import`; all `sha2` call sites migrate to `apeiron::crypto::sha256` together) |
 | `tokio-tungstenite` | The CDP WebSocket server, browser acquisition | servelet-h1 is HTTP only | KEEP: reason recorded |
-| `corosensei` | Stackful coroutines for suspending generators/`await` in the page-script interpreter (`cdp/pw/coro.rs`) | apeiron has no coroutine face; a WASM boundary cannot preserve Rust frames | KEEP behind non-default `js-coroutines` feature (out of `native` and `default`); revisit if apeiron grows a coroutine face |
+| `corosensei` | Stackful coroutines for suspending generators/`await` in the page-script interpreter (`cdp/pw/coro.rs`) | apeiron has no coroutine face; a WASM boundary cannot preserve Rust frames | KEEP behind `js-coroutines` (out of `native`; in the package default so the CLI binaries have it, and excluded again by `--no-default-features`); revisit if apeiron grows a coroutine face |
 | `calamine` | Workbook reading | arrives through `superdocuments` | HOUSE (through superdocuments) |
 | `ring` | AES-256-GCM for Chrome `v10`/`v20` cookie values | `apeiron::crypto` has AES-128 block, ChaCha20-Poly1305, not AES-GCM | REPLACE with the house crypto face once it has AES-GCM; behind `cookie-import` until then |
 | `aes` | AES-128-CBC for Chrome `v10`/`v11` cookie values | `apeiron::crypto::aes` | REPLACE |
@@ -104,8 +104,9 @@ Dev-only: `zip`, `tokio-tungstenite`, `futures-util` (test fixtures) stay.
 - `sink`: the lakehouse writers and their crates. **Not** in `native`, not in `default`.
 - `cookie-import`: iotadb's SQLite reader and the cookie decryptors. **Not** in `native`, not in
   `default`.
-- `js-coroutines`: `corosensei` stackful coroutines for suspending JS `yield`/`await`. **Not**
-  in `native`, not in `default`.
+- `js-coroutines`: `corosensei` stackful coroutines for suspending JS `yield`/`await`. **In** the
+  package default (the CLI binaries ship with it); **not** in `native`; excluded by
+  `--no-default-features`.
 
 A build of `webfold --no-default-features --features native,view` therefore contains no SQLite, no
 lakehouse stack, no cookie-import code, and no `corosensei`. A build of

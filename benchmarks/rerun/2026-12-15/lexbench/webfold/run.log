@@ -1,0 +1,19 @@
+Agent Browser Bench run
+-----------------------
+run_id      item544_webfold_full
+bench       agent_browser_bench @ 0.4.2; harness 0.1.0
+manifest    manifest.json sha12=0a0274af9cd8
+dataset     selected_tasks=1928 / enabled=1928; layers L1=1740, L2=188
+subsets     l1.agent_browser_scenarios=89, l1.agent_browser_tool=78, l1.cdp_use=92, l1.chrome_devtools_mcp=90, l1.chrome_remote_interface=92, l1.chromedp=92, l1.chromiumoxide=92, l1.ferrum=92, l1.playwright=142, l1.puppeteer=143, l1.pydoll=92, l1.raw_cdp=375, l1.rod=92, l1.selenium=87, l1.stagehand=92, l2.playwright=3, l2.puppeteer=3, l2.web_platform=182
+engines     webfold
+matrix      k=1 x engines=1 -> 1928 result rows; jobs=4
+baseline    best_effort=1928; score_mode=independent
+score       not eligible: partial engine set
+fixtures    http://127.0.0.1:42431
+resources   host=on; engine_profile=off
+artifacts   runs/item544_webfold_full
+> Running 1928 task attempts with 4 workers
+completed 1928/1928 result rows in 4:22; pass=1925 fail=3
+wrote /root/webfold/bench/tests/lexbench/runs/item544_webfold_full/scores.json
+wrote /root/webfold/bench/tests/lexbench/runs/item544_webfold_full/scorecard.md
+run_dir=/root/webfold/bench/tests/lexbench/runs/item544_webfold_full
