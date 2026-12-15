@@ -841,23 +841,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
-name = "calamine"
-version = "0.36.1"
-source = "git+https://github.com/webfold-ai/superdocuments?rev=ea1dbe5714a3923136c1dd61e3e4ae4051e13147#ea1dbe5714a3923136c1dd61e3e4ae4051e13147"
-dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
- "atoi_simd",
- "byteorder",
- "codepage",
- "encoding_rs",
- "fast-float2",
- "log",
- "quick-xml",
- "serde",
- "zip",
-]
-
-[[package]]
 name = "cast-cli-macro"
 version = "0.1.0"
 source = "git+https://github.com/webfold-ai/modelfold?rev=6b6189d45569337e05a6433ac63756ed8d81bad1#6b6189d45569337e05a6433ac63756ed8d81bad1"
@@ -2593,7 +2576,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tracing",
- "transport 0.4.0 (git+https://github.com/webfold-ai/transport?rev=52d413a66305ca17d81061c67e8acb85e87df059)",
+ "transport 0.4.0",
  "wirefold 0.1.0 (git+https://github.com/webfold-ai/wirefold?rev=28d875794d4541eb952d23984be411348dc3f1c0)",
  "zstd",
 ]
@@ -4087,6 +4070,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "secrecy"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e891af845473308773346dc847b2c23ee78fe442e0472ac50e22a18a93d3ae5a"
+dependencies = [
+ "zeroize",
+]
+
+[[package]]
 name = "secret-service"
 version = "4.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5080,16 +5072,17 @@ dependencies = [
 
 [[package]]
 name = "transport"
-version = "0.4.0"
-source = "git+https://github.com/webfold-ai/transport?rev=da83e13b408629393bd38e467fd49dba11da037d#da83e13b408629393bd38e467fd49dba11da037d"
+version = "0.5.0"
+source = "git+https://github.com/webfold-ai/transport?tag=v0.5.0#75fd9f4855eceec2844c7f2ff44a9e6c315f3f3d"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc)",
+ "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
  "aws-lc-rs",
  "bytes",
  "flate2",
  "rustls",
  "rustls-native-certs",
  "rustls-pki-types",
+ "secrecy",
  "serde",
  "serde_json",
  "tokio",
@@ -5473,11 +5466,10 @@ version = "0.2.0"
 dependencies = [
  "aes",
  "anyhow",
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc)",
+ "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
  "arrow-array",
  "arrow-schema",
  "async-trait",
- "calamine",
  "cbc",
  "chrono",
  "encoding_rs",
@@ -5506,13 +5498,14 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2 0.10.9",
+ "sheetfold",
  "similar",
  "superdocuments",
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite",
  "transcode 0.2.0",
- "transport 0.4.0 (git+https://github.com/webfold-ai/transport?rev=da83e13b408629393bd38e467fd49dba11da037d)",
+ "transport 0.5.0",
  "url",
  "uuid",
  "webfold-auth",
@@ -5540,18 +5533,18 @@ name = "webfold-core"
 version = "0.2.0"
 dependencies = [
  "anyhow",
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc)",
- "calamine",
+ "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
  "encoding_rs",
  "futures-util",
  "memchr",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "sheetfold",
  "superdocuments",
  "tokio",
  "tokio-tungstenite",
- "transport 0.4.0 (git+https://github.com/webfold-ai/transport?rev=da83e13b408629393bd38e467fd49dba11da037d)",
+ "transport 0.5.0",
  "url",
  "zip",
 ]
@@ -5587,7 +5580,7 @@ name = "webfold-seo"
 version = "0.2.0"
 dependencies = [
  "anyhow",
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc)",
+ "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
  "chrono",
  "flate2",
  "regex",
@@ -5597,7 +5590,7 @@ dependencies = [
  "sha2 0.10.9",
  "tar",
  "tokio",
- "transport 0.4.0 (git+https://github.com/webfold-ai/transport?rev=da83e13b408629393bd38e467fd49dba11da037d)",
+ "transport 0.5.0",
  "url",
  "walkdir",
  "webfold",
@@ -5607,7 +5600,7 @@ dependencies = [
 name = "webfold-view"
 version = "0.2.0"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc)",
+ "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
  "corosensei",
  "encoding_rs",
  "flate2",
@@ -5621,7 +5614,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "transcode 0.2.0",
- "transport 0.4.0 (git+https://github.com/webfold-ai/transport?rev=da83e13b408629393bd38e467fd49dba11da037d)",
+ "transport 0.5.0",
  "unicode-bidi",
  "unicode-linebreak",
  "unicode-width",
@@ -5633,7 +5626,7 @@ dependencies = [
 name = "webfold-wizard"
 version = "0.2.0"
 dependencies = [
- "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc)",
+ "apeiron 0.1.0 (git+https://github.com/webfold-ai/apeiron?rev=1c3d4a1da565cde409f6f3cb343086aa6853eb9c)",
  "proptest",
  "semver",
  "tempfile",

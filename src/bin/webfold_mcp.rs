@@ -1130,7 +1130,7 @@ fn flaresolverr_solve(
                 .post(&endpoint)
                 .header(
                     transport::http_types::header::CONTENT_TYPE,
-                    "application/json",
+                    webfold::http_header::header_value("application/json"),
                 )
                 .body(body.into_bytes())
                 .send(),

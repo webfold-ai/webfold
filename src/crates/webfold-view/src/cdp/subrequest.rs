@@ -457,7 +457,7 @@ async fn run(
         let mut hm = HeaderMap::new();
         let mut shown: Vec<(String, String)> = Vec::new();
         let mut put = |hm: &mut HeaderMap, k: &str, v: &str| {
-            hm.insert(k, v);
+            hm.insert(k, webfold_core::http_header::header_value(v));
             shown.retain(|(x, _)| !x.eq_ignore_ascii_case(k));
             shown.push((k.to_string(), v.to_string()));
         };

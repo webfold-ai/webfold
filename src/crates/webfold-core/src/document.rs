@@ -166,10 +166,10 @@ pub fn convert_streaming<W: Write>(
     superdocuments::document::convert_streaming(extension, data, out)
 }
 
-/// One XLS cell as text: dates and times as dates and times (calamine's `Display` prints the
+/// One XLS cell as text: dates and times as dates and times (sheetfold's `Display` prints the
 /// serial number, so 2026-11-07 came out as 46333), booleans as TRUE/FALSE like the XLSX reader.
-fn xls_cell(cell: &calamine::Data) -> String {
-    use calamine::Data;
+fn xls_cell(cell: &sheetfold::Data) -> String {
+    use sheetfold::Data;
     match cell {
         Data::DateTime(value) if value.is_datetime() => {
             let (year, month, day, hour, minute, second, _) = value.to_ymd_hms_milli();
@@ -196,8 +196,8 @@ fn xls_cell(cell: &calamine::Data) -> String {
 
 /// Legacy binary XLS: one `## <sheet>` section with a Markdown table per worksheet.
 fn xls(data: &[u8]) -> Result<String, String> {
-    use calamine::Reader as _;
-    let sheets = calamine::Xls::new(Cursor::new(data))
+    use sheetfold::Reader as _;
+    let sheets = sheetfold::Xls::new(Cursor::new(data))
         .map_err(|e| e.to_string())?
         .worksheets();
     let mut out = String::new();

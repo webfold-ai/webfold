@@ -54,9 +54,15 @@ impl HttpEmbedder {
             let mut req = transport::http_client::Client::builder()
                 .build()
                 .post(url)
-                .header("Content-Type", "application/json");
+                .header(
+                    "Content-Type",
+                    crate::http_header::header_value("application/json"),
+                );
             if let Some(k) = key {
-                req = req.header("Authorization", format!("Bearer {k}"));
+                req = req.header(
+                    "Authorization",
+                    crate::http_header::header_value(&format!("Bearer {k}")),
+                );
             }
             let resp = req
                 .body(body.into_bytes())

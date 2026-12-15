@@ -55,7 +55,7 @@ include that client's own default keyring feature; `keyring`/`kleis` are its sep
 storage features. None of this removes an optional Git source from Cargo resolution.
 
 Default/root unconditional Git dependencies: transcode, ruler, superdocuments,
-apeiron, wirefold, and iotaDB BM25. Native adds transport/calamine; secrets adds
+apeiron, wirefold, and iotaDB BM25. Native adds transport/sheetfold; secrets adds
 Kleis from the **same iotaDB source**, not an unnecessary database runtime dependency
 for CLI extraction. QA pulls glossa (desktop AT-SPI, which pulled conduit, moved to `webfold-saas-api` in item 267). These are real
 callers, not candidates for deletion merely because they enlarge source resolution.

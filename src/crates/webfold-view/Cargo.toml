@@ -19,7 +19,7 @@ js-coroutines = ["dep:corosensei"]
 
 [dependencies]
 webfold-core = { version = "0.2.0", path = "../webfold-core", default-features = false }
-apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", rev = "85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc" }
+apeiron = { version = "0.1.0", git = "https://github.com/webfold-ai/apeiron", rev = "1c3d4a1da565cde409f6f3cb343086aa6853eb9c" }
 encoding_rs = "0.8"
 flate2 = "1"
 futures-util = { version = "0.3", features = ["sink"] }
@@ -31,7 +31,7 @@ superdocuments = { version = "0.10.0", git = "https://github.com/webfold-ai/supe
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 tokio-tungstenite = { version = "0.24", features = ["rustls-tls-native-roots"] }
 transcode = { version = "0.2.0", git = "https://github.com/webfold-ai/transcode", tag = "v0.2.0" }
-transport = { version = "0.4", git = "https://github.com/webfold-ai/transport", rev = "da83e13b408629393bd38e467fd49dba11da037d", default-features = false, features = ["native"] }
+transport = { version = "0.5", git = "https://github.com/webfold-ai/transport", tag = "v0.5.0", default-features = false, features = ["native"] }
 unicode-bidi = "0.3.18"
 unicode-linebreak = "0.1.5"
 unicode-width = "0.2.2"

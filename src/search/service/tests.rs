@@ -1,4 +1,5 @@
 use super::{host::HostService, http};
+use crate::http_header::header_value;
 use crate::{
     fetch::{FetchBackend, FetchOptions, FetchResponse},
     iotadb::{IotadbClient, PostingClient},
@@ -65,7 +66,7 @@ const TOKEN: &str = "01234567890123456789012345678901";
 fn request(path: &str, body: &str, auth: bool) -> Request {
     let r = Request::new(Method::POST, path.parse().unwrap()).with_body(body.as_bytes());
     if auth {
-        r.with_header("authorization", format!("Bearer {TOKEN}"))
+        r.with_header("authorization", header_value(&format!("Bearer {TOKEN}")))
     } else {
         r
     }

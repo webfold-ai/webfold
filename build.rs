@@ -2,7 +2,7 @@
 //! apeiron SourceId-count invariant) into `env!()`-readable compile-time constants, so `webfold
 //! doctor` can print them with zero runtime I/O. All of this is real: `git rev-parse HEAD` shells
 //! out once at build time (never at `webfold doctor` runtime), and the dep revisions come from
-//! `Cargo.toml` (for deps pinned with an explicit `rev = "..."`) or `Cargo.lock` (for `calamine`, which tracks its default branch in Cargo.toml; the lockfile records the resolved commit).
+//! `Cargo.toml` (for deps pinned with an explicit `rev = "..."` or `tag = "..."`) or `Cargo.lock` (for a dependency Cargo.toml does not pin; the lockfile records the resolved commit).
 
 use std::fs;
 use std::process::Command;
@@ -44,15 +44,15 @@ fn main() {
     let superdocuments = toml_pinned_rev(&cargo_toml, "superdocuments")
         .unwrap_or_else(|| "rev not found in Cargo.toml".to_string());
 
-    // transport and calamine are pinned to explicit `rev = "..."` values in Cargo.toml, so read
-    // them there. The lockfile is only the fallback for a dependency Cargo.toml does not pin.
+    // transport and sheetfold are pinned in Cargo.toml (a tag), so read them there. The lockfile
+    // is only the fallback for a dependency Cargo.toml does not pin.
     let transport = toml_pinned_rev(&cargo_toml, "transport").unwrap_or_else(|| {
         lock_resolved_rev(&cargo_lock, "transport")
             .map(|r| format!("{r} (unpinned in Cargo.toml — tracks default branch)"))
             .unwrap_or_else(|| "unresolved (no Cargo.lock entry)".to_string())
     });
-    let calamine = toml_pinned_rev(&cargo_toml, "calamine").unwrap_or_else(|| {
-        lock_resolved_rev(&cargo_lock, "calamine")
+    let sheetfold = toml_pinned_rev(&cargo_toml, "sheetfold").unwrap_or_else(|| {
+        lock_resolved_rev(&cargo_lock, "sheetfold")
             .map(|r| format!("{r} (unpinned in Cargo.toml — tracks default branch)"))
             .unwrap_or_else(|| "unresolved (no Cargo.lock entry)".to_string())
     });
@@ -74,7 +74,7 @@ fn main() {
     println!("cargo:rustc-env=WEBFOLD_PIN_APEIRON={apeiron}");
     println!("cargo:rustc-env=WEBFOLD_PIN_SUPERDOCUMENTS={superdocuments}");
     println!("cargo:rustc-env=WEBFOLD_PIN_TRANSPORT={transport}");
-    println!("cargo:rustc-env=WEBFOLD_PIN_CALAMINE={calamine}");
+    println!("cargo:rustc-env=WEBFOLD_PIN_SHEETFOLD={sheetfold}");
     println!("cargo:rustc-env=WEBFOLD_SOURCEID_CHECK={source_id_check}");
 }
 

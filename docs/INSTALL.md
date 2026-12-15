@@ -17,7 +17,7 @@
   or newer.
 - The repository is public (`github.com/webfold-ai/webfold`); nothing below needs GitHub credentials.
 - The build depends on git dependencies pinned in `Cargo.toml` under `github.com/webfold-ai/*` (transcode, ruler,
-  superdocuments, calamine, apeiron, wirefold, transport, and `iotadb-bm25` and `kleis` from `webfold-ai/iotadb`).
+  superdocuments, sheetfold, apeiron, wirefold, transport, and `iotadb-bm25` and `kleis` from `webfold-ai/iotadb`).
   Every method below that builds from source fetches them over HTTPS with the git CLI.
 - The packaging recipes in `deploy/packaging/` were written but not run. The status of each method is stated below.
 
