@@ -125,8 +125,10 @@ layers:
 - **Engine/view layer -> `webfold-view` (13 modules, 112,681 lines):** `a11y`, `cdp`, `css`,
   `engine`, `layout`, `pdf_out`, `profile`, `render`, `secrets`, `syscall`, `totp`, `view`,
   `webmcp`. Outward edges outside `(foundation | engine)`: **0** across all 13 modules.
-- **Done in Phase B PR #1:** `corosensei` moved out of `native` behind non-default
-  `js-coroutines`; `README.md` feature table restated; `cargo check -p webfold --no-default-features`
+- **Done in Phase B PR #1:** `corosensei` moved out of `native` behind
+  `js-coroutines` (then non-default; the package default enables it for the CLI binaries since
+  Orca item 544, and the library still builds without it); `README.md` feature table restated;
+  `cargo check -p webfold --no-default-features`
   and `cargo test -p webfold --no-default-features --lib` pass green with `a11y`, `cdp`,
   `engine`, `layout`, `render`, `pdf_out`, `view` gated out while `fetch`, local search, and
   `warc` stay in.

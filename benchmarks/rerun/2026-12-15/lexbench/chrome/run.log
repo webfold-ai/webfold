@@ -1,0 +1,19 @@
+Agent Browser Bench run
+-----------------------
+run_id      item544_chrome_full
+bench       agent_browser_bench @ 0.4.2; harness 0.1.0
+manifest    manifest.json sha12=0a0274af9cd8
+dataset     selected_tasks=1928 / enabled=1928; layers L1=1740, L2=188
+subsets     l1.agent_browser_scenarios=89, l1.agent_browser_tool=78, l1.cdp_use=92, l1.chrome_devtools_mcp=90, l1.chrome_remote_interface=92, l1.chromedp=92, l1.chromiumoxide=92, l1.ferrum=92, l1.playwright=142, l1.puppeteer=143, l1.pydoll=92, l1.raw_cdp=375, l1.rod=92, l1.selenium=87, l1.stagehand=92, l2.playwright=3, l2.puppeteer=3, l2.web_platform=182
+engines     chrome
+matrix      k=1 x engines=1 -> 1928 result rows; jobs=4
+baseline    best_effort=1928; score_mode=independent
+score       not eligible: partial engine set
+fixtures    http://127.0.0.1:34999
+resources   host=on; engine_profile=off
+artifacts   runs/item544_chrome_full
+> Running 1928 task attempts with 4 workers
+completed 1928/1928 result rows in 5:55; pass=1928
+wrote <run-dir>/scores.json
+wrote <run-dir>/scorecard.md
+run_dir=<run-dir>
