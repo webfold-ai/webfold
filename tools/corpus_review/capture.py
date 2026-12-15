@@ -90,13 +90,43 @@ def project_identity(project: Path) -> dict:
     hashes = {p.relative_to(project).as_posix(): sha256(p.read_bytes()) for p in files}
     locks = {name: digest for name, digest in hashes.items() if Path(name).name == "Cargo.lock"}
     return {
-        "root": str(project),
+        # The checkout-relative root: "." for this repository, so a capture is
+        # not tied to the directory it ran in (Orca item 543). An external
+        # checkout keeps its path.
+        "root": "." if project == ROOT.resolve() else str(project),
         "git_revision": run_git(project, "rev-parse", "HEAD"),
         "git_dirty": bool(run_git(project, "status", "--porcelain")),
         "source_hashes": hashes,
         "source_set_sha256": sha256(canonical_json(hashes)),
         "cargo_locks": locks,
     }
+
+
+def identity_matches(saved: dict, current: dict, repin: dict | None = None) -> bool:
+    """Compare two project identities by content, never by where they were checked out.
+
+    The recorded root is a location, not evidence: it is not compared at all.
+    Member relative paths and their SHA-256 are compared exactly. With a
+    re-pin, each member's reviewed hash must still be the saved one and its
+    current hash must be the file's hash now - a re-pin can never invent either
+    side (Orca item 543).
+    """
+    saved_hashes = saved.get("source_hashes") or {}
+    current_hashes = current.get("source_hashes") or {}
+    if set(saved_hashes) != set(current_hashes):
+        return False
+    if repin is None:
+        return saved_hashes == current_hashes
+    members = repin.get("members") or {}
+    if set(members) != set(saved_hashes):
+        return False
+    for relative, reviewed in saved_hashes.items():
+        row = members[relative]
+        if row.get("reviewed_sha256") != reviewed:
+            return False
+        if row.get("current_sha256") != current_hashes[relative]:
+            return False
+    return True
 
 
 def resolve_file_argument(value: str) -> Path:
@@ -542,7 +572,8 @@ def check_assertions(markdown: str, expected: dict) -> dict:
     return assertion_result(markdown, expected["positive_lines"], expected["forbidden_strings"])
 
 
-def verify(manifest_path: Path, check_current: bool = False, check_source: bool = False) -> dict:
+def verify(manifest_path: Path, check_current: bool = False, check_source: bool = False,
+           source_repin: dict | None = None) -> dict:
     root = manifest_path.resolve().parent
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -589,15 +620,22 @@ def verify(manifest_path: Path, check_current: bool = False, check_source: bool 
     if check_current:
         for key in ("webfold", "html_extractor"):
             saved = identities.get(key)
-            current = project_identity(Path(saved["root"]))
-            if current != saved:
+            saved_root = Path(saved["root"])
+            project = saved_root if saved_root.is_absolute() else ROOT
+            current = project_identity(project)
+            # The root is a location: identity_matches ignores it. A re-pin is
+            # accepted only for the repository's own identity.
+            if not identity_matches(saved, current, source_repin if key == "webfold" else None):
                 raise CaptureError(f"{key} project sources or revision changed since capture")
-        if binary_identity(Path(adapter["path"])) != adapter:
+        current_adapter = binary_identity(Path(adapter["path"]))
+        # A checkout without the built adapter has nothing to compare: the
+        # archived adapter is still verified against this identity above.
+        if current_adapter["exists"] and current_adapter != adapter:
             raise CaptureError("adapter changed since capture")
     if check_source:
         current = project_identity(ROOT)
         saved = identities["webfold"]
-        if current["source_hashes"] != saved["source_hashes"] or current["source_set_sha256"] != saved["source_set_sha256"]:
+        if not identity_matches(saved, current, source_repin):
             raise CaptureError("current webfold source hashes differ from archived capture")
     arm_names = ["webfold", "html-extractor"]
     expected_tools = {"webfold": options.get("webfold_tool"), "html-extractor": options.get("html_extractor_tool")}
