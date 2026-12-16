@@ -5,12 +5,14 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
+# The organization's private registry only, never crates.io (see CONTRIBUTING.md).
+publish = ["freighter"]
 description = "SEO consumer crate for webfold: site audit, rule families, Search Console and access-log joins, URL checking, and Lighthouse-compatible audits on webfold's own engine."
 
 [dependencies]
 # The engine this crate is a consumer of: fetch, crawl planning, extraction, DOM/CSS, the
 # page-script engine, accessibility rules and MCP JSON shaping all live in webfold.
-webfold = { path = "../..", features = ["scanner"] }
+webfold = { version = "0.2.0", path = "../..", features = ["scanner"] }
 serde_json = { workspace = true }
 serde = { workspace = true }
 anyhow = "1"

@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
+# The organization's private registry only, never crates.io (see CONTRIBUTING.md).
+publish = ["freighter"]
 description = "Sign local Webfold software in to the platform with the OAuth 2.0 Device Authorization Grant (RFC 8628): login, logout, whoami, status and bearer()."
 
 [dependencies]
