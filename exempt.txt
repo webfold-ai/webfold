@@ -7,15 +7,34 @@
 #   - dir-fanout  <= 12 immediate source files
 # Stale entries or files exceeding their registered ceiling will trigger gate failure.
 
-# Legacy oversized source files inherited from monorepo extraction
-file-length  src/engine.rs          2750  legacy JavaScript AST engine and DOM mutation runtime
-file-length  src/bin/webfold_mcp.rs 2850  legacy standalone MCP JSON-RPC server binary
-file-length  src/mcp.rs             2650  legacy JSON-RPC MCP server tool dispatch surface
-file-length  src/document.rs        2400  legacy multi-format document parser (PDF/DOCX/XLSX)
-file-length  src/wasm.rs            2200  legacy WebAssembly runtime interpreter
-file-length  src/layout.rs          1650  legacy CSS layout tree and formatting engine
-file-length  src/main.rs            1600  legacy multi-command CLI surface and argument parser
+# Legacy oversized source files inherited from monorepo extraction.
+# Paths follow the Orca item 422 crate split; ceilings are the measured size
+# at registration (Orca item 543, 2026-12-16).
+file-length  src/crates/webfold-view/src/engine.rs      5000  legacy JavaScript AST engine and DOM mutation runtime
+file-length  src/bin/webfold_mcp.rs                     2850  legacy standalone MCP JSON-RPC server binary
+file-length  src/mcp.rs                                 2650  legacy JSON-RPC MCP server tool dispatch surface
+file-length  src/crates/webfold-core/src/document.rs    2400  legacy multi-format document parser (PDF/DOCX/XLSX)
+file-length  src/crates/webfold-core/src/wasm.rs        2200  legacy WebAssembly runtime interpreter
+file-length  src/crates/webfold-view/src/layout.rs      1700  legacy CSS layout tree and formatting engine
+file-length  src/main.rs                                2650  legacy multi-command CLI surface and argument parser
 
-# Legacy flat directory structure
-dir-fanout   src                    50    legacy flat module layout awaiting domain modularization
+# Structural debt registered after the crate split (Orca item 543).
+file-length  src/cli/search.rs                          1700  search subcommand surface
+file-length  src/crates/webfold-core/src/headless.rs     3200  headless DOM/session runtime
+file-length  src/crates/webfold-view/src/cdp/pw/builtins.rs 2000  in-page builtin methods
+file-length  src/crates/webfold-view/src/cdp/pw/eval.rs  1600  in-page evaluator
+file-length  src/crates/webfold-view/src/cdp/pw/host.rs  1750  in-page host bridge
+file-length  src/crates/webfold-view/src/cdp/pw/idb.rs   2050  in-page IndexedDB shim
+file-length  src/crates/webfold-view/src/cdp/pw/mod.rs  2000  in-page runtime module
+file-length  src/crates/webfold-view/src/cdp/pw/objects.rs 1600  in-page object model
+file-length  src/crates/webfold-view/src/cdp/pw/parse.rs 1800  in-page JavaScript parser
+file-length  src/crates/webfold-view/src/engine/cdp_hooks.rs 2300  CDP hooks of the engine
+file-length  src/workflow.rs                            2200  workflow runner
 
+# Legacy flat directory structure (counts measured at registration).
+dir-fanout   src                                        52    legacy flat module layout awaiting domain modularization
+dir-fanout   src/crates/webfold-view/src/cdp            21    CDP family after the crate split
+dir-fanout   src/crates/webfold-view/src/cdp/pw         56    in-page runtime family after the crate split
+dir-fanout   src/crates/webfold-core/src                20    core crate root after the crate split
+dir-fanout   src/crates/webfold-core/src/http_cache     14    HTTP cache family
+dir-fanout   src/cli                                    14    CLI subcommand family

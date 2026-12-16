@@ -980,6 +980,7 @@ def main() -> int:
     parser.add_argument("--verify", nargs="?", const="", help="verify snapshot artifacts; defaults to --out/manifest.json")
     parser.add_argument("--verify-current", nargs="?", const="", help="also recheck current source and adapter identity")
     parser.add_argument("--verify-source", nargs="?", const="", help="verify snapshot and current webfold source hashes only")
+    parser.add_argument("--repin", type=Path, default=None, help="reason-bearing re-pin sidecar for --verify-source/--verify-current")
     parser.add_argument("--corpus", type=Path, default=DEFAULT_CORPUS)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--adapter", type=Path, default=Path("/tmp/webfold-corpus-baseline-adapter"))
@@ -999,7 +1000,10 @@ def main() -> int:
                 raise CaptureError("choose one verification mode")
             selected = args.verify_current if args.verify_current is not None else args.verify_source if args.verify_source is not None else args.verify
             manifest = Path(selected) if selected else args.out / "manifest.json"
-            print(json.dumps(verify(manifest, check_current=args.verify_current is not None, check_source=args.verify_source is not None), indent=2, sort_keys=True))
+            repin = json.loads(args.repin.read_text()) if args.repin is not None else None
+            print(json.dumps(verify(manifest, check_current=args.verify_current is not None,
+                                    check_source=args.verify_source is not None,
+                                    source_repin=repin), indent=2, sort_keys=True))
             return 0
         if not math.isfinite(args.timeout) or args.timeout <= 0:
             raise CaptureError("timeout must be positive and finite")

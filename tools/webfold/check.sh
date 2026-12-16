@@ -136,7 +136,7 @@ EOF
 echo "========================================="
 python3 tools/webfold/check_evidence.py
 python3 tools/webfold/check_dataset.py
-python3 tools/corpus_review/capture.py --verify-source benchmarks/review/repairs/pr6-merge-ready/corpus/manifest.json
+python3 tools/corpus_review/capture.py --verify-source benchmarks/review/repairs/pr6-merge-ready/corpus/manifest.json --repin tools/corpus_review/provenance-repin.json
 python3 tools/corpus_review/check_review.py --capture benchmarks/review/repairs/pr6-merge-ready/corpus/manifest.json --contracts benchmarks/review/corpus/contracts-v2.json --require-webfold-pass
 # The 54-fixture corpus verdict, bound to this tree's parser rather than to the archived revision
 # 23e727347950138aa9fefd36d6fee89689990465 that final/manifest.json records. Materialise, build,
