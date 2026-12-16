@@ -700,9 +700,9 @@
     {
       "path": "exempt.txt",
       "ledger_sha256": "774f86c3f8cab79134b420cf10b842628d12f41092b440332bd8238caea42738",
-      "edited_sha256": "df72968d67ab7bf0e4cf1f7d6e1cf260528352f82167e1bfef02933b34daea6d",
-      "edited_bytes": 1209,
-      "reason": "Move the computer-use crates out to webfold-saas-api (item 267); Move compat/ and crates/ into src/ (#249); Split nine over-ceiling source files into modules (file-length gate); AU-MAP-1 W0: cross-host parallel crawl + ArchiveRef and licence on index records"
+      "edited_sha256": "cd00fbf1d3d3b0724f0bf410903bdb8829b0a7e106d5842ef3bb19074462de1e",
+      "edited_bytes": 3012,
+      "reason": "Move the computer-use crates out to webfold-saas-api (item 267); Move compat/ and crates/ into src/ (#249); Split nine over-ceiling source files into modules (file-length gate); AU-MAP-1 W0: cross-host parallel crawl + ArchiveRef and licence on index records | refreshed 2026-12-15: fix(perimeter): register the post-split structural debt, re-pin the capture CLI (Orca item 543); Move the computer-use crates out to webfold-saas-api (item 267); Move compat/ and crates/ into src/ (#249); Split nine over-ceiling source files into modules (file-length gate); +1 more"
     },
     {
       "path": "proof/AcquisitionMath.lean",
@@ -1155,9 +1155,9 @@
     {
       "path": "tools/corpus_review/capture.py",
       "ledger_sha256": "e41695f513c4ce9047ea6fdf41ced1122ada95c52d02ce5dbd0e00178c1a1832",
-      "edited_sha256": "68ac2cb00b72d93dee4afad25b63b1a6fcd2b6b47533e5a212d74bdcf6d57808",
-      "edited_bytes": 51551,
-      "reason": "CSS Grid layout through proved kernels (G1 item 2) (#96); fix(review): lock the comparator adapter to the current dependency graph; Repair extraction and bind acquisition evidence to actual sources | refreshed 2026-12-15: fix(corpus-review): re-pin the provenance to the current tree, scope exact (Orca item 543); fix(capture): root-independent identity comparison; adapter compared only when present (Orca item 543); CSS Grid layout through proved kernels (G1 item 2) (#96); fix(review): lock the comparator adapter to the current dependency graph; +1 more"
+      "edited_sha256": "423c60d2ffd95172c842b843ff0adfd056d2a793aab1241442dfc50a0a7a0737",
+      "edited_bytes": 51869,
+      "reason": "CSS Grid layout through proved kernels (G1 item 2) (#96); fix(review): lock the comparator adapter to the current dependency graph; Repair extraction and bind acquisition evidence to actual sources | refreshed 2026-12-15: fix(corpus-review): re-pin the provenance to the current tree, scope exact (Orca item 543); fix(capture): root-independent identity comparison; adapter compared only when present (Orca item 543); CSS Grid layout through proved kernels (G1 item 2) (#96); fix(review): lock the comparator adapter to the current dependency graph; +1 more | refreshed 2026-12-15: fix(perimeter): register the post-split structural debt, re-pin the capture CLI (Orca item 543); fix(corpus-review): re-pin the provenance to the current tree, scope exact (Orca item 543); fix(capture): root-independent identity comparison; adapter compared only when present (Orca item 543); CSS Grid layout through proved kernels (G1 item 2) (#96); +2 more"
     },
     {
       "path": "tools/corpus_review/check_repair_provenance.py",
@@ -1190,9 +1190,9 @@
     {
       "path": "tools/webfold/check.sh",
       "ledger_sha256": "17b98fe4da84d2cd83ef203896212a4d3864ee4e4cdee5b512916e4159937cab",
-      "edited_sha256": "31ce9885c5ccc69ac6b4a52bc7f45022721af8ec5edc0ffbac386335894e6d4e",
-      "edited_bytes": 7631,
-      "reason": "test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Move the computer-use crates out to webfold-saas-api (item 267); Separate optional platform auth and public-source build boundary (#265); chore: repo hygiene \u2014 one spelling per thing, and no exad (webfold hygiene); +7 more"
+      "edited_sha256": "c71a6fb7c5b385b52df1444f34e3dbcce101e5ce58d5496c5a937cc2aae87f92",
+      "edited_bytes": 7681,
+      "reason": "test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Move the computer-use crates out to webfold-saas-api (item 267); Separate optional platform auth and public-source build boundary (#265); chore: repo hygiene \u2014 one spelling per thing, and no exad (webfold hygiene); +7 more | refreshed 2026-12-15: fix(perimeter): register the post-split structural debt, re-pin the capture CLI (Orca item 543); test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Move the computer-use crates out to webfold-saas-api (item 267); Separate optional platform auth and public-source build boundary (#265); +8 more"
     },
     {
       "path": "tools/webfold/check_dataset.py",
