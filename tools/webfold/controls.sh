@@ -294,8 +294,11 @@ rm -f "${CONTENT_BAK}"
 
 echo "========================================="
 echo "Running source/formal mutation controls..."
-WEBFOLD_PROOF_CONTROL_LOGS="${CONTROL_OUT}/proof-control-logs" timeout 600 python3 proof/controls.py
-WEBFOLD_DAG_CONTROL_LOG="${CONTROL_OUT}/docs/dag-equality-mutant.log" timeout 600 bash docs/dag/proof/controls.sh
+# 600 s was measured too tight: the fresh proof build plus the audits passed it
+# on a shared runner (Five-Pillar run 49673954454, exit 124). 1800 s is a hang
+# guard, not a grade.
+WEBFOLD_PROOF_CONTROL_LOGS="${CONTROL_OUT}/proof-control-logs" timeout 1800 python3 proof/controls.py
+WEBFOLD_DAG_CONTROL_LOG="${CONTROL_OUT}/docs/dag-equality-mutant.log" timeout 1800 bash docs/dag/proof/controls.sh
 echo "========================================="
 
 python3 tools/webfold/review_bundle.py --self-test
