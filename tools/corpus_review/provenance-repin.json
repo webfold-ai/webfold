@@ -32,19 +32,19 @@
    "captured_path": "Cargo.lock",
    "reviewed_sha256": "875f870c3e6ba4e3873440cb3e95ab06440ead8f7f928b583adb7bd1b3fab3b2",
    "current_path": "Cargo.lock",
-   "current_sha256": "085771cdfdf2de9e3d54b0dd4afad0276fb0eb59d55c13ded84c168be140906b",
-   "current_bytes": 154312,
+   "current_sha256": "23d75c9dc66b7ccf00f3f40ee3289f7aa7adeedaf3608cfb6a5ad30b56f0d061",
+   "current_bytes": 133469,
    "state": "unchanged",
-   "reason": "Merge origin/main (b8c6976c) into the item-543 branch (Orca item 543); deps: consume the first-party ladder by release tag (Orca item 426) (#310); Merge origin/main (fd438d12) into the item-543 branch (Orca item 543); deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); Merge remote-tracking branch 'origin/main' into yokoszn/sweep-543-actions-green; deps: pin first-party crat"
+   "reason": "Merge remote-tracking branch 'origin/main' into yokoszn/sweep-543-actions-green; deps(iotadb): re-pin iotadb, kleis and iotadb-bm25 to v0.3.1 (Orca item 426) (#313); deps(iotadb): v0.3.0 - the last by-tag re-pin (Orca item 426) (#312); deps: the final by-tag re-pin - transport v0.5.1, iotadb v0.2.2, verdict v0.1.1 (Orca item 426) (#311); Merge origin/main (b8c6976c) into the item-543 branch (Orca "
   },
   {
    "captured_path": "Cargo.toml",
    "reviewed_sha256": "050864f65cbbf13626bbfb49f91250eaf6d4966f3890eb57e9cc315399575087",
    "current_path": "Cargo.toml",
-   "current_sha256": "33b3275300011d6d3e202ab802d0410de939292743960dc42b1a700cd34d1e4a",
+   "current_sha256": "8fbaed091426dcd3e67cde625d767232f92c0e541ba275f2155ecb276553e94d",
    "current_bytes": 24592,
    "state": "unchanged",
-   "reason": "Merge origin/main (b8c6976c) into the item-543 branch (Orca item 543); deps: consume the first-party ladder by release tag (Orca item 426) (#310); Merge remote-tracking branch 'origin/main' into yokoszn/sweep-543-actions-green; feat(default): the CLI binaries build with js-coroutines on, the library keeps it optional (Orca item 544) (#309); Merge origin/main (fd438d12) into the item-543 branch (Or"
+   "reason": "Merge remote-tracking branch 'origin/main' into yokoszn/sweep-543-actions-green; deps(iotadb): re-pin iotadb, kleis and iotadb-bm25 to v0.3.1 (Orca item 426) (#313); deps(iotadb): v0.3.0 - the last by-tag re-pin (Orca item 426) (#312); deps: the final by-tag re-pin - transport v0.5.1, iotadb v0.2.2, verdict v0.1.1 (Orca item 426) (#311); Merge origin/main (b8c6976c) into the item-543 branch (Orca "
   },
   {
    "captured_path": "build.rs",
@@ -59,7 +59,7 @@
    "captured_path": "integrations/Cargo.toml",
    "reviewed_sha256": "ac5156e04c89cecd185e59e10736e1b5aa04415129c769f6bcd03335eaac5fc7",
    "current_path": "src/crates/webfold-auth/Cargo.toml",
-   "current_sha256": "ce26c1f4baf6e281a40aa98fa4bf2c2b53fe31ad313609d74178a9cc0b9860b1",
+   "current_sha256": "d2ef1e8f7d6b53c281fb820790e50679e2b48b814f9016c16fad8d4690a40839",
    "current_bytes": 1256,
    "state": "relocated",
    "reason": "renamed: 8af60db3 Move compat/ and crates/ into src/ (#249)"
@@ -1112,8 +1112,8 @@
    "captured_path": "tools/corpus_review/Cargo.lock",
    "reviewed_sha256": "88a89f710e4100a0065cb290ec23500eef60f1bfb6df4872ce9c4f25a83112fd",
    "current_path": "tools/corpus_review/Cargo.lock",
-   "current_sha256": "a97516228ac6ed462375347e5ec178dd8fa3dfb6061e35f332fe04863c46ee98",
-   "current_bytes": 79100,
+   "current_sha256": "3695cfe476d7f7e246757b57a61297cf5a2ec01d4078089872ad76bb3e24555b",
+   "current_bytes": 78843,
    "state": "unchanged",
    "reason": "Merge origin/main (b8c6976c) into the item-543 branch (Orca item 543); ci: tolerate a stale corpus-review sub-lock; merge main (Orca item 543); Merge origin/main (fd438d12) into the item-543 branch (Orca item 543); chore(corpus-review): relock against the merged first-party release tags (Orca item 543); chore(corpus-review): regenerate the stale sub-workspace lock (Orca item 543); chore(release): "
   },

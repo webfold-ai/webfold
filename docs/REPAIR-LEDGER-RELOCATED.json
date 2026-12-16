@@ -630,16 +630,16 @@
     {
       "path": "Cargo.lock",
       "ledger_sha256": "875f870c3e6ba4e3873440cb3e95ab06440ead8f7f928b583adb7bd1b3fab3b2",
-      "edited_sha256": "085771cdfdf2de9e3d54b0dd4afad0276fb0eb59d55c13ded84c168be140906b",
-      "edited_bytes": 154312,
-      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): cargo fetch on the build box re-locked exactly the two iotadb git packages to rev deb7b7ad (two source lines); 517 packages before and after; sha256 e59cedf11c9ffdd00573c0cd1dc530f39c76bbf0f6b7cac659b5af2d125359a1 | refreshed 2026-12-15: Merge origin/main (b8c6976c) into the item-543 branch (Orca item 543); deps: consume the first-party ladder by release tag (Orca item 426) (#310); Merge origin/main (fd438d12) into the item-543 branch (Orca item 543); deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); +81 more"
+      "edited_sha256": "23d75c9dc66b7ccf00f3f40ee3289f7aa7adeedaf3608cfb6a5ad30b56f0d061",
+      "edited_bytes": 133469,
+      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): cargo fetch on the build box re-locked exactly the two iotadb git packages to rev deb7b7ad (two source lines); 517 packages before and after; sha256 e59cedf11c9ffdd00573c0cd1dc530f39c76bbf0f6b7cac659b5af2d125359a1 | refreshed 2026-12-15: Merge origin/main (b8c6976c) into the item-543 branch (Orca item 543); deps: consume the first-party ladder by release tag (Orca item 426) (#310); Merge origin/main (fd438d12) into the item-543 branch (Orca item 543); deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); +81 more | refreshed 2026-12-15: Merge remote-tracking branch 'origin/main' into yokoszn/sweep-543-actions-green; deps(iotadb): re-pin iotadb, kleis and iotadb-bm25 to v0.3.1 (Orca item 426) (#313); deps(iotadb): v0.3.0 - the last by-tag re-pin (Orca item 426) (#312); deps: the final by-tag re-pin - transport v0.5.1, iotadb v0.2.2, verdict v0.1.1 (Orca item 426) (#311); +84 more"
     },
     {
       "path": "Cargo.toml",
       "ledger_sha256": "050864f65cbbf13626bbfb49f91250eaf6d4966f3890eb57e9cc315399575087",
-      "edited_sha256": "33b3275300011d6d3e202ab802d0410de939292743960dc42b1a700cd34d1e4a",
+      "edited_sha256": "8fbaed091426dcd3e67cde625d767232f92c0e541ba275f2155ecb276553e94d",
       "edited_bytes": 24592,
-      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): iotadb-bm25 and kleis re-pinned from the dead rev 62cf42e (removed by iotadb's history rewrite) to the public main rev deb7b7ad, plus the comment naming the merge; no dependency added or removed | refreshed 2026-12-15: Merge origin/main (b8c6976c) into the item-543 branch (Orca item 543); deps: consume the first-party ladder by release tag (Orca item 426) (#310); Merge remote-tracking branch 'origin/main' into yokoszn/sweep-543-actions-green; feat(default): the CLI binaries build with js-coroutines on, the library keeps it optional (Orca item 544) (#309); +125 more"
+      "reason": "publication lane continuation (Orca item 59, dispatch ctx_c6a7e695f150): iotadb-bm25 and kleis re-pinned from the dead rev 62cf42e (removed by iotadb's history rewrite) to the public main rev deb7b7ad, plus the comment naming the merge; no dependency added or removed | refreshed 2026-12-15: Merge origin/main (b8c6976c) into the item-543 branch (Orca item 543); deps: consume the first-party ladder by release tag (Orca item 426) (#310); Merge remote-tracking branch 'origin/main' into yokoszn/sweep-543-actions-green; feat(default): the CLI binaries build with js-coroutines on, the library keeps it optional (Orca item 544) (#309); +125 more | refreshed 2026-12-15: Merge remote-tracking branch 'origin/main' into yokoszn/sweep-543-actions-green; deps(iotadb): re-pin iotadb, kleis and iotadb-bm25 to v0.3.1 (Orca item 426) (#313); deps(iotadb): v0.3.0 - the last by-tag re-pin (Orca item 426) (#312); deps: the final by-tag re-pin - transport v0.5.1, iotadb v0.2.2, verdict v0.1.1 (Orca item 426) (#311); +128 more"
     },
     {
       "path": "README.md",
@@ -1043,9 +1043,9 @@
     {
       "path": "tests/cli_acquisition_review.rs",
       "ledger_sha256": "1b68f483a1ade08beef0ec7f5ba4c5c4bbdb6d29c9dd037a86f093670449d330",
-      "edited_sha256": "e2e05c2d9e8d4cd5b58fe06c857693e8d3e644ef01371d2007c8ae1d3734144b",
-      "edited_bytes": 23942,
-      "reason": "test(acquisition): a gate that observes the fragment strip; acquisition_controls is green (Orca item 543); Consolidate top-level folders; drop vendored transport (#247); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); scrape: native fetch + PDF conversion + charset decoding for scrape --json; keep body display:none content; bound inline formatting nesting; +3 more"
+      "edited_sha256": "9e7a3102c7592f26a84d7ecdcd4753c923e3701586715b60d1387ca53fc2e96c",
+      "edited_bytes": 24067,
+      "reason": "test(acquisition): a gate that observes the fragment strip; acquisition_controls is green (Orca item 543); Consolidate top-level folders; drop vendored transport (#247); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); scrape: native fetch + PDF conversion + charset decoding for scrape --json; keep body display:none content; bound inline formatting nesting; +3 more | refreshed 2026-12-15: style: rustfmt the in-process fragment test; regenerate the re-pin (Orca item 543); test(acquisition): a gate that observes the fragment strip; acquisition_controls is green (Orca item 543); Consolidate top-level folders; drop vendored transport (#247); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); +4 more"
     },
     {
       "path": "tests/empty_cms_review.rs",
@@ -1141,9 +1141,9 @@
     {
       "path": "tools/corpus_review/Cargo.lock",
       "ledger_sha256": "88a89f710e4100a0065cb290ec23500eef60f1bfb6df4872ce9c4f25a83112fd",
-      "edited_sha256": "a97516228ac6ed462375347e5ec178dd8fa3dfb6061e35f332fe04863c46ee98",
-      "edited_bytes": 79100,
-      "reason": "publication scrub (Orca item 59): git source URLs renamed from the former org name to github.com/webfold-ai (same commits) | refreshed 2026-12-15: Merge origin/main (b8c6976c) into the item-543 branch (Orca item 543); ci: tolerate a stale corpus-review sub-lock; merge main (Orca item 543); Merge origin/main (fd438d12) into the item-543 branch (Orca item 543); chore(corpus-review): relock against the merged first-party release tags (Orca item 543); +11 more"
+      "edited_sha256": "3695cfe476d7f7e246757b57a61297cf5a2ec01d4078089872ad76bb3e24555b",
+      "edited_bytes": 78843,
+      "reason": "publication scrub (Orca item 59): git source URLs renamed from the former org name to github.com/webfold-ai (same commits) | refreshed 2026-12-15: Merge origin/main (b8c6976c) into the item-543 branch (Orca item 543); ci: tolerate a stale corpus-review sub-lock; merge main (Orca item 543); Merge origin/main (fd438d12) into the item-543 branch (Orca item 543); chore(corpus-review): relock against the merged first-party release tags (Orca item 543); +11 more | refreshed 2026-12-15: Merge origin/main (b8c6976c) into the item-543 branch (Orca item 543); ci: tolerate a stale corpus-review sub-lock; merge main (Orca item 543); Merge origin/main (fd438d12) into the item-543 branch (Orca item 543); chore(corpus-review): relock against the merged first-party release tags (Orca item 543); +11 more"
     },
     {
       "path": "tools/corpus_review/Cargo.toml",
@@ -1155,9 +1155,16 @@
     {
       "path": "tools/corpus_review/capture.py",
       "ledger_sha256": "e41695f513c4ce9047ea6fdf41ced1122ada95c52d02ce5dbd0e00178c1a1832",
-      "edited_sha256": "c2546bb489d1fc78a3886160ff966d26a2e8c2d601d22402e5f6f2e67b9f2fd6",
-      "edited_bytes": 48620,
-      "reason": "CSS Grid layout through proved kernels (G1 item 2) (#96); fix(review): lock the comparator adapter to the current dependency graph; Repair extraction and bind acquisition evidence to actual sources"
+      "edited_sha256": "68ac2cb00b72d93dee4afad25b63b1a6fcd2b6b47533e5a212d74bdcf6d57808",
+      "edited_bytes": 51551,
+      "reason": "CSS Grid layout through proved kernels (G1 item 2) (#96); fix(review): lock the comparator adapter to the current dependency graph; Repair extraction and bind acquisition evidence to actual sources | refreshed 2026-12-15: fix(corpus-review): re-pin the provenance to the current tree, scope exact (Orca item 543); fix(capture): root-independent identity comparison; adapter compared only when present (Orca item 543); CSS Grid layout through proved kernels (G1 item 2) (#96); fix(review): lock the comparator adapter to the current dependency graph; +1 more"
+    },
+    {
+      "path": "tools/corpus_review/check_repair_provenance.py",
+      "ledger_sha256": "736cfb83ba3a5f8c4daacddfe74a4536fe7a3e3d8646baad05a2382813772448",
+      "edited_sha256": "60a128081a255719b727fc12e25c9d768910a9b0f3f811946189a467095235c7",
+      "edited_bytes": 12471,
+      "reason": "fix(corpus-review): re-pin the provenance to the current tree, scope exact (Orca item 543); fix(capture): root-independent identity comparison; adapter compared only when present (Orca item 543); Repair extraction and bind acquisition evidence to actual sources"
     },
     {
       "path": "tools/mcp-smoke.py",
@@ -1176,9 +1183,9 @@
     {
       "path": "tools/webfold/browser_controls.py",
       "ledger_sha256": "0d2e7686c43b87292683064468cb5144f3215e3908b420e8e27b79b536f037a1",
-      "edited_sha256": "e8afc131b4c4c30598ca8fc3577605b52e53c7fb33b76e7c6afca6dd4ce1e8f0",
-      "edited_bytes": 6209,
-      "reason": "test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Repair extraction and bind acquisition evidence to actual sources"
+      "edited_sha256": "1923bf7f55074afb7b4ed05b63ad7564dacb447f21daba20ed0aa12ac3009e5c",
+      "edited_bytes": 6221,
+      "reason": "test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Repair extraction and bind acquisition evidence to actual sources | refreshed 2026-12-15: test(controls): the browser, native-trace, sink and dev-search controls pass on the box (Orca item 543); test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Repair extraction and bind acquisition evidence to actual sources"
     },
     {
       "path": "tools/webfold/check.sh",
@@ -1204,9 +1211,9 @@
     {
       "path": "tools/webfold/controls.sh",
       "ledger_sha256": "27be80a0309d599b78485e596df4fdbbfe1b68090d7f95343570a61c1d8f24a3",
-      "edited_sha256": "346eff75bb2bc2f4efb5bc4642ca42143d7cf0bdc8a9ea70becf5be134a14550",
-      "edited_bytes": 17447,
-      "reason": "ci: run the workspace tests with --all-features; fix the mutation-control paths (Orca item 543); Separate optional platform auth and public-source build boundary (#265); chore: repo hygiene \u2014 one spelling per thing, and no exad (webfold hygiene); Merge remote-tracking branch 'origin/claude/extract-hot-path-single-pass' into claude/webfold-consolidated; +8 more"
+      "edited_sha256": "b606faba29c1510137b934765a0bbf3d09034622cf2f6d9054db898274b64719",
+      "edited_bytes": 17630,
+      "reason": "ci: run the workspace tests with --all-features; fix the mutation-control paths (Orca item 543); Separate optional platform auth and public-source build boundary (#265); chore: repo hygiene \u2014 one spelling per thing, and no exad (webfold hygiene); Merge remote-tracking branch 'origin/claude/extract-hot-path-single-pass' into claude/webfold-consolidated; +8 more | refreshed 2026-12-15: ci(controls): the proof control budget is a hang guard, raise it to 1800 s (Orca item 543); ci: run the workspace tests with --all-features; fix the mutation-control paths (Orca item 543); Separate optional platform auth and public-source build boundary (#265); chore: repo hygiene \u2014 one spelling per thing, and no exad (webfold hygiene); +9 more"
     },
     {
       "path": "tools/webfold/empty_forms_controls.py",
@@ -1218,16 +1225,16 @@
     {
       "path": "tools/webfold/native_response_controls.py",
       "ledger_sha256": "301f370bc2aa2bc7e757c07117fabddd23c352cc1fa6dff6b6bbbfbbbd3b5bbc",
-      "edited_sha256": "29094f12e08f9238a7bafd387552d6ae665212e26b68c6eb33bc6d3078c5bcc7",
-      "edited_bytes": 2720,
-      "reason": "test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Repair extraction and bind acquisition evidence to actual sources"
+      "edited_sha256": "14b55ea368cddae689a96fffc9bf9a0394b1643d49fc90699242336d1a3d83bd",
+      "edited_bytes": 2717,
+      "reason": "test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Repair extraction and bind acquisition evidence to actual sources | refreshed 2026-12-15: test(controls): the browser, native-trace, sink and dev-search controls pass on the box (Orca item 543); test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Repair extraction and bind acquisition evidence to actual sources"
     },
     {
       "path": "tools/webfold/native_trace_controls.py",
       "ledger_sha256": "8a69174ead2369c75c1fffcc4fbe96405b784b569dc32b434bdc947a609b2c36",
-      "edited_sha256": "fca1eb2104d371d1ba5cd461df2dc5879361518441d2ce9fa22c7fc6bcbd1c5b",
-      "edited_bytes": 4385,
-      "reason": "test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Repair extraction and bind acquisition evidence to actual sources"
+      "edited_sha256": "f333012c8b80ceafb812250b9ace83c12981311a65cbd3a24607113bec877666",
+      "edited_bytes": 4416,
+      "reason": "test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Repair extraction and bind acquisition evidence to actual sources | refreshed 2026-12-15: test(controls): the browser, native-trace, sink and dev-search controls pass on the box (Orca item 543); test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); Repair extraction and bind acquisition evidence to actual sources"
     },
     {
       "path": "tools/webfold/parser_controls.py",
@@ -1235,6 +1242,13 @@
       "edited_sha256": "951a89b9cba25d6513829fe347a5503ab047ee1a4174aa8ae25be90c459e3b61",
       "edited_bytes": 5663,
       "reason": "test(controls): port the Pillar 4 control scripts to the split layout (Orca item 543); fix(controls): copy the real build script into disposable test workspaces; Repair extraction and bind acquisition evidence to actual sources"
+    },
+    {
+      "path": "tools/webfold/rendered_cli_controls.py",
+      "ledger_sha256": "be405c3393e6138f403027ed35b0398cc67ba6c7f3d308e088b9d6feede00a05",
+      "edited_sha256": "49089dd140e3c8b125899834c9fceacc551ccb4c260405afd6e83b964d4b1379",
+      "edited_bytes": 2602,
+      "reason": "test(controls): the browser, native-trace, sink and dev-search controls pass on the box (Orca item 543); Repair extraction and bind acquisition evidence to actual sources"
     },
     {
       "path": "tools/webfold/repaired_controls.py",
