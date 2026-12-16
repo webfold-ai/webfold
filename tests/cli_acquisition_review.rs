@@ -507,3 +507,66 @@ fn native_json_cli_retains_terminal_route_and_exact_source_without_refetch() {
         .unwrap();
     assert_eq!(plain, markdown, "native trace changed default Markdown");
 }
+
+/// The fragment is client-side: the fixture server can never observe it, so the
+/// HTTPS CLI test cannot tell whether `scrape_selected` stripped it. This gate
+/// records what the backend is actually handed.
+#[tokio::test]
+async fn selected_scrape_strips_the_fragment_before_the_backend_sees_it() {
+    use std::sync::{Arc, Mutex};
+    use webfold::fetch::{FetchBackend, FetchOptions, FetchResponse, FetchedResponse};
+    use webfold::Webfold;
+
+    #[derive(Clone, Default)]
+    struct Recording(Arc<Mutex<Vec<String>>>);
+    impl FetchBackend for Recording {
+        fn fetch<'a>(
+            &'a self,
+            _url: &'a str,
+            _options: &'a FetchOptions,
+        ) -> std::pin::Pin<
+            Box<dyn std::future::Future<Output = Result<FetchResponse, String>> + Send + 'a>,
+        > {
+            Box::pin(async {
+                Ok(FetchResponse {
+                    status: 200,
+                    headers: Vec::new(),
+                    body: b"<p>hello</p>".to_vec(),
+                })
+            })
+        }
+        fn fetch_with_metadata<'a>(
+            &'a self,
+            url: &'a str,
+            _options: &'a FetchOptions,
+        ) -> std::pin::Pin<
+            Box<dyn std::future::Future<Output = Result<FetchedResponse, String>> + Send + 'a>,
+        > {
+            Box::pin(async move {
+                self.0.lock().unwrap().push(url.to_string());
+                Ok(FetchedResponse {
+                    response: FetchResponse {
+                        status: 200,
+                        headers: Vec::new(),
+                        body: b"<p>hello</p>".to_vec(),
+                    },
+                    effective_url: Some(url.to_string()),
+                    protocol: None,
+                    ttfb_ms: None,
+                })
+            })
+        }
+    }
+
+    let recording = Recording::default();
+    let seen = recording.0.clone();
+    let webfold = Webfold::new(recording);
+    let _ = webfold
+        .scrape_selected("https://example.test/page#section", 0.1)
+        .await;
+    assert_eq!(
+        seen.lock().unwrap().as_slice(),
+        ["https://example.test/page"],
+        "the backend was handed the fragment"
+    );
+}

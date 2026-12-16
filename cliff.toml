@@ -47,4 +47,3 @@ footer = ""
 conventional_commits = true
 filter_unconventional = false
 split_commits = false
-EOF

@@ -205,7 +205,7 @@ Chromium parity result.
 ### Footprint columns (cold start, RSS)
 
 Per the E2 track definition in
-`web-agents-marketing/.../webfold-vs-crawler-incumbents/GAPS.md`: "cold
+the internal GAPS notes (not published): "cold
 start to first usable page, resident RSS of the embedded surface" are the
 two footprint numbers this tier is defined on, and GAPS.md records that
 "the footprint/fidelity half has no run" as of the evidence cut this

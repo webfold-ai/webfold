@@ -36,8 +36,14 @@ def archive_bytes(descriptor, overrides):
     return data
 
 
-def verify(record, overrides=None, check_current=True):
+def verify(record, overrides=None, check_current=True, repin=None):
     overrides = overrides or {}
+    if repin is not None:
+        bundle = repin.get('bundle') or {}
+        index = ROOT / bundle.get('path', '') / 'index.json'
+        require(index.is_file() and capture.sha256(index.read_bytes()) == bundle.get('index_sha256'),
+                'the reviewed bundle changed since the re-pin')
+        require((repin.get('normalization') or {}).get('rule'), 'the re-pin records no normalization rule')
     require(record['schema'] == 1, 'unsupported provenance schema')
     manifests = {}
     for key in CAPTURE_KEYS:
@@ -83,12 +89,28 @@ def verify(record, overrides=None, check_current=True):
             data = archive.read(info)
             require(capture.sha256(data) == descriptor['sha256'], 'ZIP member content differs')
             if check_current:
-                current = capture.artifact_data(ROOT, dict(path=info.filename, **descriptor))
-                require(current == data, 'current source differs from archived member')
+                if repin is None:
+                    current = capture.artifact_data(ROOT, dict(path=info.filename, **descriptor))
+                    require(current == data, 'current source differs from archived member')
+                else:
+                    # A re-pin can only restate the two sides it finds: the
+                    # reviewed hash must be the archived member's, and the
+                    # current hash must be the file's hash now.
+                    rows = [row for row in repin.get('members') or []
+                            if row.get('captured_path') == info.filename]
+                    require(len(rows) == 1 and rows[0].get('reviewed_sha256') == descriptor['sha256'],
+                            f'member is not re-pinned: {info.filename}')
+                    row = rows[0]
+                    if row.get('current_path') is not None:
+                        # artifact_data refuses a file whose hash or size is not
+                        # the recorded one: that is the 'changed since the re-pin' red.
+                        capture.artifact_data(ROOT, dict(path=row['current_path'],
+                                                         sha256=row.get('current_sha256'),
+                                                         bytes=row.get('current_bytes')))
     # Existing verifiers check every retained input, baseline, output, stderr,
     # diff and status reference; source verification also detects new source files.
     corpus_result = capture.verify(ROOT / record['manifests']['corpus_final']['path'],
-                                   check_source=check_current)
+                                   check_source=check_current, source_repin=repin)
     replay_result = replay_repairs.verify(ROOT / record['manifests']['live_replay']['path'])
     require(corpus_result['cases'] == 54 and replay_result['records'] == 1048
             and replay_result['html_inputs'] == 694, 'frozen denominator differs')
@@ -104,7 +126,7 @@ def verify(record, overrides=None, check_current=True):
     return result
 
 
-def controls(record, check_current=True):
+def controls(record, check_current=True, repin=None):
     binary_path = record['adapter']['archive']['path']
     source_path = record['sources']['archive']['path']
     binary = capture.artifact_data(ROOT, record['adapter']['archive'])
@@ -149,12 +171,32 @@ def controls(record, check_current=True):
     rejected = []
     for name, mutant, overrides in mutants:
         try:
-            verify(mutant, overrides, check_current=check_current)
+            verify(mutant, overrides, check_current=check_current, repin=repin)
         except (ValueError, capture.CaptureError, OSError, EOFError, zipfile.BadZipFile) as error:
             rejected.append(dict(control=name, rejected=True, reason=str(error)))
         else:
             raise ValueError(f'finite corruption survived: {name}')
-    require(len(rejected) == 11, 'control denominator differs')
+    # The normalized check's own mutations (Orca item 543): an altered member
+    # hash is red, an altered relative path is red, a differing root is green,
+    # and an unlisted addition is red.
+    require(repin is not None, 'the re-pin controls need the sidecar')
+    saved = json.loads((ROOT / record['manifests']['corpus_final']['path']).read_text())['identities']['webfold']
+    current = capture.project_identity(ROOT)
+    require(capture.identity_matches(saved, current, repin), 'the real tree does not match the re-pin')
+    first = next(row for row in repin['members'] if row.get('current_path'))
+    altered_hash = copy.deepcopy(repin)
+    next(row for row in altered_hash['members'] if row['captured_path'] == first['captured_path'])['current_sha256'] = '0' * 64
+    require(not capture.identity_matches(saved, current, altered_hash), 'altered member hash was accepted')
+    altered_path = copy.deepcopy(repin)
+    next(row for row in altered_path['members'] if row['captured_path'] == first['captured_path'])['current_path'] += '-renamed'
+    require(not capture.identity_matches(saved, current, altered_path), 'altered relative path was accepted')
+    dropped_addition = copy.deepcopy(repin)
+    dropped_addition['additions']['paths'].pop()
+    require(not capture.identity_matches(saved, current, dropped_addition), 'an unlisted addition was accepted')
+    other_root = dict(saved, root='/somewhere/else/webfold')
+    require(capture.identity_matches(other_root, current, repin), 'a differing root alone was rejected')
+    rejected += ['repin-member-hash', 'repin-relative-path', 'repin-unlisted-addition']
+    require(len(rejected) == 14, 'control denominator differs')
     return rejected
 
 
@@ -162,12 +204,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--provenance', type=Path, default=DEFAULT)
     parser.add_argument('--controls', action='store_true')
+    parser.add_argument('--repin', type=Path, default=ROOT / 'tools/corpus_review/provenance-repin.json')
     args = parser.parse_args()
     record = json.loads(args.provenance.read_text())
-    result = verify(record)
+    repin = json.loads(args.repin.read_text()) if args.repin.is_file() else None
+    result = verify(record, repin=repin)
     if args.controls:
-        result['controls'] = controls(record)
-        result['restored'] = verify(record)
+        result['controls'] = controls(record, repin=repin)
+        result['restored'] = verify(record, repin=repin)
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0
 

@@ -35,7 +35,7 @@ pub use webfold_core::csp; // Content-Security-Policy: what a page's inline scri
 pub mod postings; // Inverted index (postings) — the public API over CrawlIndex's per-corpus term → (doc, term-freq) map
 pub mod rrf; // Reciprocal Rank Fusion — the engine math for the exa-d trichotomy hybrid retrieval (PR #12 in the super-stack sequence)
              // BotIdentity mode — Web Bot Auth (RFC 9421 HTTP Message Signatures) + BotIdentityConfig.
-             // Per the W-7 white-space move in web-agents-marketing/docs/PLATFORM-SURFACE-BROWSER-AGENT.md:
+             // Per the W-7 white-space move in the platform-surface notes (internal, not published):
              // the implementation ships on the original `feat/bot-identity-mode` branch (commit fd7b85d);
              // this PR ports the new modules into main without yet wiring the headless.rs CDP path
              // or engine.rs. Threading is a follow-up PR per the W-7 spec.

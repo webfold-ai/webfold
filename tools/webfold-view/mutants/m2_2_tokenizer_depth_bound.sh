@@ -3,7 +3,7 @@
 #
 # Invariant under test: the tokenizer's open-tag stack is bounded at
 # MAX_DEPTH=64 on BOTH sides of the Charon+Aeneas extraction boundary:
-# the real Rust path (src/l1_tokenizer.rs) and the extracted Lean model
+# the real Rust path (src/crates/webfold-view/src/view/l1_tokenizer.rs) and the extracted Lean model
 # (tools/webfold-view/proof/WebfoldViewTokenizerMath.lean, checked against
 # tools/webfold-view/proof/WebfoldViewArena.lean's D<=64 model by
 # WebfoldViewTokenizerProofs.max_depth_matches_model). PLAN.md M2.2's named
@@ -14,7 +14,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-RUST_FILE="src/l1_tokenizer.rs"
+RUST_FILE="src/crates/webfold-view/src/view/l1_tokenizer.rs"
 LEAN_FILE="tools/webfold-view/proof/WebfoldViewTokenizerMath.lean"
 RUST_GATE=(cargo test -p webfold-view l1_tokenizer::)
 LEAN_GATE=(lake build WebfoldViewTokenizerProofs)

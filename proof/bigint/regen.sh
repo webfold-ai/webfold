@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Extract the real src/cdp/pw/bigint.rs kernels to Lean (Charon -> Aeneas) and build the proofs.
+# Extract the real src/crates/webfold-view/src/cdp/pw/bigint.rs kernels to Lean (Charon -> Aeneas) and build the proofs.
 #
 #   proof/bigint/regen.sh            re-extract, overwrite BigIntGen.lean, build, audit
 #   proof/bigint/regen.sh --check    fail if BigIntGen.lean is stale w.r.t. the Rust, then build+audit
