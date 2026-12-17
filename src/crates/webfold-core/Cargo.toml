@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
+# The organization's private registry only, never crates.io (see CONTRIBUTING.md).
+publish = ["freighter"]
 description = "The base layer of webfold: primitives (substrate, wasm, lift, fold, identity, stealth, webbotauth, csp) and the DOM/HTML/fetch/acquisition foundation"
 
 [features]
