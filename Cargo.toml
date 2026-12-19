@@ -1,6 +1,6 @@
 [package]
 name = "webfold"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Search for everything: the web, sites, folders, documents, papers, social and public records, with citations. Built on platform-agnostic extraction, URL→clean-markdown as the B/U content/chrome split. Native (macOS/Linux/Windows) with tokio+rustls; future Workers with cfg-gated backends."
 license = "Apache-2.0"
@@ -211,8 +211,8 @@ path = "src/lib.rs"
 [dependencies]
 # A path dependency of a publishable crate carries its version: the path is used in the
 # workspace, the version is what a published tarball resolves against the registry.
-webfold-core = { version = "0.2.0", path = "src/crates/webfold-core", default-features = false }
-webfold-view = { version = "0.2.0", path = "src/crates/webfold-view", default-features = false, optional = true }
+webfold-core = { version = "0.3.0", path = "src/crates/webfold-core", default-features = false }
+webfold-view = { version = "0.3.0", path = "src/crates/webfold-view", default-features = false, optional = true }
 memchr = "2"
 # src/folder_ix: the saved folder-search index is mapped read-only and read in place; examples/seedbench.rs maps the search seed file.
 memmap2 = "0.9"
@@ -242,7 +242,7 @@ quick-xml = { version = "0.42", optional = true }
 url = "2"
 # Explicit opt-in platform sign-in; reusable/local authentication does not depend on this crate.
 # Other workspace consumers of webfold_auth::bearer() retain its existing API and defaults.
-webfold-auth = { version = "0.2.0", path = "src/crates/webfold-auth", optional = true }
+webfold-auth = { version = "0.3.0", path = "src/crates/webfold-auth", optional = true }
 libc = { version = "0.2", optional = true }
 # The spreadsheet reader is `sheetfold` (with apeiron workbook maps), the `sheetfold/` workspace
 # member of superdocuments: the crate was renamed from calamine, so this is the same code at the
