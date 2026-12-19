@@ -49,7 +49,7 @@ members = [
 # Defaults the member crates inherit with `field.workspace = true`. The root package sets
 # its own fields and does not use these.
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/webfold-ai/webfold"
