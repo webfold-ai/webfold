@@ -5,10 +5,11 @@ rather than serving raw bytes off `rustfs` or building a new resize/transcode pa
 
 ## Reconciled 2026-12-20 (Orca item 681): one proxy, and the path each consumer takes
 
-Every repository below was read at its head on 2026-12-20; this file is at `webfold` `main`
+Every repository below was read at its head on 2026-12-20, and each cited sha was re-checked
+with `gh api repos/<org>/<repo>/commits/main` that day: this file is at `webfold` `main`
 (`2fe8f5f`), the proxy at `webfold-ai/media-proxy` `main` (`3c1c5be`), the portal spec at
-`webfold-ai/foundry` `main` (`IMPLEMENTATION-SPEC.md`), and the marketing site at
-`webfold-ai/webfold-website` `main` (`3f5414d`).
+`webfold-ai/foundry` `main` (`2b98d50`, `IMPLEMENTATION-SPEC.md`), and the marketing site at
+`webfold-ai/webfold-website` `main` (`8102fb7`, `next.config.ts` re-read there).
 
 **One proxy, and it is `webfold-ai/media-proxy`** (private; the service and binary are still
 named `tas-media-proxy`). There is no second internal image proxy: `webfold-ai/imgproxy` does
