@@ -3,7 +3,7 @@
 #
 # Verifies the dark-web absorption chain end-to-end by running
 # webfold-scanner against each of the four substrate repos that own
-# a dark-web piece (sangsec, corpusforge, domain-ontologies,
+# a dark-web piece (talon, corpusforge, domain-ontologies,
 # webfold itself) with the darkweb-iocs pack, and asserting that
 # every expected class lands on every expected repo.
 #
@@ -21,7 +21,7 @@ PACK="$SCRIPT_DIR/packs/darkweb-iocs.yaml"
 REPOS_DIR="${WEBFOLD_SCANNER_REPOS_DIR:-$(cd "$SCRIPT_DIR/../../../" && pwd)}"
 
 REPOS=(
-    "webfold-ai/sangsec"
+    "webfold-ai/talon"
     "webfold-ai/corpusforge"
     "webfold-ai/domain-ontologies"
 )
@@ -32,14 +32,14 @@ REPOS=(
 # least its own class plus the upstream dependencies.
 #
 # Mapping (kept in sync with packs/darkweb-iocs.yaml rules):
-#   sangsec:               IOC_RULES + STIX_EXPORT + COMPLIANCE_TSV
+#   talon:               IOC_RULES + STIX_EXPORT + COMPLIANCE_TSV
 #   corpusforge:           ORCHESTRATION
 #   domain-ontologies:     ONTOLOGY
 #   webfold:         (this repo — no class assigned; the
 #                          fingerprint pack itself is the artefact)
 #
-# sangsec is upstream of every other substrate PR — its rule pack and
-# STIX bridge feed the corpusforge pipeline. So sangsec's expected
+# talon is upstream of every other substrate PR — its rule pack and
+# STIX bridge feed the corpusforge pipeline. So talon's expected
 # classification must include everything the downstream repos need.
 
 # Skip gracefully if webfold-scanner isn't built yet. CI builds it
@@ -104,7 +104,7 @@ check_repo() {
 # Expected-class declarations per repo. Bash 3.2 array-of-arrays is
 # clumsy, so we keep one named-array per repo and call check_repo
 # against it.
-expected_sangsec=(
+expected_talon=(
     "IOC_RULES"
     "STIX_EXPORT"
     "COMPLIANCE_TSV"
@@ -120,7 +120,7 @@ echo "verify_darkweb_chain: webfold-scanner + darkweb-iocs pack"
 echo "                     pack: $PACK"
 echo "                     repos dir: $REPOS_DIR"
 
-check_repo "webfold-ai/sangsec"             expected_sangsec
+check_repo "webfold-ai/talon"             expected_talon
 check_repo "webfold-ai/corpusforge"         expected_corpusforge
 check_repo "webfold-ai/domain-ontologies"   expected_domain_ontologies
 

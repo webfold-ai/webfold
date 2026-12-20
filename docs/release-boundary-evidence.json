@@ -155,7 +155,7 @@
       "anonymous_http": 200
     },
     {
-      "repo": "webfold-ai/sangsec",
+      "repo": "webfold-ai/talon",
       "sha": "05fec3b239f228ff450f2a6ab43afd66511dbe5c",
       "scope": [
         "iotadb"

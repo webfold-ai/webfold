@@ -172,7 +172,7 @@ fn mutation_control_dropped_header_breaks_golden_and_contract() {
 fn mutation_control_legacy_body_only_shape_fails_the_contract() {
     // The pre-fix shape: response block is the body only. The contract
     // (status + headers in the WARC) must be unsatisfiable by it, which is the
-    // sangsec#12 gap. UPDATED for the merged record set: the file now also has
+    // talon#12 gap. UPDATED for the merged record set: the file now also has
     // warcinfo/metadata (and a BodyOnly request stub), so the contract is
     // checked on the request+response pair instead of on "the whole file".
     let dir = tmp("mut-legacy");

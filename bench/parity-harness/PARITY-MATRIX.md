@@ -277,7 +277,7 @@ CDX, XposedOrNot). No parity run exists for any of them. What exists:
 | MISP / OpenCTI | n/a (export targets, not parity peers) | `fb54b3e` / `eb9b96e` scanned | — | — | — |
 | iocextract / ioc-finder | 0 (CTI-3 designed) | not pinned | — | — | — |
 | cdx_toolkit + warcio | 0 (CTI-4, extends ARCHIVE-LANE §e) | not pinned | — | — | — |
-| yara-python / pySigma vs sangsec | 0 (CTI-7 designed) | not pinned | — | — | — |
+| yara-python / pySigma vs talon | 0 (CTI-7 designed) | not pinned | — | — | — |
 
 ## Addendum 2026-09-30 — internet-scale scan / grab / enrichment peers
 

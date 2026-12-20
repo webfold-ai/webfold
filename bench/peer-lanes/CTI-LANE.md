@@ -116,7 +116,7 @@ host's egress proxy, so `fetch` was not used.
 | Content/version identity, dedup | ad hoc hashing | hashtrinity content addressing; `fingerprint_bytes` / `DocumentCache` in superdocuments | shipped |
 | PII / secret redaction at ingest | none | webfold `pii.rs` + `Record::redact()` (`record.rs:34`); pii-svc | shipped (detection classes to be measured, CTI-6) |
 | IOC / entity extraction | iocextract-style regex | webfold `extract.rs`; no dedicated IOC extractor | **Gap.** |
-| YARA / Sigma / Wazuh / EVTX | yara-python, pySigma | sangsec: `lift_yara`, `sigma_rule.rs` (real detection-block evaluation), `wazuh_rule.rs`, `evtx.rs` | shipped |
+| YARA / Sigma / Wazuh / EVTX | yara-python, pySigma | talon: `lift_yara`, `sigma_rule.rs` (real detection-block evaluation), `wazuh_rule.rs`, `evtx.rs` | shipped |
 | Enrichment | urlscan.io, whois/DNS/TLS lookups | webfold `whois.rs`, `dns.rs`, `ssl_chain.rs`, `tech_stack.rs`, `security_headers.rs` | shipped |
 | Source registry + fetch contract | YAML source lists | webfold `record.rs` `Source` trait (`kind()` + `fetch()` → `Vec<Record>`) | trait exists; no policy engine (allow / restricted / metadata-only / purge). **Gap.** |
 | Search / event store | OpenSearch, ClickHouse | iotadb (see iotadb-bench C1 log-search vs Quickwit); memoryfold retrieval | shipped separately, not wired to webfold |
@@ -266,13 +266,13 @@ Every lane: **UNMEASURED** as of this document.
 - **Negative control:** the same fixtures with redaction disabled must fail the
   byte search. If it passes, the search is broken.
 
-### CTI-7 — Rule matching parity (sangsec vs reference engines)
+### CTI-7 — Rule matching parity (talon vs reference engines)
 
 - **Fixture:** public rule sets (Yara-Rules, SigmaHQ) pinned by commit; a benign
   corpus (bench/webfold/superdocuments fixtures) plus the EICAR test string; a
   small public EVTX sample set for Sigma.
 - **Oracle:** `yara-python` / `pySigma` match sets on the same inputs.
-- **Webfold path:** sangsec `lift_yara`, `sigma_rule.rs`, `evtx.rs`.
+- **Webfold path:** talon `lift_yara`, `sigma_rule.rs`, `evtx.rs`.
 - **Columns:** match-set agreement; rules unsupported or refused (reported, not
   hidden); throughput.
 - **Negative control:** a rule with a deliberately impossible condition must
@@ -295,12 +295,12 @@ This lane is the product-surface map; the actual absorption chain lives in
 the three companion PRs the user agent opened 2026-09-30 against the
 relevant substrate repos:
 
-- **webfold-ai/sangsec#3** — sangsec dark-web IOC rule pack (`rules/darkweb/*.yar`,
+- **webfold-ai/talon#3** — talon dark-web IOC rule pack (`rules/darkweb/*.yar`,
   `*.yml` Sigma, `darkweb-pii-redact.yml` Semgrep) + `policies/darkweb-{controls,policy}.tsv`
-  + `sangsec::stix` STIX 2.1 emission bridge. Drives CTI-3 (advisory → IOC),
+  + `talon::stix` STIX 2.1 emission bridge. Drives CTI-3 (advisory → IOC),
   CTI-6 (redaction gate), and the STIX 2.1 export lane referenced in §2.
 - **webfold-ai/corpusforge#1** — `pipelines/darkweb.sh` orchestration:
-  `webfold scrape → corpusforge scan (gate) → sangsec-scan (IOC) →
+  `webfold scrape → corpusforge scan (gate) → talon-scan (IOC) →
   corpusforge redact → corpusforge adapt (training-tier) → corpusforge aibom`.
   Layered policy at every tier boundary; capture-manifest.json with TLP
   + retention.
@@ -348,7 +348,7 @@ shape present, fail-closed until upstream wiring), `open`
   `darkweb_fixtures` integration test instead). Wire-math contract
   in `bench/webfold/docs/tor-wire-math.md` (`webfold#13`).
 - **IOC extractor (CTI-3)** — `open`. Currently uses regex extraction
-  through `extract.rs`; `sangsec::stix` projects whatever extract.rs
+  through `extract.rs`; `talon::stix` projects whatever extract.rs
   produces into STIX 2.1 bundles via the rule-name dispatch in §6.
   A dedicated IOC extractor (named entities, addresses, hashes, emails,
   crypto wallets — all typed) is its own project.
@@ -356,5 +356,5 @@ shape present, fail-closed until upstream wiring), `open`
   on synthetic / public-domain / verified-domain fixtures, per the §1
   hard-boundary rules. Real-sentinel operation is the operator's choice
   with the artefacts this lane produces (TorFetcher + capture CLI +
-  WARC + STIX + domain-ontologies::darkweb + sangsec rule pack +
+  WARC + STIX + domain-ontologies::darkweb + talon rule pack +
   corpusforge darkweb pipeline).
