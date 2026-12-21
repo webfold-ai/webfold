@@ -3,6 +3,40 @@
 Answers: reuse the existing sovereign media proxy as webfold's artifact-delivery layer,
 rather than serving raw bytes off `rustfs` or building a new resize/transcode path.
 
+## Reconciled 2026-12-20 (Orca item 681): one proxy, and the path each consumer takes
+
+Every repository below was read at its head on 2026-12-20, and each cited sha was re-checked
+with `gh api repos/<org>/<repo>/commits/main` that day: this file is at `webfold` `main`
+(`2fe8f5f`), the proxy at `webfold-ai/media-proxy` `main` (`3c1c5be`), the portal spec at
+`webfold-ai/foundry` `main` (`2b98d50`, `IMPLEMENTATION-SPEC.md`), and the marketing site at
+`webfold-ai/webfold-website` `main` (`8102fb7`, `next.config.ts` re-read there).
+
+**One proxy, and it is `webfold-ai/media-proxy`** (private; the service and binary are still
+named `tas-media-proxy`). There is no second internal image proxy: `webfold-ai/imgproxy` does
+not exist (GitHub answers 404 for it on 2026-12-20), so the earlier note that "two related but
+distinct repos exist" is retired. Upstream `imgproxy` (Go) is the reference implementation: it
+is the API-compatibility target and the benchmark baseline, never a component we deploy.
+
+**The proxy fetches http(s), and only http(s)** (plus `local://` when a deployment enables it).
+It has no `rustfs://` or S3 source, so the proposed pipeline's `rustfs://bucket/key` source is
+not something it can fetch today: an object store source is either a presigned HTTPS URL or an
+S3 client added to the proxy. The signed-url delivery now implemented in `webfold-saas-api`
+(`/v1/files/:id/thumbnail` → signed proxy URL → `/v1/media/source/:token`, documented in that
+repo's `docs/media-delivery.md`) is the working shape: the API mints a short-lived signed URL,
+the proxy transforms and caches, and the origin is authenticated by an inner token because the
+proxy's fetcher carries no bearer.
+
+| Consumer | What it delivers | Canonical media path (read 2026-12-20) |
+|---|---|---|
+| `webfold-saas-api` | artifact HTML; stored file bytes | Artifact pages stay direct: `GET /v1/artifacts/:id/raw`, sandbox CSP, never an image transform (the proxy is not an HTML rasteriser). Image derivatives go through the proxy: `GET /v1/files/:id/thumbnail` signs a URL for `GET /v1/media/source/:token` (png/jpeg/webp/gif only). |
+| `webfold-webgui` | artifact viewer and thumbnails; file previews | HTML artifacts are framed as pages (`FRAME_SANDBOX`, opaque origin); an image file is previewed as an `<img>` on the signed URL relayed by the BFF (`/api/backend/files/:id/thumbnail`, `src/data_bff.rs`). Screenshots use the same image route once capture stores one; capture still fails closed (`src/snapshots.rs` refuses unredacted images). |
+| `foundry` | LMS portal: video submissions, extracted clips, portfolio cards | Already the planned path: canonical bytes in S3 (lorelake), `webfold-ai/transcode` for HLS + WebM, then "Cache + serve media | the media proxy | GET /media/<clip_id> with signed URL from portal" (`IMPLEMENTATION-SPEC.md`, "Integration Points"). Its risk row ("Load test tas-media-proxy week 1, fallback to CloudFlare CDN") stands; the name now resolves to `webfold-ai/media-proxy`. |
+| `webfold-website` | the marketing site | No runtime proxy, by construction: `next.config.ts` sets `output: "export"` and `images.unoptimized: true`, so there is no server to proxy through. Derivatives are built ahead of time into `public/` (for example `public/sites/research-google-72e2c7ff/root-8a5edab2/AlphaEvolve.width-800.png`) and served as static files. Any future dynamic derivative is the trigger to introduce the proxy there, not a default. |
+
+The benchmark numbers further down are a historical record of the pre-fix era (2026-09-20) and
+are kept as written; read them with `bench/tas-media-proxy-cold-hot-2026-09-20.md` and its
+`-post-fix` follow-up, not as the current performance of the proxy.
+
 ## What exists today (verified, not assumed)
 
 - `webfold-ai/tas-media-proxy` — "Sovereign pure-Rust media proxy for Tasmanian Cloud, 100%

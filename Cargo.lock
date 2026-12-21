@@ -4708,7 +4708,7 @@ dependencies = [
 
 [[package]]
 name = "webfold"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -4763,7 +4763,7 @@ dependencies = [
 
 [[package]]
 name = "webfold-auth"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "keyring",
  "kleis",
@@ -4776,7 +4776,7 @@ dependencies = [
 
 [[package]]
 name = "webfold-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "apeiron",
@@ -4823,7 +4823,7 @@ dependencies = [
 
 [[package]]
 name = "webfold-seo"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "apeiron",
@@ -4844,7 +4844,7 @@ dependencies = [
 
 [[package]]
 name = "webfold-view"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "apeiron",
  "corosensei",
@@ -4870,7 +4870,7 @@ dependencies = [
 
 [[package]]
 name = "webfold-wizard"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "apeiron",
  "proptest",

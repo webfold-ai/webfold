@@ -1,5 +1,13 @@
 # Contributing
 
+## Publishing
+
+Crates from this repository are published to the organization's private registry, never to
+crates.io. Each publishable manifest declares `publish = ["freighter"]`; `freighter` is the registry
+name a developer or CI Cargo config defines (the registry's address and credential are not
+repository content). The release targets live in `.caretaker/release-targets.toml`, and releases are
+planned and applied by caretaker at the release tag - not by a hand `cargo publish`.
+
 ## Commit sign-off
 
 This repository is private. The procedure below applies to public open-source contributions once both the project and the contribution are public, as clause (d) requires. Keep confidential work in its authorized channel. This guidance gives no permission to publish it.
