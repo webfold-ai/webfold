@@ -33,3 +33,17 @@ agent-browser (https://github.com/vercel-labs/agent-browser, commit 372ac5c)
   Reworked onto webfold's own DOM and form machinery. The page-state loop, one-time-code detection,
   challenge hand-off and progress checks are webfold's own; agent-browser's login fills one fixed
   user/password/submit sequence.
+
+everyinfra/seo-skills (https://github.com/everyinfra/seo-skills, commit c8395223017149886d3af1f6855005745abe1882)
+  Licensed under Apache-2.0; Copyright 2026 EveryInfra.
+  Used in: skills/seo-suite/ (the seo-suite skills package, lifted as item 782)
+    - the workflow scripts and their library layer, the data files, the 25 templates, the
+      161 reference notes, the agents, commands, SessionStart hook, eval suites and the
+      packaging surfaces: carried with per-file attribution headers, adapted to webfold's
+      tooling (scripts/tooling.py routes capability rows to the webfold CLI and names
+      pending lanes); the capability matrix carries the port record's targets and statuses.
+    - the source NOTICE is preserved verbatim in skills/seo-suite/NOTICE and in
+      THIRD-PARTY-NOTICES.md; the per-file accounting of the lift is
+      skills/seo-suite/LEDGER.md; the licence text ships at skills/seo-suite/LICENSE.
+    - scripts/tooling.py, tests/, GOVERNANCE.md, README.md, CONTRIBUTING.md, HOSTS.md,
+      manifest.json, action.yml and install.sh are webfold's own, shaped by the port.

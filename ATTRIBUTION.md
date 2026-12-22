@@ -13,6 +13,7 @@ dependencies and its licence history. `NOTICE` carries the notices that must tra
 | Chrome and Firefox cookie-store readers and decryption (adapted; each file names moli in its header) | `src/cookie_import/` | moli at commit 1e08c68 | Apache-2.0 OR MIT |
 | `EventSourceParser` (lifted; only module path and visibility changed) | `src/cdp/live/eventsource.rs` | moli, `moli-renderer-v8/src/network_host/event_source/parser.rs` | Apache-2.0 OR MIT |
 | Login candidate selectors, their preference order and the origin binding that confines a credential to its site (reworked) | `src/cdp/login.rs` | agent-browser, https://github.com/vercel-labs/agent-browser at commit 372ac5c (`cli/src/native/actions.rs`) | Apache-2.0 |
+| SEO/GEO workflow skill package: the scripts, data files, templates and reference notes (carried with attribution headers and reworked onto webfold's tooling and routing) | `skills/seo-suite/` | everyinfra/seo-skills, https://github.com/everyinfra/seo-skills at commit c8395223017149886d3af1f6855005745abe1882 | Apache-2.0 |
 | PageIndex-shaped document tree and its worst-case-search-cost laws (`should_expand` / `should_merge`) | `src/doctree/` | VectifyAI/PageIndex, https://github.com/VectifyAI/PageIndex (`tree_optimize.py`, MIT) | MIT |
 | Liberation Fonts 2.1.5, twelve subset faces (bundled behind `bundled-fonts`) | `assets/fonts/` | Liberation Fonts, https://github.com/liberationfonts | SIL OFL 1.1 |
 
@@ -47,6 +48,14 @@ Git dependencies, all from public repositories under `github.com/webfold-ai`: `a
 `iotadb-bm25` and `kleis` from `iotadb`. The corpus-review tool (`tools/corpus_review/`) and the benchmark
 harnesses (`bench/`) keep their own lockfiles; the harnesses pin older webfold revisions and are described in
 `bench/docs/REPRODUCIBILITY.md`.
+
+
+The `skills/seo-suite/` lift (item 782) records its per-file accounting in
+`skills/seo-suite/LEDGER.md`; the capability matrix
+(`skills/seo-suite/data/capability-matrix.json`) pins the source commit and
+carries each row's landing target and lane. Behavioral ports routed to
+`crates/webfold-seo` and `the audit-product repository` land with their own
+slices and are attributed there.
 
 ## Relicensing history
 
