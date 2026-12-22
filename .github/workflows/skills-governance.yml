@@ -1,0 +1,31 @@
+name: Skills governance (seo-suite)
+
+on:
+  push:
+    branches: [ main, 'release/**', 'feat/**' ]
+    paths: [ 'skills/**', 'work/copy-voice/**', '.github/workflows/skills-governance.yml' ]
+  pull_request:
+    paths: [ 'skills/**', 'work/copy-voice/**', '.github/workflows/skills-governance.yml' ]
+
+permissions:
+  contents: read
+
+jobs:
+  golden-suite:
+    name: seo-suite golden tests, self-check and voice gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Golden suite (matrix parity, data contracts, script contracts, governance checks)
+        run: python3 skills/seo-suite/tests/run_tests.py
+
+      - name: Package self-check (frontmatter, template form, links, parity, tests)
+        run: python3 skills/seo-suite/scripts/self_check.py
+
+      - name: Evidence freshness sweep (report; the stale gate is exercised on fixtures in the suite)
+        run: python3 skills/seo-suite/scripts/freshness.py skills/seo-suite
+
+      - name: House copy-voice gate over the package
+        run: python3 work/bin/copy_voice_gate.py --patterns work/copy-voice/patterns.txt --suppress work/copy-voice/suppress.txt skills/seo-suite
