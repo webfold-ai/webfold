@@ -1,0 +1,2701 @@
+{
+ "schema_version": "1.0",
+ "updated": "2026-11-21",
+ "governance": {
+  "origin": "references/research/niubigeo-deep-read.md N10(CAPABILITY_MATRIX 治理格式)",
+  "completion_rule": "能力=完成 三条件:真实代码存在 + 测试守护存在 + data-source-contract 对勘入表(脚本存在≠能力完成)",
+  "source_of_truth": {
+   "scripts": "references/overview/script-catalog.md(唯一事实来源,2026-10-21 从 SKILL.md 第 3 节搬出;脚本计数以文件系统为准)",
+   "data_contract": "references/overview/data-source-contract.md(数据/降级/反编造三列)",
+   "capability_map": "references/overview/capability-map.md(能力地图,人读姊妹篇)"
+  },
+  "maintenance": "新增脚本/模板必须同步更新本 JSON 与 CAPABILITY_MATRIX.md;由 tests/test_capability_matrix.py 守护(五检),scripts/self_check.py 消费其中 ①②(文件存在性双向)"
+ },
+ "status_legend": {
+  "stable": "有测试守护(专属测试文件或 tests/run_tests.py 内联用例),或本身即守护工具(self_check/link_check)被检查链每次消费",
+  "beta": "已实装且已入 data-source-contract,但暂无测试守护",
+  "draft": "新增未对勘(当前 0 条;新脚本入矩阵默认 draft,合同对勘+测试守护后升级)"
+ },
+ "fallback_modes": {
+  "①": "等价替代(换等价数据源/脚本重建,输出标 [est])",
+  "②": "部分执行(截断/降级到有数据支撑的部分并显式声明)",
+  "③": "停止并指名缺什么(不产出误导性结果)",
+  "④": "静默跳过可选增强(核心功能照常)"
+ },
+ "summary": {
+  "script": 103,
+  "template": 25,
+  "reference": 13,
+  "stable": 76,
+  "beta": 64,
+  "draft": 1
+ },
+ "entries": [
+  {
+   "type": "script",
+   "script": "site_audit.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "URL",
+    "--market 市场码(可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "URL 实时抓取(HTML+HTTP 头);--market 阈值读本地 markets.json",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 1,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`crates/webfold-seo/src/cli/seo_audit.rs` + `src/seo_audit.rs` (the audit chain) — direct",
+   "ours_command": "{webfold} seo-audit <url> --json --out <FILE>",
+   "source_tests_file": "tests/test_ai_search_health.py"
+  },
+  {
+   "type": "script",
+   "script": "health_score.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "--input audit.json(site_audit --json)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "本地 JSON(site_audit --json 输出);--config 可选",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 2,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_score.rs:1-13` (category scoring arithmetic) — direct",
+   "source_tests_file": "tests/test_health_score.py"
+  },
+  {
+   "type": "script",
+   "script": "traffic_funnel.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "--audit audit.json",
+    "--gsc gsc.csv(可选)",
+    "--cwv cwv.csv(可选)",
+    "--urls 清单(可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "--audit(site_audit JSON)+--gsc(GSC 页面导出 CSV)+--cwv(可选 CSV)+--urls(sitemap 清单)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 3,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_traffic_funnel.py"
+  },
+  {
+   "type": "script",
+   "script": "quality_rater.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "FILE(纯文本,首行=title 约定)",
+    "--keyword/--market(可选)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "纯文本文件(本地;首行=title 约定)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 4,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_rules/content/quality.rs` — partial"
+  },
+  {
+   "type": "script",
+   "script": "above_fold.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "URL"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "URL 实时抓取(前 700 字符可见文本)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 5,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_rules/fold.rs` + `src/seo_probe/layoutfacts/fold.rs` — direct"
+  },
+  {
+   "type": "script",
+   "script": "trust_signals.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "URL"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "URL 实时抓取",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 6,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_rules/geo/eeat.rs` — partial"
+  },
+  {
+   "type": "script",
+   "script": "core_eeat.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "FILE(纯文本/Markdown)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "纯文本/Markdown 文件(本地)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 7,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_rules/geo/eeat.rs` — partial"
+  },
+  {
+   "type": "script",
+   "script": "content_score.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "--draft 文件",
+    "--competitors c1,c2,c3",
+    "--keyword 主词"
+   ],
+   "outputs_schema": "json",
+   "data_source": "--draft 本地文件 + --competitors ≥3 个竞品文件 + --keyword;术语表从竞品正文提取",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 8,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_rules/content/quality.rs` + `content/page.rs` — partial",
+   "source_tests_file": "tests/test_content_score.py"
+  },
+  {
+   "type": "script",
+   "script": "fix_plan.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "--url 或 --audit audit.json",
+    "--apply/--estimate(可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "--url(内部跑 site_audit 实时抓取)或 --audit JSON",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 9,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "finding catalogue carries per-code fix prompts + `seo_report::report_fields` remediations (docs/seo/CAPABILITY-GAPS.md §Agent-readiness) — partial",
+   "source_tests_file": "tests/test_fix_plan.py"
+  },
+  {
+   "type": "script",
+   "script": "grounding_page.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "--facts brand.yaml",
+    "--check(可选,校验已有页)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "brand.yaml(Brand Records 事实库,用户提供)",
+   "fallback_mode": "③+②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 10,
+   "target": "T3",
+   "port_shape": "module",
+   "lane": "S4",
+   "ours": "the audit-product repo `skills/facts` (brand facts check) + `skills/wrongclaim` — partial",
+   "source_tests_file": "tests/test_grounding_page.py"
+  },
+  {
+   "type": "script",
+   "script": "audit_compare.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "--old a.json",
+    "--new b.json",
+    "--baseline-gate N(可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "两次 site_audit --json(本地文件)",
+   "fallback_mode": "③+②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 11,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/cli/seo_diff.rs` + `src/seo_report/diff.rs` — direct",
+   "source_tests_file": "tests/test_audit_compare.py"
+  },
+  {
+   "type": "script",
+   "script": "ci_format.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "audit.json 或 diff JSON",
+    "--format sarif|junit|github"
+   ],
+   "outputs_schema": "json",
+   "data_source": "本地 JSON(site_audit --json 或 audit_compare --json diff)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 12,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none"
+  },
+  {
+   "type": "script",
+   "script": "sensor_volatility.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "--gsc gsc.csv 或 --positions 三列 CSV"
+   ],
+   "outputs_schema": "json",
+   "data_source": "--gsc(GSC 多日导出)或 --positions 三列 CSV",
+   "fallback_mode": "③+②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 13,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_sensor_volatility.py"
+  },
+  {
+   "type": "script",
+   "script": "forecast.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "--kws kws.csv",
+    "--ctr/--actual(可选)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "--kws 关键词 CSV;--ctr 自有 GSC 曲线、--actual 校准流量均可选",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 14,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_forecast.py"
+  },
+  {
+   "type": "script",
+   "script": "prioritize.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "--audit audit.json 或 health_score JSON"
+   ],
+   "outputs_schema": "json",
+   "data_source": "--audit(site_audit JSON)或 health_score JSON;gsc_clicks/inlinks 等扩展键可选",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 15,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S3",
+   "ours": "`src/seo_report/policy.rs:1-6` (severity/unscored policy hooks); the impact-ranking engine itself is new",
+   "source_tests_file": "tests/test_prioritize.py"
+  },
+  {
+   "type": "script",
+   "script": "changelog.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "--db monitor.db 或 --snaps JSON(二选一)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "--db(monitor.py SQLite,读 snapshots 表)或 --snaps JSON,二选一",
+   "fallback_mode": "③+②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 16,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_report/history.rs` (crawl history + URL diff) — direct",
+   "source_tests_file": "tests/test_changelog.py"
+  },
+  {
+   "type": "script",
+   "script": "doctor.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "(无必填;--net 可选探测)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "无外部数据——本地环境探测(Python 版本/文件/环境变量键名)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 17,
+   "target": "T1",
+   "port_shape": "port",
+   "lane": "S1",
+   "ours": "— none",
+   "source_tests_file": "tests/test_doctor.py"
+  },
+  {
+   "type": "script",
+   "script": "ai_views.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "--url 或 --html",
+    "--apply(可选)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "URL 实时抓取或 --html 离线",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 18,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/lighthouse/audits/agentic/` (accessibility_tree, ard_manifest, webmcp, discovery) + `src/seo_rules/geo/agent.rs` — direct",
+   "source_tests_file": "tests/test_ai_views.py"
+  },
+  {
+   "type": "script",
+   "script": "envelope.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "--audit audit.json(必需)",
+    "--health/--priority(可选)",
+    "--resume(可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "audit.json(必需)+health/priority(可选)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 19,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/mcp/site_audit.rs` (machine output contract, 40 KB) — partial",
+   "source_tests_file": "tests/test_envelope.py"
+  },
+  {
+   "type": "script",
+   "script": "benchmark_report.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "--audits dir|--monitor-db|--scores(可组合)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "多个 audit json/monitor.db/scores.csv",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 20,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`bench/seo-audit-bench/results/*` aggregation — partial",
+   "source_tests_file": "tests/test_benchmark_report.py"
+  },
+  {
+   "type": "script",
+   "script": "sitemap_audit.py",
+   "group": "技术 SEO",
+   "inputs": [
+    "URL",
+    "--check-limit(可选)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "sitemap URL 实时抓取(sitemapindex 递归 1 层;逐 loc 抽查状态码/标签)",
+   "fallback_mode": "③+②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 23,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_probe/sitemap/` (`xml.rs` 50 KB, `dates.rs`) + `src/seo_rules/crawl/sitemap_docs.rs` — direct",
+   "also_in_package": "required in-package by ops.py (light-check sitemap parsing)"
+  },
+  {
+   "type": "script",
+   "script": "hreflang_cluster.py",
+   "group": "技术 SEO",
+   "inputs": [
+    "URL...(多个)",
+    "--max-extra(可选)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "多个 URL 实时抓取(HTML link 标签+HTTP Link 头+sitemap XML 三载体)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 24,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_rules/links/hreflang_targets.rs` + `links/i18n.rs` — direct",
+   "also_in_package": "required in-package by site_crawl.py and sitemap_audit.py",
+   "source_tests_file": "tests/test_hreflang_cluster.py"
+  },
+  {
+   "type": "script",
+   "script": "redirect_chain.py",
+   "group": "技术 SEO",
+   "inputs": [
+    "URL"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "URL 实时逐跳 GET(手动跟随不自动重定向)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 25,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_rules/links` `LINK_REDIRECT_CHAIN` + `src/seo_rules/crawl/redirects.rs` — direct"
+  },
+  {
+   "type": "script",
+   "script": "robots_posture.py",
+   "group": "技术 SEO",
+   "inputs": [
+    "URL",
+    "--fix-robots(可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "robots.txt 实时抓取;27 bot 三层名单+RFC 9309 解析器内置本地",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 26,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/lighthouse/audits/seo/robots.rs` + `src/seo_rules/geo/agent.rs` robots policy (Content-Signal etc.) — direct",
+   "source_tests_file": "tests/test_robots_posture.py"
+  },
+  {
+   "type": "script",
+   "script": "llmstxt.py",
+   "group": "技术 SEO",
+   "inputs": [
+    "validate FILE|check URL|generate --sitemap"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "validate=本地文件;check=线上 /llms.txt 等 4 路径探测;generate=--sitemap 实时抓取",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 27,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_rules/geo/agent.rs:510` `llms_txt()` — direct",
+   "source_tests_file": "tests/run_tests.py"
+  },
+  {
+   "type": "script",
+   "script": "schema_lint.py",
+   "group": "技术 SEO",
+   "inputs": [
+    "URL"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "URL 实时抓取(提取全部 ld+json 块)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 28,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_rules/schema/` (jsonld, types, graph, hygiene, micro, rdfa) — direct",
+   "source_tests_file": "tests/test_ahrefs_coverage.py"
+  },
+  {
+   "type": "script",
+   "script": "head_check.py",
+   "group": "技术 SEO",
+   "inputs": [
+    "URL|FILE",
+    "--market(可选,zh 门控)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "URL 实时抓取或本地 HTML 文件;--market zh 门控中文项",
+   "fallback_mode": "③+④",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 29,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/lighthouse/audits/seo/head.rs` — direct",
+   "source_tests_file": "tests/run_tests.py"
+  },
+  {
+   "type": "script",
+   "script": "gsc_mining.py",
+   "group": "关键词与 SERP",
+   "inputs": [
+    "导出.csv",
+    "--mode matrix(可选)",
+    "--decay cur prev(可选)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "GSC 导出 CSV(Query,Clicks,Impressions,CTR,Position;matrix 模式加 Page)",
+   "fallback_mode": "③+①",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 34,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S3",
+   "ours": "`src/seo_gsc.rs` (export-CSV path, 33 KB) — direct for the export path",
+   "source_tests_file": "tests/run_tests.py"
+  },
+  {
+   "type": "script",
+   "script": "serp_overlap.py",
+   "group": "关键词与 SERP",
+   "inputs": [
+    "输入.csv(keyword,top10 URL 分号分隔)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "输入 CSV(keyword,top10 URL 分号分隔)——SERP 数据须用户提供",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 36,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/run_tests.py"
+  },
+  {
+   "type": "script",
+   "script": "keyword_variants.py",
+   "group": "关键词与 SERP",
+   "inputs": [
+    "stdin 每行一词"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "stdin 每行一词(无输入纯本地归一)",
+   "fallback_mode": "④",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 37,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/run_tests.py"
+  },
+  {
+   "type": "script",
+   "script": "payment_intent.py",
+   "group": "关键词与 SERP",
+   "inputs": [
+    "stdin 每行一个关键词"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "stdin 关键词 + markets.json payment_words 词表(本地)",
+   "fallback_mode": "④",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 38,
+   "target": "T1-data + T2",
+   "port_shape": "new module",
+   "lane": "S1(data) + S3",
+   "ours": "data lands with Tier B; rule engine new",
+   "data_file": "data/markets.json",
+   "source_tests_file": "tests/run_tests.py"
+  },
+  {
+   "type": "script",
+   "script": "geo_difficulty.py",
+   "group": "关键词与 SERP",
+   "inputs": [
+    "--kd",
+    "--ur-median",
+    "--targeting",
+    "--position/--client-ur(可选)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "--kd/--ur-median/--targeting 手工输入——KD 来自第三方 SEO 工具导出,UR 来自竞品页审计",
+   "fallback_mode": "③+②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 39,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none"
+  },
+  {
+   "type": "script",
+   "script": "serp_occupancy.py",
+   "group": "关键词与 SERP",
+   "inputs": [
+    "--market XX",
+    "域名列表(argv/stdin)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "--market + 域名列表(argv/stdin);对照 markets.json 内置占位表(tr/th/in/kr/jp/vn/ru)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 40,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none"
+  },
+  {
+   "type": "script",
+   "script": "grid_rank.py",
+   "group": "关键词与 SERP",
+   "inputs": [
+    "rank_data.csv(keyword,grid_point,rank)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "rank_data.csv(keyword,grid_point,rank)——本地网格排名采集结果",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 41,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none"
+  },
+  {
+   "type": "script",
+   "script": "market_lint.py",
+   "group": "多语言实装",
+   "inputs": [
+    "--market XX",
+    "FILE"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "--market + 本地文本文件;64 条规则读 markets.json(本地)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 42,
+   "target": "T1-data + T2",
+   "port_shape": "new module",
+   "lane": "S1(data) + S3",
+   "ours": "rule data lands with Tier B; Rust rule engine new",
+   "data_file": "data/markets.json",
+   "source_tests_file": "tests/run_tests.py"
+  },
+  {
+   "type": "script",
+   "script": "local_format.py",
+   "group": "多语言实装",
+   "inputs": [
+    "--market de|fr|ar|zh",
+    "采样文本(argv/stdin)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "--market + 采样文本(argv/stdin);惯例表读 markets.json",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 43,
+   "target": "T1-data + T2",
+   "port_shape": "new module",
+   "lane": "S1(data) + S3",
+   "ours": "— none",
+   "data_file": "data/markets.json",
+   "source_tests_file": "tests/run_tests.py"
+  },
+  {
+   "type": "script",
+   "script": "text_metrics.py",
+   "group": "多语言实装",
+   "inputs": [
+    "stdin 文本",
+    "--market/--scrub(可选)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "stdin 文本(本地)",
+   "fallback_mode": "④",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 45,
+   "target": "T1",
+   "port_shape": "port",
+   "lane": "S1",
+   "ours": "same family as our house gate: `work/bin/copy_voice_gate.py:1-8` (section-aware hedge detection) — partial, different domain",
+   "source_tests_file": "tests/run_tests.py"
+  },
+  {
+   "type": "script",
+   "script": "text_units.py",
+   "group": "多语言实装",
+   "inputs": [
+    "<market>(en|zh|ja|th|ko|ru|id)",
+    "stdin 文本"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "<market> + stdin 文本(本地;en/zh/ja/th/ko/ru/id)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 46,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none"
+  },
+  {
+   "type": "script",
+   "script": "citation_panel.py",
+   "group": "AI/GEO 测量",
+   "inputs": [
+    "init|record|report|diff|decay|score",
+    "panel.json",
+    "--prompts-file/--stage-mix/--persona-fanout(可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "init 建 prompt 面板(本地);record 录入人工采样的真实引擎回答;report/diff/decay 基于累积 panel.json",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 50,
+   "target": "T3",
+   "port_shape": "module",
+   "lane": "S4",
+   "ours": "the audit-product repo `server/src/lib/answer-providers/` + `skills/fanout`, `skills/prompts` — partial (ours samples via product; panel protocol is new)",
+   "source_tests_file": "tests/test_citation_decay.py"
+  },
+  {
+   "type": "script",
+   "script": "fanout_analysis.py",
+   "group": "AI/GEO 测量",
+   "inputs": [
+    "输入.csv(prompt,web_query)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "输入 CSV(prompt,web_query)——来自 AI 平台 referral 查询或 fan-out 采集导出",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 51,
+   "target": "T3 + T2",
+   "port_shape": "module",
+   "lane": "S4 + S3",
+   "ours": "`skills/fanout` — partial"
+  },
+  {
+   "type": "script",
+   "script": "ai_referral_log.py",
+   "group": "AI/GEO 测量",
+   "inputs": [
+    "access.log(stdin/文件)",
+    "--bot-ua/--attribution(可选)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "server access log(apache/nginx combined 或 JSON 行,stdin/文件)",
+   "fallback_mode": "③+②+④",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 52,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S3",
+   "ours": "`src/seo_logs/bots.rs` + `seo_logs/parse.rs` — direct",
+   "source_tests_file": "tests/test_ai_referral_tiers.py"
+  },
+  {
+   "type": "script",
+   "script": "citation_gaps.py",
+   "group": "AI/GEO 测量",
+   "inputs": [
+    "--panel panel.json",
+    "--brand-domains a.com"
+   ],
+   "outputs_schema": "json",
+   "data_source": "--panel(citation_panel 的 panel.json)+--brand-domains",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 53,
+   "target": "T3",
+   "port_shape": "module",
+   "lane": "S4",
+   "ours": "`skills/gaps` + `skills/opportunities` — partial",
+   "source_tests_file": "tests/test_citation_gaps.py"
+  },
+  {
+   "type": "script",
+   "script": "oracle_check.py",
+   "group": "AI/GEO 测量",
+   "inputs": [
+    "--facts brand.yaml",
+    "--responses responses.json"
+   ],
+   "outputs_schema": "json",
+   "data_source": "--facts brand.yaml(已验证品牌事实)+--responses responses.json(真实采样回答)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 54,
+   "target": "T3",
+   "port_shape": "module",
+   "lane": "S4",
+   "ours": "`skills/facts` + `skills/wrongclaim` — partial",
+   "source_tests_file": "tests/test_oracle_check.py"
+  },
+  {
+   "type": "script",
+   "script": "cite_domain.py",
+   "group": "AI/GEO 测量",
+   "inputs": [
+    "--input answers.json"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "--input answers.json(referring_domains/DR 分布/锚文本等结构化观测,来自外链工具导出+人工观测)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 55,
+   "target": "T3",
+   "port_shape": "module",
+   "lane": "S4",
+   "ours": "citation-sources surface in Ansvisor — partial"
+  },
+  {
+   "type": "script",
+   "script": "did_attribution.py",
+   "group": "归因与管道",
+   "inputs": [
+    "--pre pre.csv",
+    "--post post.csv",
+    "treated/control 页分组"
+   ],
+   "outputs_schema": "json",
+   "data_source": "GSC 页面级两期 CSV(--pre/--post:Page,Clicks[,Date])+ treated/control 页分组",
+   "fallback_mode": "②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 56,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none"
+  },
+  {
+   "type": "script",
+   "script": "seo_vs_ads.py",
+   "group": "归因与管道",
+   "inputs": [
+    "--gsc gsc.csv",
+    "--ads ads.csv(可选)",
+    "--competitors(可选)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "--gsc(GSC queries 导出)+--ads(Google Ads search terms 导出,可选)+--competitors 列表(可选)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 57,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none"
+  },
+  {
+   "type": "script",
+   "script": "yt_outlier.py",
+   "group": "归因与管道",
+   "inputs": [
+    "videos.csv(title,duration_s,views)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "videos.csv(title,duration_s,views[,is_short][,channel])——YouTube 导出/采集",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 58,
+   "target": "deferred",
+   "port_shape": "—",
+   "lane": "deferred",
+   "ours": "video-channel analytics is outside webfold/audit product scope; named here, revisit if the product adds video ingestion",
+   "deferred_reason": "video-channel analytics is outside webfold/audit product scope; named here, revisit if the product adds video ingestion"
+  },
+  {
+   "type": "script",
+   "script": "trend_scout.py",
+   "group": "归因与管道",
+   "inputs": [
+    "--vertical(可选)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "HN topstories API + Reddit 6 sub hot(免 key 实时抓取);X/Twitter 需 key",
+   "fallback_mode": "④+②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 59,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none"
+  },
+  {
+   "type": "script",
+   "script": "freshness.py",
+   "group": "归因与管道",
+   "inputs": [
+    "DIR(默认 references/)",
+    "--fail-stale(可选)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "本地 *.md 头部日期标记(默认 references/)",
+   "fallback_mode": "④",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 60,
+   "target": "T1",
+   "port_shape": "port",
+   "lane": "S1",
+   "ours": "— none"
+  },
+  {
+   "type": "script",
+   "script": "report_build.py",
+   "group": "归因与管道",
+   "inputs": [
+    "--findings json",
+    "--out html"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "findings.json(上游脚本产出或 agent 组装)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 61,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_report/html.rs` + `export.rs` — direct"
+  },
+  {
+   "type": "script",
+   "script": "monitor.py",
+   "group": "持续监控守护",
+   "inputs": [
+    "init|run|diff|report",
+    "--site URL",
+    "--dir/--dry-run/--budget-minutes(可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "--site URL 实时探测(robots/sitemap/状态码/site: 抽查)+ .seo-monitor/gsc.csv(GSC 导出,有才查)+ SQLite 本地快照",
+   "fallback_mode": "④",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 62,
+   "target": "T3 + T2",
+   "port_shape": "module",
+   "lane": "S4 + S3",
+   "ours": "the audit-product repo's server scheduled scans + `src/seo_report/history.rs` for the diff half — partial",
+   "source_tests_file": "tests/test_monitor_noindex.py"
+  },
+  {
+   "type": "script",
+   "script": "log_session.py",
+   "group": "持续监控守护",
+   "inputs": [
+    "--log access.log(CLF/combined,- 读 stdin)",
+    "--ua/--window/--top/--json(可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "服务器访问日志 access.log(apache/nginx combined 或 CLF;按需工具非常驻)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 63,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_logs/` — direct",
+   "source_tests_file": "tests/test_log_session.py"
+  },
+  {
+   "type": "script",
+   "script": "notify.py",
+   "group": "持续监控守护",
+   "inputs": [
+    "run",
+    "--dir",
+    "--alerts alerts.json",
+    "config.json 渠道定义"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "monitor diff 的告警 JSON + config.json 渠道定义(secret 只经环境变量注入)",
+   "fallback_mode": "④",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 64,
+   "target": "T3",
+   "port_shape": "module",
+   "lane": "S4",
+   "ours": "the audit-product repo `server/src/lib/notifications/audits.js` — partial (channel model differs)",
+   "also_in_package": "required in-package by ops.py (alert routing)",
+   "source_tests_file": "tests/test_notify_routing.py"
+  },
+  {
+   "type": "script",
+   "script": "self_check.py",
+   "group": "套件自维护",
+   "inputs": [
+    "(无;扫本地 skill 文件)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "本地 skill 文件(frontmatter/模板七段式/死链/golden 测试)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 79,
+   "target": "T1",
+   "port_shape": "port",
+   "lane": "S1",
+   "ours": "— none (becomes our governance test, S7)"
+  },
+  {
+   "type": "script",
+   "script": "link_check.py",
+   "group": "套件自维护",
+   "inputs": [
+    "(无;扫本地 markdown 文件树)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "本地 markdown 文件树",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 80,
+   "target": "T1",
+   "port_shape": "port",
+   "lane": "S1",
+   "ours": "— none"
+  },
+  {
+   "type": "script",
+   "script": "intel_check.py",
+   "group": "套件自维护",
+   "inputs": [
+    "init|check",
+    "--source 名(可选)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "intel-sources.md 注册的 18 源实时拉取(RSS/hash)+ .intel-state.json 基线",
+   "fallback_mode": "③+②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 81,
+   "target": "T1",
+   "port_shape": "port",
+   "lane": "S1",
+   "ours": "— none (adapted to our source list)",
+   "source_tests_file": "tests/run_tests.py"
+  },
+  {
+   "type": "template",
+   "path": "templates/audit/full-seo-audit.md",
+   "group": "templates/audit",
+   "inputs": [
+    "site_audit --json",
+    "health_score --json",
+    "prioritize --json"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/audit/on-page-audit.md",
+   "group": "templates/audit",
+   "inputs": [
+    "site_audit --json"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/audit/technical-audit.md",
+   "group": "templates/audit",
+   "inputs": [
+    "site_audit/sitemap_audit/schema_lint/robots_posture 产出"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/audit/entity-audit.md",
+   "group": "templates/audit",
+   "inputs": [
+    "schema_lint 产出",
+    "brand facts"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/audit/report-modes.md",
+   "group": "templates/audit",
+   "inputs": [
+    "审计 JSON 结论"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/research/keyword-research-output.md",
+   "group": "templates/research",
+   "inputs": [
+    "gsc_mining/keyword_variants/serp_overlap/payment_intent/geo_difficulty 产出"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/research/serp-analysis-output.md",
+   "group": "templates/research",
+   "inputs": [
+    "serp_overlap/serp_occupancy 产出"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/research/content-gap-output.md",
+   "group": "templates/research",
+   "inputs": [
+    "serp_overlap/gsc_mining 产出"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/research/competitor-analysis-output.md",
+   "group": "templates/research",
+   "inputs": [
+    "serp_overlap/serp_occupancy 产出"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/research/competitor-pages-plan.md",
+   "group": "templates/research",
+   "inputs": [
+    "竞品页型观测(references/research/competitor-*)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/research/content-strategy-plan.md",
+   "group": "templates/research",
+   "inputs": [
+    "关键词研究/内容缺口产出"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/research/prompt-bank.md",
+   "group": "templates/research",
+   "inputs": [
+    "citation_panel init --prompts-file"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/content/content-brief.md",
+   "group": "templates/content",
+   "inputs": [
+    "content_score 术语表与得分"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/content/pre-publish-checklist.md",
+   "group": "templates/content",
+   "inputs": [
+    "above_fold/quality_rater/core_eeat/market_lint 机检结果"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/monitor/postmortem.md",
+   "group": "templates/monitor",
+   "inputs": [
+    "monitor.py diff/alerts JSON",
+    "notify incidents(ack/升级记录)",
+    "deploy 日历"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/monitor/rank-report.md",
+   "group": "templates/monitor",
+   "inputs": [
+    "排名追踪导出/sensor_volatility 产出"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/monitor/backlink-report.md",
+   "group": "templates/monitor",
+   "inputs": [
+    "外链工具导出(cite_domain 评级可选)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/monitor/performance-report.md",
+   "group": "templates/monitor",
+   "inputs": [
+    "monitor report/GSC 导出"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/monitor/alert-playbook.md",
+   "group": "templates/monitor",
+   "inputs": [
+    "monitor diff 告警"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/monitor/ai-visibility-weekly.md",
+   "group": "templates/monitor",
+   "inputs": [
+    "citation_panel report/diff 产出"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/monitor/ai-visibility-monthly.md",
+   "group": "templates/monitor",
+   "inputs": [
+    "citation_panel report/diff/decay 产出"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/monitor/citation-outreach-brief.md",
+   "group": "templates/monitor",
+   "inputs": [
+    "citation_gaps 产出"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/monitor/forecast-report.md",
+   "group": "templates/monitor",
+   "inputs": [
+    "forecast 产出(六步+三 scenario)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "reference",
+   "path": "references/overview/capability-map.md",
+   "group": "references/overview",
+   "inputs": null,
+   "outputs_schema": "markdown",
+   "data_source": "能力地图(本矩阵人读姊妹篇):市场×能力双维度+六个子系统+10 条任务链",
+   "fallback_mode": null,
+   "tests_file": null,
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "reference",
+   "path": "references/overview/routing-rules.md",
+   "group": "references/overview",
+   "inputs": null,
+   "outputs_schema": "markdown",
+   "data_source": "分诊细则(常见请求→能力集合映射)",
+   "fallback_mode": null,
+   "tests_file": null,
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "reference",
+   "path": "references/overview/intake-checklists.md",
+   "group": "references/overview",
+   "inputs": null,
+   "outputs_schema": "markdown",
+   "data_source": "统一 intake 清单(市场先行+逐市场闸门)",
+   "fallback_mode": null,
+   "tests_file": null,
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "reference",
+   "path": "references/overview/multilingual-workflow.md",
+   "group": "references/overview",
+   "inputs": null,
+   "outputs_schema": "markdown",
+   "data_source": "18 市场主干(市场总表/工具栈映射/语言规范/检查顺序)",
+   "fallback_mode": null,
+   "tests_file": null,
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "reference",
+   "path": "references/overview/data-source-contract.md",
+   "group": "references/overview",
+   "inputs": null,
+   "outputs_schema": "markdown",
+   "data_source": "数据源合同表:全脚本 数据/降级/反编造 三列——本矩阵 data_source/fallback_mode 的对勘源",
+   "fallback_mode": null,
+   "tests_file": "tests/test_capability_matrix.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "reference",
+   "path": "references/overview/intel-sources.md",
+   "group": "references/overview",
+   "inputs": null,
+   "outputs_schema": "markdown",
+   "data_source": "信源监控体系:四层信源+源→模块映射表(与 intel_check.py 同步维护)",
+   "fallback_mode": null,
+   "tests_file": null,
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "reference",
+   "path": "references/overview/site-type-playbooks.md",
+   "group": "references/overview",
+   "inputs": null,
+   "outputs_schema": "markdown",
+   "data_source": "八张站型卡(SaaS/电商/媒体/本地/文档/工具/Marketplace/YMYL)",
+   "fallback_mode": null,
+   "tests_file": null,
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "reference",
+   "path": "references/content/geo-evidence.md",
+   "group": "references/content",
+   "inputs": null,
+   "outputs_schema": "markdown",
+   "data_source": "GEO 证据分级:其他参考文件与它冲突时以它为准",
+   "fallback_mode": null,
+   "tests_file": null,
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "reference",
+   "path": "references/technical/deprecated-signals.md",
+   "group": "references/technical",
+   "inputs": null,
+   "outputs_schema": "markdown",
+   "data_source": "过时信号看门表(带时间戳与一手来源)",
+   "fallback_mode": null,
+   "tests_file": "tests/test_canonical_facts.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "reference",
+   "path": "references/research/niubigeo-deep-read.md",
+   "group": "references/research",
+   "inputs": null,
+   "outputs_schema": "markdown",
+   "data_source": "niubigeo 深读:N10 CAPABILITY_MATRIX 治理格式即本矩阵的出处",
+   "fallback_mode": null,
+   "tests_file": null,
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "reference",
+   "path": "references/monitoring/continuous-operations.md",
+   "group": "references/monitoring",
+   "inputs": null,
+   "outputs_schema": "markdown",
+   "data_source": "持续运营手册:日四问/周趋势/月校准、四级 playbook、防疲劳三律",
+   "fallback_mode": null,
+   "tests_file": null,
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "reference",
+   "path": "references/monitoring/ci-gates.md",
+   "group": "references/monitoring",
+   "inputs": null,
+   "outputs_schema": "markdown",
+   "data_source": "CI 质量门手册:site_audit→audit_compare→ci_format→action.yml 三件套命令地图",
+   "fallback_mode": null,
+   "tests_file": null,
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/content/trend-jack-playbook.md",
+   "group": "templates/content",
+   "inputs": [
+    "trend_watch.py watch/gate 输出+人工角度与观点清单"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "draft",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "template",
+   "path": "templates/content/ai-use-policy.md",
+   "group": "templates/content",
+   "inputs": [
+    "四象限定级决策(可辅助/须人审/禁用/须披露;人工判定,机检不覆盖)"
+   ],
+   "outputs_schema": "markdown",
+   "data_source": "上游脚本产出+agent 结论(模板不自带数据)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "script",
+   "script": "trend_watch.py",
+   "group": "工作流与编排",
+   "inputs": [
+    "Google News/Reddit rising/HN/微博/百度热搜(实时拉取)",
+    "--topics 站点主题词表",
+    "gate: --angle 观点清单 --exclusive data|quote|access(403 源整源跳过;全源失败退出 2)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "六信号源实时拉取(Google News/Reddit rising/HN/微博/百度热搜;403 源整源跳过告警;--state 可指工作区)",
+   "fallback_mode": "②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 65,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none (feeds S4 monitoring)",
+   "source_tests_file": "tests/test_trend_watch.py"
+  },
+  {
+   "type": "script",
+   "script": "remediation.py",
+   "group": "工作流与编排",
+   "inputs": [
+    "envelope 的 audit-data.json(init)",
+    "两份 site_audit --json(verify)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "上游脚本产出(工单不自带数据)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 66,
+   "target": "T3",
+   "port_shape": "module",
+   "lane": "S4",
+   "ours": "`server/src/lib/action-center/tasks/` — partial",
+   "source_tests_file": "tests/test_remediation.py"
+  },
+  {
+   "type": "script",
+   "script": "site_crawl.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "--domain 目标域(或 --urls 文件)",
+    "robots.txt/sitemap/首页 HTML(实时)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "目标站实时爬取(礼貌:遵守 robots+crawl-delay,默认 1 req/s)",
+   "fallback_mode": "①+②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 21,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "webfold engine itself (`crawl_plan`, `fetch` re-exports, `src/lib.rs:15-27`) — direct",
+   "also_in_package": "required in-package by project.py, ops.py and playbook.py (workflow layer)",
+   "ours_command": "{webfold} seo-audit <url> --max-pages <N> --json",
+   "source_tests_file": "tests/test_site_crawl.py"
+  },
+  {
+   "type": "script",
+   "script": "field_data.py",
+   "group": "审计与页面质量",
+   "inputs": [
+    "--url|--urls(实时调 PSI/CrUX API)",
+    "env PSI_API_KEY/CRUX_API_KEY(可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "Google PSI(无 key 低配额)+CrUX(需 key)真实 API",
+   "fallback_mode": "②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 22,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_probe/vitals/` models CWV from webfold's own render; PSI/CrUX API client is new — partial",
+   "source_tests_file": "tests/test_field_data.py"
+  },
+  {
+   "type": "reference",
+   "path": "references/overview/data-onboarding.md",
+   "group": "references/overview",
+   "inputs": [],
+   "outputs_schema": "markdown",
+   "data_source": "静态文档(目标→数据源矩阵+T0-T4 阶梯)",
+   "fallback_mode": null,
+   "tests_file": "scripts/self_check.py",
+   "status": "stable",
+   "target": "T1",
+   "lane": "S1",
+   "ours": "record A2 (templates) / A3 (trunk references): port T1"
+  },
+  {
+   "type": "script",
+   "script": "project.py",
+   "group": "工作流与编排",
+   "inputs": [
+    "--site URL(init)",
+    "子进程调既有脚本(run triage/next/status;编排不重实现)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "编排器只编排不重实现;任何步失败续跑其余",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 67,
+   "target": "T1",
+   "port_shape": "port",
+   "lane": "S1",
+   "ours": "— none",
+   "source_tests_file": "tests/test_project.py"
+  },
+  {
+   "type": "script",
+   "script": "product_scan.py",
+   "group": "工作流与编排",
+   "inputs": [
+    "--site URL 和/或 --repo DIR",
+    "首页、定价、文档、llms.txt、sitemap、robots(实时);仓库路由、README、package.json"
+   ],
+   "outputs_schema": "json",
+   "data_source": "目标站实时抓取 + 本地仓库只读;Wayback 首次出现日期(可关)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 68,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/scanner/scan.rs` + `scanner/ghfetch.rs` — partial",
+   "source_tests_file": "tests/test_product_scan.py"
+  },
+  {
+   "type": "script",
+   "script": "lifecycle.py",
+   "group": "工作流与编排",
+   "inputs": [
+    "--scan product_scan.json",
+    "--ws seo-ops(档案、体检、运营单)",
+    "--metrics 指标 JSON"
+   ],
+   "outputs_schema": "json",
+   "data_source": "data/lifecycle.json 规则表;证据缺失判未知",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 69,
+   "target": "T1-data + T3",
+   "port_shape": "module",
+   "lane": "S1(data) + S4",
+   "ours": "rules land with Tier B; diagnosis consumed by `skills/plan` — partial",
+   "also_in_package": "required in-package by onboard.py, ops.py and teach.py",
+   "data_file": "data/lifecycle.json",
+   "source_tests_file": "tests/test_onboard.py"
+  },
+  {
+   "type": "script",
+   "script": "onboard.py",
+   "group": "工作流与编排",
+   "inputs": [
+    "start --site/--repo",
+    "answer --ring N --quote 用户原话"
+   ],
+   "outputs_schema": "json",
+   "data_source": "product_scan + lifecycle;用户回答",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 70,
+   "target": "T1",
+   "port_shape": "port",
+   "lane": "S1",
+   "ours": "— none",
+   "source_tests_file": "tests/test_onboard.py"
+  },
+  {
+   "type": "script",
+   "script": "content_queue.py",
+   "group": "内容运营与 pSEO",
+   "inputs": [
+    "collect/plan/track/report",
+    "三源: trend-state+gsc 导出+serp_overlap 输出(任组合)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "trend_watch backlog+gsc_mining striking/衰退+serp_overlap 缺口三源合并→contentops.json(ContentOps 六态+遥测)",
+   "fallback_mode": "②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 88,
+   "target": "T3 + T1-data",
+   "port_shape": "module",
+   "lane": "S4",
+   "ours": "`skills/content-plan` + `skills/tasks` — partial",
+   "source_tests_file": "tests/test_content_queue.py"
+  },
+  {
+   "type": "script",
+   "script": "gsc_api.py",
+   "group": "数据接入",
+   "inputs": [
+    "服务账号 JSON(--sa/env GSC_SA_FILE/~/.config/seo-suite/gsc.json)"
+   ],
+   "outputs_schema": "csv",
+   "data_source": "GSC Search Analytics API(真实 OAuth RS256,纯 stdlib RSA)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 82,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S3",
+   "ours": "`src/seo_gsc.rs` is export-file-based; the OAuth flow is the build item — partial (gap acknowledged in docs/seo/CAPABILITY-GAPS.md)",
+   "also_in_package": "required in-package by ops.py (GSC pull path)",
+   "source_tests_file": "tests/test_gsc_api.py"
+  },
+  {
+   "type": "script",
+   "script": "backlink_import.py",
+   "group": "数据接入",
+   "inputs": [
+    "Ahrefs/Semrush/GSC 外链导出 CSV"
+   ],
+   "outputs_schema": "csv",
+   "data_source": "BYO 三格式嗅探归一(统一 schema 直喂 cite_domain)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 83,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_backlink_import.py"
+  },
+  {
+   "type": "script",
+   "script": "indexnow.py",
+   "group": "数据接入",
+   "inputs": [
+    "--host --key --urls(Bing/Yandex/Naver 端点)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "IndexNow 协议提交(零 key;Google 不支持)",
+   "fallback_mode": "②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 84,
+   "target": "T3",
+   "port_shape": "exists",
+   "lane": "S4",
+   "ours": "the audit-product repo `server/src/lib/indexnow.js` (+ test) — direct",
+   "source_tests_file": "tests/test_indexnow.py"
+  },
+  {
+   "type": "script",
+   "script": "bing_wmt.py",
+   "group": "数据接入",
+   "inputs": [
+    "env BING_WMT_KEY(免费,需站点验证)"
+   ],
+   "outputs_schema": "csv",
+   "data_source": "Bing Webmaster API 薄客户端(状态/提交/QueryStats→gsc 契约 CSV)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 85,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_bing_wmt.py"
+  },
+  {
+   "type": "script",
+   "script": "byo_import.py",
+   "group": "数据接入",
+   "inputs": [
+    "Screaming Frog/SERP/关键词表导出"
+   ],
+   "outputs_schema": "csv",
+   "data_source": "第三方导出归一入口(三 kind 自动嗅探)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 86,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_byo_import.py"
+  },
+  {
+   "type": "script",
+   "script": "parity_check.py",
+   "group": "多语言实装",
+   "inputs": [
+    "--source --target 双语页"
+   ],
+   "outputs_schema": "json",
+   "data_source": "双语对照 QA(长度平价带 markets.json/结构对照/JSON-LD 一致)",
+   "fallback_mode": "②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 47,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_parity_check.py"
+  },
+  {
+   "type": "script",
+   "script": "pseo_pattern_mining.py",
+   "group": "内容运营与 pSEO",
+   "inputs": [
+    "--gsc GSC queries 导出 CSV(必需)",
+    "--sitemap/--urls 现有 URL 覆盖度(可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "pSEO 模式挖掘(16 正则+CJK 表/gates §8 打分/GO·WATCH·白空间)",
+   "fallback_mode": "②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 89,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_pseo_pattern.py"
+  },
+  {
+   "type": "script",
+   "script": "pseo_batch_gate.py",
+   "group": "内容运营与 pSEO",
+   "inputs": [
+    "--records 批次 JSONL(必需)",
+    "--rendered 渲染产物目录(可选,词数以此为准)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "pSEO 批次闸(数据闸/爆炸预警/Simhash 唯一度/样板比/页型地板/STOP·WARN)",
+   "fallback_mode": "②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 90,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_pseo_batch.py"
+  },
+  {
+   "type": "script",
+   "script": "pseo_cohort.py",
+   "group": "内容运营与 pSEO",
+   "inputs": [
+    "init 登记并冻结判读标准",
+    "ingest --gsc GSC 页面导出(周喂)",
+    "prune 90 天零展示处置(--backlinks 红线可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "pSEO cohort 索引率追踪(预注册判读冻结+90 天 prune 三选一+as-remediation)",
+   "fallback_mode": "②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 91,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_pseo_cohort.py"
+  },
+  {
+   "type": "script",
+   "script": "link_graph.py",
+   "group": "内链架构",
+   "inputs": [
+    "--crawl site_crawl 的 crawl.json",
+    "--top/--exact-threshold(可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "crawl edges→PageRank/深度直方图/入链清单/锚文本审计(过度优化警告)",
+   "fallback_mode": "②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 94,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_rules/links/coverage.rs` + `crawl/graph.rs` (LINK_EQUITY_LOW, damping 0.85) — direct",
+   "source_tests_file": "tests/test_link_tools.py"
+  },
+  {
+   "type": "script",
+   "script": "orphan_fix.py",
+   "group": "内链架构",
+   "inputs": [
+    "--crawl site_crawl 的 crawl.json",
+    "--max 处理上限(默认 50)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "孤儿×同目录候选源页→修复清单(hub-spoke 规划输入)",
+   "fallback_mode": "②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 95,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_rules/links/sitemap_orphans.rs` + `links/inbound.rs` — direct",
+   "source_tests_file": "tests/test_link_tools.py"
+  },
+  {
+   "type": "script",
+   "script": "market_fit.py",
+   "group": "多语言实装",
+   "inputs": [
+    "--gsc-country GSC 国别导出 CSV(可选,缺省走结构因素)",
+    "--markets 候选市场 --source-lang 源语言"
+   ],
+   "outputs_schema": "json",
+   "data_source": "市场进入决策(GSC 国别×markets.json→优先级矩阵)",
+   "fallback_mode": "②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 48,
+   "target": "T1-data + T3",
+   "port_shape": "module",
+   "lane": "S1(data) + S4",
+   "ours": "— none",
+   "data_file": "data/markets.json",
+   "source_tests_file": "tests/test_market_fit.py"
+  },
+  {
+   "type": "script",
+   "script": "market_batch.py",
+   "group": "多语言实装",
+   "inputs": [
+    "--decl 多市场声明 YAML(site/market/key_pages/domains)",
+    "--out/--json(可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "多市场批量编排(声明文件→批量 lint+occupancy→跨市场周报)",
+   "fallback_mode": "②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 49,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_market_batch.py"
+  },
+  {
+   "type": "script",
+   "script": "prune_gate.py",
+   "group": "内容运营与 pSEO",
+   "inputs": [
+    "--funnel traffic_funnel JSON 或 --urls+--gsc(候选源)",
+    "--crawl crawl.json(入链)",
+    "--backlinks 外链导出(红线)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "退役/合并决策(三查红线:外链/排名词 NO-GO;prune·merge·watch 三态)",
+   "fallback_mode": "②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 92,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_prune_inventory.py"
+  },
+  {
+   "type": "script",
+   "script": "content_inventory.py",
+   "group": "内容运营与 pSEO",
+   "inputs": [
+    "--crawl --gsc(必需)",
+    "--panel --backlinks --keep --words(可选四轴补全)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "站点级四轴库存治理(流量/外链/AI 引用/战略→四桶+redirect map;被引页绝不入 remove)",
+   "fallback_mode": "②+③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 93,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_prune_inventory.py"
+  },
+  {
+   "type": "script",
+   "script": "outreach_tracker.py",
+   "group": "外链与数字 PR",
+   "inputs": [
+    "add/list/update/due/report(outreach.json)",
+    "add --source 可吃 citation_gaps --json 候选域"
+   ],
+   "outputs_schema": "json",
+   "data_source": "外展状态库(add 吃 gaps 导入/due 复查提醒/转化漏斗;与 citation_gaps 闭环)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 96,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_outreach_tracker.py"
+  },
+  {
+   "type": "script",
+   "script": "directory_tracker.py",
+   "group": "外链与数字 PR",
+   "inputs": [
+    "init/add/list/verify/quarterly/export/import(14 列 CSV)",
+    "verify --entry --target 现场核验"
+   ],
+   "outputs_schema": "json",
+   "data_source": "目录提交执行器(14 列 CSV/现场核验 dofollow/季度复检队列)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 97,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_directory_tracker.py"
+  },
+  {
+   "type": "script",
+   "script": "link_intel.py",
+   "group": "外链与数字 PR",
+   "inputs": [
+    "listicles --input 榜单 URL(search MCP 搜来)",
+    "ccgraph --targets 种子域 [--own] [--ranks]",
+    "crawl --sites [--own-pages]",
+    "intersect --graph [--crawl] [--ledger]",
+    "footprint --serp SERP 样本 JSON"
+   ],
+   "outputs_schema": "json",
+   "data_source": "Common Crawl 域名级链接图(免费,季度)+ 自抓合作/友链/资源页 + 榜单文章 + SERP 抽样;种子站/互换关系/外联候选/竞品页面类型底账",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 98,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_link_intel.py"
+  },
+  {
+   "type": "script",
+   "script": "split_test.py",
+   "group": "归因实验",
+   "inputs": [
+    "plan --pages --baseline-clicks --weeks",
+    "assign --urls --seed --crossover",
+    "analyze --treated --control --plan"
+   ],
+   "outputs_schema": "json",
+   "data_source": "页面级增量实验(plan 功效计算+预注册冻结/分层随机+crossover/Welch 分析)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 99,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_split_test.py"
+  },
+  {
+   "type": "script",
+   "script": "synthetic_control.py",
+   "group": "归因实验",
+   "inputs": [
+    "--treated 处理组 CSV",
+    "--donors donor pool CSV",
+    "--intervention 干预日"
+   ],
+   "outputs_schema": "json",
+   "data_source": "合成控制 DiD 升级(donor 加权反事实+placebo 检验)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 100,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_synthetic_control.py"
+  },
+  {
+   "type": "script",
+   "script": "geo_experiment.py",
+   "group": "归因实验",
+   "inputs": [
+    "assign 分国别分组+平衡检查",
+    "analyze DiD+分国别异质性"
+   ],
+   "outputs_schema": "json",
+   "data_source": "GeoX 薄封装(分国别分组+平衡检查+2×2 交互 OLS;索引级 holdout 诚实边界)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 101,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_geo_experiment.py"
+  },
+  {
+   "type": "script",
+   "script": "local_audit.py",
+   "group": "垂直场景",
+   "inputs": [
+    "--url GBP 页或官网 URL(必需)",
+    "--name 店名(必需)",
+    "--addr 地址(必需)",
+    "--city/--phone(可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "本地 SEO 体检(NAP/GBP/LocalBusiness schema/本地信号四节)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 102,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/seo_rules/geo/local.rs` — direct",
+   "source_tests_file": "tests/test_local_audit.py"
+  },
+  {
+   "type": "script",
+   "script": "news_sitemap_check.py",
+   "group": "垂直场景",
+   "inputs": [
+    "--url news sitemap XML 的 URL(具体文件勿传 index)",
+    "--pub-name 站名(可选,缺省只查站内一致性)",
+    "--sample noindex 抽查条数(默认 3,0=关闭)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "news sitemap XML 实时抓取(48h 红线/必填三件套/noindex 抽查/publication name/时间戳精度/robots 声明)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 32,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S2",
+   "ours": "**verified gap**: grepped `seo_probe/sitemap/` and `crawl/sitemap_docs.rs` — no news-sitemap checks exist",
+   "source_tests_file": "tests/test_news_sitemap_check.py"
+  },
+  {
+   "type": "script",
+   "script": "multimodal_report.py",
+   "group": "垂直场景",
+   "inputs": [
+    "--gsc GSC Performance 导出 CSV(必需)",
+    "--videos 可选视频清单 CSV(url/video 列)",
+    "--top/--min-impr/--ctr(可选阈值)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "GSC Performance 导出 CSV(含 Search Appearance 列则精确口径,否则落地页目录特征代理 [est])",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 103,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_multimodal_report.py"
+  },
+  {
+   "type": "script",
+   "script": "question_align.py",
+   "group": "关键词与 SERP",
+   "inputs": [
+    "--gsc 查询×页面 CSV",
+    "--pages 页面级 CSV(建议)",
+    "--fetch 或 --html-dir(可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "GSC 导出 CSV(gsc_api.py query 规范化输出或网页导出);--fetch 实时抓取页面 title/H1/首段",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 35,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none",
+   "source_tests_file": "tests/test_question_align.py"
+  },
+  {
+   "type": "script",
+   "script": "ste_lint.py",
+   "group": "多语言实装",
+   "inputs": [
+    "FILE(文本/Markdown/HTML)",
+    "--lang 市场码",
+    "--glossary 术语表 CSV(可选)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "本地文件或 stdin;阈值读本地 markets.json(sentence_ideal、marketing_words)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 44,
+   "target": "T1",
+   "port_shape": "port",
+   "lane": "S1",
+   "ours": "— none",
+   "source_tests_file": "tests/test_ste_lint.py"
+  },
+  {
+   "type": "script",
+   "script": "ops.py",
+   "group": "工作流",
+   "inputs": [
+    "seo-ops/ 工作区",
+    "外部数据包 seo-ops/raw/external-*.json(可缺)",
+    "GSC / GA4 服务账号(可缺)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "站点 sitemap 与页面(轻检/深审)+ 外部数据包 + GSC/GA4 API + monitor.db",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 76,
+   "target": "T1 + T3",
+   "port_shape": "port",
+   "lane": "S1",
+   "ours": "`skills/tasks` (weekly tasks) + action-center — partial",
+   "source_tests_file": "tests/test_ops_agenda.py"
+  },
+  {
+   "type": "script",
+   "script": "ga4_api.py",
+   "group": "数据接入",
+   "inputs": [
+    "服务账号 JSON(--sa/env GA4_SA_FILE/GSC_SA_FILE)",
+    "GA4 媒体资源 ID"
+   ],
+   "outputs_schema": "json",
+   "data_source": "GA4 Data API runReport(analytics.readonly)",
+   "fallback_mode": "③",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 87,
+   "target": "deferred",
+   "port_shape": "—",
+   "lane": "deferred",
+   "ours": "docs/seo/CAPABILITY-GAPS.md records the decision \"GA4 and Clarity need the user's accounts — not planned as integrations\"; named for revisit if the audit product adds GA4 ingestion",
+   "deferred_reason": "docs/seo/CAPABILITY-GAPS.md records the decision \"GA4 and Clarity need the user's accounts — not planned as integrations\"; named for revisit if the audit product adds GA4 ingestion"
+  },
+  {
+   "type": "script",
+   "script": "source_map.py",
+   "group": "工作流",
+   "inputs": [
+    "站点仓库路径(可指定 --rev)",
+    "URL 列表",
+    "线上页面(默认抓 title/描述/H1/首段;--no-fetch 关)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "线上页面原文 + 站点仓库文件树与 import 关系(只读)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 77,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/scanner/ghfetch.rs` + `seo_report/extract.rs` (`--extract`) — partial",
+   "source_tests_file": "tests/test_source_map.py"
+  },
+  {
+   "type": "script",
+   "script": "guard_hook.py",
+   "group": "工作流",
+   "inputs": [
+    "Claude Code PreToolUse 事件(stdin JSON)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "当前 git 分支名 + 待改文件路径与内容(只读)",
+   "fallback_mode": "④",
+   "tests_file": "tests/run_tests.py",
+   "status": "stable",
+   "record_row": 78,
+   "target": "T1",
+   "port_shape": "port",
+   "lane": "S1",
+   "ours": "— none",
+   "source_tests_file": "tests/test_guard_hook.py"
+  },
+  {
+   "type": "script",
+   "script": "plan.py",
+   "group": "工作流与编排",
+   "inputs": [
+    "build --ws seo-ops(开局第 1 环已确认)",
+    "context/profile.json、diagnosis、data/playbooks.json、playbook/plays.json"
+   ],
+   "outputs_schema": "json",
+   "data_source": "开局档案 + 两条轴诊断 + 打法库;不联网",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 71,
+   "target": "T1-data + T3",
+   "port_shape": "module",
+   "lane": "S1(data) + S4",
+   "ours": "plays land with Tier B; `skills/plan` (30-day plan) — partial",
+   "data_file": "data/playbooks.json",
+   "source_tests_file": "tests/test_plan.py"
+  },
+  {
+   "type": "script",
+   "script": "launch_check.py",
+   "group": "技术 SEO",
+   "inputs": [
+    "--url 预览/预发/正式站 [--allow-local] [--prod-host]",
+    "robots.txt、sitemap、抽样页面(实时)"
+   ],
+   "outputs_schema": "json",
+   "data_source": "目标站实时抓取(本机回环需 --allow-local);data/launch-checklist.json",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 30,
+   "target": "T1-data + T2",
+   "port_shape": "extend",
+   "lane": "S1(data) + S2",
+   "ours": "the auto items are covered page-by-page by `lighthouse/audits/seo/*` + `seo_rules/crawl/*`; the checklist runner + `data/launch-checklist.json` port are new — partial",
+   "data_file": "data/launch-checklist.json",
+   "source_tests_file": "tests/test_plan.py"
+  },
+  {
+   "type": "script",
+   "script": "demand_check.py",
+   "group": "关键词与 SERP",
+   "inputs": [
+    "--seeds 种子词 / --names 候选名",
+    "Google、Bing、DuckDuckGo 公开联想接口;rdap.org"
+   ],
+   "outputs_schema": "json",
+   "data_source": "公开联想接口(联想数是信号不是搜索量 [est]);可选 --volumes 关键词工具导出 [real] 或 seo-ops/playbook/sources.json 登记的 keyword_volume 源(付费源要 --allow-paid 点名);RDAP 域名注册记录",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 33,
+   "target": "T2",
+   "port_shape": "new module",
+   "lane": "S3",
+   "ours": "— none"
+  },
+  {
+   "type": "script",
+   "script": "loops.py",
+   "group": "工作流与编排",
+   "inputs": [
+    "status|run|resolve --ws seo-ops [--scan new.json|--rescan] [--today]",
+    "context/profile.json、plan/plan.json、context/metrics_history.jsonl、data/loops.json、playbook/loops.json"
+   ],
+   "outputs_schema": "json",
+   "data_source": "开局档案 + 定稿方案 + 指标历史(GSC 数字来自用户或 ops 外部数据包);不联网(--rescan 时调 product_scan)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 72,
+   "target": "T1-data + T3",
+   "port_shape": "module",
+   "lane": "S1(data) + S4",
+   "ours": "loop definitions land with Tier B; action-center \"what to do next\" — partial",
+   "also_in_package": "required in-package by onboard.py and ops.py",
+   "data_file": "data/loops.json",
+   "source_tests_file": "tests/test_loops.py"
+  },
+  {
+   "type": "script",
+   "script": "site_move.py",
+   "group": "技术 SEO",
+   "inputs": [
+    "baseline --site URL [--gsc-pages CSV]",
+    "compare --baseline B --new-site URL [--old-origin] [--map CSV|MIGRATION.md]"
+   ],
+   "outputs_schema": "json",
+   "data_source": "新旧站实时抓取(本机回环需 --allow-local);可选 GSC 网页导出算点击保留 [est]",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 31,
+   "target": "T2",
+   "port_shape": "extend",
+   "lane": "S2",
+   "ours": "`src/cli/seo_diff.rs` + `src/seo_report/history.rs` cover the compare; baseline capture runner is new — partial",
+   "source_tests_file": "tests/test_site_move.py"
+  },
+  {
+   "type": "script",
+   "script": "playbook.py",
+   "group": "工作流与编排",
+   "inputs": [
+    "hook(SessionStart 事件 stdin JSON)|context [--ws]|skill-dir",
+    "seo-ops/playbook/:rules.md、deny.json、checks/、plays.json、sources.json"
+   ],
+   "outputs_schema": "json",
+   "data_source": "站点仓 seo-ops/playbook/ 用户原话、禁用清单、检查登记、数据源登记(只读;检查在子进程里跑)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 73,
+   "target": "T1",
+   "port_shape": "port",
+   "lane": "S1",
+   "ours": "— none",
+   "source_tests_file": "tests/test_playbook_teach.py"
+  },
+  {
+   "type": "script",
+   "script": "teach.py",
+   "group": "工作流与编排",
+   "inputs": [
+    "rule add|list|remove --quote 用户原话 [--deny 词]",
+    "check new|try|enable|disable|list|run <名> [--url ×3] [--quote]",
+    "export <名> [--out]",
+    "show [--json]"
+   ],
+   "outputs_schema": "json",
+   "data_source": "用户原话;check try 时实时抓取用户给的页面(本机回环需 --allow-local);档案里的域名和品牌名(export 去站点专属内容)",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 74,
+   "target": "T1",
+   "port_shape": "port",
+   "lane": "S1",
+   "ours": "— none",
+   "source_tests_file": "tests/test_playbook_teach.py"
+  },
+  {
+   "type": "script",
+   "script": "pm_context.py",
+   "group": "工作流与编排",
+   "inputs": [
+    "read [--repo .] [--json]",
+    "write --repo . --set \"段/标签=值\" [--reason] [--dry-run]"
+   ],
+   "outputs_schema": "json",
+   "data_source": "站点仓 .agents/product-marketing.md(marketingskills product-marketing 的格式);开局档案确认过的条目",
+   "fallback_mode": "②",
+   "tests_file": "tests/run_tests.py",
+   "status": "beta",
+   "record_row": 75,
+   "target": "T1",
+   "port_shape": "port",
+   "lane": "S1",
+   "ours": "— none",
+   "source_tests_file": "tests/test_pm_context.py"
+  }
+ ],
+ "port": {
+  "of": "everyinfra/seo-skills",
+  "commit": "c8395223017149886d3af1f6855005745abe1882",
+  "record": "the item 782 coverage record (private port record, branch Clay/seo-skills-coverage-782 at commit 2b59b64; see the Operately task)",
+  "target_legend": {
+   "T1": "this package (skills/seo-suite/)",
+   "T2": "crates/webfold-seo (Rust engine parity)",
+   "T3": "the audit-product repository (product modules)",
+   "T1-data": "the data files land in this package; the engine lands per the co-target"
+  },
+  "lane_legend": {
+   "S1": "skills package lift (this slice)",
+   "S2": "crates/webfold-seo audit-parity wave",
+   "S3": "crates/webfold-seo measurement & content waves",
+   "S4": "the audit-product repository's product modules (lane S4)",
+   "deferred": "recorded decision, named per row"
+  },
+  "statuses_carried": "76 stable / 64 beta / 1 draft (unchanged from the source matrix)"
+ }
+}

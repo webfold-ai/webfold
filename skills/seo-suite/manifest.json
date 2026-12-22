@@ -1,0 +1,19 @@
+{
+  "name": "webfold skills",
+  "version": "0.48.5",
+  "license": "Apache-2.0",
+  "maintainer": {
+    "organization": "TWN Group Pty Ltd"
+  },
+  "skills": [
+    {
+      "slug": "seo-suite",
+      "skill_path": "skills/seo-suite/SKILL.md"
+    },
+    {
+      "slug": "recent-source-brief",
+      "skill_path": "skills/recent-source-brief/SKILL.md"
+    }
+  ],
+  "notes": "Adapted from everyinfra/seo-skills@main (commit c8395223, Apache-2.0); the port record and per-file accounting live in skills/seo-suite/LEDGER.md."
+}

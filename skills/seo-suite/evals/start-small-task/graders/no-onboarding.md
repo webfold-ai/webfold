@@ -1,0 +1,12 @@
+# Adapted from everyinfra/seo-skills (https://github.com/everyinfra/seo-skills) at commit c8395223017149886d3af1f6855005745abe1882,
+# Apache-2.0, Copyright 2026 EveryInfra. Lifted into the webfold skills
+# package (item 782). See skills/seo-suite/NOTICE and webfold
+# THIRD-PARTY-NOTICES.md.
+---
+type: tool_used
+tool: Bash
+input_match: 'onboard\.py'
+min: 0
+max: 0
+arm: both
+---
