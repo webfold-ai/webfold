@@ -1,0 +1,31 @@
+[package]
+name = "disclosure-lookup"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+# A workspace tool, like webfold-wizard: built from source, never published.
+publish = false
+description = "Where to report a security issue for each domain, from lookup.disclose.io: one request per registered domain, one JSONL row per input"
+
+[lib]
+name = "disclosure_lookup"
+path = "src/lib.rs"
+
+[[bin]]
+name = "disclosure-lookup"
+path = "src/main.rs"
+
+[dependencies]
+# The one HTTP client, already in the workspace graph (webfold-auth). `tls` is rustls over the
+# webpki root store, so the API's certificate is always verified. Default features are off: no
+# cookies, so the client carries nothing between requests and adds no headers of its own.
+ureq = { version = "2", default-features = false, features = ["tls", "json"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# The Public Suffix List as a static snapshot (ICANN and private sections): the registered domain
+# is computed offline, and a name under no listed suffix is never sent.
+psl = "2"
+# The random session id, from the operating system's entropy; nothing else about the caller is sent.
+uuid = { version = "1", features = ["v4"] }

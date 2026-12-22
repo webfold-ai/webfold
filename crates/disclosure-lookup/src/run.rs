@@ -1,0 +1,992 @@
+//! The run: options in, one row per input out, and the exit code.
+//!
+//! Each input is reduced to its registered domain; each distinct domain is asked once, at most
+//! `rate_limit` times a minute and at most `max_lookups` domains per run; an answer is shared by
+//! every input that resolved to it. A 429 or 503 is retried once after the wait the API asks for.
+//! Nothing that is not a public registered domain is ever put into a request.
+
+use std::collections::HashMap;
+use std::io::Write;
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+
+use crate::domain::{host_of, registered_domain};
+use crate::lookup::{self, Answer, Route};
+use crate::transport::{Header, Request, Transport};
+use crate::{DEFAULT_ENDPOINT, NAME, REMINDER, VERSION};
+
+/// Longest input echoed back in a row.
+const MAX_INPUT: usize = 512;
+/// A `Retry-After` that is missing or unreadable: the API's typical ask.
+const DEFAULT_RETRY_AFTER: u64 = 30;
+/// Never wait longer than this for a retry, whatever the header says.
+const MAX_RETRY_AFTER: u64 = 120;
+
+/// What the user asked for, after parsing.
+#[derive(Debug, Clone)]
+pub struct Options {
+    /// The lookup endpoint: an `https:` URL.
+    pub endpoint: String,
+    /// An optional lookup.disclose.io API key, sent as a bearer token.
+    pub api_key: Option<String>,
+    /// Most lookups per minute.
+    pub rate_limit: u32,
+    /// Most distinct domains to ask in one run.
+    pub max_lookups: u32,
+    /// How long to wait for one lookup.
+    pub timeout: Duration,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            endpoint: DEFAULT_ENDPOINT.to_string(),
+            api_key: None,
+            rate_limit: 25,
+            max_lookups: 500,
+            timeout: Duration::from_secs(30),
+        }
+    }
+}
+
+/// Exit status: 0 when at least one input got an answer, 1 when none did, 2 on a usage error.
+pub const EXIT_OK: u8 = 0;
+pub const EXIT_NO_ROWS: u8 = 1;
+pub const EXIT_USAGE: u8 = 2;
+
+/// What the run did, for the summary line and the tests.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Summary {
+    pub inputs: usize,
+    /// Inputs with an answer from the API, whatever its status.
+    pub answered: usize,
+    /// Inputs for which nothing was sent.
+    pub skipped: usize,
+    /// Inputs whose lookup got no answer.
+    pub failed: usize,
+    /// HTTP requests sent, retries included.
+    pub requests: usize,
+}
+
+/// One JSONL row. A row always carries `input`, `domain`, `status`, `owner`, `route_class`,
+/// `routes`, `coordinator` and `note`; `request_id`, `reason` and `error` appear when they apply.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Row {
+    /// The input as given, reduced to a host name (lowercased, no scheme, path or port).
+    pub input: String,
+    /// The registered domain that was sent; `null` when nothing was sent.
+    pub domain: Option<String>,
+    /// `complete`, `partial` or `failed` as the API reports it; `skipped` when nothing was sent;
+    /// `error` when the API could not be reached or answered oddly.
+    pub status: String,
+    /// The organization lookup.disclose.io attributes the domain to.
+    pub owner: Option<String>,
+    /// The route class the API summarises the answer with (`none` when there is no route).
+    pub route_class: Option<String>,
+    /// The verified routes, the API's recommendation first.
+    pub routes: Vec<Route>,
+    /// A coordinator such as CERT/CC when one is known: never the owner's contact.
+    pub coordinator: Option<String>,
+    /// The API's request id, to quote when asking the API's operators about a lookup.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    /// Why nothing was sent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Why there is no answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub note: &'static str,
+}
+
+/// Check the options the parser filled in: the endpoint must be an `https:` URL with a host,
+/// without userinfo, and the rate limit must be a positive number.
+pub fn validate(options: &Options) -> Result<(), String> {
+    let Some(rest) = options.endpoint.strip_prefix("https://") else {
+        return Err(format!(
+            "--endpoint must be an https:// URL, not {:?}",
+            options.endpoint
+        ));
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit_once(':').map_or(authority, |(h, _)| h);
+    if host.is_empty()
+        || !host
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '-' | '.'))
+    {
+        return Err(format!(
+            "--endpoint has no plain host name: {:?}",
+            options.endpoint
+        ));
+    }
+    if options.rate_limit == 0 {
+        return Err("--rate-limit must be at least 1".to_string());
+    }
+    Ok(())
+}
+
+/// The headers every request carries: the client name and version, one random session id, and
+/// the bearer token only when a key was given. Nothing else about the caller.
+pub fn headers(api_key: Option<&str>, session: &str) -> Vec<Header> {
+    let client = format!("{NAME}/{VERSION}");
+    let mut headers = vec![
+        Header {
+            name: "Accept",
+            value: "application/json".to_string(),
+        },
+        Header {
+            name: "Content-Type",
+            value: "application/json".to_string(),
+        },
+        Header {
+            name: "User-Agent",
+            value: format!("{client} session={session}"),
+        },
+        Header {
+            name: "X-Lookup-Client",
+            value: client,
+        },
+        Header {
+            name: "X-Lookup-Session",
+            value: session.to_string(),
+        },
+    ];
+    if let Some(key) = api_key.map(str::trim).filter(|k| !k.is_empty()) {
+        headers.push(Header {
+            name: "Authorization",
+            value: format!("Bearer {key}"),
+        });
+    }
+    headers
+}
+
+/// Run one invocation over `inputs` (the arguments and the stdin lines, in order). Rows go to
+/// `out`, progress to `err`, waits go through `sleep`. Returns the summary and the exit status.
+pub fn run<W: Write, E: Write>(
+    options: &Options,
+    session: &str,
+    inputs: impl IntoIterator<Item = String>,
+    transport: &mut dyn Transport,
+    sleep: &mut dyn FnMut(Duration),
+    out: &mut W,
+    err: &mut E,
+) -> (Summary, u8) {
+    let headers = headers(options.api_key.as_deref(), session);
+    let mut rate = RateWindow::new(options.rate_limit);
+    let mut answers: HashMap<String, Cached> = HashMap::new();
+    let mut summary = Summary::default();
+    for line in inputs {
+        summary.inputs += 1;
+        let row = one(
+            &line,
+            options,
+            &headers,
+            transport,
+            sleep,
+            &mut rate,
+            &mut answers,
+            &mut summary,
+            err,
+        );
+        if row.status == "skipped" {
+            summary.skipped += 1;
+        } else if row.status == "error" {
+            summary.failed += 1;
+        } else {
+            summary.answered += 1;
+        }
+        let json = serde_json::to_string(&row).expect("a row serialises");
+        if let Err(e) = writeln!(out, "{json}") {
+            let _ = writeln!(err, "disclosure-lookup: stdout: {e}");
+            break;
+        }
+        progress(err, &row);
+    }
+    let code = if summary.answered > 0 {
+        EXIT_OK
+    } else {
+        EXIT_NO_ROWS
+    };
+    let _ = writeln!(
+        err,
+        "disclosure-lookup: {} inputs, {} answered, {} skipped, {} errors, {} requests to {}",
+        summary.inputs,
+        summary.answered,
+        summary.skipped,
+        summary.failed,
+        summary.requests,
+        options.endpoint
+    );
+    (summary, code)
+}
+
+/// What is kept for every input that resolves to the same domain: one request per domain.
+#[derive(Debug, Clone)]
+enum Cached {
+    Answer(Answer),
+    Failed(String),
+}
+
+#[allow(clippy::too_many_arguments)]
+fn one(
+    line: &str,
+    options: &Options,
+    headers: &[Header],
+    transport: &mut dyn Transport,
+    sleep: &mut dyn FnMut(Duration),
+    rate: &mut RateWindow,
+    answers: &mut HashMap<String, Cached>,
+    summary: &mut Summary,
+    err: &mut dyn Write,
+) -> Row {
+    let echoed: String = line.trim().chars().take(MAX_INPUT).collect();
+    let Some(host) = host_of(line) else {
+        return skipped(echoed, None, "not a host name");
+    };
+    let Some(domain) = registered_domain(&host) else {
+        return skipped(
+            host,
+            None,
+            "not a public registered domain (an IP address, an internal name, a bare public suffix or an unlisted suffix)",
+        );
+    };
+    let cached = match answers.get(&domain) {
+        Some(cached) => cached.clone(),
+        None => {
+            if answers.len() >= options.max_lookups as usize {
+                return skipped(host, Some(domain), "max lookups reached for this run");
+            }
+            let got = ask(
+                &domain, options, headers, transport, sleep, rate, summary, err,
+            )
+            .map_or_else(Cached::Failed, Cached::Answer);
+            answers.insert(domain.clone(), got.clone());
+            got
+        }
+    };
+    match cached {
+        Cached::Failed(error) => Row {
+            input: host,
+            domain: Some(domain),
+            status: "error".to_string(),
+            owner: None,
+            route_class: None,
+            routes: Vec::new(),
+            coordinator: None,
+            request_id: None,
+            reason: None,
+            error: Some(error),
+            note: REMINDER,
+        },
+        Cached::Answer(answer) => answered(host, domain, &answer),
+    }
+}
+
+fn skipped(input: String, domain: Option<String>, reason: &str) -> Row {
+    Row {
+        input,
+        domain,
+        status: "skipped".to_string(),
+        owner: None,
+        route_class: None,
+        routes: Vec::new(),
+        coordinator: None,
+        request_id: None,
+        reason: Some(reason.to_string()),
+        error: None,
+        note: REMINDER,
+    }
+}
+
+fn answered(host: String, domain: String, answer: &Answer) -> Row {
+    Row {
+        input: host,
+        domain: Some(domain),
+        status: answer.status().to_string(),
+        owner: answer.owner(),
+        route_class: Some(answer.route_class()),
+        routes: answer.routes(),
+        coordinator: answer.coordinator(),
+        request_id: answer.request_id.clone().filter(|r| !r.is_empty()),
+        reason: None,
+        error: None,
+        note: REMINDER,
+    }
+}
+
+/// Ask once for one domain, retrying a 429 or 503 one time after the wait the API asks for.
+#[allow(clippy::too_many_arguments)]
+fn ask(
+    domain: &str,
+    options: &Options,
+    headers: &[Header],
+    transport: &mut dyn Transport,
+    sleep: &mut dyn FnMut(Duration),
+    rate: &mut RateWindow,
+    summary: &mut Summary,
+    err: &mut dyn Write,
+) -> Result<Answer, String> {
+    let body = serde_json::json!({ "input": domain }).to_string();
+    let mut last = "no request was sent".to_string();
+    for attempt in 0..2 {
+        rate.acquire(sleep);
+        summary.requests += 1;
+        let request = Request {
+            endpoint: &options.endpoint,
+            body: &body,
+            headers,
+            timeout: options.timeout,
+        };
+        match transport.post_json(&request) {
+            Ok(response) if response.status == 200 => {
+                return lookup::parse_answer(&response.body)
+                    .ok_or_else(|| "the answer is not a JSON object".to_string())
+            }
+            Ok(response) if matches!(response.status, 429 | 503) && attempt == 0 => {
+                let wait = retry_after(response.retry_after.as_deref());
+                let _ = writeln!(
+                    err,
+                    "disclosure-lookup: {domain}: HTTP {}, waiting {wait}s as the API asked",
+                    response.status
+                );
+                sleep(Duration::from_secs(wait));
+                last = format!("HTTP {} before and after waiting", response.status);
+            }
+            Ok(response) => return Err(format!("HTTP {}", response.status)),
+            Err(failure) => return Err(failure.to_string()),
+        }
+    }
+    Err(last)
+}
+
+fn progress(err: &mut dyn Write, row: &Row) {
+    let line = match (&row.reason, &row.error) {
+        (Some(reason), _) => format!("{}: skipped: {}", row.input, reason),
+        (None, Some(error)) => format!("{}: {}", row.input, error),
+        _ => return,
+    };
+    let _ = writeln!(err, "disclosure-lookup: {line}");
+}
+
+/// The wait a `Retry-After` asks for, in whole seconds, within 1..=120; 30 when unreadable.
+fn retry_after(value: Option<&str>) -> u64 {
+    value
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(DEFAULT_RETRY_AFTER)
+        .clamp(1, MAX_RETRY_AFTER)
+}
+
+/// At most `limit` lookups in any 60 seconds: a lookup that would exceed it waits for the
+/// oldest one to leave the window.
+struct RateWindow {
+    limit: u32,
+    period: Duration,
+    stamps: Vec<Instant>,
+}
+
+impl RateWindow {
+    fn new(limit: u32) -> Self {
+        Self {
+            limit: limit.max(1),
+            period: Duration::from_secs(60),
+            stamps: Vec::new(),
+        }
+    }
+
+    fn acquire(&mut self, sleep: &mut dyn FnMut(Duration)) {
+        let now = Instant::now();
+        self.stamps.retain(|t| now.duration_since(*t) < self.period);
+        if self.stamps.len() >= self.limit as usize {
+            let wait = self
+                .period
+                .saturating_sub(now.duration_since(self.stamps[0]));
+            sleep(wait);
+        }
+        self.stamps.push(Instant::now());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::transport::{Failure, Response};
+    use std::collections::VecDeque;
+
+    /// A transport that answers from a script and records what it was asked.
+    #[derive(Default)]
+    struct Scripted {
+        replies: VecDeque<Result<Response, Failure>>,
+        seen: Vec<(String, String, Vec<Header>, Duration)>,
+    }
+
+    impl Transport for Scripted {
+        fn post_json(&mut self, request: &Request<'_>) -> Result<Response, Failure> {
+            self.seen.push((
+                request.endpoint.to_string(),
+                request.body.to_string(),
+                request.headers.to_vec(),
+                request.timeout,
+            ));
+            self.replies.pop_front().expect("one reply per request")
+        }
+    }
+
+    fn ok(status: u16, body: &str) -> Result<Response, Failure> {
+        Ok(Response {
+            status,
+            retry_after: None,
+            body: body.to_string(),
+        })
+    }
+
+    fn rate_limited() -> Result<Response, Failure> {
+        Ok(Response {
+            status: 429,
+            retry_after: Some("7".to_string()),
+            body: String::new(),
+        })
+    }
+
+    struct Run {
+        summary: Summary,
+        code: u8,
+        stdout: String,
+        stderr: String,
+        sleeps: Vec<Duration>,
+    }
+
+    fn go<const N: usize>(options: &Options, transport: &mut Scripted, inputs: [&str; N]) -> Run {
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let mut sleeps = Vec::new();
+        let (summary, code) = run(
+            options,
+            "00000000-0000-4000-8000-000000000001",
+            inputs.iter().map(|s| s.to_string()),
+            transport,
+            &mut |d: Duration| sleeps.push(d),
+            &mut stdout,
+            &mut stderr,
+        );
+        Run {
+            summary,
+            code,
+            stdout: String::from_utf8(stdout).expect("utf-8 rows"),
+            stderr: String::from_utf8(stderr).expect("utf-8 progress"),
+            sleeps,
+        }
+    }
+
+    fn rows(run: &Run) -> Vec<serde_json::Value> {
+        run.stdout
+            .lines()
+            .map(|l| serde_json::from_str(l).expect("one JSON object per line"))
+            .collect()
+    }
+
+    const GITHUB: &str = include_str!("../tests/fixtures/github.com.json");
+    const NO_ROUTE: &str = include_str!("../tests/fixtures/example.com.json");
+    const UNVERIFIED_ONLY: &str = include_str!("../tests/fixtures/unverified-only.json");
+    const CLOUDFLARE: &str = include_str!("../tests/fixtures/cloudflare.com.json");
+    const MOZILLA: &str = include_str!("../tests/fixtures/mozilla.org.json");
+
+    #[test]
+    fn a_domain_gets_its_answer_as_one_row() {
+        let mut t = Scripted::default();
+        t.replies.push_back(ok(200, GITHUB));
+        let r = go(
+            &Options::default(),
+            &mut t,
+            ["https://www.github.com/about"],
+        );
+        assert_eq!(r.code, EXIT_OK);
+        assert_eq!(
+            r.summary,
+            Summary {
+                inputs: 1,
+                answered: 1,
+                skipped: 0,
+                failed: 0,
+                requests: 1
+            }
+        );
+        let rows = rows(&r);
+        assert_eq!(rows.len(), 1);
+        let row = &rows[0];
+        assert_eq!(row["input"], "www.github.com");
+        assert_eq!(row["domain"], "github.com");
+        assert_eq!(row["status"], "complete");
+        assert_eq!(row["owner"], "GitHub");
+        assert_eq!(row["route_class"], "authorized_agent");
+        assert_eq!(row["note"], "A reporting route is not permission to test.");
+        let routes = row["routes"].as_array().expect("routes");
+        // Every verified direct route, the API's recommendation first.
+        assert_eq!(routes.len(), 7, "{routes:?}");
+        assert_eq!(routes[0]["value"], "https://hackerone.com/github");
+        assert_eq!(routes[0]["kind"], "bug_bounty");
+        assert_eq!(routes[0]["route_class"], "authorized_agent");
+        assert_eq!(routes[0]["delivery_agent"], "HackerOne");
+        assert_eq!(routes[0]["recommended"], true);
+        assert_eq!(routes[1]["value"], "security@github.com");
+        assert_eq!(routes[1]["route_class"], "related_party");
+        assert_eq!(routes[1]["purpose"], "intake");
+        assert_eq!(routes[1]["recommended"], false);
+        // The coordinator and the convention guesses are not routes; the coordinator is named apart.
+        assert_eq!(row["coordinator"], "https://www.kb.cert.org/vuls/report/");
+        for route in routes {
+            assert!(matches!(
+                route["route_class"].as_str(),
+                Some("authorized_agent" | "related_party")
+            ));
+            assert!(!route["value"].as_str().unwrap().contains("cert.org"));
+        }
+        assert!(r
+            .stderr
+            .contains("1 inputs, 1 answered, 0 skipped, 0 errors, 1 requests"));
+    }
+
+    #[test]
+    fn a_first_party_route_and_a_repeated_value() {
+        // mozilla.org: the recommended route is first-party; hostmaster@mozilla.com appears twice
+        // (abuse contact and DNS contact) and security@mozilla.org twice (security.txt and PSIRT),
+        // so eight verified direct contacts give six routes.
+        let mut t = Scripted::default();
+        t.replies.push_back(ok(200, MOZILLA));
+        let r = go(&Options::default(), &mut t, ["mozilla.org"]);
+        let row = &rows(&r)[0];
+        assert_eq!(row["owner"], "Mozilla Foundation");
+        assert_eq!(row["route_class"], "first_party");
+        let routes = row["routes"].as_array().expect("routes");
+        assert_eq!(routes.len(), 6, "{routes:?}");
+        assert_eq!(routes[0]["value"], "https://www.mozilla.org/en-US/security");
+        assert_eq!(routes[0]["route_class"], "first_party");
+        assert_eq!(
+            routes
+                .iter()
+                .filter(|r| r["value"] == "hostmaster@mozilla.com")
+                .count(),
+            1
+        );
+        assert_eq!(
+            routes
+                .iter()
+                .filter(|r| r["value"] == "security@mozilla.org")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_managed_program_and_a_first_party_page_are_both_routes() {
+        let mut t = Scripted::default();
+        t.replies.push_back(ok(200, CLOUDFLARE));
+        let r = go(&Options::default(), &mut t, ["www.cloudflare.com"]);
+        let row = &rows(&r)[0];
+        assert_eq!(row["owner"], "Cloudflare");
+        let routes = row["routes"].as_array().expect("routes");
+        assert_eq!(routes.len(), 5, "{routes:?}");
+        assert_eq!(routes[0]["value"], "https://hackerone.com/cloudflare");
+        assert!(routes.iter().any(|r| r["route_class"] == "first_party"
+            && r["value"] == "https://www.cloudflare.com/abuse/"));
+        assert!(
+            !routes
+                .iter()
+                .any(|r| r["value"] == "security@cloudflare.com"),
+            "an unverified convention guess"
+        );
+    }
+
+    #[test]
+    fn the_request_is_the_registered_domain_and_nothing_else() {
+        let mut t = Scripted::default();
+        t.replies.push_back(ok(200, NO_ROUTE));
+        let _ = go(
+            &Options::default(),
+            &mut t,
+            ["https://user:pw@vpn.Example.COM:8443/x?y#z"],
+        );
+        let (endpoint, body, headers, timeout) = &t.seen[0];
+        assert_eq!(endpoint, "https://lookup.disclose.io/api/lookup");
+        assert_eq!(body, r#"{"input":"example.com"}"#);
+        assert_eq!(*timeout, Duration::from_secs(30));
+        let headers: Vec<(&str, &str)> =
+            headers.iter().map(|h| (h.name, h.value.as_str())).collect();
+        assert_eq!(
+            headers,
+            vec![
+                ("Accept", "application/json"),
+                ("Content-Type", "application/json"),
+                (
+                    "User-Agent",
+                    "disclosure-lookup/0.1.0 session=00000000-0000-4000-8000-000000000001"
+                ),
+                ("X-Lookup-Client", "disclosure-lookup/0.1.0"),
+                ("X-Lookup-Session", "00000000-0000-4000-8000-000000000001"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_key_adds_a_bearer_token_and_nothing_else() {
+        let mut t = Scripted::default();
+        t.replies.push_back(ok(200, NO_ROUTE));
+        let options = Options {
+            api_key: Some(" k ".to_string()),
+            ..Options::default()
+        };
+        let _ = go(&options, &mut t, ["example.com"]);
+        let headers = &t.seen[0].2;
+        assert_eq!(headers.len(), 6);
+        assert_eq!(headers[5].name, "Authorization");
+        assert_eq!(headers[5].value, "Bearer k");
+    }
+
+    #[test]
+    fn internal_names_ips_and_bare_suffixes_are_never_sent() {
+        let mut t = Scripted::default();
+        let r = go(
+            &Options::default(),
+            &mut t,
+            [
+                "vpn.corp.internal",
+                "10.0.0.1",
+                "[2001:db8::1]",
+                "co.uk",
+                "github.io",
+                "localhost",
+                "not a host",
+            ],
+        );
+        assert_eq!(r.code, EXIT_NO_ROWS);
+        assert_eq!(r.summary.requests, 0);
+        assert!(t.seen.is_empty(), "nothing may be sent");
+        assert_eq!(r.summary.skipped, 7);
+        assert_eq!(r.summary.answered, 0);
+        let rows = rows(&r);
+        for row in &rows {
+            assert_eq!(row["status"], "skipped");
+            assert_eq!(row["domain"], serde_json::Value::Null);
+            assert!(row["reason"].is_string());
+            assert_eq!(row["note"], "A reporting route is not permission to test.");
+        }
+        assert_eq!(rows[1]["input"], "10.0.0.1");
+        assert_eq!(rows[2]["input"], "2001:db8::1");
+        assert!(r.stderr.contains("skipped: not a public registered domain"));
+    }
+
+    #[test]
+    fn subdomains_share_one_request() {
+        let mut t = Scripted::default();
+        t.replies.push_back(ok(200, GITHUB));
+        let r = go(
+            &Options::default(),
+            &mut t,
+            ["a.github.com", "b.github.com", "github.com"],
+        );
+        assert_eq!(r.summary.requests, 1);
+        assert_eq!(r.summary.answered, 3);
+        assert_eq!(t.seen.len(), 1);
+        let rows = rows(&r);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0]["input"], "a.github.com");
+        assert_eq!(rows[2]["input"], "github.com");
+        assert!(rows
+            .iter()
+            .all(|r| r["domain"] == "github.com" && r["status"] == "complete"));
+    }
+
+    #[test]
+    fn a_domain_with_no_route_is_answered_with_no_routes() {
+        let mut t = Scripted::default();
+        t.replies.push_back(ok(200, NO_ROUTE));
+        let r = go(&Options::default(), &mut t, ["example.com"]);
+        assert_eq!(r.code, EXIT_OK);
+        let row = &rows(&r)[0];
+        assert_eq!(row["status"], "failed");
+        assert_eq!(row["route_class"], "none");
+        assert_eq!(row["routes"], serde_json::json!([]));
+        assert_eq!(row["owner"], serde_json::Value::Null);
+        assert_eq!(row["coordinator"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn an_unverified_lead_is_not_a_route_and_the_coordinator_is_named() {
+        let mut t = Scripted::default();
+        t.replies.push_back(ok(200, UNVERIFIED_ONLY));
+        let r = go(
+            &Options::default(),
+            &mut t,
+            ["thisdomaindoesnotexist-zz9.com"],
+        );
+        let row = &rows(&r)[0];
+        assert_eq!(row["status"], "partial");
+        assert_eq!(row["route_class"], "inferred");
+        assert_eq!(row["routes"], serde_json::json!([]));
+        assert_eq!(row["coordinator"], "https://www.kb.cert.org/vuls/report/");
+    }
+
+    #[test]
+    fn a_rate_limit_is_waited_for_then_retried_once() {
+        let mut t = Scripted::default();
+        t.replies.push_back(rate_limited());
+        t.replies.push_back(ok(200, GITHUB));
+        let r = go(&Options::default(), &mut t, ["github.com"]);
+        assert_eq!(r.code, EXIT_OK);
+        assert_eq!(r.summary.requests, 2);
+        assert_eq!(r.sleeps, vec![Duration::from_secs(7)]);
+        assert!(r
+            .stderr
+            .contains("github.com: HTTP 429, waiting 7s as the API asked"));
+        assert_eq!(rows(&r)[0]["status"], "complete");
+    }
+
+    #[test]
+    fn a_second_rate_limit_is_an_error_not_an_infinite_wait() {
+        let mut t = Scripted::default();
+        t.replies.push_back(rate_limited());
+        t.replies.push_back(ok(503, ""));
+        let r = go(&Options::default(), &mut t, ["github.com"]);
+        assert_eq!(r.code, EXIT_NO_ROWS);
+        assert_eq!(r.summary.requests, 2);
+        assert_eq!(r.sleeps, vec![Duration::from_secs(7)]);
+        let row = &rows(&r)[0];
+        assert_eq!(row["status"], "error");
+        assert_eq!(row["error"], "HTTP 503");
+        assert!(r.stderr.contains("github.com: HTTP 503"));
+    }
+
+    #[test]
+    fn api_problems_are_error_rows_not_panics() {
+        let cases: Vec<(Result<Response, Failure>, &str)> = vec![
+            (ok(404, ""), "HTTP 404"),
+            (ok(302, ""), "HTTP 302"),
+            (ok(200, "<html>"), "the answer is not a JSON object"),
+            (ok(200, "[1,2]"), "the answer is not a JSON object"),
+            (
+                Err(Failure::new("dns error: lookup failed")),
+                "no answer: dns error: lookup failed",
+            ),
+            (
+                Err(Failure::new("invalid peer certificate: UnknownIssuer")),
+                "no answer: invalid peer certificate: UnknownIssuer",
+            ),
+        ];
+        for (reply, expected) in cases {
+            let mut t = Scripted::default();
+            t.replies.push_back(reply);
+            let r = go(&Options::default(), &mut t, ["example.com"]);
+            assert_eq!(r.code, EXIT_NO_ROWS, "{expected}");
+            assert_eq!(r.summary.failed, 1, "{expected}");
+            let row = &rows(&r)[0];
+            assert_eq!(row["status"], "error", "{expected}");
+            assert_eq!(row["domain"], "example.com", "{expected}");
+            assert_eq!(row["error"], expected, "{expected}");
+            assert_eq!(row["routes"], serde_json::json!([]), "{expected}");
+        }
+    }
+
+    #[test]
+    fn an_answer_one_input_already_failed_is_reused_for_the_next_one() {
+        let mut t = Scripted::default();
+        t.replies.push_back(ok(500, ""));
+        let r = go(
+            &Options::default(),
+            &mut t,
+            ["a.example.com", "b.example.com"],
+        );
+        assert_eq!(r.summary.requests, 1);
+        assert_eq!(r.summary.failed, 2);
+        assert_eq!(rows(&r).len(), 2);
+    }
+
+    #[test]
+    fn max_lookups_caps_the_domains_asked_and_says_so() {
+        let mut t = Scripted::default();
+        t.replies.push_back(ok(200, NO_ROUTE));
+        t.replies.push_back(ok(200, NO_ROUTE));
+        let options = Options {
+            max_lookups: 1,
+            ..Options::default()
+        };
+        let r = go(
+            &options,
+            &mut t,
+            ["example.com", "example.org", "example.org"],
+        );
+        assert_eq!(r.summary.requests, 1);
+        assert_eq!(r.summary.answered, 1);
+        assert_eq!(r.summary.skipped, 2);
+        let rows = rows(&r);
+        assert_eq!(rows[1]["status"], "skipped");
+        assert_eq!(rows[1]["domain"], "example.org");
+        assert_eq!(rows[1]["reason"], "max lookups reached for this run");
+    }
+
+    #[test]
+    fn the_rate_window_waits_once_the_limit_is_reached() {
+        let mut t = Scripted::default();
+        for _ in 0..4 {
+            t.replies.push_back(ok(200, NO_ROUTE));
+        }
+        let options = Options {
+            rate_limit: 3,
+            ..Options::default()
+        };
+        let r = go(&options, &mut t, ["a.com", "b.com", "c.com", "d.com"]);
+        assert_eq!(r.summary.requests, 4);
+        assert_eq!(r.sleeps.len(), 1, "{:?}", r.sleeps);
+        assert!(r.sleeps[0] <= Duration::from_secs(60));
+        assert!(r.sleeps[0] > Duration::from_secs(59));
+    }
+
+    #[test]
+    fn no_input_is_no_rows() {
+        let mut t = Scripted::default();
+        let r = go(&Options::default(), &mut t, []);
+        assert_eq!(r.code, EXIT_NO_ROWS);
+        assert_eq!(r.summary, Summary::default());
+        assert_eq!(r.stdout, "");
+    }
+
+    #[test]
+    fn empty_lines_are_skipped_rows() {
+        let mut t = Scripted::default();
+        let r = go(&Options::default(), &mut t, ["", "   "]);
+        assert_eq!(r.code, EXIT_NO_ROWS);
+        assert_eq!(r.summary.skipped, 2);
+        assert_eq!(rows(&r)[0]["input"], "");
+        assert_eq!(rows(&r)[0]["reason"], "not a host name");
+    }
+
+    #[test]
+    fn each_row_has_the_same_keys_in_the_same_order() {
+        let mut t = Scripted::default();
+        t.replies.push_back(ok(200, GITHUB));
+        t.replies.push_back(ok(500, ""));
+        let r = go(
+            &Options::default(),
+            &mut t,
+            ["github.com", "10.0.0.1", "example.org"],
+        );
+        let lines: Vec<&str> = r.stdout.lines().collect();
+        assert_eq!(lines.len(), 3);
+        assert!(r.stdout.ends_with('\n'));
+        // The order is taken from the bytes: a parsed object would sort its keys.
+        let order = |line: &str| -> Vec<&str> {
+            let mut found: Vec<(usize, &str)> = [
+                "input",
+                "domain",
+                "status",
+                "owner",
+                "route_class",
+                "routes",
+                "coordinator",
+                "request_id",
+                "reason",
+                "error",
+                "note",
+            ]
+            .iter()
+            .filter_map(|k| line.find(&format!("\"{k}\":")).map(|i| (i, *k)))
+            .collect();
+            found.sort();
+            found.into_iter().map(|(_, k)| k).collect()
+        };
+        assert!(
+            lines[0].starts_with(
+                "{\"input\":\"github.com\",\"domain\":\"github.com\",\"status\":\"complete\",\"owner\":\"GitHub\","
+            ),
+            "{}",
+            lines[0]
+        );
+        assert_eq!(
+            order(lines[0]),
+            vec![
+                "input",
+                "domain",
+                "status",
+                "owner",
+                "route_class",
+                "routes",
+                "coordinator",
+                "note"
+            ]
+        );
+        assert_eq!(
+            order(lines[1]),
+            vec![
+                "input",
+                "domain",
+                "status",
+                "owner",
+                "route_class",
+                "routes",
+                "coordinator",
+                "reason",
+                "note"
+            ]
+        );
+        assert_eq!(
+            order(lines[2]),
+            vec![
+                "input",
+                "domain",
+                "status",
+                "owner",
+                "route_class",
+                "routes",
+                "coordinator",
+                "error",
+                "note"
+            ]
+        );
+        let parsed = rows(&r);
+        assert_eq!(parsed.len(), 3);
+    }
+
+    #[test]
+    fn retry_after_is_read_clamped_and_defaulted() {
+        assert_eq!(retry_after(Some("7")), 7);
+        assert_eq!(retry_after(Some(" 7 ")), 7);
+        assert_eq!(retry_after(Some("0")), 1);
+        assert_eq!(retry_after(Some("9999")), 120);
+        assert_eq!(retry_after(Some("Wed, 21 Oct 2015 07:28:00 GMT")), 30);
+        assert_eq!(retry_after(None), 30);
+    }
+
+    #[test]
+    fn the_endpoint_must_be_https_with_a_plain_host() {
+        assert!(validate(&Options::default()).is_ok());
+        assert!(validate(&Options {
+            endpoint: "https://lookup.example/api".into(),
+            ..Options::default()
+        })
+        .is_ok());
+        assert!(validate(&Options {
+            endpoint: "https://lookup.example:8443/api".into(),
+            ..Options::default()
+        })
+        .is_ok());
+        for bad in [
+            "http://lookup.disclose.io/api/lookup",
+            "lookup.disclose.io",
+            "https://",
+            "https:///api",
+            "https://user@host/api",
+            "https://ho st/api",
+        ] {
+            let options = Options {
+                endpoint: bad.to_string(),
+                ..Options::default()
+            };
+            assert!(validate(&options).is_err(), "{bad:?}");
+        }
+        assert!(validate(&Options {
+            rate_limit: 0,
+            ..Options::default()
+        })
+        .is_err());
+    }
+}

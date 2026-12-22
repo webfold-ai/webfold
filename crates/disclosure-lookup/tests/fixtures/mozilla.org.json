@@ -1,0 +1,183 @@
+{
+  "input": "mozilla.org",
+  "assetType": "domain",
+  "status": "complete",
+  "attribution": {
+    "confidence": "high",
+    "organization": "Mozilla Foundation"
+  },
+  "contacts": [
+    {
+      "type": "vdp",
+      "value": "https://www.mozilla.org/en-US/security",
+      "confidence": "high",
+      "source": "security-page-probe",
+      "label": "Vulnerability Disclosure Policy (mozilla.org)",
+      "verified": true,
+      "entity": "Mozilla Foundation",
+      "relation": "self",
+      "routeClass": "first_party",
+      "purpose": "instructions"
+    },
+    {
+      "type": "vdp",
+      "value": "https://www.mozilla.org/en-US/about/governance/policies/security-group/bugs/",
+      "confidence": "high",
+      "source": "org-vdp-probe",
+      "label": "mozilla.org Reporting Link",
+      "verified": true,
+      "entity": "Mozilla Foundation",
+      "relation": "host",
+      "routeClass": "related_party"
+    },
+    {
+      "type": "vdp",
+      "value": "https://www.mozilla.org/en-US/security/bug-bounty/",
+      "confidence": "high",
+      "source": "org-vdp-probe",
+      "label": "mozilla.org Reporting Link",
+      "verified": true,
+      "entity": "Mozilla Foundation",
+      "relation": "host",
+      "routeClass": "related_party"
+    },
+    {
+      "type": "cert",
+      "value": "https://www.kb.cert.org/vuls/report/",
+      "confidence": "low",
+      "source": "cert",
+      "label": "CERT/CC (Global Coordinator; may redirect)",
+      "verified": true,
+      "entity": "CERT/CC (Global Coordinator; may redirect)",
+      "relation": "coordinator",
+      "routeClass": "coordinator"
+    },
+    {
+      "type": "security_txt",
+      "value": "https://webcompat.com/.well-known/security.txt",
+      "confidence": "low",
+      "source": "diodb",
+      "label": "mozilla security.txt on webcompat.com (unknown)",
+      "verified": false,
+      "entity": "mozilla.com",
+      "relation": "host",
+      "routeClass": "inferred",
+      "purpose": "instructions"
+    },
+    {
+      "type": "email",
+      "value": "kdubost+securitywebc@mozilla.com",
+      "confidence": "low",
+      "source": "diodb",
+      "label": "mozilla Email (not currently verified by security.txt)",
+      "verified": false,
+      "entity": "mozilla.com",
+      "relation": "host",
+      "routeClass": "inferred",
+      "purpose": "intake"
+    },
+    {
+      "type": "abuse_contact",
+      "value": "hostmaster@mozilla.com",
+      "confidence": "medium",
+      "source": "rdap",
+      "label": "Registrant Email (RDAP)",
+      "verified": true,
+      "entity": "mozilla.com",
+      "relation": "host",
+      "routeClass": "related_party"
+    },
+    {
+      "type": "security_txt",
+      "value": "security@mozilla.org",
+      "confidence": "high",
+      "source": "security-txt",
+      "label": "Security Contact (security.txt)",
+      "verified": true,
+      "entity": "Mozilla Foundation",
+      "relation": "self",
+      "routeClass": "first_party",
+      "purpose": "reference"
+    },
+    {
+      "type": "psirt",
+      "value": "security@mozilla.org",
+      "confidence": "high",
+      "source": "org-vdp-probe",
+      "label": "mozilla.org Security Contact",
+      "verified": true,
+      "entity": "Mozilla Foundation",
+      "relation": "host",
+      "routeClass": "related_party",
+      "purpose": "reference"
+    },
+    {
+      "type": "dns_contact",
+      "value": "foxsec+caaiodef@mozilla.com",
+      "confidence": "medium",
+      "source": "caa-iodef",
+      "label": "Certificate Issuance Incident Contact (CAA iodef)",
+      "verified": true,
+      "entity": "mozilla.com",
+      "relation": "host",
+      "routeClass": "related_party",
+      "purpose": "reference"
+    },
+    {
+      "type": "dns_contact",
+      "value": "hostmaster@mozilla.com",
+      "confidence": "low",
+      "source": "dns-soa",
+      "label": "DNS Admin (SOA rname)",
+      "verified": true,
+      "entity": "mozilla.com",
+      "relation": "host",
+      "routeClass": "related_party",
+      "purpose": "reference"
+    },
+    {
+      "type": "convention",
+      "value": "security@mozilla.org",
+      "confidence": "low",
+      "source": "convention",
+      "label": "Convention: security@ (unverified)",
+      "verified": false,
+      "entity": "Mozilla Foundation",
+      "relation": "self",
+      "routeClass": "inferred",
+      "purpose": "reference"
+    },
+    {
+      "type": "convention",
+      "value": "abuse@mozilla.org",
+      "confidence": "low",
+      "source": "convention",
+      "label": "Convention: abuse@ (unverified)",
+      "verified": false,
+      "entity": "Mozilla Foundation",
+      "relation": "self",
+      "routeClass": "inferred",
+      "purpose": "reference"
+    },
+    {
+      "type": "cna",
+      "value": "security@mozilla.org",
+      "confidence": "medium",
+      "source": "cna-roster",
+      "label": "CVE allocation — Mozilla Corporation · scope: Mozilla issues only.",
+      "verified": false,
+      "entity": "Mozilla Corporation (CNA)",
+      "relation": "disclosure_agent",
+      "routeClass": "coordinator",
+      "purpose": "reference"
+    }
+  ],
+  "routeSummary": {
+    "recommendedContactIndex": 0,
+    "routeClass": "first_party",
+    "headline": "First-party reporting route found",
+    "firstPartyFound": true,
+    "ownerRouteFound": true,
+    "coordinatorAvailable": true
+  }
+}

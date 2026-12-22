@@ -4,7 +4,7 @@ Generated from the committed lockfile with Cargo's own metadata (`cargo metadata
 and rendered by `tools/webfold/third_party_licenses.py`; `cargo deny --locked --all-features check licenses sources`
 (cargo-deny 0.20.2) is the enforcement and exits 0 on the same lockfile.
 
-Lockfile SHA-256 (`Cargo.lock`): `e59cedf11c9ffdd00573c0cd1dc530f39c76bbf0f6b7cac659b5af2d125359a1`.
+Lockfile SHA-256 (`Cargo.lock`): `16bf1b698d40bc689d90a02761166418d596b29037c88fb5d32e1ca642fbf882`.
 
 517 locked packages = 3 workspace members (webfold, webfold-auth, webfold-qa) + 514 third-party packages below, every feature enabled. The licence column is
 each package's `license` manifest field (SPDX) as its publisher declared it; nothing is inferred. No package is copyleft-only or
@@ -311,6 +311,8 @@ Licences present (package count): MIT OR Apache-2.0 (266); MIT (75); Apache-2.0 
 | prettyplease | 0.3.0 | MIT OR Apache-2.0 | crates.io |
 | proc-macro-crate | 3.5.0 | MIT OR Apache-2.0 | crates.io |
 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | crates.io |
+| psl | 2.1.282 | MIT/Apache-2.0 | crates.io |
+| psl-types | 2.0.11 | MIT/Apache-2.0 | crates.io |
 | pxfm | 0.1.30 | BSD-3-Clause OR Apache-2.0 | crates.io |
 | quad-rand | 0.2.3 | MIT | crates.io |
 | quick-xml | 0.42.0 | MIT | crates.io |

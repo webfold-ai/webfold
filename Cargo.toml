@@ -44,6 +44,10 @@ members = [
     # standalone webfold-ai/webfold-wizard repository (Orca item 492); it depends on neither the
     # webfold library nor webfold-seo.
     "crates/webfold-wizard",
+    # Where to report a security issue for each domain, from lookup.disclose.io: the Rust port of
+    # the disclose/bbot-lookup contract, one request per registered domain, JSONL out (Orca item
+    # 780). It depends on neither the webfold library nor any sibling crate.
+    "crates/disclosure-lookup",
 ]
 
 # Defaults the member crates inherit with `field.workspace = true`. The root package sets
