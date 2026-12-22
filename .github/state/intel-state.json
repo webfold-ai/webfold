@@ -1,0 +1,367 @@
+{
+ "checked_at": "2026-12-22T07:30:36.843732+00:00",
+ "sources": {
+  "google-blog": {
+   "top": "Generative AI performance data and platform properties in the Search Console API",
+   "seen": [
+    "New learning paths: curated YouTube playlists for Search fundamentals and Technical SEO",
+    "Announcing web multimodal Search performance reporting in Search Console",
+    "Search Central Live Deep Dive Europe 2026: Meet the community speakers",
+    "Search Central Live India 2026: Bengaluru, We're Coming (For Real This Time)",
+    "Search Central Live is coming to Bogota and Ciudad de M\u00e9xico",
+    "Supporting a shared AI training control for websites",
+    "Search Central Live in Zurich is back!",
+    "Moving to a CDN without overwhelming your origin (or blocking Googlebot)",
+    "New filtering and reporting capabilities in the Search Analytics API",
+    "How to be heard within the AI search conversation",
+    "Deeper insights into your Search generative AI and property group performance in Search Console",
+    "Generative AI performance data and platform properties in the Search Console API"
+   ],
+   "ts": "2026-12-10T15:20:25.735690+00:00"
+  },
+  "google-updates": {
+   "hash": "126a89c2d7b1c5c75d271d4f8af15bdc",
+   "ts": "2026-12-18T06:30:37.419749+00:00"
+  },
+  "gsc-announce": {
+   "top": "Generative AI performance data and platform properties in the Search Console API",
+   "seen": [
+    "New learning paths: curated YouTube playlists for Search fundamentals and Technical SEO",
+    "Announcing web multimodal Search performance reporting in Search Console",
+    "Search Central Live Deep Dive Europe 2026: Meet the community speakers",
+    "Search Central Live India 2026: Bengaluru, We're Coming (For Real This Time)",
+    "Search Central Live is coming to Bogota and Ciudad de M\u00e9xico",
+    "Supporting a shared AI training control for websites",
+    "Search Central Live in Zurich is back!",
+    "Moving to a CDN without overwhelming your origin (or blocking Googlebot)",
+    "New filtering and reporting capabilities in the Search Analytics API",
+    "How to be heard within the AI search conversation",
+    "Deeper insights into your Search generative AI and property group performance in Search Console",
+    "Generative AI performance data and platform properties in the Search Console API"
+   ],
+   "ts": "2026-12-10T15:20:26.348659+00:00"
+  },
+  "status-dashboard": {
+   "hash": "5d68ec4d84a44a2275289ebd4168f3ad",
+   "ts": "2026-12-19T06:08:34.682588+00:00"
+  },
+  "lighthouse": {
+   "top": "v13.9.1",
+   "seen": [
+    "Lantern Test Data",
+    "v13.5.0",
+    "v13.4.1",
+    "v13.4.0",
+    "v13.3.0",
+    "v13.6.0",
+    "v13.7.0",
+    "v13.8.0",
+    "v13.9.0",
+    "v13.9.1"
+   ],
+   "ts": "2026-12-19T06:08:35.542345+00:00"
+  },
+  "bing-wm": {
+   "top": "Introducing Topics Portfolio (Beta) in AI Performance",
+   "seen": [
+    "Introducing AI Performance in Bing Webmaster Tools Public Preview",
+    "Does Duplicate Content Hurt SEO and AI Search Visibility?",
+    "How AI Search Is Changing\u202fthe\u202fWay\u202fConversions\u202fare Measured",
+    "Bing Introduces Support for the data-nosnippet HTML Attribute",
+    "Keeping Content Discoverable with Sitemaps in AI Powered Search",
+    "Introducing Topics Portfolio (Beta) in AI Performance"
+   ],
+   "ts": "2026-10-14T06:06:27.928530+00:00"
+  },
+  "openai-bots": {
+   "hash": "e9898d845b2ef7ea47628badfcb93136",
+   "ts": "2026-12-22T07:30:22.689327+00:00"
+  },
+  "ard-spec": {
+   "top": "Merge pull request #135 from liady/patch-1",
+   "seen": [
+    "Merge pull request #85 from thegovind/conformance-extension-media-types",
+    "Merge pull request #86 from aaitor/add-nevermined-payment-example",
+    "Merge pull request #82 from ards-project/drop-guha-affiliation",
+    "docs(conformance): add Nevermined payment example catalog",
+    "conformance: report extension media types as informational",
+    "Merge pull request #80 from eeee2345/spec/scan-vs-compliance-attestat\u2026",
+    "chore: merge main and update attestation scopes for v0.91 (\u00a74.5.2)",
+    "Merge pull request #106 from ards-project/fix-cddl-explore-facet-buckets",
+    "spec(cddl): allow empty buckets array in explore-facet-result (#34)",
+    "Merge pull request #105 from ards-project/fix-skill-and-recognized-me\u2026",
+    "Merge pull request #111 from 91pavan/docs/observability-section",
+    "feat(spec): add informative observability guidance",
+    "Merge pull request #119 from jdamick/adopt-ai-catalog-urn",
+    "spec: adopt AI Catalog's urn:air grammar (Appendix C, ADR-0011)",
+    "Merge pull request #125 from jdamick/ard-1.0-catalog-composition",
+    "spec: ARD 1.0, compose the entry and results from the catalog entry",
+    "Merge pull request #134 from ards-project/author-update",
+    "add jdamick to authors list",
+    "Merge pull request #131 from ards-project/jdamick-patch-1",
+    "Merge pull request #130 from jdamick/gaps-8-9-10",
+    "Fix formatting issues in ARD specification",
+    "Merge pull request #135 from liady/patch-1",
+    "docs: use em dashes in acknowledgements, matching the rest of the list",
+    "Merge pull request #136 from ards-project/jbu/bump-v1.0",
+    "chore(spec): bump ARD specification version to v1.0",
+    "Add Ora and Vercel contributors"
+   ],
+   "ts": "2026-12-18T06:30:39.819619+00:00"
+  },
+  "anthropic-crawl": {
+   "hash": "391aa5adeecdcf98b20a50329a8b32f8",
+   "ts": "2026-12-15T20:16:45.296760+00:00"
+  },
+  "schema-org": {
+   "hash": "f1962f5d41ff0c11e5a16f8256512648",
+   "ts": "2026-12-20T06:14:00.710493+00:00"
+  },
+  "crux": {
+   "hash": "87e3c01c16da246a498afb0f6eab08a1",
+   "ts": "2026-12-18T06:30:41.720199+00:00"
+  },
+  "yandex-wm": {
+   "hash": "f4d5a74bcb53353bcf8eea3ba9f14eba",
+   "ts": "2026-12-22T07:30:24.486480+00:00"
+  },
+  "naver-wm": {
+   "hash": "b76091cb3c90df776c1691170f13e861",
+   "ts": "2026-12-18T06:30:45.051367+00:00"
+  },
+  "baidu-ziyuan": {
+   "hash": "e666f82e91325fa76165b5ec678abeee",
+   "ts": "2026-12-10T15:20:38.036176+00:00"
+  },
+  "statcounter-search": {
+   "hash": "d7411f2fe0fabb2cf2965f3b88f9ef0e",
+   "ts": "2026-12-22T07:30:34.372534+00:00"
+  },
+  "statcounter-ai": {
+   "hash": "90daab39fe2864876345918d6d7ba0d2",
+   "ts": "2026-12-22T07:30:34.596127+00:00"
+  },
+  "semrush-sensor": {
+   "hash": "acb73fe9ca5f22c75b4430b53e1083f5",
+   "ts": "2026-12-22T07:30:34.873711+00:00"
+  },
+  "seroundtable": {
+   "top": "OpenAI Updates Ad Policy: Won't Show Ads For Sensitive Health, Legal, Or Financial Issues",
+   "seen": [
+    "Google Search Console Precision Improvements In Branded Query Classification",
+    "Bing Search Hanukkah Dreidel Game",
+    "Google Shopping Ads With AI Label",
+    "Google Search Iterating To Get It Right For Creators",
+    "ChatGPT Business Hub Disables Updating Logo",
+    "Google: Blocking Crawling Of Explicit Videos May Demote All Explicit Pages, Not Just Videos",
+    "Google: How & What People Searched In 2026",
+    "Daily Search Forum Recap: December 10, 2026",
+    "Google Ads Fixed Ongoing Call Forwarding Bug Impacting Reporting",
+    "Google AI Mode Tests URLs On Sponsored Results",
+    "Bots Impacting Google Search Console Performance Reports",
+    "Google Search Stock Charts Links To AI Generated Financial Research",
+    "Daily Search Forum Recap: December 11, 2026",
+    "Search News Buzz Video Recap: Google December 2026 Spam Update Review, Search Console AI API, Google Search Is Iterating & Ads Are Reinventing",
+    "Google Pre-Core Update Search Volatility Hits Hard",
+    "Google AI Overviews External Links Drops To 15% After Reaching 70%",
+    "Google AI Mode Where To Learn More Cards",
+    "Google Drops Its Seasonal Holidays Doodle",
+    "Google's John Mueller On What's Not Genuinely Useful Programmatic Content",
+    "Google UGC Fresh Data Program: Creator Profiles & Adds Peer-to-Peer Q&A",
+    "Google Ads Manage Call Reporting Help Doc Updated",
+    "Hidden Google AI Overview Link Parameter Code Elements?",
+    "Google AI Mode Can Read Aloud AI-Answers With Speaker Icon",
+    "Google Ads Rolls Out Four AI Max Updates This Week",
+    "Insights For Google Search Profiles Now Live Globally",
+    "Daily Search Forum Recap: December 15, 2026",
+    "Microsoft Advertising: Why Do You Want To See Copilot Ads Metrics Broken Out",
+    "Google Updates Connect Merchant Center Documentation",
+    "Bing Webmaster Tools Rolls Out Temporary AI Preferences",
+    "Google January 2027 Core Update Preannounced - Freshness, Longer Complex Queries",
+    "Google Search Now Forcing Login After 30 Results - Breaking More Tools",
+    "Google December 2026 Core Update Began Rolling Out Two Weeks Ago",
+    "Daily Search Forum Recap: December 16, 2026",
+    "Google Brings Ads To AI Mode & AI Overviews In Brazil & Mexico",
+    "Daily Search Forum Recap: December 17, 2026",
+    "Google To Publishers Losing Google Discover Traffic: Adapt...",
+    "Google To Pay $1 Billion & Will Allow Schools To Opt Out Of AI Search",
+    "Google Merchant Center Shipping Advanced Cost Table Increased",
+    "New Verified Listings May Take 30 Days To Show Consistently In Google Search",
+    "Gemini Helium Now On Google AI Mode For Subscribers",
+    "Google Christmas Search Makes You Into A Unique Porcelain Keepsake",
+    "Daily Search Forum Recap: December 18, 2026",
+    "Martin Splitt Leaves Google After 8 Years After Not Feeling At Home Anymore",
+    "Search News Buzz Video Recap: Google December Core Update Surprise, Preannounced January Core Update, Google Hits Scrapers On Page Four...",
+    "Google Confirms: Far Fewer People Click Through To See The Source",
+    "OpenAI Updates Ad Policy: Won't Show Ads For Sensitive Health, Legal, Or Financial Issues",
+    "Google Trends Now Works In Ask Advisor",
+    "Google Search Santa Tracker Live For Christmas",
+    "Daily Search Forum Recap: December 21, 2026",
+    "Google Posts Confusing Advice On Markdown Files & llms.txt"
+   ],
+   "ts": "2026-12-22T07:30:35.549581+00:00"
+  },
+  "google-docs-rss": {
+   "top": "Updated UGC Fresh Data Program eligibility criteria for forum and Q&A platforms",
+   "seen": [
+    "Updating the Indexing API quota page",
+    "Added documentation on the UGC Fresh Data Program",
+    "Updated guidance on using generative AI content",
+    "Added creator property and updated interactionStatistic in VideoObject structured data",
+    "Added local business query support to the aggregator and supplier units",
+    "Updated the control what you share with Google Search documentation",
+    "Updated guidance on crawlable URL structures",
+    "Updated guidance on preventing user-generated spam",
+    "Added \"things to do\" query support to the aggregator and supplier units",
+    "Added documentation on identifying traffic from Google Search",
+    "Removed the Data Feed validation tool from the book actions documentation",
+    "Added an FAQ to the back button hijacking spam policy",
+    "Ported still-relevant guidance from 2005 blog posts",
+    "Expanded guidance on handling 404 errors",
+    "Added a ranking section to the Search Central documentation",
+    "Added documentation about generative AI controls and attribution",
+    "Bringing the ecosystem carousel to AI Mode",
+    "Consolidated the AI features documentation into the AI optimization guide",
+    "Expanded the aggregator and supplier units to include South Africa",
+    "Added tips for using new generative AI reporting in Search Console",
+    "Updated preferred sources and Search profile documentation for favorites",
+    "Added button label options and a new button attribute to the favorites documentation",
+    "Bringing the aggregator and supplier features to AI Mode and AI Overviews",
+    "Ported still-relevant guidance from 2006 blog posts",
+    "Updated guidance on allowing Googlebot to fetch explicit video files",
+    "Updated UGC Fresh Data Program eligibility criteria for forum and Q&A platforms"
+   ],
+   "ts": "2026-12-14T15:35:05.852307+00:00"
+  },
+  "openai-bots-rss": {
+   "hash": "f237661cad613ae8cbd3da9f508b2565",
+   "ts": "2026-10-18T05:51:38.708920+00:00"
+  },
+  "chrome-blog": {
+   "top": "Polyfill view transitions with view-transitions-mock",
+   "seen": [
+    "What's New in WebGPU (Chrome 155-156)",
+    "Shipping JPEG XL in Chrome",
+    "Email verification updates, October 2026",
+    "Chrome 156 beta",
+    "HTML-in-Canvas updates: Iterating toward a better Web API",
+    "Direct3D 12 video encoding ships in Chrome on Windows",
+    "Chrome DevTools' first year in the agentic era: How it all fits together",
+    "Steer your coding agent from Chrome DevTools with agent context comments",
+    "CSS Wrapped 2026",
+    "Shopify shares lessons from shipping WebMCP at scale",
+    "Chrome Web Store updates: API v2 expansion, dark mode, Editors' choice, and more",
+    "Debug Chrome extensions end to end with Puppeteer and Chrome DevTools for agents",
+    "What's new in WebGPU (Chrome 157-160)",
+    "Polyfill view transitions with view-transitions-mock"
+   ],
+   "ts": "2026-12-22T07:30:35.683929+00:00"
+  },
+  "web-dev-blog": {
+   "top": "New to the web platform in November",
+   "seen": [
+    "New to the web platform in September",
+    "August 2026 Baseline monthly digest",
+    "Find features to support for Interop 2027 with your coding agent",
+    "Submit your proposals for Interop 2027",
+    "New to the web platform in August",
+    "New to the web platform in November",
+    "New to the web platform in October",
+    "Experimental soft navigation metrics now available in CrUX"
+   ],
+   "ts": "2026-12-15T20:16:57.789473+00:00"
+  },
+  "cloudflare-blog": {
+   "top": "So much crawling goes\u00a0to waste. We looked at how to make it smarter.",
+   "seen": [
+    "Agents aren\u2019t humans (but they kinda are)",
+    "See the agents, set the terms: new visibility and control for personal agents",
+    "Cross-request KV cache exposure in the GLM-5.3 Workers AI model, and our remediation with SGLang",
+    "How Commerce.com and Cloudflare are getting storefronts ready for AI agents",
+    "Adapting to AI penetration testing orchestrators: The Modern Security Model",
+    "See the agents, set the terms: New visibility and control for personal agents",
+    "An updated Clairic and Clairic-flash are now open-weight, from the new Workers AI Superintelligence team",
+    "Introducing Search for Agents",
+    "Making sites using Cloudflare easier to find",
+    "So much crawling goes\u00a0to waste. We looked at how to make it smarter."
+   ],
+   "ts": "2026-12-17T07:13:20.425584+00:00"
+  },
+  "openai-news": {
+   "top": "Perplexity builds and secures AI search with Codex and Daybreak",
+   "seen": [
+    "Flipsnack grows product signups with conversion optimization",
+    "Making it easier for websites to express AI training preferences",
+    "Evernote turns AI-driven discovery into paid subscriptions",
+    "ChatGPT Ads increases its market presence in 44 countries",
+    "How VistaPrint helps small businesses get the word out",
+    "Perplexity builds and secures AI search with Codex and Daybreak"
+   ],
+   "ts": "2026-12-09T12:42:47.387640+00:00"
+  },
+  "bing-search-blog": {
+   "top": "Your choice: Turn AI answers on or off in Bing",
+   "seen": [
+    "Your content, your choice: clearer preferences for training and grounding",
+    "New AI Visibility Insights in Bing Webmaster Tools: Intents, Topics, Citation Share, Compare",
+    "Announcing Microsoft Web IQ",
+    "A Smarter Way to Explore Images Has Come to Bing",
+    "Keeping Trusted Content Visible in an AI-Powered Search World",
+    "Your choice: Turn AI answers on or off in Bing"
+   ],
+   "ts": "2026-11-12T08:16:56.885244+00:00"
+  },
+  "msads-blog": {
+   "top": "Put AI to work engaging customers in more places: What's new in Microsoft Advertising this November",
+   "seen": [
+    "What's new in Microsoft Clarity: Agent insights, faster answers, and AI discovery",
+    "Build, steer, and measure your campaigns with AI: What's new in Microsoft Advertising this October",
+    "Put AI to work engaging customers in more places: What's new in Microsoft Advertising this November"
+   ],
+   "ts": "2026-11-20T08:30:26.352559+00:00"
+  },
+  "google-maps-blog": {
+   "top": "New Ask Maps features to help with holiday travel and prep",
+   "seen": [
+    "Celebrate 110 years of national parks with Maps, Search, and Gemini",
+    "Ask Maps gets more helpful with food ordering and more",
+    "Simulate real-world places with Project Genie and Street View",
+    "7 ways to travel smarter this summer, with help from Google",
+    "New ways we\u2019re protecting businesses on Maps",
+    "Developers can now build with Google Maps Platform in AI Studio.",
+    "New Ask Maps features to help with holiday travel and prep",
+    "Ask Maps is coming to Europe."
+   ],
+   "ts": "2026-11-17T09:10:44.804980+00:00"
+  },
+  "google-shopping-blog": {
+   "top": "UCP checkout expands across Google and more platforms",
+   "seen": [
+    "An intelligent new shopping cart",
+    "Boost your holiday sales with these agentic commerce updates",
+    "Rethink 2026",
+    "The latest AI news we announced in May 2026",
+    "Catch up on 12 major I/O 2026 moments",
+    "UCP checkout expands across Google and more platforms"
+   ],
+   "ts": "2026-12-11T16:20:48.986463+00:00"
+  },
+  "arxiv-geo": {
+   "top": "Who Gets Cited? A Game-Theoretic Approach to Generative Engine Optimization",
+   "seen": [
+    "IntentGEO: Intent-aware Generative Engine Optimization for Recommendation",
+    "Characterizing Adversarial GEO via Implicit Brand Injection",
+    "Do GEO Gains Survive the Live Web? Evaluating In-the-Wild Visibility Gains of Generative Engine Optimization via LIVE-GEO",
+    "Predicting What Answer Engines Cite: Open Decision Models, Rerankers and a Distilled 4B Student on Ten Engines under Controlled Retrieval",
+    "Toolflation: Seller Agents Distort Tool Markets Through Spontaneous Generative Engine Optimization",
+    "Security of Deep Research Agents: Attack Surface, Defenses, Benchmarks, and Agenda Seeding against Research Planning",
+    "GEOHunter: Mapping a Generative Engine Optimization Network in the Wild",
+    "Welfare-Enhancing Mechanism Design for Agent Ecosystems",
+    "AI Crawler Access for AEO and GEO: How Startup Websites Treat AI Search and AI Training Crawlers in robots.txt",
+    "Measuring AI Search Visibility for AEO and GEO: What Citation Metrics from ChatGPT, Google AI Overviews and Perplexity Measure",
+    "Who Gets Cited? A Game-Theoretic Approach to Generative Engine Optimization"
+   ],
+   "ts": "2026-12-02T22:41:11.924968+00:00"
+  }
+ }
+}

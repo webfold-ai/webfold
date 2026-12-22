@@ -1,0 +1,47 @@
+# skills-intel-update: the seo-suite intel-source refresh cron (item 782 adaptation of
+# the upstream intel-update.yml).
+#
+# Weekly, Monday 01:11 UTC. Runs skills/seo-suite/scripts/intel_check.py over the
+# registered source list against the committed baseline
+# (.github/state/intel-state.json). Changed sources are committed back as the new
+# baseline and listed in the run summary; the follow-up work (reviewing the
+# changed sources and updating the affected reference notes through the port
+# ledger) is tracked in Operately, not in repo issues.
+#
+# Success criteria: intel_check exits 0 (no fetch storms: more than five fetch
+# errors fail the job so the baseline is never silently reset).
+name: skills-intel-update
+
+on:
+  schedule:
+    - cron: "11 1 * * 1"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    name: Refresh the intel baseline
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Run the intel check (network pull vs the committed baseline)
+        run: python3 skills/seo-suite/scripts/intel_check.py check
+
+      - name: Commit the refreshed baseline
+        run: |
+          if [ -f skills/seo-suite/.intel-state.json ]; then
+            cp skills/seo-suite/.intel-state.json .github/state/intel-state.json
+          fi
+          if git diff --quiet .github/state/intel-state.json; then
+            echo "intel baseline unchanged"
+          else
+            git config user.name "webfold-intel-bot"
+            git config user.email "caretakers@tas.twn.network"
+            git add .github/state/intel-state.json
+            git commit -m "chore(skills): refresh the seo-suite intel baseline (skills-intel-update)"
+            git push
+          fi
