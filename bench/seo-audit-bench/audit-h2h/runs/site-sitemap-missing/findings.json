@@ -1,0 +1,3133 @@
+{
+  "version": 1,
+  "tool": "webfold-audit pages-audit",
+  "generated_at": "2026-12-23T11:19:37.254Z",
+  "target": "http://127.0.0.1:18513",
+  "mode": "url",
+  "env": {
+    "node": "v20.19.2",
+    "proxy": "none",
+    "fetcher": "plain"
+  },
+  "site_files": {
+    "robots_txt": true,
+    "llms_txt": true
+  },
+  "summary": {
+    "pages": 11,
+    "scoredPages": 11,
+    "meanScore": 0.47734765234765236,
+    "findings": 179,
+    "signals": [
+      {
+        "key": "ai-bot-access",
+        "label": "AI bot access",
+        "fail": 0,
+        "warn": 11,
+        "na": 0
+      },
+      {
+        "key": "citation-density",
+        "label": "Citation density",
+        "fail": 11,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "faq-schema",
+        "label": "FAQ schema",
+        "fail": 11,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "https",
+        "label": "HTTPS",
+        "fail": 11,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "json-ld-relevance",
+        "label": "JSON-LD type relevance",
+        "fail": 4,
+        "warn": 7,
+        "na": 0
+      },
+      {
+        "key": "outbound-authority-links",
+        "label": "Outbound authority links",
+        "fail": 11,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "quotations",
+        "label": "Direct quotations",
+        "fail": 11,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "youtube-embed",
+        "label": "YouTube embed",
+        "fail": 11,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "readability",
+        "label": "Readability",
+        "fail": 0,
+        "warn": 6,
+        "na": 4
+      },
+      {
+        "key": "first-person",
+        "label": "First-person evidence",
+        "fail": 5,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "h2-coverage",
+        "label": "H2 coverage",
+        "fail": 4,
+        "warn": 1,
+        "na": 0
+      },
+      {
+        "key": "length",
+        "label": "Page length",
+        "fail": 5,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "structural-depth",
+        "label": "Structural depth (GEO-SFE)",
+        "fail": 4,
+        "warn": 1,
+        "na": 0
+      },
+      {
+        "key": "tables",
+        "label": "Tables",
+        "fail": 5,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "author-byline",
+        "label": "Author byline",
+        "fail": 4,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "canonical",
+        "label": "Canonical URL",
+        "fail": 4,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "contact-info",
+        "label": "Contact info",
+        "fail": 4,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "date-markup",
+        "label": "Date markup",
+        "fail": 4,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "freshness",
+        "label": "Freshness",
+        "fail": 4,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "h1-quality",
+        "label": "H1 quality",
+        "fail": 4,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "internal-linking",
+        "label": "Internal linking",
+        "fail": 4,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "json-ld-presence",
+        "label": "JSON-LD presence",
+        "fail": 4,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "json-ld-validity",
+        "label": "JSON-LD validity",
+        "fail": 4,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "lists",
+        "label": "Lists",
+        "fail": 4,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "meta-description",
+        "label": "Meta description",
+        "fail": 4,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "open-graph",
+        "label": "Open Graph metadata",
+        "fail": 4,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "privacy-terms",
+        "label": "Privacy + terms",
+        "fail": 4,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "twitter-card",
+        "label": "Twitter card",
+        "fail": 4,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "viewport",
+        "label": "Viewport meta",
+        "fail": 4,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "alt-text",
+        "label": "Alt-text",
+        "fail": 0,
+        "warn": 0,
+        "na": 4
+      },
+      {
+        "key": "llms-txt-presence",
+        "label": "llms.txt presence",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "no-js-content",
+        "label": "Main text without JavaScript",
+        "fail": 0,
+        "warn": 0,
+        "na": 11
+      },
+      {
+        "key": "page-weight",
+        "label": "Page weight",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "product-description-opening",
+        "label": "Product description opening",
+        "fail": 0,
+        "warn": 0,
+        "na": 11
+      },
+      {
+        "key": "statistic-density",
+        "label": "Statistic density",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      }
+    ]
+  },
+  "pages": [
+    {
+      "url": "http://127.0.0.1:18513/",
+      "status_code": 200,
+      "total_score": 0.5905677655677656,
+      "category_scores": {
+        "structure": {
+          "score": 0.7384615384615384,
+          "evaluated": 13,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.5714285714285714,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.3333333333333333,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 0.75,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 0.6666666666666666,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 33,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "structural-depth",
+          "label": "Structural depth (GEO-SFE)",
+          "status": "warn",
+          "score": 0.6,
+          "evidence": {
+            "depth": 2,
+            "levelSkips": 0,
+            "levels": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "types": [
+              "organization",
+              "website",
+              "person",
+              "collectionpage"
+            ]
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "h2-coverage",
+          "label": "H2 coverage",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "h2Count": 1
+          }
+        },
+        {
+          "key": "tables",
+          "label": "Tables",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "tables": 0,
+            "structuredTables": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "citation-density",
+          "label": "Citation density",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "outboundLinks": 0,
+            "words": 141,
+            "per1000Words": 0
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "length",
+          "label": "Page length",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "words": 141
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "https",
+          "label": "HTTPS",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "https": false,
+            "mixedContentRefs": 0
+          }
+        },
+        {
+          "key": "ai-bot-access",
+          "label": "AI bot access",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "aiBotsMentioned": [],
+            "blocked": false,
+            "blockedBots": [],
+            "bots": [
+              {
+                "key": "gptbot",
+                "name": "GPTBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "oai-searchbot",
+                "name": "OAI-SearchBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "chatgpt-user",
+                "name": "ChatGPT-User",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "perplexitybot",
+                "name": "PerplexityBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "claudebot",
+                "name": "ClaudeBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "google-extended",
+                "name": "Google-Extended",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              }
+            ]
+          }
+        },
+        {
+          "key": "first-person",
+          "label": "First-person evidence",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "language": "en",
+            "firstPersonSentences": 0,
+            "sentences": 12
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:18513/about.html",
+      "status_code": 200,
+      "total_score": 0.7354395604395605,
+      "category_scores": {
+        "structure": {
+          "score": 0.8846153846153846,
+          "evaluated": 13,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.5714285714285714,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.5,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 0.75,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 1,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 33,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "types": [
+              "organization",
+              "website",
+              "person",
+              "webpage",
+              "breadcrumblist"
+            ]
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "citation-density",
+          "label": "Citation density",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "outboundLinks": 0,
+            "words": 971,
+            "per1000Words": 0
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "readability",
+          "label": "Readability",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "language": "en",
+            "formula": "flesch",
+            "readingScore": 71,
+            "wordsPerSentence": 16.8,
+            "syllablesPerWord": 1.4,
+            "lettersPerWord": 4.6,
+            "wordsPerParagraph": 50,
+            "mobileLinesPerParagraph": 7
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "https",
+          "label": "HTTPS",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "https": false,
+            "mixedContentRefs": 0
+          }
+        },
+        {
+          "key": "ai-bot-access",
+          "label": "AI bot access",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "aiBotsMentioned": [],
+            "blocked": false,
+            "blockedBots": [],
+            "bots": [
+              {
+                "key": "gptbot",
+                "name": "GPTBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "oai-searchbot",
+                "name": "OAI-SearchBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "chatgpt-user",
+                "name": "ChatGPT-User",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "perplexitybot",
+                "name": "PerplexityBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "claudebot",
+                "name": "ClaudeBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "google-extended",
+                "name": "Google-Extended",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              }
+            ]
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:18513/contact.html",
+      "status_code": 200,
+      "total_score": 0.7354395604395605,
+      "category_scores": {
+        "structure": {
+          "score": 0.8846153846153846,
+          "evaluated": 13,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.5714285714285714,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.5,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 0.75,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 1,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 33,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "types": [
+              "organization",
+              "website",
+              "person",
+              "webpage",
+              "breadcrumblist"
+            ]
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "citation-density",
+          "label": "Citation density",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "outboundLinks": 0,
+            "words": 977,
+            "per1000Words": 0
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "readability",
+          "label": "Readability",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "language": "en",
+            "formula": "flesch",
+            "readingScore": 74,
+            "wordsPerSentence": 16.7,
+            "syllablesPerWord": 1.4,
+            "lettersPerWord": 4.5,
+            "wordsPerParagraph": 47,
+            "mobileLinesPerParagraph": 7
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "https",
+          "label": "HTTPS",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "https": false,
+            "mixedContentRefs": 0
+          }
+        },
+        {
+          "key": "ai-bot-access",
+          "label": "AI bot access",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "aiBotsMentioned": [],
+            "blocked": false,
+            "blockedBots": [],
+            "bots": [
+              {
+                "key": "gptbot",
+                "name": "GPTBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "oai-searchbot",
+                "name": "OAI-SearchBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "chatgpt-user",
+                "name": "ChatGPT-User",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "perplexitybot",
+                "name": "PerplexityBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "claudebot",
+                "name": "ClaudeBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "google-extended",
+                "name": "Google-Extended",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              }
+            ]
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:18513/editorial-policy.html",
+      "status_code": 200,
+      "total_score": 0.7354395604395605,
+      "category_scores": {
+        "structure": {
+          "score": 0.8846153846153846,
+          "evaluated": 13,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.5714285714285714,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.5,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 0.75,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 1,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 33,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "types": [
+              "organization",
+              "website",
+              "person",
+              "webpage",
+              "breadcrumblist"
+            ]
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "citation-density",
+          "label": "Citation density",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "outboundLinks": 0,
+            "words": 972,
+            "per1000Words": 0
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "readability",
+          "label": "Readability",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "language": "en",
+            "formula": "flesch",
+            "readingScore": 74,
+            "wordsPerSentence": 16.8,
+            "syllablesPerWord": 1.4,
+            "lettersPerWord": 4.5,
+            "wordsPerParagraph": 50,
+            "mobileLinesPerParagraph": 7
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "https",
+          "label": "HTTPS",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "https": false,
+            "mixedContentRefs": 0
+          }
+        },
+        {
+          "key": "ai-bot-access",
+          "label": "AI bot access",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "aiBotsMentioned": [],
+            "blocked": false,
+            "blockedBots": [],
+            "bots": [
+              {
+                "key": "gptbot",
+                "name": "GPTBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "oai-searchbot",
+                "name": "OAI-SearchBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "chatgpt-user",
+                "name": "ChatGPT-User",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "perplexitybot",
+                "name": "PerplexityBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "claudebot",
+                "name": "ClaudeBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "google-extended",
+                "name": "Google-Extended",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              }
+            ]
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:18513/authors/ana-reyes.html",
+      "status_code": 200,
+      "total_score": 0.7354395604395605,
+      "category_scores": {
+        "structure": {
+          "score": 0.8846153846153846,
+          "evaluated": 13,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.5714285714285714,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.5,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 0.75,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 1,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 33,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "types": [
+              "organization",
+              "website",
+              "person",
+              "webpage",
+              "breadcrumblist"
+            ]
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "citation-density",
+          "label": "Citation density",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "outboundLinks": 0,
+            "words": 975,
+            "per1000Words": 0
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "readability",
+          "label": "Readability",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "language": "en",
+            "formula": "flesch",
+            "readingScore": 74,
+            "wordsPerSentence": 16.9,
+            "syllablesPerWord": 1.4,
+            "lettersPerWord": 4.5,
+            "wordsPerParagraph": 50,
+            "mobileLinesPerParagraph": 8
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "https",
+          "label": "HTTPS",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "https": false,
+            "mixedContentRefs": 0
+          }
+        },
+        {
+          "key": "ai-bot-access",
+          "label": "AI bot access",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "aiBotsMentioned": [],
+            "blocked": false,
+            "blockedBots": [],
+            "bots": [
+              {
+                "key": "gptbot",
+                "name": "GPTBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "oai-searchbot",
+                "name": "OAI-SearchBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "chatgpt-user",
+                "name": "ChatGPT-User",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "perplexitybot",
+                "name": "PerplexityBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "claudebot",
+                "name": "ClaudeBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "google-extended",
+                "name": "Google-Extended",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              }
+            ]
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:18513/__ORIGIN2__/guides/raised-beds.html",
+      "status_code": 404,
+      "total_score": 0.0619047619047619,
+      "category_scores": {
+        "structure": {
+          "score": 0.09999999999999999,
+          "evaluated": 12,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.14285714285714285,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0,
+          "evaluated": 2,
+          "total": 12
+        },
+        "trust": {
+          "score": 0.08333333333333333,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 0,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 31,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "structural-depth",
+          "label": "Structural depth (GEO-SFE)",
+          "status": "fail",
+          "score": 0.2,
+          "evidence": {
+            "depth": 1,
+            "levelSkips": 0,
+            "levels": [
+              1
+            ]
+          }
+        },
+        {
+          "key": "internal-linking",
+          "label": "Internal linking",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "internalLinks": 0
+          }
+        },
+        {
+          "key": "json-ld-presence",
+          "label": "JSON-LD presence",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "blockCount": 0
+          }
+        },
+        {
+          "key": "json-ld-validity",
+          "label": "JSON-LD validity",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "reason": "no JSON-LD blocks"
+          }
+        },
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "types": []
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "h1-quality",
+          "label": "H1 quality",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "count": 1,
+            "length": 8,
+            "text": "HTTP 404"
+          }
+        },
+        {
+          "key": "h2-coverage",
+          "label": "H2 coverage",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "h2Count": 0
+          }
+        },
+        {
+          "key": "lists",
+          "label": "Lists",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "lists": 0,
+            "listsWith3PlusItems": 0
+          }
+        },
+        {
+          "key": "tables",
+          "label": "Tables",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "tables": 0,
+            "structuredTables": 0
+          }
+        },
+        {
+          "key": "open-graph",
+          "label": "Open Graph metadata",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "present": [],
+            "missing": [
+              "og:title",
+              "og:description",
+              "og:image",
+              "og:type"
+            ]
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "citation-density",
+          "label": "Citation density",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "outboundLinks": 0,
+            "words": 2,
+            "per1000Words": 0
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "author-byline",
+          "label": "Author byline",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "schemaAuthor": false,
+            "metaAuthor": false,
+            "relAuthor": false,
+            "textByline": false
+          }
+        },
+        {
+          "key": "date-markup",
+          "label": "Date markup",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "dateSignals": 0
+          }
+        },
+        {
+          "key": "freshness",
+          "label": "Freshness",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "reason": "no date markup"
+          }
+        },
+        {
+          "key": "length",
+          "label": "Page length",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "words": 2
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "https",
+          "label": "HTTPS",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "https": false,
+            "mixedContentRefs": 0
+          }
+        },
+        {
+          "key": "ai-bot-access",
+          "label": "AI bot access",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "aiBotsMentioned": [],
+            "blocked": false,
+            "blockedBots": [],
+            "bots": [
+              {
+                "key": "gptbot",
+                "name": "GPTBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "oai-searchbot",
+                "name": "OAI-SearchBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "chatgpt-user",
+                "name": "ChatGPT-User",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "perplexitybot",
+                "name": "PerplexityBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "claudebot",
+                "name": "ClaudeBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "google-extended",
+                "name": "Google-Extended",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              }
+            ]
+          }
+        },
+        {
+          "key": "canonical",
+          "label": "Canonical URL",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "canonical": null
+          }
+        },
+        {
+          "key": "viewport",
+          "label": "Viewport meta",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "viewport": false
+          }
+        },
+        {
+          "key": "twitter-card",
+          "label": "Twitter card",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "card": null,
+            "hasImage": false
+          }
+        },
+        {
+          "key": "meta-description",
+          "label": "Meta description",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "length": 0
+          }
+        },
+        {
+          "key": "first-person",
+          "label": "First-person evidence",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "language": "en",
+            "firstPersonSentences": 0,
+            "sentences": 1
+          }
+        },
+        {
+          "key": "privacy-terms",
+          "label": "Privacy + terms",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "privacy": false,
+            "terms": false
+          }
+        },
+        {
+          "key": "contact-info",
+          "label": "Contact info",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "mailto": false,
+            "tel": false,
+            "contactLink": false,
+            "emailInText": false
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "alt-text",
+        "readability",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:18513/__ORIGIN2__/guides/compost.html",
+      "status_code": 404,
+      "total_score": 0.0619047619047619,
+      "category_scores": {
+        "structure": {
+          "score": 0.09999999999999999,
+          "evaluated": 12,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.14285714285714285,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0,
+          "evaluated": 2,
+          "total": 12
+        },
+        "trust": {
+          "score": 0.08333333333333333,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 0,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 31,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "structural-depth",
+          "label": "Structural depth (GEO-SFE)",
+          "status": "fail",
+          "score": 0.2,
+          "evidence": {
+            "depth": 1,
+            "levelSkips": 0,
+            "levels": [
+              1
+            ]
+          }
+        },
+        {
+          "key": "internal-linking",
+          "label": "Internal linking",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "internalLinks": 0
+          }
+        },
+        {
+          "key": "json-ld-presence",
+          "label": "JSON-LD presence",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "blockCount": 0
+          }
+        },
+        {
+          "key": "json-ld-validity",
+          "label": "JSON-LD validity",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "reason": "no JSON-LD blocks"
+          }
+        },
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "types": []
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "h1-quality",
+          "label": "H1 quality",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "count": 1,
+            "length": 8,
+            "text": "HTTP 404"
+          }
+        },
+        {
+          "key": "h2-coverage",
+          "label": "H2 coverage",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "h2Count": 0
+          }
+        },
+        {
+          "key": "lists",
+          "label": "Lists",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "lists": 0,
+            "listsWith3PlusItems": 0
+          }
+        },
+        {
+          "key": "tables",
+          "label": "Tables",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "tables": 0,
+            "structuredTables": 0
+          }
+        },
+        {
+          "key": "open-graph",
+          "label": "Open Graph metadata",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "present": [],
+            "missing": [
+              "og:title",
+              "og:description",
+              "og:image",
+              "og:type"
+            ]
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "citation-density",
+          "label": "Citation density",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "outboundLinks": 0,
+            "words": 2,
+            "per1000Words": 0
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "author-byline",
+          "label": "Author byline",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "schemaAuthor": false,
+            "metaAuthor": false,
+            "relAuthor": false,
+            "textByline": false
+          }
+        },
+        {
+          "key": "date-markup",
+          "label": "Date markup",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "dateSignals": 0
+          }
+        },
+        {
+          "key": "freshness",
+          "label": "Freshness",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "reason": "no date markup"
+          }
+        },
+        {
+          "key": "length",
+          "label": "Page length",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "words": 2
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "https",
+          "label": "HTTPS",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "https": false,
+            "mixedContentRefs": 0
+          }
+        },
+        {
+          "key": "ai-bot-access",
+          "label": "AI bot access",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "aiBotsMentioned": [],
+            "blocked": false,
+            "blockedBots": [],
+            "bots": [
+              {
+                "key": "gptbot",
+                "name": "GPTBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "oai-searchbot",
+                "name": "OAI-SearchBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "chatgpt-user",
+                "name": "ChatGPT-User",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "perplexitybot",
+                "name": "PerplexityBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "claudebot",
+                "name": "ClaudeBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "google-extended",
+                "name": "Google-Extended",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              }
+            ]
+          }
+        },
+        {
+          "key": "canonical",
+          "label": "Canonical URL",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "canonical": null
+          }
+        },
+        {
+          "key": "viewport",
+          "label": "Viewport meta",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "viewport": false
+          }
+        },
+        {
+          "key": "twitter-card",
+          "label": "Twitter card",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "card": null,
+            "hasImage": false
+          }
+        },
+        {
+          "key": "meta-description",
+          "label": "Meta description",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "length": 0
+          }
+        },
+        {
+          "key": "first-person",
+          "label": "First-person evidence",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "language": "en",
+            "firstPersonSentences": 0,
+            "sentences": 1
+          }
+        },
+        {
+          "key": "privacy-terms",
+          "label": "Privacy + terms",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "privacy": false,
+            "terms": false
+          }
+        },
+        {
+          "key": "contact-info",
+          "label": "Contact info",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "mailto": false,
+            "tel": false,
+            "contactLink": false,
+            "emailInText": false
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "alt-text",
+        "readability",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:18513/privacy.html",
+      "status_code": 200,
+      "total_score": 0.7354395604395605,
+      "category_scores": {
+        "structure": {
+          "score": 0.8846153846153846,
+          "evaluated": 13,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.5714285714285714,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.5,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 0.75,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 1,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 33,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "types": [
+              "organization",
+              "website",
+              "person",
+              "webpage",
+              "breadcrumblist"
+            ]
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "citation-density",
+          "label": "Citation density",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "outboundLinks": 0,
+            "words": 975,
+            "per1000Words": 0
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "readability",
+          "label": "Readability",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "language": "en",
+            "formula": "flesch",
+            "readingScore": 74,
+            "wordsPerSentence": 16.6,
+            "syllablesPerWord": 1.4,
+            "lettersPerWord": 4.6,
+            "wordsPerParagraph": 50,
+            "mobileLinesPerParagraph": 7
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "https",
+          "label": "HTTPS",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "https": false,
+            "mixedContentRefs": 0
+          }
+        },
+        {
+          "key": "ai-bot-access",
+          "label": "AI bot access",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "aiBotsMentioned": [],
+            "blocked": false,
+            "blockedBots": [],
+            "bots": [
+              {
+                "key": "gptbot",
+                "name": "GPTBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "oai-searchbot",
+                "name": "OAI-SearchBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "chatgpt-user",
+                "name": "ChatGPT-User",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "perplexitybot",
+                "name": "PerplexityBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "claudebot",
+                "name": "ClaudeBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "google-extended",
+                "name": "Google-Extended",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              }
+            ]
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:18513/terms.html",
+      "status_code": 200,
+      "total_score": 0.7354395604395605,
+      "category_scores": {
+        "structure": {
+          "score": 0.8846153846153846,
+          "evaluated": 13,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.5714285714285714,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.5,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 0.75,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 1,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 33,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "types": [
+              "organization",
+              "website",
+              "person",
+              "webpage",
+              "breadcrumblist"
+            ]
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "citation-density",
+          "label": "Citation density",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "outboundLinks": 0,
+            "words": 980,
+            "per1000Words": 0
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "readability",
+          "label": "Readability",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "language": "en",
+            "formula": "flesch",
+            "readingScore": 77,
+            "wordsPerSentence": 16.7,
+            "syllablesPerWord": 1.3,
+            "lettersPerWord": 4.5,
+            "wordsPerParagraph": 50,
+            "mobileLinesPerParagraph": 7
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "https",
+          "label": "HTTPS",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "https": false,
+            "mixedContentRefs": 0
+          }
+        },
+        {
+          "key": "ai-bot-access",
+          "label": "AI bot access",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "aiBotsMentioned": [],
+            "blocked": false,
+            "blockedBots": [],
+            "bots": [
+              {
+                "key": "gptbot",
+                "name": "GPTBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "oai-searchbot",
+                "name": "OAI-SearchBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "chatgpt-user",
+                "name": "ChatGPT-User",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "perplexitybot",
+                "name": "PerplexityBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "claudebot",
+                "name": "ClaudeBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "google-extended",
+                "name": "Google-Extended",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              }
+            ]
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:18513/authors/__ORIGIN2__/guides/raised-beds.html",
+      "status_code": 404,
+      "total_score": 0.0619047619047619,
+      "category_scores": {
+        "structure": {
+          "score": 0.09999999999999999,
+          "evaluated": 12,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.14285714285714285,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0,
+          "evaluated": 2,
+          "total": 12
+        },
+        "trust": {
+          "score": 0.08333333333333333,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 0,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 31,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "structural-depth",
+          "label": "Structural depth (GEO-SFE)",
+          "status": "fail",
+          "score": 0.2,
+          "evidence": {
+            "depth": 1,
+            "levelSkips": 0,
+            "levels": [
+              1
+            ]
+          }
+        },
+        {
+          "key": "internal-linking",
+          "label": "Internal linking",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "internalLinks": 0
+          }
+        },
+        {
+          "key": "json-ld-presence",
+          "label": "JSON-LD presence",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "blockCount": 0
+          }
+        },
+        {
+          "key": "json-ld-validity",
+          "label": "JSON-LD validity",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "reason": "no JSON-LD blocks"
+          }
+        },
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "types": []
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "h1-quality",
+          "label": "H1 quality",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "count": 1,
+            "length": 8,
+            "text": "HTTP 404"
+          }
+        },
+        {
+          "key": "h2-coverage",
+          "label": "H2 coverage",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "h2Count": 0
+          }
+        },
+        {
+          "key": "lists",
+          "label": "Lists",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "lists": 0,
+            "listsWith3PlusItems": 0
+          }
+        },
+        {
+          "key": "tables",
+          "label": "Tables",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "tables": 0,
+            "structuredTables": 0
+          }
+        },
+        {
+          "key": "open-graph",
+          "label": "Open Graph metadata",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "present": [],
+            "missing": [
+              "og:title",
+              "og:description",
+              "og:image",
+              "og:type"
+            ]
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "citation-density",
+          "label": "Citation density",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "outboundLinks": 0,
+            "words": 2,
+            "per1000Words": 0
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "author-byline",
+          "label": "Author byline",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "schemaAuthor": false,
+            "metaAuthor": false,
+            "relAuthor": false,
+            "textByline": false
+          }
+        },
+        {
+          "key": "date-markup",
+          "label": "Date markup",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "dateSignals": 0
+          }
+        },
+        {
+          "key": "freshness",
+          "label": "Freshness",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "reason": "no date markup"
+          }
+        },
+        {
+          "key": "length",
+          "label": "Page length",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "words": 2
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "https",
+          "label": "HTTPS",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "https": false,
+            "mixedContentRefs": 0
+          }
+        },
+        {
+          "key": "ai-bot-access",
+          "label": "AI bot access",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "aiBotsMentioned": [],
+            "blocked": false,
+            "blockedBots": [],
+            "bots": [
+              {
+                "key": "gptbot",
+                "name": "GPTBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "oai-searchbot",
+                "name": "OAI-SearchBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "chatgpt-user",
+                "name": "ChatGPT-User",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "perplexitybot",
+                "name": "PerplexityBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "claudebot",
+                "name": "ClaudeBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "google-extended",
+                "name": "Google-Extended",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              }
+            ]
+          }
+        },
+        {
+          "key": "canonical",
+          "label": "Canonical URL",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "canonical": null
+          }
+        },
+        {
+          "key": "viewport",
+          "label": "Viewport meta",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "viewport": false
+          }
+        },
+        {
+          "key": "twitter-card",
+          "label": "Twitter card",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "card": null,
+            "hasImage": false
+          }
+        },
+        {
+          "key": "meta-description",
+          "label": "Meta description",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "length": 0
+          }
+        },
+        {
+          "key": "first-person",
+          "label": "First-person evidence",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "language": "en",
+            "firstPersonSentences": 0,
+            "sentences": 1
+          }
+        },
+        {
+          "key": "privacy-terms",
+          "label": "Privacy + terms",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "privacy": false,
+            "terms": false
+          }
+        },
+        {
+          "key": "contact-info",
+          "label": "Contact info",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "mailto": false,
+            "tel": false,
+            "contactLink": false,
+            "emailInText": false
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "alt-text",
+        "readability",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "http://127.0.0.1:18513/authors/__ORIGIN2__/guides/compost.html",
+      "status_code": 404,
+      "total_score": 0.0619047619047619,
+      "category_scores": {
+        "structure": {
+          "score": 0.09999999999999999,
+          "evaluated": 12,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.14285714285714285,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0,
+          "evaluated": 2,
+          "total": 12
+        },
+        "trust": {
+          "score": 0.08333333333333333,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 0,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 31,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "structural-depth",
+          "label": "Structural depth (GEO-SFE)",
+          "status": "fail",
+          "score": 0.2,
+          "evidence": {
+            "depth": 1,
+            "levelSkips": 0,
+            "levels": [
+              1
+            ]
+          }
+        },
+        {
+          "key": "internal-linking",
+          "label": "Internal linking",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "internalLinks": 0
+          }
+        },
+        {
+          "key": "json-ld-presence",
+          "label": "JSON-LD presence",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "blockCount": 0
+          }
+        },
+        {
+          "key": "json-ld-validity",
+          "label": "JSON-LD validity",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "reason": "no JSON-LD blocks"
+          }
+        },
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "types": []
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "h1-quality",
+          "label": "H1 quality",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "count": 1,
+            "length": 8,
+            "text": "HTTP 404"
+          }
+        },
+        {
+          "key": "h2-coverage",
+          "label": "H2 coverage",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "h2Count": 0
+          }
+        },
+        {
+          "key": "lists",
+          "label": "Lists",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "lists": 0,
+            "listsWith3PlusItems": 0
+          }
+        },
+        {
+          "key": "tables",
+          "label": "Tables",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "tables": 0,
+            "structuredTables": 0
+          }
+        },
+        {
+          "key": "open-graph",
+          "label": "Open Graph metadata",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "present": [],
+            "missing": [
+              "og:title",
+              "og:description",
+              "og:image",
+              "og:type"
+            ]
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "citation-density",
+          "label": "Citation density",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "outboundLinks": 0,
+            "words": 2,
+            "per1000Words": 0
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "author-byline",
+          "label": "Author byline",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "schemaAuthor": false,
+            "metaAuthor": false,
+            "relAuthor": false,
+            "textByline": false
+          }
+        },
+        {
+          "key": "date-markup",
+          "label": "Date markup",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "dateSignals": 0
+          }
+        },
+        {
+          "key": "freshness",
+          "label": "Freshness",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "reason": "no date markup"
+          }
+        },
+        {
+          "key": "length",
+          "label": "Page length",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "words": 2
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "https",
+          "label": "HTTPS",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "https": false,
+            "mixedContentRefs": 0
+          }
+        },
+        {
+          "key": "ai-bot-access",
+          "label": "AI bot access",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "aiBotsMentioned": [],
+            "blocked": false,
+            "blockedBots": [],
+            "bots": [
+              {
+                "key": "gptbot",
+                "name": "GPTBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "oai-searchbot",
+                "name": "OAI-SearchBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "chatgpt-user",
+                "name": "ChatGPT-User",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "perplexitybot",
+                "name": "PerplexityBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "claudebot",
+                "name": "ClaudeBot",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              },
+              {
+                "key": "google-extended",
+                "name": "Google-Extended",
+                "robots": "allowed",
+                "http": null,
+                "live": null
+              }
+            ]
+          }
+        },
+        {
+          "key": "canonical",
+          "label": "Canonical URL",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "canonical": null
+          }
+        },
+        {
+          "key": "viewport",
+          "label": "Viewport meta",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "viewport": false
+          }
+        },
+        {
+          "key": "twitter-card",
+          "label": "Twitter card",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "card": null,
+            "hasImage": false
+          }
+        },
+        {
+          "key": "meta-description",
+          "label": "Meta description",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "length": 0
+          }
+        },
+        {
+          "key": "first-person",
+          "label": "First-person evidence",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "language": "en",
+            "firstPersonSentences": 0,
+            "sentences": 1
+          }
+        },
+        {
+          "key": "privacy-terms",
+          "label": "Privacy + terms",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "privacy": false,
+            "terms": false
+          }
+        },
+        {
+          "key": "contact-info",
+          "label": "Contact info",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "mailto": false,
+            "tel": false,
+            "contactLink": false,
+            "emailInText": false
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "alt-text",
+        "readability",
+        "product-description-opening"
+      ]
+    }
+  ]
+}
