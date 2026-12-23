@@ -415,6 +415,21 @@ fn list_tools_result() -> JsonValue {
             ),
             ("inputSchema".to_string(), serde_json_value_to_json_value(&schema)),
         ]));
+        for spec in crate::perception::tool_specs(crate::perception::measure_default_tool_cost()) {
+            let schema: serde_json::Value =
+                serde_json::from_str(spec.input_schema).expect("perception tool schemas are JSON");
+            tools.push(JsonValue::Object(vec![
+                ("name".to_string(), JsonValue::String(spec.name.to_string())),
+                (
+                    "description".to_string(),
+                    JsonValue::String(spec.description),
+                ),
+                (
+                    "inputSchema".to_string(),
+                    serde_json_value_to_json_value(&schema),
+                ),
+            ]));
+        }
     }
     JsonValue::Object(vec![("tools".to_string(), JsonValue::Array(tools))])
 }
@@ -609,6 +624,92 @@ async fn handle_tool(
         let kind = args.get("kind").and_then(|v| v.as_str());
         let out = crate::view::cli::view_page(url, kind).await?;
         return Ok(serde_json_value_to_json_value(&out));
+    }
+    #[cfg(feature = "view")]
+    if name == "view_observe" || name == "view_act" {
+        let url = args
+            .get("url")
+            .and_then(|v| v.as_str())
+            .ok_or("missing url")?;
+        let opts = FetchOptions {
+            follow_redirects: true,
+            max_redirects: 10,
+            timeout_ms: 30000,
+            ..Default::default()
+        };
+        let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
+        let html = String::from_utf8_lossy(&resp.body).into_owned();
+        let doc = crate::headless::build_dom_tree(&html, url);
+        let sheet = crate::css::collect_stylesheet(&doc);
+        if name == "view_observe" {
+            let instruction = args
+                .get("instruction")
+                .and_then(|v| v.as_str())
+                .unwrap_or("observe the page");
+            let mut request =
+                crate::perception::ObserveRequest::new(instruction).viewport(1920, 1080);
+            let escalate = args
+                .get("escalate")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            request = request.escalate(escalate);
+            if let Some(region) = args.get("region") {
+                let number = |key: &str| {
+                    region
+                        .get(key)
+                        .and_then(|v| v.as_f64())
+                        .ok_or_else(|| format!("region.{key} is required"))
+                };
+                request = request.region(crate::perception::Region::new(
+                    number("x")?,
+                    number("y")?,
+                    number("width")?,
+                    number("height")?,
+                ));
+            }
+            let mut vision = crate::vision_llm::LlmVision::from_env();
+            let mut chain = crate::perception::ReceiptChain::new();
+            let observation =
+                crate::perception::observe(&doc, &sheet, &request, &mut vision, &mut chain);
+            return Ok(serde_json_value_to_json_value(&observation.to_json()));
+        }
+        let revision = args
+            .get("revision")
+            .and_then(|v| match v {
+                JsonValue::String(s) => s.parse::<u64>().ok(),
+                other => other.as_u64(),
+            })
+            .ok_or("missing revision")?;
+        let grounding = if let Some(node_id) = args.get("node_id").and_then(|v| v.as_str()) {
+            crate::perception::Grounding::Node {
+                node_id: node_id.to_string(),
+                element: None,
+                role: String::new(),
+                name: String::new(),
+                rect: None,
+            }
+        } else {
+            let coordinate = |key: &str| args.get(key).and_then(|v| v.as_f64());
+            match (coordinate("x"), coordinate("y")) {
+                (Some(x), Some(y)) => crate::perception::Grounding::Point {
+                    x,
+                    y,
+                    region: crate::perception::Region::new(0.0, 0.0, 1920.0, 1080.0),
+                    hit: None,
+                },
+                _ => return Err("missing node_id or x/y".into()),
+            }
+        };
+        return match crate::perception::resolve_act(
+            &doc,
+            &sheet,
+            &grounding,
+            crate::perception::Revision(revision),
+            (1920, 1080),
+        ) {
+            Ok(target) => Ok(serde_json_value_to_json_value(&target.to_json())),
+            Err(refusal) => Err(format!("{}: {}", refusal.code(), refusal.detail())),
+        };
     }
     match name {
         "webmcp_tools" | "webmcp_plan" => {
