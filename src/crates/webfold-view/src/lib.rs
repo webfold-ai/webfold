@@ -26,6 +26,7 @@ pub mod css;
 pub mod engine;
 pub mod layout;
 pub mod pdf_out;
+pub mod perception;
 pub mod profile;
 pub mod render;
 #[cfg(feature = "secrets")]
