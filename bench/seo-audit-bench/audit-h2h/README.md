@@ -40,7 +40,7 @@ not claimed, not guessed.
   never fires on a clean page (so it is evidence of a change): `freshness`,
   `json-ld-presence`, `lists`, `contact-info`, `page-weight`,
   `product-description-opening`.
-- Signals that also fire on the clean fixture (baseline, not evidence): five
+- Signals that also fire on the clean fixture (baseline, not evidence): six
   are 100% (`faq-schema`, `outbound-authority-links`, `citation-density`,
   `quotations`, `youtube-embed`, plus `readability`), and `structural-depth`
   and `first-person` fire on 8%.
