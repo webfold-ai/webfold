@@ -59,7 +59,7 @@ pub struct ToolSpec {
 
 const OBSERVE_SCHEMA: &str = r#"{"type":"object","properties":{"url":{"type":"string","description":"The page to observe"},"instruction":{"type":"string","description":"What the agent is trying to do, in its own words"},"region":{"type":"object","description":"Limit the observation and the capture to this CSS-px rectangle","properties":{"x":{"type":"number"},"y":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"}},"required":["x","y","width","height"]},"escalate":{"type":"boolean","description":"Allow one vision look when the region has no actionable node (default true)"}},"required":["url"]}"#;
 
-const ACT_SCHEMA: &str = r#"{"type":"object","properties":{"url":{"type":"string","description":"The page the node id came from"},"node_id":{"type":"string","description":"The node id an observation returned"},"revision":{"type":"string","description":"The observation's revision, verbatim; the act refuses if the tree changed"}},"required":["url","node_id","revision"]}"#;
+const ACT_SCHEMA: &str = r#"{"type":"object","properties":{"url":{"type":"string","description":"The page the node id came from"},"node_id":{"type":"string","description":"The node id an observation returned"},"x":{"type":"number","description":"Page x of a point grounding, when the observation named no node"},"y":{"type":"number","description":"Page y of a point grounding, when the observation named no node"},"revision":{"type":"string","description":"The observation's revision, verbatim; the act refuses if the tree changed"}},"required":["url","revision"]}"#;
 
 /// The two ported tools, with the measured cost in their descriptions.
 pub fn tool_specs(cost: ToolCost) -> Vec<ToolSpec> {

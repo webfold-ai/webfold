@@ -648,6 +648,11 @@ async fn handle_tool(
                 .unwrap_or("observe the page");
             let mut request =
                 crate::perception::ObserveRequest::new(instruction).viewport(1920, 1080);
+            let escalate = args
+                .get("escalate")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            request = request.escalate(escalate);
             if let Some(region) = args.get("region") {
                 let number = |key: &str| {
                     region
@@ -668,10 +673,6 @@ async fn handle_tool(
                 crate::perception::observe(&doc, &sheet, &request, &mut vision, &mut chain);
             return Ok(serde_json_value_to_json_value(&observation.to_json()));
         }
-        let node_id = args
-            .get("node_id")
-            .and_then(|v| v.as_str())
-            .ok_or("missing node_id")?;
         let revision = args
             .get("revision")
             .and_then(|v| match v {
@@ -679,12 +680,25 @@ async fn handle_tool(
                 other => other.as_u64(),
             })
             .ok_or("missing revision")?;
-        let grounding = crate::perception::Grounding::Node {
-            node_id: node_id.to_string(),
-            element: None,
-            role: String::new(),
-            name: String::new(),
-            rect: None,
+        let grounding = if let Some(node_id) = args.get("node_id").and_then(|v| v.as_str()) {
+            crate::perception::Grounding::Node {
+                node_id: node_id.to_string(),
+                element: None,
+                role: String::new(),
+                name: String::new(),
+                rect: None,
+            }
+        } else {
+            let coordinate = |key: &str| args.get(key).and_then(|v| v.as_f64());
+            match (coordinate("x"), coordinate("y")) {
+                (Some(x), Some(y)) => crate::perception::Grounding::Point {
+                    x,
+                    y,
+                    region: crate::perception::Region::new(0.0, 0.0, 1920.0, 1080.0),
+                    hit: None,
+                },
+                _ => return Err("missing node_id or x/y".into()),
+            }
         };
         return match crate::perception::resolve_act(
             &doc,

@@ -115,6 +115,8 @@ pub struct ObserveRequest<'a> {
     pub instruction: &'a str,
     pub region: Option<Region>,
     pub viewport: (i64, i64),
+    /// Allow one vision look when the region is silent (the schema's default).
+    pub escalate: bool,
 }
 
 impl<'a> ObserveRequest<'a> {
@@ -123,6 +125,7 @@ impl<'a> ObserveRequest<'a> {
             instruction,
             region: None,
             viewport: (1920, 1080),
+            escalate: true,
         }
     }
 
@@ -133,6 +136,12 @@ impl<'a> ObserveRequest<'a> {
 
     pub fn viewport(mut self, width: i64, height: i64) -> Self {
         self.viewport = (width, height);
+        self
+    }
+
+    /// Opt out of the vision fallback: a silent region is then a plain `NoTarget`.
+    pub fn escalate(mut self, escalate: bool) -> Self {
+        self.escalate = escalate;
         self
     }
 }
@@ -204,7 +213,33 @@ pub fn observe(
         };
     }
 
-    // 2. Silent: record why, capture the region once, and ask the model once.
+    // 2. Silent, but escalation not allowed: name the fast path's own refusal and stop.
+    //    Nothing is captured and no model is asked.
+    if !request.escalate {
+        let facts = ReceiptFacts {
+            path: ObservationPath::Structural,
+            revision: revision.0,
+            region: Some(region),
+            answer: None,
+            latency: Latency {
+                structural_ms,
+                ..Latency::default()
+            },
+            ..ReceiptFacts::default()
+        };
+        return Observation {
+            path: ObservationPath::Structural,
+            revision,
+            nodes,
+            grounding: None,
+            refusal: Some(Refusal::NoTarget),
+            escalation: None,
+            receipt: chain.issue(facts),
+        };
+    }
+
+    // 3. Silent: record why, ask the seam whether a look is possible at all (so an
+    //    unconfigured adapter does not pay for a capture), then capture once and ask once.
     let reason = if nodes.is_empty() {
         EscalationReason::RegionEmpty
     } else {
@@ -216,6 +251,31 @@ pub fn observe(
         reason,
         region,
     };
+
+    if !vision.is_available() {
+        let facts = ReceiptFacts {
+            path: ObservationPath::Vision,
+            revision: revision.0,
+            region: Some(region),
+            answer: None,
+            latency: Latency {
+                structural_ms,
+                ..Latency::default()
+            },
+            ..ReceiptFacts::default()
+        };
+        return Observation {
+            path: ObservationPath::Vision,
+            revision,
+            nodes,
+            grounding: None,
+            refusal: Some(Refusal::VisionUnavailable(
+                "no vision model is configured".into(),
+            )),
+            escalation: Some(escalation),
+            receipt: chain.issue(facts),
+        };
+    }
 
     let capture = capture_region(doc, sheet, region);
     let capture_ms = match &capture {

@@ -41,8 +41,9 @@ pub struct Spend {
     pub model_calls: u32,
     pub prompt_tokens: u64,
     pub completion_tokens: u64,
-    /// Cost in millionths of a currency unit, as the serving stack accounts it.
-    pub micros: u64,
+    /// Cost in millionths of a currency unit, as the serving stack accounts it. `None` when no
+    /// price is known: unknown is not zero.
+    pub micros: Option<u64>,
 }
 
 impl Spend {
@@ -178,7 +179,10 @@ fn canonical(f: &ReceiptFacts, seq: u64, prev: &str) -> String {
         f.spend.model_calls,
         f.spend.prompt_tokens,
         f.spend.completion_tokens,
-        f.spend.micros,
+        match f.spend.micros {
+            Some(micros) => micros.to_string(),
+            None => "-".to_string(),
+        },
     )
 }
 
@@ -189,6 +193,10 @@ fn digest(canonical: &str) -> String {
 }
 
 /// Issues receipts in order and remembers the head, so each one links to the last.
+///
+/// The chain is per request on the MCP surface: `view_observe` creates one for each tool call,
+/// so `prev` links receipts within one call and the first receipt of a call is `seq: 0` with an
+/// empty `prev`. Continuity across calls would need the chain in session state.
 #[derive(Debug, Clone, Default)]
 pub struct ReceiptChain {
     seq: u64,

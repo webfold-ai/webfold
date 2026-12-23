@@ -13,7 +13,8 @@ use webfold::layout::layout_page_with_geometry;
 use webfold::perception::{
     capture_region, measure_fast_path, observe, resolve_act, tool_specs, EscalationReason,
     Grounding, ObservationPath, ObserveRequest, ReceiptChain, ReceiptError, ReceiptFacts, Refusal,
-    Region, Revision, ScriptedVision, Spend, UnavailableVision, VisionAnswer, VisionError,
+    Region, Revision, ScriptedVision, Spend, ToolCost, UnavailableVision, VisionAnswer,
+    VisionError,
 };
 
 fn page(body: &str) -> (Document, Stylesheet) {
@@ -35,7 +36,7 @@ fn answer(node_id: Option<&str>, coordinates: Option<(f64, f64)>) -> VisionAnswe
         served_by: "scripted-vision".to_string(),
         prompt_tokens: 12,
         completion_tokens: 3,
-        micros: 7,
+        micros: Some(7),
     }
 }
 
@@ -324,6 +325,150 @@ fn region_capture_is_a_png_of_the_region() {
     assert_eq!(
         capture_region(&doc, &sheet, Region::new(0.0, 0.0, 0.0, 10.0)),
         Err(Refusal::CaptureEmpty)
+    );
+}
+
+/// `escalate: false` is honoured: a silent region stops at the fast path's own `NoTarget`,
+/// with no capture and no model call.
+#[test]
+fn escalate_false_stops_at_the_fast_paths_own_refusal() {
+    let (doc, sheet) = page("<div id=\"chart\" role=\"img\" aria-label=\"a bar chart\">bars</div>");
+    let mut vision = ScriptedVision::new(vec![Ok(answer(None, Some((1.0, 1.0))))]);
+    let mut chain = ReceiptChain::new();
+
+    let obs = observe(
+        &doc,
+        &sheet,
+        &small_request("read the chart").escalate(false),
+        &mut vision,
+        &mut chain,
+    );
+
+    assert_eq!(vision.calls(), 0, "the agent opted out of the vision look");
+    assert_eq!(obs.path, ObservationPath::Structural);
+    assert_eq!(obs.refusal, Some(Refusal::NoTarget));
+    assert!(obs.escalation.is_none(), "nothing escalated");
+    assert_eq!(obs.receipt.spend.model_calls, 0);
+    assert!(chain.verify(std::slice::from_ref(&obs.receipt)).is_ok());
+}
+
+/// An unconfigured seam is asked before the capture: a zero-area region would refuse with
+/// `CaptureEmpty` if the render ran first, so the `VisionUnavailable` proves it did not.
+#[test]
+fn unavailable_vision_refuses_before_capturing() {
+    let (doc, sheet) = page("<div role=\"img\">bars</div>");
+    let mut vision = UnavailableVision;
+    let mut chain = ReceiptChain::new();
+    let request = ObserveRequest::new("read")
+        .region(Region::new(0.0, 0.0, 0.0, 10.0))
+        .viewport(640, 480);
+
+    let obs = observe(&doc, &sheet, &request, &mut vision, &mut chain);
+
+    assert!(matches!(obs.refusal, Some(Refusal::VisionUnavailable(_))));
+    assert_eq!(obs.receipt.latency.capture_ms, 0.0);
+    assert_eq!(obs.receipt.spend.model_calls, 0);
+}
+
+/// The chain's head is part of verification: a chain that did not issue the receipts refuses
+/// them even when their internal links and hashes are intact.
+#[test]
+fn a_wrong_chain_head_is_refused() {
+    let mut chain = ReceiptChain::new();
+    let r0 = chain.issue(ReceiptFacts {
+        path: ObservationPath::Structural,
+        revision: 1,
+        ..ReceiptFacts::default()
+    });
+    let empty = ReceiptChain::new();
+    assert_eq!(
+        empty.verify(std::slice::from_ref(&r0)),
+        Err(ReceiptError::Head {
+            expected: String::new(),
+            found: r0.hash.clone(),
+        })
+    );
+
+    let _r1 = chain.issue(ReceiptFacts {
+        path: ObservationPath::Vision,
+        revision: 2,
+        ..ReceiptFacts::default()
+    });
+    assert!(matches!(
+        chain.verify(std::slice::from_ref(&r0)),
+        Err(ReceiptError::Head { .. })
+    ));
+}
+
+/// A node the tree marked ignored is not groundable, even when the model names its id.
+#[test]
+fn an_ignored_node_is_not_groundable() {
+    let (doc, sheet) =
+        page("<div id=\"ghost\" aria-hidden=\"true\">ghost</div><button>Save</button>");
+    let tree = ax_tree(&doc, &sheet);
+    let ghost = doc.get_element_by_id("ghost").expect("fixture id");
+    let id = format!("ax:{ghost}");
+    let node = tree
+        .iter()
+        .find(|n| n.id == id)
+        .expect("the ignored node is retained in the tree");
+    assert!(node.ignored);
+    let rects = layout_page_with_geometry(&doc, 640, 480).1;
+    let region = Region::new(0.0, 0.0, 640.0, 480.0);
+    assert_eq!(
+        webfold::perception::ground(&answer(Some(&id), None), &tree, &rects, region),
+        Err(Refusal::NotFound(id))
+    );
+}
+
+/// A node with no painted box is refused at act time, not acted on.
+#[test]
+fn act_refuses_a_node_with_no_box() {
+    let (doc, sheet) = page("<button>Save</button>");
+    let tree = ax_tree(&doc, &sheet);
+    let text = tree
+        .iter()
+        .find(|n| n.role == "StaticText" && n.name == "Save" && !n.ignored)
+        .expect("the button's text node");
+    assert_eq!(text.el_idx, None, "a text node has no element box");
+    let grounding = Grounding::Node {
+        node_id: text.id.clone(),
+        element: None,
+        role: text.role.clone(),
+        name: text.name.clone(),
+        rect: None,
+    };
+    let refused = resolve_act(&doc, &sheet, &grounding, Revision::of(&tree), (640, 480))
+        .expect_err("no box is not actionable");
+    assert_eq!(refused, Refusal::NotActionable(text.id.clone()));
+}
+
+/// The measured cost is a real pass: a 2000-node page costs more than an empty one. A constant
+/// `measure_fast_path` would make the two equal and fail here (the reviewer's mutation).
+#[test]
+fn the_measured_cost_is_a_real_pass_not_a_constant() {
+    let (empty, empty_sheet) = page("");
+    let mut body = String::new();
+    for i in 0..2000 {
+        body.push_str(&format!("<button id=\"b{i}\">B{i}</button>"));
+    }
+    let (heavy, heavy_sheet) = page(&body);
+    let light = measure_fast_path(&empty, &empty_sheet).structural_ms;
+    let heavy = measure_fast_path(&heavy, &heavy_sheet).structural_ms;
+    assert!(
+        heavy > light,
+        "a 2000-node pass must cost more than an empty page: {light} vs {heavy}"
+    );
+
+    let a = tool_specs(ToolCost::fast_path_only(1.0));
+    let b = tool_specs(ToolCost::fast_path_only(2.0));
+    assert_ne!(
+        a[0].description, b[0].description,
+        "the cost is in the text"
+    );
+    assert_ne!(
+        a[1].description, b[1].description,
+        "the cost is in the text"
     );
 }
 

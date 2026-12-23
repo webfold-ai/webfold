@@ -35,8 +35,9 @@ pub struct VisionAnswer {
     pub served_by: String,
     pub prompt_tokens: u64,
     pub completion_tokens: u64,
-    /// Cost in millionths of a currency unit.
-    pub micros: u64,
+    /// Cost in millionths of a currency unit, when a price is known. `None` is unknown cost,
+    /// never zero: a receipt must not claim a free call it did not price.
+    pub micros: Option<u64>,
 }
 
 /// A failed look, mapped into the one refusal vocabulary.
@@ -65,6 +66,12 @@ impl VisionError {
 /// The seam. One synchronous look; an adapter owns its own transport.
 pub trait VisionModel {
     fn look(&mut self, request: &VisionRequest) -> Result<VisionAnswer, VisionError>;
+
+    /// Can a look be attempted at all? Checked before a region is captured, so an
+    /// unconfigured adapter refuses without paying for a render. The default is yes.
+    fn is_available(&self) -> bool {
+        true
+    }
 }
 
 /// The default when no serving path is configured: refuse, do not pretend.
@@ -76,6 +83,10 @@ impl VisionModel for UnavailableVision {
         Err(VisionError::Unavailable(
             "no vision model is configured for this build".into(),
         ))
+    }
+
+    fn is_available(&self) -> bool {
+        false
     }
 }
 

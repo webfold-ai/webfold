@@ -75,6 +75,10 @@ fn json_object(reply: &str) -> &str {
 }
 
 impl VisionModel for LlmVision {
+    fn is_available(&self) -> bool {
+        self.options.is_some()
+    }
+
     fn look(&mut self, request: &VisionRequest) -> Result<VisionAnswer, VisionError> {
         let Some(options) = &self.options else {
             return Err(VisionError::Unavailable(
@@ -84,8 +88,10 @@ impl VisionModel for LlmVision {
         let image = crate::render::base64_encode(&request.image_png);
         let reply = llm::chat_completion_with_image(&Self::prompt(request), &image, options)
             .map_err(VisionError::Failed)?;
-        let value: serde_json::Value = serde_json::from_str(json_object(&reply))
-            .map_err(|e| VisionError::Failed(format!("answer is not JSON ({e}): {reply}")))?;
+        let value: serde_json::Value =
+            serde_json::from_str(json_object(&reply.content)).map_err(|e| {
+                VisionError::Failed(format!("answer is not JSON ({e}): {}", reply.content))
+            })?;
         let node_id = value
             .get("node_id")
             .and_then(|v| v.as_str())
@@ -109,9 +115,11 @@ impl VisionModel for LlmVision {
             coordinates,
             text,
             served_by: options.model.clone(),
-            prompt_tokens: 0,
-            completion_tokens: 0,
-            micros: 0,
+            prompt_tokens: reply.prompt_tokens,
+            completion_tokens: reply.completion_tokens,
+            // The endpoint reports tokens, not money: with no price for this model in hand
+            // the cost is unknown, and the receipt must say so rather than record zero.
+            micros: None,
         })
     }
 }
@@ -164,7 +172,7 @@ mod tests {
             );
             assert!(request.contains("image_url"), "{request}");
             assert!(request.contains("press it"), "{request}");
-            let body = r#"{"choices":[{"message":{"content":"{\"node_id\":\"ax:3\",\"coordinates\":null,\"text\":\"a button\"}"}}]}"#;
+            let body = r#"{"choices":[{"message":{"content":"{\"node_id\":\"ax:3\",\"coordinates\":null,\"text\":\"a button\"}"}}],"usage":{"prompt_tokens":12,"completion_tokens":3,"total_tokens":15}}"#;
             let response = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 body.len(),
@@ -194,6 +202,15 @@ mod tests {
         assert_eq!(answer.coordinates, None);
         assert_eq!(answer.text, "a button");
         assert_eq!(answer.served_by, options.model);
+        assert_eq!(
+            answer.prompt_tokens, 12,
+            "the endpoint's prompt usage is read"
+        );
+        assert_eq!(
+            answer.completion_tokens, 3,
+            "the endpoint's reply usage is read"
+        );
+        assert_eq!(answer.micros, None, "no price is known, so cost is unknown");
         server.join().expect("server");
     }
 
