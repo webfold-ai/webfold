@@ -22,11 +22,14 @@ Each file carries the fields the crate reads, under the API's own names, and lea
   the confidence levels and the relations are the values the API uses, so the parser meets the
   same tokens it meets in production;
 - the data is invented: the organisations, addresses, URLs, labels and headlines are made up,
-  the URLs and addresses point at `.example`, and the domains are placeholders. `example.com`,
-  `example.net`, `example.org` and `example.edu` are reserved for documentation; the fifth
-  answer, the unverified-only one, is for `example.co.uk`, a placeholder under a listed suffix,
-  because the crate refuses every reserved top-level suffix and the reserved names are taken by
-  the other four files.
+  and the domains are placeholders. The URLs and addresses point at `.example` or at a
+  placeholder domain. `example.com`, `example.net` and `example.org` are the three names
+  RFC 2606 reserves for documentation. `example.edu` and `example.co.uk` are not reserved:
+  they are live domains, used here only as placeholders because the crate sends one request
+  per registered domain under a listed public suffix, it refuses a name under the reserved
+  `.example` top-level domain, and the three reserved names are taken by the other three
+  files. They must never be looked up: no test touches the network, and the crate must not be
+  run against them.
 
 | file | input | status | verified direct routes |
 |---|---|---|---|

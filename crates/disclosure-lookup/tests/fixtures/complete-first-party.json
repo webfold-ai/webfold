@@ -69,7 +69,7 @@
       "value": "security-team@example.edu",
       "confidence": "low",
       "source": "diodb",
-      "label": "example.edu email (not currently verified by security.txt)",
+      "label": "example.edu email (not verified)",
       "verified": false,
       "entity": "Example College",
       "relation": "host",
