@@ -67,7 +67,58 @@ No test touches the network. The request path is covered in `src/run.rs` against
 
 ## Dependencies
 
-`ureq` (rustls, webpki roots; the one HTTP client, already in the workspace graph), `serde` and `serde_json` (workspace pins), `psl` (the Public Suffix List as a static snapshot), `uuid` (the random session id from the OS). No cookies, no tokio, no CLI framework.
+Four direct dependencies, down from five. Every one of them is here for a reason, because the
+repository's gate configuration asks for exactly that (`deny.toml`: "Anything else pulled from
+crates.io must have a justified reason").
+
+| package | why it is here |
+|---|---|
+| `ureq` | the one HTTP client, already in the workspace graph through `webfold-auth`; `default-features = false`, `tls` (rustls over the webpki root store) and no `json` feature, because the crate reads and writes the body itself and nothing may pull a second serialisation crate in through the client. No cookies, so the client carries nothing between requests. |
+| `wirefold` | the house's serialisation crate (codec and syntax surfaces, built on apeiron), pinned at the same tag as the root manifest and `webfold-wizard`. The API's answer is read from its syntax term and every row is written from one. |
+| `psl` | the Public Suffix List as a static snapshot (ICANN and private sections): the registered domain is computed offline, and a name under no listed suffix is never sent. See **Why the suffix list is not a house crate yet** below. |
+| `uuid` | the random session id, from the operating system's entropy; declared once in the workspace's dependency table (`uuid = { workspace = true }`) with the `v4` feature. |
+
+Before: five direct dependencies (`ureq`, `serde`, `serde_json`, `psl`, `uuid`). After: four
+(`ureq`, `wirefold`, `psl`, `uuid`). Removed: `serde` and `serde_json` - the JSON moved onto
+wirefold - and `ureq`'s `json` feature. No cookies, no tokio, no CLI framework.
+
+## JSON goes through wirefold
+
+The answer is parsed by wirefold's strict RFC 8259 parser into a `SyntaxTerm`, the fields are
+read from that term, and every row is rendered from a term by wirefold's own JSON renderer.
+`src/term.rs` holds the readers and writers; `src/lookup.rs` implements wirefold's `AsTerm` for
+the answer, its contacts and its summary, and `src/run.rs` writes each row from a term.
+
+The crate's public types follow the substrate: `Answer`'s `attribution`, `contacts` and
+`route_summary` are wirefold terms rather than another crate's value type, `Route` is a term both
+ways, and `Row::to_term()` is the row as it is written.
+
+The behaviour is the same. The same fields are read with the same strictness - a field of the
+wrong type still drops the object it belongs to - the same rows come out with the same keys in the
+same order, and the same question is asked of the same service. One difference comes with the
+substrate: wirefold's JSON parser refuses a document that repeats an object key, where the parser
+before it kept the last one. Such an answer is now an `error` row ("the answer is not a JSON
+object") instead of an answer read from an ambiguous document; no fixture in this crate repeats a
+key.
+
+## Why the suffix list is not a house crate yet
+
+The registered domain is the one thing this crate computes that the house computes nowhere else.
+Measured at the head this section was written, the only "registrable domain" code in the
+workspace is `crates/webfold-seo/src/lighthouse/artifacts/context.rs::registrable_domain` (the
+last two labels, or three under one of eight hard-coded second-level labels) and
+`crates/webfold-seo/src/seo_rules/links.rs::same_site` (the last two labels). Both are private to
+`webfold-seo`, neither consults a suffix list, and both would break this crate's contract:
+`alice.github.io` would collapse to `github.io`, and a bare suffix such as `co.uk` would be
+treated as a domain instead of being refused. The house crates in the graph (apeiron, wirefold,
+iotadb, transport, superdocuments, transcode, glossa) carry no public-suffix face either.
+
+So `psl` stays. The smallest house-side option that would carry it - proposed, not shipped,
+because a guess at a suffix list is exactly what must not ship - is one `public_suffix` module in
+`webfold-core`, the primitives every substrate crate shares: the same snapshot `psl` carries, with
+`registered_domain(host) -> Option<&str>` over it and the ICANN/private split the contract needs.
+The list data is the value and one dependency already vendors it. Until that module exists, this
+crate keeps the one package that carries the list.
 
 ## Upstream and licence
 

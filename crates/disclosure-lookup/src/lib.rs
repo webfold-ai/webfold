@@ -9,6 +9,10 @@
 //! [`transport::Transport`] trait, so every test runs on synthetic responses and nothing in the
 //! test suite touches the network.
 //!
+//! JSON goes through `wirefold`, the house's serialisation crate (built on apeiron): the API's
+//! answer is read from its syntax term and every row is written from one. There is no second
+//! serialisation crate in this crate's graph.
+//!
 //! This crate is an independent Rust implementation of the published contract: the upstream
 //! README, the responses upstream recorded, and the lookup.disclose.io OpenAPI document. It
 //! contains no code from the upstream Python module, which is AGPL-3.0-or-later; the crate README
@@ -21,6 +25,7 @@
 pub mod domain;
 pub mod lookup;
 pub mod run;
+pub mod term;
 pub mod transport;
 
 /// The client name sent to the API and used as the User-Agent prefix.

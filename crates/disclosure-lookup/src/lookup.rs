@@ -9,8 +9,9 @@
 //! replaced, whitespace is collapsed and length is bounded. Every field is optional, so an
 //! answer that lacks one yields a shorter row rather than an error.
 
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use wirefold::codec::syntax::{AsTerm, Atom, SyntaxError, SyntaxTerm};
+
+use crate::term::{self, boolean, optional, string};
 
 /// Longest piece of text (an owner, a label) kept from the API.
 const MAX_TEXT: usize = 120;
@@ -21,28 +22,85 @@ const NOT_A_ROUTE: [&str; 3] = ["inferred", "coordinator", "none"];
 
 /// The fields read from a `LookupResult`. Nested objects are read leniently: a contact or a
 /// summary the shapes below do not fit is dropped, not fatal to the answer.
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+///
+/// The API's own words stay wirefold terms (`attribution`, `contacts`, `route_summary`): the
+/// crate reads them where it needs them, and a caller can read them exactly as they came.
+#[derive(Debug, Clone, Default)]
 pub struct Answer {
     pub input: Option<String>,
     pub asset_type: Option<String>,
     pub status: Option<String>,
     pub request_id: Option<String>,
-    pub attribution: Option<Value>,
-    pub contacts: Option<Vec<Value>>,
-    pub route_summary: Option<Value>,
+    pub attribution: Option<SyntaxTerm>,
+    pub contacts: Option<Vec<SyntaxTerm>>,
+    pub route_summary: Option<SyntaxTerm>,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+impl AsTerm for Answer {
+    fn to_term(&self) -> SyntaxTerm {
+        SyntaxTerm::Bu(vec![
+            ("input".to_string(), optional(&self.input)),
+            ("assetType".to_string(), optional(&self.asset_type)),
+            ("status".to_string(), optional(&self.status)),
+            ("requestId".to_string(), optional(&self.request_id)),
+            (
+                "attribution".to_string(),
+                self.attribution.clone().unwrap_or(SyntaxTerm::Nb),
+            ),
+            (
+                "contacts".to_string(),
+                self.contacts
+                    .clone()
+                    .map_or(SyntaxTerm::Nb, SyntaxTerm::Fourth),
+            ),
+            (
+                "routeSummary".to_string(),
+                self.route_summary.clone().unwrap_or(SyntaxTerm::Nb),
+            ),
+        ])
+    }
+
+    fn from_term(value: &SyntaxTerm) -> Result<Self, SyntaxError> {
+        let Some(pairs) = term::fields(value) else {
+            return Err(SyntaxError::new("an answer is a JSON object"));
+        };
+        Ok(Self {
+            input: term::string_field(pairs, "input")?,
+            asset_type: term::string_field(pairs, "assetType")?,
+            status: term::string_field(pairs, "status")?,
+            request_id: term::string_field(pairs, "requestId")?,
+            attribution: term::any_field(pairs, "attribution").cloned(),
+            contacts: term::list_field(pairs, "contacts")?,
+            route_summary: term::any_field(pairs, "routeSummary").cloned(),
+        })
+    }
+}
+
+#[derive(Debug, Default)]
 struct Attribution {
     organization: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+impl AsTerm for Attribution {
+    fn to_term(&self) -> SyntaxTerm {
+        SyntaxTerm::Bu(vec![(
+            "organization".to_string(),
+            optional(&self.organization),
+        )])
+    }
+
+    fn from_term(value: &SyntaxTerm) -> Result<Self, SyntaxError> {
+        let Some(pairs) = term::fields(value) else {
+            return Err(SyntaxError::new("an attribution is a JSON object"));
+        };
+        Ok(Self {
+            organization: term::string_field(pairs, "organization")?,
+        })
+    }
+}
+
+#[derive(Debug, Default)]
 struct Contact {
-    #[serde(rename = "type")]
     kind: Option<String>,
     value: Option<String>,
     confidence: Option<String>,
@@ -54,15 +112,73 @@ struct Contact {
     purpose: Option<String>,
 }
 
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+impl AsTerm for Contact {
+    fn to_term(&self) -> SyntaxTerm {
+        SyntaxTerm::Bu(vec![
+            ("type".to_string(), optional(&self.kind)),
+            ("value".to_string(), optional(&self.value)),
+            ("confidence".to_string(), optional(&self.confidence)),
+            ("source".to_string(), optional(&self.source)),
+            ("label".to_string(), optional(&self.label)),
+            (
+                "verified".to_string(),
+                self.verified.map_or(SyntaxTerm::Nb, boolean),
+            ),
+            ("routeClass".to_string(), optional(&self.route_class)),
+            ("deliveryAgent".to_string(), optional(&self.delivery_agent)),
+            ("purpose".to_string(), optional(&self.purpose)),
+        ])
+    }
+
+    fn from_term(value: &SyntaxTerm) -> Result<Self, SyntaxError> {
+        let Some(pairs) = term::fields(value) else {
+            return Err(SyntaxError::new("a contact is a JSON object"));
+        };
+        Ok(Self {
+            kind: term::string_field(pairs, "type")?,
+            value: term::string_field(pairs, "value")?,
+            confidence: term::string_field(pairs, "confidence")?,
+            source: term::string_field(pairs, "source")?,
+            label: term::string_field(pairs, "label")?,
+            verified: term::bool_field(pairs, "verified")?,
+            route_class: term::string_field(pairs, "routeClass")?,
+            delivery_agent: term::string_field(pairs, "deliveryAgent")?,
+            purpose: term::string_field(pairs, "purpose")?,
+        })
+    }
+}
+
+#[derive(Debug, Default)]
 struct RouteSummary {
     route_class: Option<String>,
     recommended_contact_index: Option<u32>,
 }
 
+impl AsTerm for RouteSummary {
+    fn to_term(&self) -> SyntaxTerm {
+        SyntaxTerm::Bu(vec![
+            ("routeClass".to_string(), optional(&self.route_class)),
+            (
+                "recommendedContactIndex".to_string(),
+                self.recommended_contact_index
+                    .map_or(SyntaxTerm::Nb, |i| SyntaxTerm::B(Atom::Num(i.to_string()))),
+            ),
+        ])
+    }
+
+    fn from_term(value: &SyntaxTerm) -> Result<Self, SyntaxError> {
+        let Some(pairs) = term::fields(value) else {
+            return Err(SyntaxError::new("a route summary is a JSON object"));
+        };
+        Ok(Self {
+            route_class: term::string_field(pairs, "routeClass")?,
+            recommended_contact_index: term::u32_field(pairs, "recommendedContactIndex")?,
+        })
+    }
+}
+
 /// One reporting route, ready for a row.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Route {
     /// The channel's type as the API names it (`bug_bounty`, `security_txt`, `psirt`, ...).
     pub kind: String,
@@ -74,21 +190,60 @@ pub struct Route {
     pub confidence: String,
     pub source: String,
     pub label: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub delivery_agent: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub purpose: Option<String>,
     /// The API's recommended contact, first in the list.
     pub recommended: bool,
 }
 
-/// Parse a 200 body. `None` when it is not a JSON object.
+impl AsTerm for Route {
+    /// The route as the row writes it: the keys in this order, and `delivery_agent` and
+    /// `purpose` only when they are known.
+    fn to_term(&self) -> SyntaxTerm {
+        let mut fields = vec![
+            ("kind".to_string(), string(&self.kind)),
+            ("route_class".to_string(), string(&self.route_class)),
+            ("value".to_string(), string(&self.value)),
+            ("confidence".to_string(), string(&self.confidence)),
+            ("source".to_string(), string(&self.source)),
+            ("label".to_string(), string(&self.label)),
+        ];
+        if let Some(agent) = &self.delivery_agent {
+            fields.push(("delivery_agent".to_string(), string(agent)));
+        }
+        if let Some(purpose) = &self.purpose {
+            fields.push(("purpose".to_string(), string(purpose)));
+        }
+        fields.push(("recommended".to_string(), boolean(self.recommended)));
+        SyntaxTerm::Bu(fields)
+    }
+
+    fn from_term(value: &SyntaxTerm) -> Result<Self, SyntaxError> {
+        let Some(pairs) = term::fields(value) else {
+            return Err(SyntaxError::new("a route is a JSON object"));
+        };
+        Ok(Self {
+            kind: term::required_string_field(pairs, "kind")?,
+            route_class: term::required_string_field(pairs, "route_class")?,
+            value: term::required_string_field(pairs, "value")?,
+            confidence: term::required_string_field(pairs, "confidence")?,
+            source: term::required_string_field(pairs, "source")?,
+            label: term::required_string_field(pairs, "label")?,
+            delivery_agent: term::string_field(pairs, "delivery_agent")?,
+            purpose: term::string_field(pairs, "purpose")?,
+            recommended: term::bool_field(pairs, "recommended")?.unwrap_or(false),
+        })
+    }
+}
+
+/// Parse a 200 body. `None` when it is not a JSON object, or when a field of the answer is not
+/// the type the API publishes.
 pub fn parse_answer(body: &str) -> Option<Answer> {
-    let value: Value = serde_json::from_str(body).ok()?;
-    if !value.is_object() {
+    let value = term::parse(body).ok()?;
+    if !matches!(value, SyntaxTerm::Bu(_)) {
         return None;
     }
-    serde_json::from_value(value).ok()
+    Answer::from_term(&value).ok()
 }
 
 impl Answer {
@@ -112,7 +267,7 @@ impl Answer {
             .as_deref()
             .unwrap_or_default()
             .iter()
-            .filter_map(|c| serde_json::from_value(c.clone()).ok())
+            .filter_map(|c| Contact::from_term(c).ok())
             .collect();
         let summary: RouteSummary = read(&self.route_summary).unwrap_or_default();
         let mut ordered: Vec<Contact> = contacts;
@@ -191,15 +346,15 @@ impl Answer {
         self.contacts
             .as_deref()?
             .iter()
-            .filter_map(|c| serde_json::from_value::<Contact>(c.clone()).ok())
+            .filter_map(|c| Contact::from_term(c).ok())
             .find(|c| c.verified == Some(true) && c.route_class.as_deref() == Some("coordinator"))
             .and_then(|c| c.value.and_then(|v| clean_value(&v)))
     }
 }
 
 /// Read a nested object leniently: anything that does not fit is absent.
-fn read<T: for<'de> Deserialize<'de>>(value: &Option<Value>) -> Option<T> {
-    serde_json::from_value(value.clone()?).ok()
+fn read<T: AsTerm>(value: &Option<SyntaxTerm>) -> Option<T> {
+    T::from_term(value.as_ref()?).ok()
 }
 
 /// Text from the API, made safe to print: no control characters, single spaces, at most

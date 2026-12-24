@@ -4,7 +4,7 @@ Generated from the committed lockfile with Cargo's own metadata (`cargo metadata
 and rendered by `tools/webfold/third_party_licenses.py`; `cargo deny --locked --all-features check licenses sources`
 (cargo-deny 0.20.2) is the enforcement and exits 0 on the same lockfile.
 
-Lockfile SHA-256 (`Cargo.lock`): `16bf1b698d40bc689d90a02761166418d596b29037c88fb5d32e1ca642fbf882`.
+Lockfile SHA-256 (`Cargo.lock`): `1fbdbfeb96f303f25d9ee18e7a46e69f32cd344add9f574a8669d14ff1abd4c9`.
 
 517 locked packages = 3 workspace members (webfold, webfold-auth, webfold-qa) + 514 third-party packages below, every feature enabled. The licence column is
 each package's `license` manifest field (SPDX) as its publisher declared it; nothing is inferred. No package is copyleft-only or

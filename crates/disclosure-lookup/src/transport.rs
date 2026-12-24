@@ -2,7 +2,8 @@
 //!
 //! The production client is `ureq` over rustls: the API's certificate is always verified against
 //! the webpki root store, `http:` is refused by the client itself, and redirects are never
-//! followed, so a domain can only ever reach the endpoint it was pointed at.
+//! followed, so a domain can only ever reach the endpoint it was pointed at. The client carries
+//! no `json` feature: the body is read as text here and parsed by wirefold (`crate::term`).
 
 use std::fmt;
 use std::io::Read;

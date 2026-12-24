@@ -9,10 +9,11 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use wirefold::codec::syntax::{AsTerm, SyntaxTerm};
 
 use crate::domain::{host_of, registered_domain};
 use crate::lookup::{self, Answer, Route};
+use crate::term::{self, optional, string};
 use crate::transport::{Header, Request, Transport};
 use crate::{DEFAULT_ENDPOINT, NAME, REMINDER, VERSION};
 
@@ -71,7 +72,7 @@ pub struct Summary {
 
 /// One JSONL row. A row always carries `input`, `domain`, `status`, `owner`, `route_class`,
 /// `routes`, `coordinator` and `note`; `request_id`, `reason` and `error` appear when they apply.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     /// The input as given, reduced to a host name (lowercased, no scheme, path or port).
     pub input: String,
@@ -89,15 +90,44 @@ pub struct Row {
     /// A coordinator such as CERT/CC when one is known: never the owner's contact.
     pub coordinator: Option<String>,
     /// The API's request id, to quote when asking the API's operators about a lookup.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     /// Why nothing was sent.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     /// Why there is no answer.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub note: &'static str,
+}
+
+impl Row {
+    /// The row as the wirefold term that is written to stdout: the keys in this order, the three
+    /// that do not always apply (`request_id`, `reason`, `error`) left out when they do not, and
+    /// the ones that are always written as `null` when they are not known.
+    #[must_use]
+    pub fn to_term(&self) -> SyntaxTerm {
+        let mut fields = vec![
+            ("input".to_string(), string(&self.input)),
+            ("domain".to_string(), optional(&self.domain)),
+            ("status".to_string(), string(&self.status)),
+            ("owner".to_string(), optional(&self.owner)),
+            ("route_class".to_string(), optional(&self.route_class)),
+            (
+                "routes".to_string(),
+                SyntaxTerm::Fourth(self.routes.iter().map(|r| r.to_term()).collect()),
+            ),
+            ("coordinator".to_string(), optional(&self.coordinator)),
+        ];
+        if let Some(id) = &self.request_id {
+            fields.push(("request_id".to_string(), string(id)));
+        }
+        if let Some(reason) = &self.reason {
+            fields.push(("reason".to_string(), string(reason)));
+        }
+        if let Some(error) = &self.error {
+            fields.push(("error".to_string(), string(error)));
+        }
+        fields.push(("note".to_string(), string(self.note)));
+        SyntaxTerm::Bu(fields)
+    }
 }
 
 /// Check the options the parser filled in: the endpoint must be an `https:` URL with a host,
@@ -197,7 +227,7 @@ pub fn run<W: Write, E: Write>(
         } else {
             summary.answered += 1;
         }
-        let json = serde_json::to_string(&row).expect("a row serialises");
+        let json = term::render(&row.to_term());
         if let Err(e) = writeln!(out, "{json}") {
             let _ = writeln!(err, "disclosure-lookup: stdout: {e}");
             break;
@@ -328,7 +358,7 @@ fn ask(
     summary: &mut Summary,
     err: &mut dyn Write,
 ) -> Result<Answer, String> {
-    let body = serde_json::json!({ "input": domain }).to_string();
+    let body = term::render(&SyntaxTerm::Bu(vec![("input".to_string(), string(domain))]));
     let mut last = "no request was sent".to_string();
     for attempt in 0..2 {
         rate.acquire(sleep);
@@ -479,10 +509,10 @@ mod tests {
         }
     }
 
-    fn rows(run: &Run) -> Vec<serde_json::Value> {
+    fn rows(run: &Run) -> Vec<SyntaxTerm> {
         run.stdout
             .lines()
-            .map(|l| serde_json::from_str(l).expect("one JSON object per line"))
+            .map(|l| term::parse(l).expect("one JSON object per line"))
             .collect()
     }
 
@@ -516,35 +546,58 @@ mod tests {
         let rows = rows(&r);
         assert_eq!(rows.len(), 1);
         let row = &rows[0];
-        assert_eq!(row["input"], "www.example.net");
-        assert_eq!(row["domain"], "example.net");
-        assert_eq!(row["status"], "complete");
-        assert_eq!(row["owner"], "Example Networks");
-        assert_eq!(row["route_class"], "authorized_agent");
-        assert_eq!(row["note"], "A reporting route is not permission to test.");
-        let routes = row["routes"].as_array().expect("routes");
+        assert_eq!(term::string_at(row, "input"), Some("www.example.net"));
+        assert_eq!(term::string_at(row, "domain"), Some("example.net"));
+        assert_eq!(term::string_at(row, "status"), Some("complete"));
+        assert_eq!(term::string_at(row, "owner"), Some("Example Networks"));
+        assert_eq!(
+            term::string_at(row, "route_class"),
+            Some("authorized_agent")
+        );
+        assert_eq!(
+            term::string_at(row, "note"),
+            Some("A reporting route is not permission to test.")
+        );
+        let routes = term::list_at(row, "routes").expect("routes");
         // Every verified direct route, the API's recommendation first.
         assert_eq!(routes.len(), 7, "{routes:?}");
         assert_eq!(
-            routes[0]["value"],
-            "https://bounty.example/programs/example-networks"
+            term::string_at(&routes[0], "value"),
+            Some("https://bounty.example/programs/example-networks")
         );
-        assert_eq!(routes[0]["kind"], "bug_bounty");
-        assert_eq!(routes[0]["route_class"], "authorized_agent");
-        assert_eq!(routes[0]["delivery_agent"], "Example Bounty Platform");
-        assert_eq!(routes[0]["recommended"], true);
-        assert_eq!(routes[1]["value"], "security@example.net");
-        assert_eq!(routes[1]["route_class"], "related_party");
-        assert_eq!(routes[1]["purpose"], "intake");
-        assert_eq!(routes[1]["recommended"], false);
+        assert_eq!(term::string_at(&routes[0], "kind"), Some("bug_bounty"));
+        assert_eq!(
+            term::string_at(&routes[0], "route_class"),
+            Some("authorized_agent")
+        );
+        assert_eq!(
+            term::string_at(&routes[0], "delivery_agent"),
+            Some("Example Bounty Platform")
+        );
+        assert_eq!(term::flag_at(&routes[0], "recommended"), Some(true));
+        assert_eq!(
+            term::string_at(&routes[1], "value"),
+            Some("security@example.net")
+        );
+        assert_eq!(
+            term::string_at(&routes[1], "route_class"),
+            Some("related_party")
+        );
+        assert_eq!(term::string_at(&routes[1], "purpose"), Some("intake"));
+        assert_eq!(term::flag_at(&routes[1], "recommended"), Some(false));
         // The coordinator and the convention guesses are not routes; the coordinator is named apart.
-        assert_eq!(row["coordinator"], "https://coord.example/report");
+        assert_eq!(
+            term::string_at(row, "coordinator"),
+            Some("https://coord.example/report")
+        );
         for route in routes {
             assert!(matches!(
-                route["route_class"].as_str(),
+                term::string_at(route, "route_class"),
                 Some("authorized_agent" | "related_party")
             ));
-            assert!(!route["value"].as_str().unwrap().contains("coord.example"));
+            assert!(!term::string_at(route, "value")
+                .unwrap()
+                .contains("coord.example"));
         }
         assert!(r
             .stderr
@@ -560,26 +613,29 @@ mod tests {
         t.replies.push_back(ok(200, FIRST_PARTY));
         let r = go(&Options::default(), &mut t, ["example.edu"]);
         let row = &rows(&r)[0];
-        assert_eq!(row["owner"], "Example College");
-        assert_eq!(row["route_class"], "first_party");
-        let routes = row["routes"].as_array().expect("routes");
+        assert_eq!(term::string_at(row, "owner"), Some("Example College"));
+        assert_eq!(term::string_at(row, "route_class"), Some("first_party"));
+        let routes = term::list_at(row, "routes").expect("routes");
         assert_eq!(routes.len(), 6, "{routes:?}");
         assert_eq!(
-            routes[0]["value"],
-            "https://www.example.edu/security/disclosure"
+            term::string_at(&routes[0], "value"),
+            Some("https://www.example.edu/security/disclosure")
         );
-        assert_eq!(routes[0]["route_class"], "first_party");
+        assert_eq!(
+            term::string_at(&routes[0], "route_class"),
+            Some("first_party")
+        );
         assert_eq!(
             routes
                 .iter()
-                .filter(|r| r["value"] == "hostmaster@example.edu")
+                .filter(|r| term::string_at(r, "value") == Some("hostmaster@example.edu"))
                 .count(),
             1
         );
         assert_eq!(
             routes
                 .iter()
-                .filter(|r| r["value"] == "security@example.edu")
+                .filter(|r| term::string_at(r, "value") == Some("security@example.edu"))
                 .count(),
             1
         );
@@ -592,17 +648,22 @@ mod tests {
             .push_back(ok(200, AUTHORIZED_AGENT_AND_FIRST_PARTY));
         let r = go(&Options::default(), &mut t, ["www.example.org"]);
         let row = &rows(&r)[0];
-        assert_eq!(row["owner"], "Example Organisation");
-        let routes = row["routes"].as_array().expect("routes");
+        assert_eq!(term::string_at(row, "owner"), Some("Example Organisation"));
+        let routes = term::list_at(row, "routes").expect("routes");
         assert_eq!(routes.len(), 5, "{routes:?}");
         assert_eq!(
-            routes[0]["value"],
-            "https://bounty.example/programs/example-org"
+            term::string_at(&routes[0], "value"),
+            Some("https://bounty.example/programs/example-org")
         );
-        assert!(routes.iter().any(|r| r["route_class"] == "first_party"
-            && r["value"] == "https://www.example.org/security/contact/"));
+        assert!(routes
+            .iter()
+            .any(|r| term::string_at(r, "route_class") == Some("first_party")
+                && term::string_at(r, "value")
+                    == Some("https://www.example.org/security/contact/")));
         assert!(
-            !routes.iter().any(|r| r["value"] == "security@example.org"),
+            !routes
+                .iter()
+                .any(|r| term::string_at(r, "value") == Some("security@example.org")),
             "an unverified convention guess"
         );
     }
@@ -675,13 +736,16 @@ mod tests {
         assert_eq!(r.summary.answered, 0);
         let rows = rows(&r);
         for row in &rows {
-            assert_eq!(row["status"], "skipped");
-            assert_eq!(row["domain"], serde_json::Value::Null);
-            assert!(row["reason"].is_string());
-            assert_eq!(row["note"], "A reporting route is not permission to test.");
+            assert_eq!(term::string_at(row, "status"), Some("skipped"));
+            assert_eq!(term::at(row, "domain"), Some(&SyntaxTerm::Nb));
+            assert!(term::string_at(row, "reason").is_some());
+            assert_eq!(
+                term::string_at(row, "note"),
+                Some("A reporting route is not permission to test.")
+            );
         }
-        assert_eq!(rows[1]["input"], "10.0.0.1");
-        assert_eq!(rows[2]["input"], "2001:db8::1");
+        assert_eq!(term::string_at(&rows[1], "input"), Some("10.0.0.1"));
+        assert_eq!(term::string_at(&rows[2], "input"), Some("2001:db8::1"));
         assert!(r.stderr.contains("skipped: not a public registered domain"));
     }
 
@@ -699,11 +763,12 @@ mod tests {
         assert_eq!(t.seen.len(), 1);
         let rows = rows(&r);
         assert_eq!(rows.len(), 3);
-        assert_eq!(rows[0]["input"], "a.example.net");
-        assert_eq!(rows[2]["input"], "example.net");
+        assert_eq!(term::string_at(&rows[0], "input"), Some("a.example.net"));
+        assert_eq!(term::string_at(&rows[2], "input"), Some("example.net"));
         assert!(rows
             .iter()
-            .all(|r| r["domain"] == "example.net" && r["status"] == "complete"));
+            .all(|r| term::string_at(r, "domain") == Some("example.net")
+                && term::string_at(r, "status") == Some("complete")));
     }
 
     #[test]
@@ -713,11 +778,11 @@ mod tests {
         let r = go(&Options::default(), &mut t, ["example.com"]);
         assert_eq!(r.code, EXIT_OK);
         let row = &rows(&r)[0];
-        assert_eq!(row["status"], "failed");
-        assert_eq!(row["route_class"], "none");
-        assert_eq!(row["routes"], serde_json::json!([]));
-        assert_eq!(row["owner"], serde_json::Value::Null);
-        assert_eq!(row["coordinator"], serde_json::Value::Null);
+        assert_eq!(term::string_at(row, "status"), Some("failed"));
+        assert_eq!(term::string_at(row, "route_class"), Some("none"));
+        assert_eq!(term::at(row, "routes"), Some(&SyntaxTerm::Fourth(vec![])));
+        assert_eq!(term::at(row, "owner"), Some(&SyntaxTerm::Nb));
+        assert_eq!(term::at(row, "coordinator"), Some(&SyntaxTerm::Nb));
     }
 
     #[test]
@@ -726,10 +791,13 @@ mod tests {
         t.replies.push_back(ok(200, UNVERIFIED_ONLY));
         let r = go(&Options::default(), &mut t, ["example.co.uk"]);
         let row = &rows(&r)[0];
-        assert_eq!(row["status"], "partial");
-        assert_eq!(row["route_class"], "inferred");
-        assert_eq!(row["routes"], serde_json::json!([]));
-        assert_eq!(row["coordinator"], "https://coord.example/report");
+        assert_eq!(term::string_at(row, "status"), Some("partial"));
+        assert_eq!(term::string_at(row, "route_class"), Some("inferred"));
+        assert_eq!(term::at(row, "routes"), Some(&SyntaxTerm::Fourth(vec![])));
+        assert_eq!(
+            term::string_at(row, "coordinator"),
+            Some("https://coord.example/report")
+        );
     }
 
     #[test]
@@ -744,7 +812,7 @@ mod tests {
         assert!(r
             .stderr
             .contains("example.net: HTTP 429, waiting 7s as the API asked"));
-        assert_eq!(rows(&r)[0]["status"], "complete");
+        assert_eq!(term::string_at(&rows(&r)[0], "status"), Some("complete"));
     }
 
     #[test]
@@ -757,8 +825,8 @@ mod tests {
         assert_eq!(r.summary.requests, 2);
         assert_eq!(r.sleeps, vec![Duration::from_secs(7)]);
         let row = &rows(&r)[0];
-        assert_eq!(row["status"], "error");
-        assert_eq!(row["error"], "HTTP 503");
+        assert_eq!(term::string_at(row, "status"), Some("error"));
+        assert_eq!(term::string_at(row, "error"), Some("HTTP 503"));
         assert!(r.stderr.contains("example.net: HTTP 503"));
     }
 
@@ -785,10 +853,18 @@ mod tests {
             assert_eq!(r.code, EXIT_NO_ROWS, "{expected}");
             assert_eq!(r.summary.failed, 1, "{expected}");
             let row = &rows(&r)[0];
-            assert_eq!(row["status"], "error", "{expected}");
-            assert_eq!(row["domain"], "example.com", "{expected}");
-            assert_eq!(row["error"], expected, "{expected}");
-            assert_eq!(row["routes"], serde_json::json!([]), "{expected}");
+            assert_eq!(term::string_at(row, "status"), Some("error"), "{expected}");
+            assert_eq!(
+                term::string_at(row, "domain"),
+                Some("example.com"),
+                "{expected}"
+            );
+            assert_eq!(term::string_at(row, "error"), Some(expected), "{expected}");
+            assert_eq!(
+                term::at(row, "routes"),
+                Some(&SyntaxTerm::Fourth(vec![])),
+                "{expected}"
+            );
         }
     }
 
@@ -824,9 +900,12 @@ mod tests {
         assert_eq!(r.summary.answered, 1);
         assert_eq!(r.summary.skipped, 2);
         let rows = rows(&r);
-        assert_eq!(rows[1]["status"], "skipped");
-        assert_eq!(rows[1]["domain"], "example.org");
-        assert_eq!(rows[1]["reason"], "max lookups reached for this run");
+        assert_eq!(term::string_at(&rows[1], "status"), Some("skipped"));
+        assert_eq!(term::string_at(&rows[1], "domain"), Some("example.org"));
+        assert_eq!(
+            term::string_at(&rows[1], "reason"),
+            Some("max lookups reached for this run")
+        );
     }
 
     #[test]
@@ -861,8 +940,11 @@ mod tests {
         let r = go(&Options::default(), &mut t, ["", "   "]);
         assert_eq!(r.code, EXIT_NO_ROWS);
         assert_eq!(r.summary.skipped, 2);
-        assert_eq!(rows(&r)[0]["input"], "");
-        assert_eq!(rows(&r)[0]["reason"], "not a host name");
+        assert_eq!(term::string_at(&rows(&r)[0], "input"), Some(""));
+        assert_eq!(
+            term::string_at(&rows(&r)[0], "reason"),
+            Some("not a host name")
+        );
     }
 
     #[test]
