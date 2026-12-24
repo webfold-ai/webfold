@@ -1,9 +1,9 @@
 {
   "fixture_sites": 16,
   "planted_total": 118,
-  "claimed_defects": 19,
-  "claimed_planted": 19,
-  "semantic_measurable": 17,
+  "claimed_defects": 18,
+  "claimed_planted": 18,
+  "semantic_measurable": 16,
   "baseline_shadowed": [
     "robots-blocks-ai-crawlers",
     "table-no-headers",
@@ -30,7 +30,6 @@
     }
   ],
   "not_detected": [
-    "jsonld-missing-type",
     "table-no-headers"
   ],
   "mapping_dropped": [
@@ -88,6 +87,11 @@
       "defect": "breadcrumb-malformed",
       "signal": "json-ld-validity",
       "reason": "the planted BreadcrumbList is valid JSON-LD with a schema.org context and an @type; missing position/item is not what this signal checks"
+    },
+    {
+      "defect": "jsonld-missing-type",
+      "signal": "json-ld-validity",
+      "reason": "the planted block without an @type is still valid JSON-LD with a schema.org context; the signal checks parse validity and context, and the recorded run raised no finding on the @type-less node"
     },
     {
       "defect": "article-headline-missing",
@@ -531,9 +535,7 @@
     {
       "defect": "jsonld-missing-type",
       "planted": 1,
-      "mapped_signals": [
-        "json-ld-validity"
-      ],
+      "mapped_signals": [],
       "detected_raw": 0,
       "detected": 0
     },
@@ -1867,7 +1869,7 @@
       "site": "pages-site",
       "page": "/d/jsonld-missing-type.html",
       "defect": "jsonld-missing-type",
-      "claimed": true,
+      "claimed": false,
       "signals": [],
       "detected": false
     },

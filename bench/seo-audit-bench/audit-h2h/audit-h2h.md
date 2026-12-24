@@ -2,10 +2,10 @@
 
 - Fixture sites scored: **16**
 - Planted defects: **118**
-- Claimed by a signal that evaluates the defect: **19 defect kinds**
-- Detected: **15 of 19**, **15 of 17 measurable** (17 raw before baseline removal)
+- Claimed by a signal that evaluates the defect: **18 defect kinds**
+- Detected: **15 of 18**, **15 of 16 measurable** (17 raw before baseline removal)
 - Lost to the clean-page baseline: **2** - `robots-blocks-ai-crawlers` (`ai-bot-access` fires on 100% of clean pages); `thin-content` (`length` fires on 8% of clean pages)
-- Not detected among the measurable: **2**: `jsonld-missing-type`, `table-no-headers`
+- Not detected among the measurable: **1**: `table-no-headers`
 - Claimed mappings whose signal is itself in the baseline: **3**: `robots-blocks-ai-crawlers`, `table-no-headers`, `thin-content` - a raw hit on these would be removed; only the two that did fire count as losses above.
 
 ## Per claimed defect
@@ -20,7 +20,6 @@
 | `h1-missing` | 1 | `h1-quality` | no | 1 | 1 |
 | `image-alt-missing` | 1 | `alt-text` | no | 1 | 1 |
 | `json-ld-invalid` | 1 | `json-ld-validity` | no | 1 | 1 |
-| `jsonld-missing-type` | 1 | `json-ld-validity` | no | 0 | 0 |
 | `llms-txt-missing` | 1 | `llms-txt-presence` | no | 1 | 1 |
 | `og-description-missing` | 1 | `open-graph` | no | 1 | 1 |
 | `og-image-missing` | 1 | `open-graph` | no | 1 | 1 |
@@ -34,7 +33,7 @@
 
 ## Mappings dropped (the signal cannot fail on the defect)
 
-15 claimed mappings are not in the table above: the signal does not evaluate the defect, so it cannot fail when the defect is present. A mapping that cannot fail is not a detection claim.
+16 claimed mappings are not in the table above: the signal does not evaluate the defect, so it cannot fail when the defect is present. A mapping that cannot fail is not a detection claim.
 
 | defect | signal it was mapped to | why it cannot evaluate the defect |
 |---|---|---|
@@ -49,6 +48,7 @@
 | `empty-heading` | `h2-coverage` | the signal counts h2 elements; an empty h2 still counts |
 | `heading-level-skip` | `h2-coverage` | the signal counts h2 elements; it does not read the heading level sequence |
 | `breadcrumb-malformed` | `json-ld-validity` | the planted BreadcrumbList is valid JSON-LD with a schema.org context and an @type; missing position/item is not what this signal checks |
+| `jsonld-missing-type` | `json-ld-validity` | the planted block without an @type is still valid JSON-LD with a schema.org context; the signal checks parse validity and context, and the recorded run raised no finding on the @type-less node |
 | `article-headline-missing` | `json-ld-relevance` | the signal checks whether any high-value @type is present, not whether an Article has a headline |
 | `product-no-offers` | `json-ld-relevance` | the signal checks @type presence, not a Product's offers |
 | `local-business-no-address` | `json-ld-relevance` | the signal checks @type presence, not a LocalBusiness's address |

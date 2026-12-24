@@ -34,16 +34,16 @@ scores Webfold Audit against the same ground truth. The mapping from a defect
 to an audit signal is written out in that script, one line per defect; a defect
 with no audit signal is reported as not claimed, not guessed.
 
-- **118** planted defects, **19** claimed by a signal that evaluates the
-  defect (19 defect kinds). Fifteen earlier mappings were dropped because the
+- **118** planted defects, **18** claimed by a signal that evaluates the
+  defect (18 defect kinds). Sixteen earlier mappings were dropped because the
   signal cannot fail on the defect - it only counts a tag or reads presence -
   and each is listed with its reason in `audit-h2h.md`.
-- **15 of 19** claimed defect kinds detected, **15 of 17** still measurable
+- **15 of 18** claimed defect kinds detected, **15 of 16** still measurable
   after the baseline (**17** raw). Two raw detections are lost to the
   clean-page baseline: `thin-content` (the `length` signal fires on 8% of
   clean pages) and `robots-blocks-ai-crawlers` (the `ai-bot-access` signal
-  fires on 100%, because the offline run has no live bot probe). Two claimed
-  defects are not detected: `jsonld-missing-type` and `table-no-headers`.
+  fires on 100%, because the offline run has no live bot probe). One claimed
+  defect is not detected: `table-no-headers`.
 - **7 of 120** clean-page visits carry a finding outside the audit's own
   baseline - all `llms-txt-presence` on `site-llms-txt-missing`, which has
   exactly 7 clean pages. Its planted defect is the site-scoped

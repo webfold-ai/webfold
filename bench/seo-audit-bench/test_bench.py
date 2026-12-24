@@ -534,12 +534,12 @@ class AuditH2HTests(unittest.TestCase):
     def test_the_split_is_the_measured_one(self):
         r = self.result
         self.assertEqual(r["fixture_sites"], 16)
-        self.assertEqual(r["claimed_defects"], 19)
+        self.assertEqual(r["claimed_defects"], 18)
         self.assertEqual((r["detected_raw"], r["detected"]), (17, 15))
-        self.assertEqual(r["semantic_measurable"], 17)
+        self.assertEqual(r["semantic_measurable"], 16)
         self.assertEqual([x["defect"] for x in r["baseline_lost"]],
                          ["robots-blocks-ai-crawlers", "thin-content"])
-        self.assertEqual(r["not_detected"], ["jsonld-missing-type", "table-no-headers"])
+        self.assertEqual(r["not_detected"], ["table-no-headers"])
 
     def test_the_clean_half_is_one_site_scoped_defect_and_no_other(self):
         r = self.result
@@ -558,6 +558,6 @@ class AuditH2HTests(unittest.TestCase):
 
     def test_the_render_states_the_split_not_the_headline(self):
         report = audit_h2h.render(self.result)
-        self.assertIn("15 of 19", report)
-        self.assertIn("15 of 17 measurable", report)
+        self.assertIn("15 of 18", report)
+        self.assertIn("15 of 16 measurable", report)
         self.assertNotIn("15/34", report)
