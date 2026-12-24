@@ -9,7 +9,7 @@
   "routeSummary": {
     "recommendedContactIndex": null,
     "routeClass": "none",
-    "headline": "No actionable reporting route found",
+    "headline": "No reporting route could be verified for this domain",
     "firstPartyFound": false,
     "ownerRouteFound": false,
     "coordinatorAvailable": false

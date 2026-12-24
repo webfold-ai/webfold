@@ -63,7 +63,7 @@ cargo clippy -p disclosure-lookup --all-targets -- -D warnings
 cargo fmt -p disclosure-lookup -- --check
 ```
 
-No test touches the network. The request path is covered in `src/run.rs` against the recorded responses in `tests/fixtures/` (see the README there for how they were recorded and cut), and `tests/cli.rs` runs the binary on inputs the contract says are never sent, so the privacy boundary and the exit codes are checked end to end without a request.
+No test touches the network. The request path is covered in `src/run.rs` against the synthetic responses in `tests/fixtures/` (see the README there for what they are and why), and `tests/cli.rs` runs the binary on inputs the contract says are never sent, so the privacy boundary and the exit codes are checked end to end without a request.
 
 ## Dependencies
 
@@ -74,3 +74,5 @@ No test touches the network. The request path is covered in `src/run.rs` against
 The behaviour contract is the one [disclose/bbot-lookup](https://github.com/disclose/bbot-lookup) publishes in its README ("What it sends, and where") and in the responses it recorded; the API shapes come from the [lookup.disclose.io OpenAPI document](https://lookup.disclose.io/openapi.yaml). That upstream project is **AGPL-3.0-or-later** (Copyright the disclose.io Project contributors).
 
 This crate is an independent Rust implementation of that published contract. It contains no code from the upstream Python module; it was written from the README, the recorded responses and the API document. The crate is Apache-2.0, inherited from the workspace: see [LICENSE](../../LICENSE).
+
+The responses in `tests/fixtures/` are **synthetic**: generated for this crate to the API's shapes, with placeholder domains and invented values. They are not captured traffic and not the responses upstream recorded, so a reader does not mistake them for real answers and the provenance of the fixtures is visible without an audit. The tests prove the parser's handling of the shapes, which is the contract, not particular bytes.

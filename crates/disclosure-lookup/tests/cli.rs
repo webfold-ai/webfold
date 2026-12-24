@@ -1,7 +1,7 @@
 //! The binary, end to end, with nothing that could reach the network: every input here is one
 //! the contract says is never sent, so the run proves the privacy boundary and the exit codes
 //! without a single request. The request path itself is covered by the unit tests in `run.rs`
-//! on recorded responses.
+//! on synthetic responses.
 
 use std::io::Write;
 use std::process::{Command, Stdio};

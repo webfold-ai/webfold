@@ -486,20 +486,21 @@ mod tests {
             .collect()
     }
 
-    const GITHUB: &str = include_str!("../tests/fixtures/github.com.json");
-    const NO_ROUTE: &str = include_str!("../tests/fixtures/example.com.json");
-    const UNVERIFIED_ONLY: &str = include_str!("../tests/fixtures/unverified-only.json");
-    const CLOUDFLARE: &str = include_str!("../tests/fixtures/cloudflare.com.json");
-    const MOZILLA: &str = include_str!("../tests/fixtures/mozilla.org.json");
+    const AUTHORIZED_AGENT: &str = include_str!("../tests/fixtures/complete-authorized-agent.json");
+    const NO_ROUTE: &str = include_str!("../tests/fixtures/failed-no-route.json");
+    const UNVERIFIED_ONLY: &str = include_str!("../tests/fixtures/partial-unverified-only.json");
+    const AUTHORIZED_AGENT_AND_FIRST_PARTY: &str =
+        include_str!("../tests/fixtures/complete-authorized-agent-and-first-party.json");
+    const FIRST_PARTY: &str = include_str!("../tests/fixtures/complete-first-party.json");
 
     #[test]
     fn a_domain_gets_its_answer_as_one_row() {
         let mut t = Scripted::default();
-        t.replies.push_back(ok(200, GITHUB));
+        t.replies.push_back(ok(200, AUTHORIZED_AGENT));
         let r = go(
             &Options::default(),
             &mut t,
-            ["https://www.github.com/about"],
+            ["https://www.example.net/about"],
         );
         assert_eq!(r.code, EXIT_OK);
         assert_eq!(
@@ -515,32 +516,35 @@ mod tests {
         let rows = rows(&r);
         assert_eq!(rows.len(), 1);
         let row = &rows[0];
-        assert_eq!(row["input"], "www.github.com");
-        assert_eq!(row["domain"], "github.com");
+        assert_eq!(row["input"], "www.example.net");
+        assert_eq!(row["domain"], "example.net");
         assert_eq!(row["status"], "complete");
-        assert_eq!(row["owner"], "GitHub");
+        assert_eq!(row["owner"], "Example Networks");
         assert_eq!(row["route_class"], "authorized_agent");
         assert_eq!(row["note"], "A reporting route is not permission to test.");
         let routes = row["routes"].as_array().expect("routes");
         // Every verified direct route, the API's recommendation first.
         assert_eq!(routes.len(), 7, "{routes:?}");
-        assert_eq!(routes[0]["value"], "https://hackerone.com/github");
+        assert_eq!(
+            routes[0]["value"],
+            "https://bounty.example/programs/example-networks"
+        );
         assert_eq!(routes[0]["kind"], "bug_bounty");
         assert_eq!(routes[0]["route_class"], "authorized_agent");
-        assert_eq!(routes[0]["delivery_agent"], "HackerOne");
+        assert_eq!(routes[0]["delivery_agent"], "Example Bounty Platform");
         assert_eq!(routes[0]["recommended"], true);
-        assert_eq!(routes[1]["value"], "security@github.com");
+        assert_eq!(routes[1]["value"], "security@example.net");
         assert_eq!(routes[1]["route_class"], "related_party");
         assert_eq!(routes[1]["purpose"], "intake");
         assert_eq!(routes[1]["recommended"], false);
         // The coordinator and the convention guesses are not routes; the coordinator is named apart.
-        assert_eq!(row["coordinator"], "https://www.kb.cert.org/vuls/report/");
+        assert_eq!(row["coordinator"], "https://coord.example/report");
         for route in routes {
             assert!(matches!(
                 route["route_class"].as_str(),
                 Some("authorized_agent" | "related_party")
             ));
-            assert!(!route["value"].as_str().unwrap().contains("cert.org"));
+            assert!(!route["value"].as_str().unwrap().contains("coord.example"));
         }
         assert!(r
             .stderr
@@ -549,30 +553,33 @@ mod tests {
 
     #[test]
     fn a_first_party_route_and_a_repeated_value() {
-        // mozilla.org: the recommended route is first-party; hostmaster@mozilla.com appears twice
-        // (abuse contact and DNS contact) and security@mozilla.org twice (security.txt and PSIRT),
+        // example.edu: the recommended route is first-party; hostmaster@example.edu appears twice
+        // (abuse contact and DNS contact) and security@example.edu twice (security.txt and PSIRT),
         // so eight verified direct contacts give six routes.
         let mut t = Scripted::default();
-        t.replies.push_back(ok(200, MOZILLA));
-        let r = go(&Options::default(), &mut t, ["mozilla.org"]);
+        t.replies.push_back(ok(200, FIRST_PARTY));
+        let r = go(&Options::default(), &mut t, ["example.edu"]);
         let row = &rows(&r)[0];
-        assert_eq!(row["owner"], "Mozilla Foundation");
+        assert_eq!(row["owner"], "Example College");
         assert_eq!(row["route_class"], "first_party");
         let routes = row["routes"].as_array().expect("routes");
         assert_eq!(routes.len(), 6, "{routes:?}");
-        assert_eq!(routes[0]["value"], "https://www.mozilla.org/en-US/security");
+        assert_eq!(
+            routes[0]["value"],
+            "https://www.example.edu/security/disclosure"
+        );
         assert_eq!(routes[0]["route_class"], "first_party");
         assert_eq!(
             routes
                 .iter()
-                .filter(|r| r["value"] == "hostmaster@mozilla.com")
+                .filter(|r| r["value"] == "hostmaster@example.edu")
                 .count(),
             1
         );
         assert_eq!(
             routes
                 .iter()
-                .filter(|r| r["value"] == "security@mozilla.org")
+                .filter(|r| r["value"] == "security@example.edu")
                 .count(),
             1
         );
@@ -581,19 +588,21 @@ mod tests {
     #[test]
     fn a_managed_program_and_a_first_party_page_are_both_routes() {
         let mut t = Scripted::default();
-        t.replies.push_back(ok(200, CLOUDFLARE));
-        let r = go(&Options::default(), &mut t, ["www.cloudflare.com"]);
+        t.replies
+            .push_back(ok(200, AUTHORIZED_AGENT_AND_FIRST_PARTY));
+        let r = go(&Options::default(), &mut t, ["www.example.org"]);
         let row = &rows(&r)[0];
-        assert_eq!(row["owner"], "Cloudflare");
+        assert_eq!(row["owner"], "Example Organisation");
         let routes = row["routes"].as_array().expect("routes");
         assert_eq!(routes.len(), 5, "{routes:?}");
-        assert_eq!(routes[0]["value"], "https://hackerone.com/cloudflare");
+        assert_eq!(
+            routes[0]["value"],
+            "https://bounty.example/programs/example-org"
+        );
         assert!(routes.iter().any(|r| r["route_class"] == "first_party"
-            && r["value"] == "https://www.cloudflare.com/abuse/"));
+            && r["value"] == "https://www.example.org/security/contact/"));
         assert!(
-            !routes
-                .iter()
-                .any(|r| r["value"] == "security@cloudflare.com"),
+            !routes.iter().any(|r| r["value"] == "security@example.org"),
             "an unverified convention guess"
         );
     }
@@ -679,22 +688,22 @@ mod tests {
     #[test]
     fn subdomains_share_one_request() {
         let mut t = Scripted::default();
-        t.replies.push_back(ok(200, GITHUB));
+        t.replies.push_back(ok(200, AUTHORIZED_AGENT));
         let r = go(
             &Options::default(),
             &mut t,
-            ["a.github.com", "b.github.com", "github.com"],
+            ["a.example.net", "b.example.net", "example.net"],
         );
         assert_eq!(r.summary.requests, 1);
         assert_eq!(r.summary.answered, 3);
         assert_eq!(t.seen.len(), 1);
         let rows = rows(&r);
         assert_eq!(rows.len(), 3);
-        assert_eq!(rows[0]["input"], "a.github.com");
-        assert_eq!(rows[2]["input"], "github.com");
+        assert_eq!(rows[0]["input"], "a.example.net");
+        assert_eq!(rows[2]["input"], "example.net");
         assert!(rows
             .iter()
-            .all(|r| r["domain"] == "github.com" && r["status"] == "complete"));
+            .all(|r| r["domain"] == "example.net" && r["status"] == "complete"));
     }
 
     #[test]
@@ -715,30 +724,26 @@ mod tests {
     fn an_unverified_lead_is_not_a_route_and_the_coordinator_is_named() {
         let mut t = Scripted::default();
         t.replies.push_back(ok(200, UNVERIFIED_ONLY));
-        let r = go(
-            &Options::default(),
-            &mut t,
-            ["thisdomaindoesnotexist-zz9.com"],
-        );
+        let r = go(&Options::default(), &mut t, ["example.co.uk"]);
         let row = &rows(&r)[0];
         assert_eq!(row["status"], "partial");
         assert_eq!(row["route_class"], "inferred");
         assert_eq!(row["routes"], serde_json::json!([]));
-        assert_eq!(row["coordinator"], "https://www.kb.cert.org/vuls/report/");
+        assert_eq!(row["coordinator"], "https://coord.example/report");
     }
 
     #[test]
     fn a_rate_limit_is_waited_for_then_retried_once() {
         let mut t = Scripted::default();
         t.replies.push_back(rate_limited());
-        t.replies.push_back(ok(200, GITHUB));
-        let r = go(&Options::default(), &mut t, ["github.com"]);
+        t.replies.push_back(ok(200, AUTHORIZED_AGENT));
+        let r = go(&Options::default(), &mut t, ["example.net"]);
         assert_eq!(r.code, EXIT_OK);
         assert_eq!(r.summary.requests, 2);
         assert_eq!(r.sleeps, vec![Duration::from_secs(7)]);
         assert!(r
             .stderr
-            .contains("github.com: HTTP 429, waiting 7s as the API asked"));
+            .contains("example.net: HTTP 429, waiting 7s as the API asked"));
         assert_eq!(rows(&r)[0]["status"], "complete");
     }
 
@@ -747,14 +752,14 @@ mod tests {
         let mut t = Scripted::default();
         t.replies.push_back(rate_limited());
         t.replies.push_back(ok(503, ""));
-        let r = go(&Options::default(), &mut t, ["github.com"]);
+        let r = go(&Options::default(), &mut t, ["example.net"]);
         assert_eq!(r.code, EXIT_NO_ROWS);
         assert_eq!(r.summary.requests, 2);
         assert_eq!(r.sleeps, vec![Duration::from_secs(7)]);
         let row = &rows(&r)[0];
         assert_eq!(row["status"], "error");
         assert_eq!(row["error"], "HTTP 503");
-        assert!(r.stderr.contains("github.com: HTTP 503"));
+        assert!(r.stderr.contains("example.net: HTTP 503"));
     }
 
     #[test]
@@ -863,12 +868,12 @@ mod tests {
     #[test]
     fn each_row_has_the_same_keys_in_the_same_order() {
         let mut t = Scripted::default();
-        t.replies.push_back(ok(200, GITHUB));
+        t.replies.push_back(ok(200, AUTHORIZED_AGENT));
         t.replies.push_back(ok(500, ""));
         let r = go(
             &Options::default(),
             &mut t,
-            ["github.com", "10.0.0.1", "example.org"],
+            ["example.net", "10.0.0.1", "example.org"],
         );
         let lines: Vec<&str> = r.stdout.lines().collect();
         assert_eq!(lines.len(), 3);
@@ -896,7 +901,7 @@ mod tests {
         };
         assert!(
             lines[0].starts_with(
-                "{\"input\":\"github.com\",\"domain\":\"github.com\",\"status\":\"complete\",\"owner\":\"GitHub\","
+                "{\"input\":\"example.net\",\"domain\":\"example.net\",\"status\":\"complete\",\"owner\":\"Example Networks\","
             ),
             "{}",
             lines[0]

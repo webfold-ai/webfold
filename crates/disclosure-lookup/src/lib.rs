@@ -6,7 +6,7 @@
 //! there is no offline mode.
 //!
 //! Logic lives here; `main.rs` only parses arguments. The HTTP client sits behind the
-//! [`transport::Transport`] trait, so every test runs on recorded responses and nothing in the
+//! [`transport::Transport`] trait, so every test runs on synthetic responses and nothing in the
 //! test suite touches the network.
 //!
 //! This crate is an independent Rust implementation of the published contract: the upstream

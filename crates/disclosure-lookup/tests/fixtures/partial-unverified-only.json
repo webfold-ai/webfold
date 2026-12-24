@@ -1,5 +1,5 @@
 {
-  "input": "thisdomaindoesnotexist-zz9.com",
+  "input": "example.co.uk",
   "assetType": "domain",
   "status": "partial",
   "attribution": {
@@ -8,34 +8,34 @@
   "contacts": [
     {
       "type": "convention",
-      "value": "security@thisdomaindoesnotexist-zz9.com",
+      "value": "security@example.co.uk",
       "confidence": "low",
       "source": "convention",
-      "label": "Convention: security@ (unverified)",
+      "label": "Guessed: security@ by convention (not verified)",
       "verified": false,
-      "entity": "thisdomaindoesnotexist-zz9.com",
+      "entity": "example.co.uk",
       "relation": "self",
       "routeClass": "inferred"
     },
     {
       "type": "cert",
-      "value": "https://www.kb.cert.org/vuls/report/",
+      "value": "https://coord.example/report",
       "confidence": "low",
       "source": "cert",
-      "label": "CERT/CC (Global Coordinator; may redirect)",
+      "label": "Coordinator of last resort (may forward the report)",
       "verified": true,
-      "entity": "CERT/CC (Global Coordinator; may redirect)",
+      "entity": "Coordinator of last resort (may forward the report)",
       "relation": "coordinator",
       "routeClass": "coordinator"
     },
     {
       "type": "convention",
-      "value": "abuse@thisdomaindoesnotexist-zz9.com",
+      "value": "abuse@example.co.uk",
       "confidence": "low",
       "source": "convention",
-      "label": "Convention: abuse@ (unverified)",
+      "label": "Guessed: abuse@ by convention (not verified)",
       "verified": false,
-      "entity": "thisdomaindoesnotexist-zz9.com",
+      "entity": "example.co.uk",
       "relation": "self",
       "routeClass": "inferred"
     }
@@ -43,7 +43,7 @@
   "routeSummary": {
     "recommendedContactIndex": 0,
     "routeClass": "inferred",
-    "headline": "Unverified reporting lead available",
+    "headline": "Only guesses by convention; the coordinator is named",
     "firstPartyFound": false,
     "ownerRouteFound": false,
     "coordinatorAvailable": true
