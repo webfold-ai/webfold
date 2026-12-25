@@ -22,7 +22,11 @@ SEVERITY = {"error": "error", "critical": "error", "high": "error", "fail": "err
 
 
 def build_command(binary: str, url: str, max_pages: int) -> list[str]:
-    return [binary, "seo-audit", url, "--json", "--max-pages", str(max_pages)]
+    # The webfold-seo-bench binary takes the URL as its first positional argument (its usage is
+    # `webfold-seo-bench <url> [--max-pages N] [--json] ...`); the `seo-audit` subcommand token
+    # belongs to the shipped `webfold` CLI only, and passing it here made the bench refuse every
+    # run (Orca item 898).
+    return [binary, url, "--json", "--max-pages", str(max_pages)]
 
 
 def trust_bundle() -> str:

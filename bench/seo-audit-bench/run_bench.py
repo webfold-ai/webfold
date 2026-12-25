@@ -31,9 +31,19 @@ import scoring  # noqa: E402
 from serve import FixtureServer  # noqa: E402
 
 FIXTURES = BENCH_DIR / "fixtures"
-TOOL_MODULES = {"webfold": "tools.webfold", "seomator": "tools.seomator", "squirrel": "tools.squirrel"}
-TOOL_LABEL = {"webfold": "webfold", "seomator": "SEOmator", "squirrel": "squirrelscan"}
-TOOL_ORDER = ["webfold", "seomator", "squirrel"]
+TOOL_MODULES = {
+    "webfold": "tools.webfold",
+    "seomator": "tools.seomator",
+    "squirrel": "tools.squirrel",
+    "isagentready": "tools.isagentready",
+}
+TOOL_LABEL = {
+    "webfold": "webfold",
+    "seomator": "SEOmator",
+    "squirrel": "squirrelscan",
+    "isagentready": "is-agent-ready",
+}
+TOOL_ORDER = ["webfold", "seomator", "squirrel", "isagentready"]
 
 
 def _version(cmd: list[str]) -> str:
@@ -49,8 +59,9 @@ def _webfold_version(binary: str) -> str:
     """The dev binary has no --version flag, so report the binary path and the repository revision."""
     if not binary or not os.path.isfile(binary):
         return "WEBFOLD_BIN not set or missing"
+    repo_root = os.environ.get("WEBFOLD_REPO") or str(BENCH_DIR.parent.parent)
     try:
-        rev = subprocess.run(["git", "-C", "/home/user/webfold", "rev-parse", "--short", "HEAD"],
+        rev = subprocess.run(["git", "-C", repo_root, "rev-parse", "--short", "HEAD"],
                              capture_output=True, text=True, timeout=30).stdout.strip() or "unknown rev"
     except (OSError, subprocess.TimeoutExpired):
         rev = "unknown rev"
@@ -67,6 +78,7 @@ def environment() -> dict:
     except OSError:
         pass
     webfold_bin = os.environ.get("WEBFOLD_BIN", "")
+    iar_bin = os.environ.get("ISAGENTREADY_BIN", "")
     return {
         "date_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "platform": platform.platform(),
@@ -78,6 +90,7 @@ def environment() -> dict:
             "seomator": _version([str(BENCH_DIR / ".tools/node_modules/.bin/seomator"), "--version"]),
             "squirrel": _version([str(BENCH_DIR / ".tools/node_modules/.bin/squirrel"), "--version"]),
             "webfold": _webfold_version(webfold_bin),
+            "isagentready": _version([iar_bin, "--version"]) if iar_bin else "ISAGENTREADY_BIN not set",
         },
     }
 
@@ -162,6 +175,9 @@ def build_report(meta: dict, aggregates: dict, tools: list[str], truth_sites: di
             w(f"- {TOOL_LABEL[t]} version: `{meta['tool_versions'][t]}`")
     w(f"- Runs per (tool, site): {meta['runs']}; max pages: {meta['max_pages']}; sites: {', '.join(meta['sites'])}")
     w(f"- Fixture origin: {meta.get('origin', 'https')} on 127.0.0.1" + (" (plain http: different-origin configuration, see Limits)" if meta.get('origin') == 'http' else ""))
+    for tool, proto in (meta.get("origin_by_tool") or {}).items():
+        if tool in tools:
+            w(f"- {TOOL_LABEL.get(tool, tool)} ran over plain {proto} against an http reference server (see Limits)")
     w("")
     w("## Summary")
     w("")
@@ -315,7 +331,7 @@ def build_report(meta: dict, aggregates: dict, tools: list[str], truth_sites: di
     w("- The fixtures are synthetic and local. Every site is generated from one template, so the pages are more uniform than real sites, and the defects are planted by string edits to that template.")
     w("- The defect catalogue was written from the incumbents' rule id lists (bench/docs/seo/incumbents). Choosing defects that the incumbents define is a bias toward their rule vocabulary, and it can hide defects that no incumbent names.")
     w("- Results are for 127.0.0.1 with a self-signed certificate that the tools trust through NODE_EXTRA_CA_CERTS. They say nothing about behaviour on real networks, real CDNs, rate limits, WAFs, or real sites with real latency.")
-    w("- Tools were run with their documented default settings plus the page limit. Squirrelscan ran with --offline (no cloud checks, no publishing), so its external-link rules were not run (the flag combination is refused by the tool). SEOmator ran without --render, so its browser-based rules were not run.")
+    w("- Tools were run with their documented default settings plus the page limit. Squirrelscan ran with --offline (no cloud checks, no publishing), so its external-link rules were not run (the flag combination is refused by the tool), and its pass runs over plain http: it verifies the served certificate chain itself and refuses a self-signed CA chain regardless of NODE_EXTRA_CA_CERTS, so it cannot fetch the https fixtures. SEOmator ran without --render, so its browser-based rules were not run.")
     w("- Clean pages are minimal stubs: no real analytics, no real legal copy, no real product catalogue. A tool that flags a missing or thin legal or about page is reporting something true about the fixture, and it is counted as a false positive on a clean page.")
     w("- Speed and memory are single-machine numbers for a small number of runs (see the run count). Two memory figures are given: the peak of the largest single process the tool's child tree reaped (wait4 rusage), and the largest sum of resident memory over the tool's whole process tree, sampled from /proc every 100 ms. The sum counts shared pages once per process, so it is an upper bound, and a run shorter than one sample has no tree figure.")
     w("- squirrelscan's JSON caps the page list of each info check at 10 URLs (pagesHasMore). Info findings per page are therefore undercounted for squirrelscan; failing-check page lists are complete.")
@@ -343,7 +359,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     tls = not args.http
 
-    tools_order = ["webfold", "seomator", "squirrel"]
+    tools_order = ["webfold", "seomator", "squirrel", "isagentready"]
     tools = [t.strip() for t in args.tools.split(",") if t.strip()]
     for t in tools:
         if t not in TOOL_MODULES:
@@ -370,6 +386,8 @@ def main(argv=None) -> int:
     meta = environment()
     meta.update({"runs": args.runs, "max_pages": args.max_pages, "sites": site_names, "tools": tools,
                  "origin": "https" if tls else "http"})
+    if tls and "squirrel" in tools:
+        meta["origin_by_tool"] = {"squirrel": "http"}
     print(f"sites: {len(site_names)}; tools: {tools}; runs: {args.runs}; output: {out}", flush=True)
 
     records: list[dict] = []
@@ -382,13 +400,18 @@ def main(argv=None) -> int:
         print(f"re-scoring {len(records)} records from {args.rescore}", flush=True)
     else:
         # The second origin: a reference library served on its own loopback address, so the clean pages'
-        # "further reading" links resolve on the benchmark's own loopback address.
-        with FixtureServer(FIXTURES / REFERENCE_SITE, port=0, tls=tls, host="127.0.0.2").start() as reference:
+        # "further reading" links resolve on the benchmark's own loopback address. squirrelscan refuses
+        # self-signed certificate chains regardless of NODE_EXTRA_CA_CERTS, so its pass runs over plain
+        # http against its own http reference server (Orca item 898); the report states it under Limits.
+        with FixtureServer(FIXTURES / REFERENCE_SITE, port=0, tls=tls, host="127.0.0.2").start() as reference, \
+                FixtureServer(FIXTURES / REFERENCE_SITE, port=0, tls=False, host="127.0.0.2").start() as reference_http:
             for tool in tools:
+                tool_tls = tls and tool != "squirrel"
+                tool_alt = reference_http.base if tool == "squirrel" else reference.base
                 for site in site_names:
                     print(f"[{tool} / {site}]", flush=True)
                     records.extend(run_tool_on_site(tool, site, FIXTURES / site, args.runs, args.max_pages, raw_root,
-                                                    tls=tls, alt_base=reference.base))
+                                                    tls=tool_tls, alt_base=tool_alt))
 
     aggregates: dict[str, dict] = {}
     scored_by_tool: dict[str, list[dict]] = {}
