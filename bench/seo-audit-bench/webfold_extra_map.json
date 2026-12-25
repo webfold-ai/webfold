@@ -1,5 +1,5 @@
 {
-  "_comment": "Hand-written map from defect id to webfold finding codes that are emitted outside the COVERAGE tables. A webfold finding with one of these codes counts as detecting the defect. Each code was checked to exist as a string literal in /home/user/webfold/src. The item-898 rows map the agent-readiness signals; the three invalid-JSON discovery classes share AGENT_WELL_KNOWN_INVALID.",
+  "_comment": "Hand-written map from defect id to webfold finding codes that are emitted outside the COVERAGE tables. A webfold finding with one of these codes counts as detecting the defect. Each code was checked to exist as a string literal in the repository's webfold-seo source. The item-898 rows map the agent-readiness signals; the three invalid-JSON discovery classes share AGENT_WELL_KNOWN_INVALID.",
   "title-missing": [
     "MISSING_TITLE"
   ],

@@ -132,6 +132,11 @@
         "rule": "LINK_EQUITY_LOW",
         "class": "model",
         "reason": "Webfold's modelled internal-link score (followed links in the crawl); a short related-link list on a short article can fall below 40."
+      },
+      {
+        "rule": "GEO_EXTERNAL_DOMAINS",
+        "class": "model",
+        "reason": "The enumeration signal reports the external domains every content page cites; the observation itself is the finding and no defect is implied."
       }
     ],
     "seomator": [
