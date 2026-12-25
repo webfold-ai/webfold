@@ -15,12 +15,18 @@ defect's incumbent_ids, or in webfold_extra_map.json for that defect id.
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
 BENCH_DIR = Path(__file__).resolve().parent
-DEFAULT_SEO_RULES = Path("/home/user/webfold/src/seo_rules")
-DEFAULT_INCUMBENTS = Path("/home/user/webfold/docs/seo/incumbents")
+# The crate's source and the incumbent id lists live in the repository this bench is part of. The
+# old defaults pointed at a container path (/home/user/webfold) that does not exist here, so the
+# COVERAGE tables were silently read from nothing; resolve them from the repo root, with the
+# environment overriding both (Orca item 898).
+_REPO_ROOT = Path(os.environ.get("WEBFOLD_REPO") or BENCH_DIR.parent.parent)
+DEFAULT_SEO_RULES = _REPO_ROOT / "crates" / "webfold-seo" / "src" / "seo_rules"
+DEFAULT_INCUMBENTS = _REPO_ROOT / "docs" / "seo" / "incumbents"
 EXTRA_MAP = BENCH_DIR / "webfold_extra_map.json"
 
 SQUIRREL_FAMILY = {
@@ -35,7 +41,12 @@ SQUIRREL_OVERRIDES = {
     "links/broken-external-links": "reliability/broken-external-links",
     "links/broken-anchors": "reliability/broken-anchors",
 }
-PREFIX = {"seomator": "seomator:", "squirrel": "squirrelscan:", "webfold": ""}
+PREFIX = {
+    "seomator": "seomator:",
+    "squirrel": "squirrelscan:",
+    "webfold": "",
+    "isagentready": "isagentready:",
+}
 
 # A COVERAGE row is either a tuple ("id", "CODE") or the macro form "id" => "CODE",
 _TUPLE_RE = re.compile(r'\(\s*"((?:seomator|squirrelscan):[^"]+)"\s*,\s*"([A-Z][A-Z0-9_]*)"\s*,?\s*\)')
@@ -58,6 +69,7 @@ def normalize_rule(tool: str, rule: str | None) -> str | None:
         return f"seomator:{rule}"
     if tool == "squirrel":
         return normalize_squirrel(rule)
+    # webfold codes and isagentready rule ids are used as printed.
     return rule
 
 

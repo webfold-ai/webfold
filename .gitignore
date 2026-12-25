@@ -65,6 +65,11 @@ webfold-dag/tools/target/
 /bench/dev-search-bench/fixtures/*
 !/bench/dev-search-bench/fixtures/gearhaven/
 
+# The SEO audit benchmark is tracked in full except what its own .gitignore excludes
+# (installed Node tools, generated fixtures, raw per-run output, certificates).
+!/bench/seo-audit-bench/
+!/bench/seo-audit-bench/**
+
 # cargo-mutants output (the desktop lane's atspi-controls mutation checks)
 **/mutants.out*/
 

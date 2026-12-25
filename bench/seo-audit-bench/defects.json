@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "notes": "Page-scope defects are planted on the control template by gen_fixtures.py. Site-scope defects use a 4-page site (5 where a page must exist). incumbent_ids use the form of bench/docs/seo/incumbents/*.txt; squirrelscan ids are written in incumbent form (accessibility/, performance/, agent-experience/, structured-data/, site-integrity/, reliability/).",
+  "notes": "Page-scope defects are planted on the control template by gen_fixtures.py. Site-scope defects use a 4-page site (5 where a page must exist). incumbent_ids use the form of bench/docs/seo/incumbents/*.txt; squirrelscan ids are written in incumbent form (accessibility/, performance/, agent-experience/, structured-data/, site-integrity/, reliability/). The DNS-records-versus-site cross-check of Orca item 898 has no planted fixture: every fixture is served from a loopback address, so the _agents records of a fixture host cannot be planted in a file tree; its red test is the crate's unit test with canned records.",
   "defects": [
     {
       "id": "title-missing",
@@ -547,7 +547,7 @@
         {
           "op": "sub",
           "old": "</article>",
-          "new": "<p>CafÃ© au lait and naÃ¯ve pricing.</p>\n</article>",
+          "new": "<p>Caf\u00c3\u00a9 au lait and na\u00c3\u00afve pricing.</p>\n</article>",
           "count": 1
         }
       ]
@@ -2291,6 +2291,224 @@
             "Loop guide"
           ]
         ]
+      }
+    },
+    {
+      "id": "answer-bots-blocked",
+      "family": "geo",
+      "scope": "site",
+      "description": "robots.txt disallows the three named answer crawlers (OAI-SearchBot, PerplexityBot, Claude-SearchBot) from the site root.",
+      "incumbent_ids": [
+        "seomator:geo-ai-bot-access",
+        "squirrelscan:agent-experience/ai-crawlers"
+      ],
+      "site": {
+        "robots": "User-agent: *\nAllow: /\n\nSitemap: __BASE__/sitemap.xml\n\nUser-agent: OAI-SearchBot\nDisallow: /\n\nUser-agent: PerplexityBot\nDisallow: /\n\nUser-agent: Claude-SearchBot\nDisallow: /\n"
+      }
+    },
+    {
+      "id": "snippet-restricted",
+      "family": "geo",
+      "scope": "page",
+      "description": "The page's robots meta carries nosnippet, so answer engines may not quote it.",
+      "incumbent_ids": [
+        "seomator:core-nosnippet",
+        "squirrelscan:core/nosnippet"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<meta name=\"viewport\"",
+          "new": "<meta name=\"robots\" content=\"nosnippet\">\n<meta name=\"viewport\"",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "lead-passage-missing",
+      "family": "geo",
+      "scope": "page",
+      "description": "No paragraph in the main content reaches five words: the byline is shortened and every body paragraph is a four-word stub.",
+      "incumbent_ids": [
+        "seomator:content-word-count",
+        "squirrelscan:content/word-count"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<p class=\"byline\">.*?</p>",
+          "repl": "<p class=\"byline\">By <span rel=\"author\">A</span> \u00b7 <time datetime=\"2026-05-19\">May</time></p>",
+          "count": 1,
+          "flags": "s"
+        },
+        {
+          "op": "re",
+          "pattern": "<p>(?=[A-Z]).*?</p>",
+          "repl": "<p>Four word stub here.</p>",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "id": "json-ld-attribution-missing",
+      "family": "geo",
+      "scope": "page",
+      "description": "The JSON-LD carries no author, publisher or sameAs key anywhere: the attribution references are stripped from the article node.",
+      "incumbent_ids": [
+        "seomator:eeat-author-byline",
+        "squirrelscan:eeat/author-byline"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "\"author\":\\{\"@id\":\"[^\"]*\"\\},",
+          "repl": "",
+          "count": 1
+        },
+        {
+          "op": "re",
+          "pattern": "\"publisher\":\\{\"@id\":\"[^\"]*\"\\},",
+          "repl": "",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "machine-time-missing",
+      "family": "geo",
+      "scope": "page",
+      "description": "The <time> element loses its datetime attribute, so the page's freshness is no longer machine-readable.",
+      "incumbent_ids": [
+        "seomator:eeat-content-dates",
+        "squirrelscan:eeat/content-dates"
+      ],
+      "html": [
+        {
+          "op": "re",
+          "pattern": "<time datetime=\"[^\"]*\">",
+          "repl": "<time>",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "markdown-twin-mismatch",
+      "family": "geo",
+      "scope": "page",
+      "description": "The page advertises a Markdown twin, but the twin file holds an unrelated document.",
+      "incumbent_ids": [
+        "seomator:geo-markdown-response",
+        "squirrelscan:agent-experience/markdown-response"
+      ],
+      "html": [
+        {
+          "op": "sub",
+          "old": "<meta name=\"twitter:image\" content=\"__BASE__/images/og.png\">",
+          "new": "<meta name=\"twitter:image\" content=\"__BASE__/images/og.png\">\n<link rel=\"alternate\" type=\"text/markdown\" href=\"/d/markdown-twin-mismatch.md\">",
+          "count": 1
+        }
+      ],
+      "extra": {
+        "files": {
+          "d/markdown-twin-mismatch.md": "# A different document\n\nThis twin holds unrelated text so that it does not match the page it is advertised from.\n"
+        }
+      }
+    },
+    {
+      "id": "html-varies",
+      "family": "geo",
+      "scope": "site",
+      "description": "The start page serves a different document to an agent's user agent than to a desktop browser.",
+      "incumbent_ids": [
+        "seomator:geo-markdown-response",
+        "squirrelscan:agent-experience/markdown-response"
+      ],
+      "site": {
+        "routes": {
+          "/": {
+            "ua_contains": "GPTBot",
+            "status": 200,
+            "file": "bot-home.html"
+          }
+        },
+        "files": {
+          "bot-home.html": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Bot index</title>\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<link rel=\"canonical\" href=\"__BASE__/\">\n<link rel=\"stylesheet\" href=\"/assets/site.css\">\n</head>\n<body>\n<main id=\"main\"><article><h1>Agent index</h1>\n<p>A short page served only to the crawling agent, with none of the guide links the browser sees.</p>\n</article></main>\n</body>\n</html>\n"
+        }
+      }
+    },
+    {
+      "id": "search-endpoint-broken",
+      "family": "geo",
+      "scope": "site",
+      "description": "/.well-known/search answers 200 with an HTML app shell instead of a search response.",
+      "incumbent_ids": [
+        "seomator:geo-well-known",
+        "squirrelscan:agent-experience/well-known-agent"
+      ],
+      "site": {
+        "files": {
+          ".well-known/search": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Search</title></head><body><div id=\"app\"></div><script src=\"/js/app.js\"></script></body></html>"
+        }
+      }
+    },
+    {
+      "id": "agent-skills-invalid",
+      "family": "geo",
+      "scope": "site",
+      "description": "/.well-known/agent-skills/index.json answers 200 with an HTML app shell instead of JSON.",
+      "incumbent_ids": [
+        "seomator:geo-well-known",
+        "squirrelscan:agent-experience/well-known-agent"
+      ],
+      "site": {
+        "files": {
+          ".well-known/agent-skills/index.json": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Skills</title></head><body><div id=\"app\"></div></body></html>"
+        }
+      }
+    },
+    {
+      "id": "agent-readiness-json-invalid",
+      "family": "geo",
+      "scope": "site",
+      "description": "/.well-known/agent-readiness.json answers 200 with an HTML app shell instead of JSON.",
+      "incumbent_ids": [
+        "seomator:geo-well-known",
+        "squirrelscan:agent-experience/well-known-agent"
+      ],
+      "site": {
+        "files": {
+          ".well-known/agent-readiness.json": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Readiness</title></head><body><div id=\"app\"></div></body></html>"
+        }
+      }
+    },
+    {
+      "id": "mcp-server-card-invalid",
+      "family": "geo",
+      "scope": "site",
+      "description": "/.well-known/mcp/server-card.json answers 200 with an HTML app shell instead of JSON.",
+      "incumbent_ids": [
+        "seomator:geo-well-known",
+        "squirrelscan:agent-experience/well-known-agent"
+      ],
+      "site": {
+        "files": {
+          ".well-known/mcp/server-card.json": "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>MCP</title></head><body><div id=\"app\"></div></body></html>"
+        }
+      }
+    },
+    {
+      "id": "issuer-metadata-missing",
+      "family": "geo",
+      "scope": "site",
+      "description": "The origin publishes OAuth protected-resource metadata whose named issuer has no live authorization-server metadata across origins.",
+      "incumbent_ids": [
+        "seomator:geo-well-known",
+        "squirrelscan:agent-experience/well-known-agent"
+      ],
+      "site": {
+        "files": {
+          ".well-known/oauth-protected-resource": "{\"resource\":\"__BASE__/\",\"authorization_servers\":[\"https://auth.invalid\"]}"
+        }
       }
     }
   ]

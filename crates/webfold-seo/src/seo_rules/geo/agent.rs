@@ -1,8 +1,14 @@
 //! AI-agent readiness: what an agent can read from a page, and what the site's policies say about
-//! agent use. Robots.txt policy (Content-Signal, user-action and search bots), llms.txt, AGENTS.md
-//! and Markdown negotiation, text weight, answer blocks, tables without sources, WebMCP tool
-//! declarations, commerce offer markup and noai tags. Most findings are advisory (`penalized:
-//! false`); the others break an agent reading the page.
+//! agent use. Robots.txt policy (answer crawlers, Content-Signal, user-action and search bots),
+//! llms.txt, AGENTS.md and Markdown negotiation (twin match, HTML stability), text weight, answer
+//! blocks, tables without sources, WebMCP tool declarations, commerce offer markup and noai tags.
+//! Most findings are advisory (`penalized: false`); the others break an agent reading the page.
+//!
+//! Attribution (Orca item 898): the answer-crawler crawl policy, the snippet-restriction and
+//! lead-passage signals, the JSON-LD attribution, machine-readable time and external-domain
+//! signals, and the Markdown twin-match and HTML-stability signals are a clean-room
+//! reimplementation of is-agent-ready's AEO and GEO checks onto webfold-seo's scanner and finding
+//! model; the upstream code is not copied. See the root NOTICE.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -11,8 +17,10 @@ use super::scan::{
     attr, capped, clip, disallows_root, meta_contents, norm_words, sniff_html, start_tags,
     strip_tags, tag_name, warn, PageFacts,
 };
+use crate::crawl_plan::host_of;
+use crate::seo::SignalSeverity;
 use crate::seo_audit::{Finding, SiteInputs};
-use crate::seo_rules::{header_of, is_ok};
+use crate::seo_rules::{finding, header_of, is_ok};
 
 /// Training crawlers. Their blocks are reported by the existing AI_CRAWLER_BLOCKED check.
 const TRAINING_TOKENS: &[&str] = &[
@@ -22,19 +30,33 @@ const TRAINING_TOKENS: &[&str] = &[
     "CCBot",
     "Applebot-Extended",
 ];
-/// User-action fetchers, AI search indexers and archive crawlers that robots.txt can name.
+/// User-action fetchers, AI search indexers and archive crawlers that robots.txt can name. The
+/// answer crawlers (OAI-SearchBot, PerplexityBot, Claude-SearchBot) are named by their own check
+/// below, so they are not repeated here.
 const CLASS_TOKENS: &[(&str, &str)] = &[
     ("ChatGPT-User", "user-action"),
     ("Claude-User", "user-action"),
     ("Perplexity-User", "user-action"),
     ("MistralAI-User", "user-action"),
     ("Meta-ExternalFetcher", "user-action"),
-    ("OAI-SearchBot", "search"),
-    ("Claude-SearchBot", "search"),
     ("DuckAssistBot", "search"),
     ("YouBot", "search"),
     ("ia_archiver", "archive"),
     ("archive.org_bot", "archive"),
+];
+/// The answer crawlers whose robots.txt policy is named individually (Orca item 898). Blocking
+/// them is a choice, so the finding is never penalised, as with the other crawler-policy checks.
+pub const ANSWER_BOTS: [&str; 3] = ["OAI-SearchBot", "PerplexityBot", "Claude-SearchBot"];
+/// The user agents the collector sends that are crawlers or agents, for the HTML-stability
+/// comparison. Mobile Safari and Desktop Chrome are people's agents, not agents.
+const AGENT_UA_NAMES: &[&str] = &[
+    "Googlebot",
+    "Bingbot",
+    "GPTBot",
+    "ClaudeBot",
+    "Claude-User",
+    "ChatGPT-User",
+    "PerplexityBot",
 ];
 /// Pronouns that open a sentence with no clear subject, which an answer engine cannot quote.
 const PRONOUNS: &[&str] = &[
@@ -42,7 +64,7 @@ const PRONOUNS: &[&str] = &[
 ];
 
 /// Page-level agent readiness checks.
-pub(super) fn page(f: &PageFacts, out: &mut Vec<Finding>) {
+pub(super) fn page(inputs: &SiteInputs, f: &PageFacts, out: &mut Vec<Finding>) {
     let url = Some(f.page.url.as_str());
     let lower = f.lower();
     if f.words >= 300
@@ -71,6 +93,11 @@ pub(super) fn page(f: &PageFacts, out: &mut Vec<Finding>) {
     }
     schema_drift(f, url, out);
     noai(f, url, out);
+    snippet(inputs, f, url, out);
+    lead_passage(f, url, out);
+    jsonld_attribution(f, url, out);
+    machine_time(f, url, out);
+    external_domains(f, url, out);
     token_weight(f, url, out);
     if f.content {
         answer_blocks(f, url, out);
@@ -80,16 +107,45 @@ pub(super) fn page(f: &PageFacts, out: &mut Vec<Finding>) {
     commerce(f, url, out);
 }
 
-/// Site-wide agent checks: robots policy, llms.txt, AGENTS.md and Markdown.
+/// Site-wide agent checks: answer-crawler policy, robots policy, llms.txt, AGENTS.md, Markdown
+/// and the stability of the HTML people get.
 pub(super) fn site(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Finding>) {
     if let Some(robots) = inputs.robots_txt.as_deref() {
+        answer_bot_policy(robots, out);
         content_signals(robots, out);
         class_blocks(robots, out);
     }
     llms_txt(inputs, out);
     agents_md(inputs, out);
     markdown(inputs, facts, out);
+    markdown_varies(inputs, out);
     webmcp_evidence(inputs, out);
+}
+
+/// robots.txt policy for the named answer crawlers, beside the generic AI-crawler class check:
+/// OAI-SearchBot, PerplexityBot and Claude-SearchBot are named individually, because the answer
+/// engines they feed cite the sites they are allowed to read. A wildcard block is the site-level
+/// crawl finding's, so nothing is reported then.
+fn answer_bot_policy(robots: &str, out: &mut Vec<Finding>) {
+    if disallows_root(robots, "*") {
+        return;
+    }
+    let blocked: Vec<&str> = ANSWER_BOTS
+        .iter()
+        .copied()
+        .filter(|bot| disallows_root(robots, bot))
+        .collect();
+    if !blocked.is_empty() {
+        out.push(warn(
+            "AEO_ANSWER_BOT_BLOCKED",
+            format!(
+                "robots.txt disallows {} from the site root; the answer engines these crawlers feed will not quote or cite this site",
+                blocked.join(", ")
+            ),
+            None,
+            false,
+        ));
+    }
 }
 
 /// A claim in HTML is not registration or execution evidence. Reuse the existing renderer's
@@ -156,8 +212,9 @@ fn schema_drift(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
     }
 }
 
-/// AI opt-out tokens (noai, noimageai, nosnippet, max-snippet:0) in the robots meta, the
-/// googlebot and bingbot meta, and the X-Robots-Tag header.
+/// AI opt-out tokens (noai, noimageai) in the robots meta, the googlebot and bingbot meta, and
+/// the X-Robots-Tag header. The snippet restrictions (nosnippet, max-snippet:0) are the answer
+/// engines' own check, `AEO_SNIPPET_RESTRICTED`, and are not repeated here.
 fn noai(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
     let mut tags: Vec<String> =
         meta_contents(&f.page.html, &["robots", "ai", "googlebot", "bingbot"]);
@@ -171,10 +228,7 @@ fn noai(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
             .replace(" :", ":")
             .replace(": ", ":");
         for token in t.split([',', ';', ' ']).filter(|s| !s.is_empty()) {
-            if let Some(name) = ["noai", "noimageai", "nosnippet", "max-snippet:0"]
-                .iter()
-                .find(|n| **n == token)
-            {
+            if let Some(name) = ["noai", "noimageai"].iter().find(|n| **n == token) {
                 found.insert(*name);
             }
         }
@@ -191,6 +245,175 @@ fn noai(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
             false,
         ));
     }
+}
+
+/// Whether a robots directive list (comma, space or semicolon separated) carries `nosnippet` or
+/// `max-snippet:0`, the two directives that stop an answer engine quoting the page.
+fn has_snippet_block(directives: &str) -> bool {
+    directives
+        .to_ascii_lowercase()
+        .replace(' ', "")
+        .split([',', ';'])
+        .any(|t| t == "nosnippet" || t == "max-snippet:0")
+}
+
+/// The snippet restriction an answer engine honours: `nosnippet` or `max-snippet:0` in the page's
+/// robots directives, or served to a named answer crawler's own request by a per-agent
+/// X-Robots-Tag. Folded with the search-snippet finding when both fire on one page.
+fn snippet(inputs: &SiteInputs, f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
+    let mut tags = meta_contents(&f.page.html, &["robots", "googlebot"]);
+    if let Some(v) = header_of(&f.page.headers, "x-robots-tag") {
+        tags.push(v.to_string());
+    }
+    let restricted = tags.iter().any(|t| has_snippet_block(t));
+    let served_to_bot = inputs.probes.net.ua_variants.iter().any(|u| {
+        ANSWER_BOTS.contains(&u.agent.as_str())
+            && u.headers
+                .iter()
+                .any(|(k, v)| k == "x-robots-tag" && has_snippet_block(v))
+    });
+    if restricted || served_to_bot {
+        out.push(warn(
+            "AEO_SNIPPET_RESTRICTED",
+            "Answer engines may not quote this page: the robots directives carry nosnippet or max-snippet:0",
+            url,
+            false,
+        ));
+    }
+}
+
+/// The lead passage: the first paragraph of at least five words in the page's main content. It
+/// is the answer candidate an answer engine quotes. A content page where no paragraph reaches
+/// five words cannot be quoted at all.
+fn lead_passage(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
+    if !f.content || lead_of(&f.page.html).is_some() {
+        return;
+    }
+    out.push(warn(
+        "AEO_LEAD_PASSAGE_MISSING",
+        "No paragraph of at least five words in the page's main content; answer engines cannot quote a lead passage from it",
+        url,
+        true,
+    ));
+}
+
+/// The first paragraph of at least five words inside `<main>` (falling back to `<body>` when the
+/// page has no main element, as the upstream check scopes it), as collapsed visible text. None
+/// when no paragraph reaches five words.
+fn lead_of(html: &str) -> Option<String> {
+    let body = capped(html);
+    let lower = body.to_ascii_lowercase();
+    let scope = lower
+        .find("<main")
+        .or_else(|| lower.find("<body"))
+        .unwrap_or(0);
+    // The scan ends where the scope element ends: a paragraph after </main> (the footer) is not
+    // the page's lead.
+    let end = lower[scope..]
+        .find("</main")
+        .map_or(lower.len(), |c| scope + c);
+    let mut from = scope;
+    while let Some(at) = lower[from..end].find("<p").map(|i| from + i) {
+        let boundary = matches!(
+            lower.as_bytes().get(at + 2),
+            Some(b' ' | b'\t' | b'\n' | b'\r' | b'>')
+        );
+        if !boundary {
+            from = at + 2;
+            continue;
+        }
+        let Some(close) = lower[at..].find("</p").map(|c| at + c) else {
+            break;
+        };
+        let text = strip_tags(clip(body, at + 2, close));
+        if text.split_whitespace().count() >= 5 {
+            return Some(text);
+        }
+        from = close;
+    }
+    None
+}
+
+/// Typed JSON-LD that names no author, publisher or sameAs anywhere in it: agents cannot
+/// attribute a quote to an entity and fall back to the visible byline, which the E-E-A-T checks
+/// already judge. Beside that visible-byline signal, not a repeat of it.
+fn jsonld_attribution(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
+    if f.types.is_empty()
+        || ["author", "publisher", "sameAs"]
+            .iter()
+            .any(|k| f.has_key(k))
+    {
+        return;
+    }
+    out.push(warn(
+        "GEO_JSONLD_ATTRIBUTION_MISSING",
+        "The page carries typed JSON-LD but no author, publisher or sameAs anywhere in it; agents attribute quotes to the visible byline only",
+        url,
+        true,
+    ));
+}
+
+/// Machine-readable time: a `<time datetime=...>` element a machine can parse. The visible dates
+/// are already judged by the freshness checks; this is the parseable half, measured at zero on
+/// every page of a real site the comparison audited.
+fn machine_time(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
+    if !f.content {
+        return;
+    }
+    let has = start_tags(&f.page.html, "time")
+        .iter()
+        .any(|(_, tag)| attr(tag, "datetime").is_some_and(|d| !d.trim().is_empty()));
+    if !has {
+        out.push(warn(
+            "GEO_MACHINE_TIME_MISSING",
+            "The page carries no machine-readable <time datetime=...> element; its freshness is invisible to machines",
+            url,
+            true,
+        ));
+    }
+}
+
+/// The external domains a content page cites, named so agents can weigh its sources beside its
+/// text. The observation is the finding; the absence of external links is the links family's
+/// own check.
+fn external_domains(f: &PageFacts, url: Option<&str>, out: &mut Vec<Finding>) {
+    if !f.content {
+        return;
+    }
+    let page_host = host_of(&f.page.url);
+    let mut domains: BTreeSet<String> = BTreeSet::new();
+    for a in &f.anchors {
+        let Some(abs) = a.abs.as_deref() else {
+            continue;
+        };
+        if !abs.starts_with("http://") && !abs.starts_with("https://") {
+            continue;
+        }
+        let h = host_of(abs);
+        if !h.is_empty() && h != page_host {
+            domains.insert(h);
+        }
+    }
+    if domains.is_empty() {
+        return;
+    }
+    let listed: Vec<String> = domains.iter().take(8).cloned().collect();
+    let more = domains.len() - listed.len();
+    let suffix = if more > 0 {
+        format!(" (+{more} more)")
+    } else {
+        String::new()
+    };
+    out.push(warn(
+        "GEO_EXTERNAL_DOMAINS",
+        format!(
+            "Cites {} external domain(s): {}{suffix}",
+            domains.len(),
+            listed.join(", ")
+        ),
+        url,
+        false,
+    ));
 }
 
 /// Visible text under 15% of the HTML, or raw HTML past a 100,000-token budget. The token count
@@ -661,6 +884,59 @@ fn markdown(inputs: &SiteInputs, facts: &[PageFacts], out: &mut Vec<Finding>) {
     }
 }
 
+/// Whether the HTML for people is the HTML for agents: the start page's rendered text compared
+/// across the desktop-browser and agent requests the collector made. A `Vary: Accept` response
+/// is content negotiation done right and never a finding on its own; the measured text
+/// difference is what this check reports, with the declaration named when it is present.
+fn markdown_varies(inputs: &SiteInputs, out: &mut Vec<Finding>) {
+    let uas = &inputs.probes.net.ua_variants;
+    let Some(desktop) = uas.iter().find(|u| {
+        u.agent == "Desktop Chrome"
+            && u.error.is_none()
+            && (200..300).contains(&u.status)
+            && u.word_count > 0
+    }) else {
+        return;
+    };
+    let mut differing: Vec<&str> = Vec::new();
+    let mut vary = false;
+    for u in uas
+        .iter()
+        .filter(|u| AGENT_UA_NAMES.contains(&u.agent.as_str()))
+    {
+        if u.error.is_some() || !(200..300).contains(&u.status) || u.word_count == 0 {
+            continue;
+        }
+        if u.text_hash != desktop.text_hash {
+            differing.push(&u.agent);
+        }
+        vary |= u.headers.iter().any(|(k, v)| {
+            k == "vary"
+                && v.split(',')
+                    .any(|t| t.trim().eq_ignore_ascii_case("accept"))
+        });
+    }
+    if differing.is_empty() {
+        return;
+    }
+    let negotiation = if vary {
+        "; the responses declare Vary: Accept"
+    } else {
+        ""
+    };
+    out.push(finding(
+        "ai_readiness",
+        "GEO_MARKDOWN_HTML_VARIES",
+        SignalSeverity::Fail,
+        format!(
+            "The start page's visible text differs between the desktop browser request and the {} request(s){negotiation}; the HTML for people is not the HTML for agents",
+            differing.join(", ")
+        ),
+        None,
+        true,
+    ));
+}
+
 /// Whether a page advertises a Markdown version, by a `Link` header or a `<link rel=alternate>`.
 fn advertises_markdown(html: &str, headers: &[(String, String)]) -> bool {
     header_of(headers, "link").is_some_and(|l| l.to_ascii_lowercase().contains("text/markdown"))
@@ -673,6 +949,7 @@ fn advertises_markdown(html: &str, headers: &[(String, String)]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::super::testutil::{codes, page, site};
+    use crate::seo_audit::SiteInputs;
     use crate::seo_rules::Probe;
 
     fn long_text(words: usize) -> String {
@@ -889,5 +1166,194 @@ mod tests {
         assert!(codes(&site(vec![page("https://x.test/", &huge)])).contains(&"AGENT_TOKEN_BUDGET"));
         let small = "<html><body><main>Hi</main></body></html>";
         assert!(!codes(&site(vec![page("https://x.test/", small)])).contains(&"AGENT_TOKEN_BUDGET"));
+    }
+
+    #[test]
+    fn answer_bot_blocks_are_named_individually() {
+        let robots =
+            "User-agent: OAI-SearchBot\nDisallow: /\n\nUser-agent: PerplexityBot\nDisallow: /\n";
+        let mut inputs = site(vec![page("https://x.test/", "<main>x</main>")]);
+        inputs.robots_txt = Some(robots.to_string());
+        let c = codes(&inputs);
+        assert!(c.contains(&"AEO_ANSWER_BOT_BLOCKED"));
+        let finding = site_checks_aeo(&inputs);
+        assert!(finding.contains("OAI-SearchBot") && finding.contains("PerplexityBot"));
+        assert!(!finding.contains("Claude-SearchBot"));
+
+        inputs.robots_txt = Some("User-agent: *\nDisallow: /\n".into());
+        assert!(!codes(&inputs).contains(&"AEO_ANSWER_BOT_BLOCKED"));
+        inputs.robots_txt = Some("User-agent: *\nAllow: /\n".into());
+        assert!(!codes(&inputs).contains(&"AEO_ANSWER_BOT_BLOCKED"));
+    }
+
+    /// The message of the site-level answer-bot finding, for asserting the named crawlers.
+    fn site_checks_aeo(inputs: &SiteInputs) -> String {
+        super::super::site_checks(inputs)
+            .into_iter()
+            .find(|f| f.code == "AEO_ANSWER_BOT_BLOCKED")
+            .map(|f| f.message)
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn snippet_restriction_is_the_answer_engines_check() {
+        let blocked = page(
+            "https://x.test/",
+            "<html><head><meta name=\"robots\" content=\"index, nosnippet\"></head><main>x</main></body></html>",
+        );
+        assert!(codes(&site(vec![blocked])).contains(&"AEO_SNIPPET_RESTRICTED"));
+
+        let maxed = page(
+            "https://x.test/",
+            "<html><head><meta name=\"robots\" content=\"max-snippet:0\"></head><main>x</main></body></html>",
+        );
+        assert!(codes(&site(vec![maxed])).contains(&"AEO_SNIPPET_RESTRICTED"));
+
+        let clean = page("https://x.test/", "<html><head><meta name=\"robots\" content=\"index\"></head><main>x</main></body></html>");
+        assert!(!codes(&site(vec![clean])).contains(&"AEO_SNIPPET_RESTRICTED"));
+    }
+
+    #[test]
+    fn snippet_served_only_to_answer_crawlers_is_reported() {
+        use crate::seo_probe::net::UaVariantFact;
+        let mut inputs = site(vec![page(
+            "https://x.test/",
+            "<html><head><title>t</title></head><main>x</main></body></html>",
+        )]);
+        assert!(!codes(&inputs).contains(&"AEO_SNIPPET_RESTRICTED"));
+        let mut bot = UaVariantFact {
+            agent: "OAI-SearchBot".into(),
+            status: 200,
+            ..Default::default()
+        };
+        bot.headers
+            .push(("x-robots-tag".into(), "nosnippet".into()));
+        inputs.probes.net.ua_variants.push(bot);
+        assert!(codes(&inputs).contains(&"AEO_SNIPPET_RESTRICTED"));
+        let mut person = UaVariantFact {
+            agent: "Desktop Chrome".into(),
+            status: 200,
+            ..Default::default()
+        };
+        person
+            .headers
+            .push(("x-robots-tag".into(), "nosnippet".into()));
+        inputs.probes.net.ua_variants.push(person);
+        // A restriction served to people is the search engines' own finding, not this one.
+        assert_eq!(
+            codes(&inputs)
+                .iter()
+                .filter(|c| **c == "AEO_SNIPPET_RESTRICTED")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn lead_passage_needs_a_paragraph_of_five_words() {
+        let quoted = page(
+            "https://x.test/blog/a",
+            "<main><p>Raised beds warm earlier in spring than ground soil does.</p></main>",
+        );
+        assert!(!codes(&site(vec![quoted])).contains(&"AEO_LEAD_PASSAGE_MISSING"));
+
+        let short = page(
+            "https://x.test/blog/a",
+            "<main><h2>Notes</h2><p>One two.</p><p>Three four.</p><p>Five.</p></main>",
+        );
+        assert!(codes(&site(vec![short])).contains(&"AEO_LEAD_PASSAGE_MISSING"));
+    }
+
+    #[test]
+    fn jsonld_attribution_is_the_machine_readable_half() {
+        let bare = page(
+            "https://x.test/blog/a",
+            "<script type=\"application/ld+json\">{\"@type\": \"Article\", \"headline\": \"One\"}</script><main><p>Plain text here.</p></main>",
+        );
+        assert!(codes(&site(vec![bare])).contains(&"GEO_JSONLD_ATTRIBUTION_MISSING"));
+
+        let attributed = page(
+            "https://x.test/blog/a",
+            "<script type=\"application/ld+json\">{\"@type\": \"Article\", \"publisher\": {\"@id\": \"https://x.test/#org\"}}</script><main><p>Plain text here.</p></main>",
+        );
+        assert!(!codes(&site(vec![attributed])).contains(&"GEO_JSONLD_ATTRIBUTION_MISSING"));
+
+        let untyped = page(
+            "https://x.test/blog/a",
+            "<script type=\"application/ld+json\">{\"name\": \"x\"}</script><main><p>Plain text here.</p></main>",
+        );
+        assert!(!codes(&site(vec![untyped])).contains(&"GEO_JSONLD_ATTRIBUTION_MISSING"));
+    }
+
+    #[test]
+    fn machine_time_is_the_parseable_half_of_freshness() {
+        let dated = page(
+            "https://x.test/blog/a",
+            "<main><p>Notes from the season.</p><time datetime=\"2026-05-19\">19 May</time></main>",
+        );
+        assert!(!codes(&site(vec![dated])).contains(&"GEO_MACHINE_TIME_MISSING"));
+
+        let undated = page(
+            "https://x.test/blog/a",
+            "<main><p>Notes from the season, written down late in spring for readers.</p></main>",
+        );
+        assert!(codes(&site(vec![undated])).contains(&"GEO_MACHINE_TIME_MISSING"));
+
+        let empty_datetime = page(
+            "https://x.test/blog/a",
+            "<main><p>Notes from the season.</p><time>19 May</time></main>",
+        );
+        assert!(codes(&site(vec![empty_datetime])).contains(&"GEO_MACHINE_TIME_MISSING"));
+    }
+
+    #[test]
+    fn external_domains_are_enumerated_for_content_pages() {
+        let cited = page(
+            "https://x.test/blog/a",
+            "<main><p>Field notes from the season, with sources named beside them.</p><a href=\"https://other.test/x\">source</a><a href=\"https://third.test/y\">more</a></main>",
+        );
+        let inputs = site(vec![cited.clone()]);
+        let finding = super::super::page_checks(&inputs, &cited, false)
+            .into_iter()
+            .find(|f| f.code == "GEO_EXTERNAL_DOMAINS")
+            .map(|f| f.message)
+            .unwrap_or_default();
+        assert!(finding.contains("other.test"), "{finding}");
+        assert!(finding.contains("third.test"), "{finding}");
+
+        let internal_only = page(
+            "https://x.test/blog/a",
+            "<main><p>Field notes from the season.</p><a href=\"/b\">in</a></main>",
+        );
+        assert!(!codes(&site(vec![internal_only])).contains(&"GEO_EXTERNAL_DOMAINS"));
+    }
+
+    #[test]
+    fn start_page_text_must_not_vary_between_people_and_agents() {
+        use crate::seo_probe::net::UaVariantFact;
+        let mut inputs = site(vec![page(
+            "https://x.test/",
+            "<html><head><title>t</title></head><main>Shared text for every reader here.</main></body></html>",
+        )]);
+        let desktop = UaVariantFact {
+            agent: "Desktop Chrome".into(),
+            status: 200,
+            word_count: 10,
+            text_hash: "aaa".into(),
+            ..Default::default()
+        };
+        let bot = UaVariantFact {
+            agent: "GPTBot".into(),
+            status: 200,
+            word_count: 10,
+            text_hash: "aaa".into(),
+            ..Default::default()
+        };
+        inputs.probes.net.ua_variants = vec![desktop, bot];
+        assert!(!codes(&inputs).contains(&"GEO_MARKDOWN_HTML_VARIES"));
+
+        let mut cloaked = inputs.clone();
+        cloaked.probes.net.ua_variants[1].text_hash = "bbb".into();
+        assert!(codes(&cloaked).contains(&"GEO_MARKDOWN_HTML_VARIES"));
     }
 }

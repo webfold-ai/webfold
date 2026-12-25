@@ -3,18 +3,28 @@
 //! (pay-per-crawl and network-level blocking), and the Wayback Machine snapshot. Every rule is quiet
 //! when the fact it reads was not collected. The blocking and pay-per-crawl rules are policy
 //! observations, so they are not penalised.
+//!
+//! Attribution (Orca item 898): the discovery-surface probes, the Markdown twin match, the
+//! issuer-resolution check, the `_agents` records-versus-site cross-check and their honest-absence
+//! behaviour are a clean-room reimplementation of is-agent-ready's audit checks onto webfold-seo's
+//! probe and finding model; the upstream code is not copied. See the root NOTICE.
 
-use super::scan::{attr, meta_contents, sniff_html, start_tags, warn};
+use super::scan::{
+    attr, capped, clip, meta_contents, norm_words, sniff_html, start_tags, strip_tags, warn,
+};
 use crate::seo_audit::{Finding, SiteInputs};
 use crate::seo_probe::net::{UaVariantFact, WellKnownFact};
 use crate::seo_rules::header_of;
 
 /// Agent descriptors that must be JSON when they exist.
-const AGENT_FILES: [&str; 6] = [
+const AGENT_FILES: [&str; 9] = [
     "/.well-known/ai-plugin.json",
     "/.well-known/agent.json",
     "/.well-known/agent-card.json",
     "/.well-known/mcp.json",
+    "/.well-known/mcp/server-card.json",
+    "/.well-known/agent-skills/index.json",
+    "/.well-known/agent-readiness.json",
     "/.well-known/ard.json",
     "/.well-known/ai-catalog.json",
 ];
@@ -42,6 +52,9 @@ pub(super) fn site(inputs: &SiteInputs, out: &mut Vec<Finding>) {
     rsl_licence(inputs, out);
     user_agents(inputs, out);
     archive(inputs, out);
+    discovery_surfaces(inputs, out);
+    markdown_twin_match(inputs, out);
+    dns_cross_check(inputs, out);
 }
 
 /// Whether the network collector ran (it leaves the user-agent list empty when offline).
@@ -185,6 +198,35 @@ fn auth_metadata(inputs: &SiteInputs, out: &mut Vec<Finding>) {
         out.push(warn("AGENT_AUTH_DOC_MISSING",
             "The origin publishes OAuth resource metadata but /auth.md returns 404/410; document its actual credential, scope, error and revocation paths without inventing registration endpoints",
             None, false));
+    }
+    // The issuer the resource metadata names is resolved wherever it lives, across origins. The
+    // upstream shape of this check is same-origin only, which reports a correctly deployed
+    // cross-origin issuer (the common shape) as missing.
+    let Some(issuer) = inputs.probes.net.issuer_metadata.as_ref() else {
+        return;
+    };
+    let m = &issuer.metadata;
+    let problem = if m.error.is_some() {
+        Some(format!(
+            "its authorization-server metadata could not be fetched ({})",
+            m.error.clone().unwrap_or_default()
+        ))
+    } else if !(200..300).contains(&m.status) {
+        Some(format!(
+            "its authorization-server metadata answers HTTP {}",
+            m.status
+        ))
+    } else if !m.parses_as_json {
+        Some("its authorization-server metadata is not usable JSON".to_string())
+    } else if issuer.issuer_matches == Some(false) {
+        Some("its authorization-server metadata names a different issuer".to_string())
+    } else {
+        None
+    };
+    if let Some(problem) = problem {
+        out.push(warn("AGENT_ISSUER_UNRESOLVED",
+            format!("The origin publishes OAuth resource metadata naming the issuer {}, but {problem}; agents cannot resolve the issuer to a live authorization server", issuer.issuer_url),
+            None, true));
     }
 }
 
@@ -413,10 +455,209 @@ pub(super) fn og_types(html: &str) -> Vec<String> {
         .collect()
 }
 
+/// The agent discovery surfaces whose measured absence is named, never failed. The search path
+/// is matched without its query, which is how the collector records the probe.
+const DISCOVERY_PATHS: [&str; 5] = [
+    "/.well-known/search",
+    "/.well-known/api-catalog",
+    "/.well-known/agent-skills/index.json",
+    "/.well-known/agent-readiness.json",
+    "/.well-known/mcp/server-card.json",
+];
+
+/// The text of the page's first non-empty `<h1>`, from a bounded substring scan.
+fn first_h1(html: &str) -> String {
+    let body = capped(html);
+    let lower = body.to_ascii_lowercase();
+    for (at, _) in start_tags(body, "h1") {
+        let Some(close) = lower[at..].find("</h1").map(|c| at + c) else {
+            continue;
+        };
+        let text = strip_tags(clip(body, at, close));
+        if !text.trim().is_empty() {
+            return text;
+        }
+    }
+    String::new()
+}
+
+/// The discovery surfaces a site has not published, named once as not detected. A surface that
+/// answers 2xx but serves an app shell instead of its kind is reported on its own.
+fn discovery_surfaces(inputs: &SiteInputs, out: &mut Vec<Finding>) {
+    if let Some(f) = well_known(inputs, "/.well-known/search")
+        .filter(|f| f.error.is_none() && (200..300).contains(&f.status))
+    {
+        if sniff_html(&f.body_prefix) {
+            out.push(warn("AGENT_SEARCH_ENDPOINT_INVALID",
+                format!("{} answers 200 with an HTML page, not a search response; agents that query the advertised search endpoint get an app shell", f.url),
+                None, true));
+        }
+    }
+    let absent: Vec<&str> = DISCOVERY_PATHS
+        .iter()
+        .copied()
+        .filter(|p| {
+            well_known(inputs, p)
+                .is_some_and(|f| f.error.is_none() && matches!(f.status, 404 | 410))
+        })
+        .collect();
+    if absent.is_empty() {
+        return;
+    }
+    let note = if absent.len() == DISCOVERY_PATHS.len() {
+        "none of the agent discovery surfaces is published (not detected)"
+    } else {
+        "not detected on this site (404/410)"
+    };
+    out.push(warn(
+        "AGENT_DISCOVERY_SURFACE_ABSENT",
+        format!(
+            "{note}: {}. These surfaces are optional; absence is reported, never failed",
+            absent.join(", ")
+        ),
+        None,
+        false,
+    ));
+}
+
+/// A page that advertises a Markdown twin must be answered by a Markdown document about the
+/// page itself. The match is the twin naming the page's h1 (or title) - a heuristic, since the
+/// upstream check compares the twin body with its own negotiation response byte for byte and
+/// the collector fetches only the advertised target.
+fn markdown_twin_match(inputs: &SiteInputs, out: &mut Vec<Finding>) {
+    for twin in &inputs.probes.net.markdown_twins {
+        let page = inputs.pages.iter().find(|p| p.url == twin.page_url);
+        let h1 = page.map(|p| first_h1(&p.html)).unwrap_or_default();
+        let title = page.map(|p| p.analysis.title.clone()).unwrap_or_default();
+        let want_name = if h1.trim().is_empty() {
+            title.trim()
+        } else {
+            h1.trim()
+        };
+        let want = (!want_name.is_empty()).then_some(want_name);
+        let problem = if twin.error.is_some() {
+            Some(format!(
+                "could not be fetched ({})",
+                twin.error.clone().unwrap_or_default()
+            ))
+        } else if !(200..300).contains(&twin.status) {
+            Some(format!("answers HTTP {}", twin.status))
+        } else if sniff_html(&twin.body_prefix) {
+            Some("answers 200 with an HTML page, not Markdown".to_string())
+        } else {
+            want.and_then(|want| {
+                let want = norm_words(want);
+                (!want.is_empty() && !norm_words(&twin.body_prefix).contains(&want))
+                    .then(|| "serves a Markdown document that does not name this page".to_string())
+            })
+        };
+        if let Some(problem) = problem {
+            out.push(warn("GEO_MARKDOWN_TWIN_MISMATCH",
+                format!("The page advertises a Markdown twin at {}, which {problem}; agents that follow the alternate link get a twin that does not match the page", twin.target_url),
+                Some(twin.page_url.as_str()), true));
+        }
+    }
+}
+
+/// The `_agents` SVCB records the site publishes must name surfaces the site actually serves.
+/// Records absent (NXDOMAIN at the resolvers) are one honest not-detected row; a record whose
+/// named surface the site does not serve is the defect the DNS-AID draft exists to prevent.
+fn dns_cross_check(inputs: &SiteInputs, out: &mut Vec<Finding>) {
+    let Some(dns) = inputs.probes.net.agent_dns.as_ref() else {
+        return;
+    };
+    if dns.records.is_empty() {
+        if dns.error.is_none() && dns.notes.is_empty() && dns.resolvers_agree == Some(true) {
+            out.push(warn("AGENT_DNS_RECORDS_ABSENT",
+                format!("No _agents SVCB discovery records resolve for {} (not detected); agents find the site's agent surfaces only by URL", dns.host),
+                None, false));
+        }
+        return;
+    }
+    let host = url::Url::parse(&inputs.start_url)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.to_ascii_lowercase()));
+    let has_catalog = well_known(inputs, "/.well-known/ai-catalog.json")
+        .is_some_and(|f| served(f) && f.parses_as_json && f.body_prefix.contains("\"entries\""));
+    // The card must name the endpoint the record promises: the server-card schema carries it in
+    // `transport.endpoint`, the current published shape in `remotes[].url`.
+    let mcp_card = well_known(inputs, "/.well-known/mcp/server-card.json").is_some_and(|f| {
+        served(f)
+            && f.parses_as_json
+            && serde_json::from_str::<serde_json::Value>(&f.body_prefix)
+                .ok()
+                .and_then(|card| {
+                    let transport = card
+                        .get("transport")
+                        .and_then(|t| t.get("endpoint"))
+                        .and_then(|e| e.as_str())
+                        .is_some_and(|e| !e.trim().is_empty());
+                    let remotes = card
+                        .get("remotes")
+                        .and_then(|r| r.as_array())
+                        .is_some_and(|r| {
+                            r.iter().any(|remote| {
+                                remote
+                                    .get("url")
+                                    .and_then(|u| u.as_str())
+                                    .is_some_and(|u| !u.trim().is_empty())
+                            })
+                        });
+                    Some(transport || remotes)
+                })
+                .unwrap_or(false)
+    });
+    let mut problems: Vec<String> = Vec::new();
+    for r in &dns.records {
+        let connect = r.connect_host().to_string();
+        let elsewhere = host
+            .as_ref()
+            .is_some_and(|h| !connect.is_empty() && &connect != h);
+        for a in &r.alpn {
+            if a == "h2" && inputs.probes.net.http2 == Some(false) {
+                problems.push(format!("the {} record advertises alpn h2, but the site served this audit over HTTP/1.1", r.entry_point));
+            }
+            if a == "h3" && !inputs.probes.net.http3_advertised {
+                problems.push(format!(
+                    "the {} record advertises alpn h3, but the site advertises no HTTP/3",
+                    r.entry_point
+                ));
+            }
+        }
+        if r.entry_point == "_mcp" && !mcp_card && !elsewhere {
+            problems.push(format!("the {} record (target {connect}) names an MCP surface, but the site serves no MCP server card at /.well-known/mcp/server-card.json", r.entry_point));
+        }
+        if matches!(r.entry_point.as_str(), "_index" | "_entries") && !has_catalog && !elsewhere {
+            problems.push(format!("the {} record names an agent index, but the site serves no readable catalog at /.well-known/ai-catalog.json", r.entry_point));
+        }
+    }
+    for note in &dns.notes {
+        problems.push(note.clone());
+    }
+    if let Some(agree) = dns.resolvers_agree {
+        if !agree {
+            problems.push("the two resolvers do not give the same records".to_string());
+        }
+    }
+    if !problems.is_empty() {
+        out.push(warn(
+            "AGENT_DNS_SITE_MISMATCH",
+            format!(
+                "The site publishes _agents discovery records that do not match what it serves: {}",
+                problems.join("; ")
+            ),
+            None,
+            true,
+        ));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::seo_probe::net::{ApiProbeFact, NetFacts};
+    use crate::seo_probe::net::{
+        AgentDnsFacts, ApiProbeFact, IssuerMetaFact, NetFacts, SvcbRecord, TwinFact,
+    };
     use crate::seo_rules::geo::testutil::{codes, page, site};
     use crate::seo_rules::Probe;
 
@@ -660,5 +901,171 @@ mod tests {
             vec!["/blog/post.md", "/blog/post/index.md"]
         );
         assert_eq!(twin_paths("/docs/"), vec!["/docs/index.md"]);
+    }
+
+    fn twin(page_url: &str, target: &str, status: u16, body: &str) -> TwinFact {
+        TwinFact {
+            page_url: page_url.to_string(),
+            target_url: target.to_string(),
+            status,
+            content_type: Some("text/markdown".to_string()),
+            bytes: body.len(),
+            body_prefix: body.to_string(),
+            error: None,
+        }
+    }
+
+    #[test]
+    fn an_advertised_twin_must_name_the_page_it_is_advertised_from() {
+        let mut inputs = site(vec![page(
+            "https://x.test/",
+            "<html><head><title>Harbor notes</title></head><body><main><h1>Compost guide</h1><p>Ordinary text.</p><link rel=\"alternate\" type=\"text/markdown\" href=\"/index.md\"></main></body></html>",
+        )]);
+        assert!(!codes(&inputs).contains(&"GEO_MARKDOWN_TWIN_MISMATCH"));
+
+        inputs.probes.net.markdown_twins.push(twin(
+            "https://x.test/",
+            "https://x.test/index.md",
+            200,
+            "# A different document\n\nUnrelated words entirely.\n",
+        ));
+        assert!(codes(&inputs).contains(&"GEO_MARKDOWN_TWIN_MISMATCH"));
+
+        inputs.probes.net.markdown_twins[0] = twin(
+            "https://x.test/",
+            "https://x.test/index.md",
+            200,
+            "# Compost guide\n\nThe guide text, in Markdown.\n",
+        );
+        assert!(!codes(&inputs).contains(&"GEO_MARKDOWN_TWIN_MISMATCH"));
+
+        inputs.probes.net.markdown_twins[0] =
+            twin("https://x.test/", "https://x.test/index.md", 404, "missing");
+        assert!(codes(&inputs).contains(&"GEO_MARKDOWN_TWIN_MISMATCH"));
+
+        inputs.probes.net.markdown_twins[0] = twin(
+            "https://x.test/",
+            "https://x.test/index.md",
+            200,
+            "<!doctype html><html><body>app shell</body></html>",
+        );
+        assert!(codes(&inputs).contains(&"GEO_MARKDOWN_TWIN_MISMATCH"));
+    }
+
+    #[test]
+    fn discovery_surfaces_are_named_when_absent_and_an_app_shell_is_flagged() {
+        let mut net = NetFacts::default();
+        for path in [
+            "/.well-known/search?q=about",
+            "/.well-known/api-catalog",
+            "/.well-known/agent-skills/index.json",
+            "/.well-known/agent-readiness.json",
+            "/.well-known/mcp/server-card.json",
+        ] {
+            net.well_known.push(wk(path, 404, "text/plain", "missing"));
+        }
+        let c = codes(&with_net(net));
+        assert!(c.contains(&"AGENT_DISCOVERY_SURFACE_ABSENT"));
+        assert!(!c.contains(&"AGENT_SEARCH_ENDPOINT_INVALID"));
+
+        let mut broken = NetFacts::default();
+        broken.well_known.push(wk(
+            "/.well-known/search?q=about",
+            200,
+            "text/html",
+            "<!doctype html><html><body>app shell</body></html>",
+        ));
+        let c = codes(&with_net(broken));
+        assert!(c.contains(&"AGENT_SEARCH_ENDPOINT_INVALID"));
+        assert!(!c.contains(&"AGENT_DISCOVERY_SURFACE_ABSENT"));
+    }
+
+    #[test]
+    fn the_issuer_is_resolved_wherever_it_lives() {
+        let mut inputs = with_net(NetFacts::default());
+        inputs.probes.net.well_known.push(wk(
+            "/.well-known/oauth-protected-resource",
+            200,
+            "application/json",
+            r#"{"resource":"https://x.test/","authorization_servers":["https://auth.x.test"]}"#,
+        ));
+        // No issuer fact collected: quiet.
+        assert!(!codes(&inputs).contains(&"AGENT_ISSUER_UNRESOLVED"));
+
+        let mut failed = IssuerMetaFact::default();
+        failed.issuer_url = "https://auth.x.test".into();
+        failed.metadata.error = Some("dns failure".into());
+        inputs.probes.net.issuer_metadata = Some(failed);
+        assert!(codes(&inputs).contains(&"AGENT_ISSUER_UNRESOLVED"));
+
+        let ok_meta = wk(
+            "https://auth.x.test/.well-known/oauth-authorization-server",
+            200,
+            "application/json",
+            r#"{"issuer":"https://auth.x.test"}"#,
+        );
+        let mut ok = IssuerMetaFact::default();
+        ok.issuer_url = "https://auth.x.test".into();
+        ok.metadata = ok_meta;
+        ok.issuer_matches = Some(true);
+        inputs.probes.net.issuer_metadata = Some(ok);
+        assert!(!codes(&inputs).contains(&"AGENT_ISSUER_UNRESOLVED"));
+    }
+
+    fn svcb(entry: &str, target: &str, alpn: &[&str]) -> SvcbRecord {
+        SvcbRecord {
+            entry_point: entry.to_string(),
+            owner: format!("{entry}._agents.x.test"),
+            priority: 1,
+            target: target.to_string(),
+            alpn: alpn.iter().map(|s| s.to_string()).collect(),
+            port: Some(443),
+            hints: Default::default(),
+        }
+    }
+
+    #[test]
+    fn published_dns_records_must_match_what_the_site_serves() {
+        let mut inputs = with_net(NetFacts::default());
+        inputs.probes.net.agent_dns = Some(AgentDnsFacts {
+            host: "x.test".into(),
+            records: vec![svcb("_mcp", "x.test", &["h2"])],
+            resolvers_agree: Some(true),
+            ..Default::default()
+        });
+        assert!(codes(&inputs).contains(&"AGENT_DNS_SITE_MISMATCH"));
+
+        inputs.probes.net.well_known.push(wk(
+            "/.well-known/mcp/server-card.json",
+            200,
+            "application/json",
+            "{\"name\":\"x\",\"transport\":{\"endpoint\":\"/mcp\"}}",
+        ));
+        assert!(!codes(&inputs).contains(&"AGENT_DNS_SITE_MISMATCH"));
+
+        inputs.probes.net.agent_dns.as_mut().unwrap().records[0] =
+            svcb("_mcp", "other.test", &["h2"]);
+        // A record that points at another host is not judged against this site's surfaces.
+        assert!(!codes(&inputs).contains(&"AGENT_DNS_SITE_MISMATCH"));
+    }
+
+    #[test]
+    fn dns_absence_is_named_once_and_an_unknown_is_quiet() {
+        let mut inputs = with_net(NetFacts::default());
+        inputs.probes.net.agent_dns = Some(AgentDnsFacts {
+            host: "x.test".into(),
+            resolvers_agree: Some(true),
+            ..Default::default()
+        });
+        assert!(codes(&inputs).contains(&"AGENT_DNS_RECORDS_ABSENT"));
+
+        inputs.probes.net.agent_dns.as_mut().unwrap().error =
+            Some("no public resolver answered".into());
+        assert!(!codes(&inputs).contains(&"AGENT_DNS_RECORDS_ABSENT"));
+        assert!(!codes(&inputs).contains(&"AGENT_DNS_SITE_MISMATCH"));
+
+        // No DNS facts at all: an IP fixture origin, or the probe never ran.
+        let c = codes(&with_net(NetFacts::default()));
+        assert!(c.iter().all(|code| !code.starts_with("AGENT_DNS")));
     }
 }

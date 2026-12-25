@@ -1,10 +1,11 @@
 # SEO audit benchmark
 
-Compares three SEO site-audit tools on the same local fixture sites:
+Compares four SEO site-audit tools on the same local fixture sites:
 
-- webfold (this repository's Rust binary, `seo-audit` subcommand)
+- webfold (this repository's Rust binary, `webfold-seo-bench` dev binary)
 - SEOmator (`@seomator/seo-audit` 8.0.1, bin `seomator`)
 - squirrelscan (`squirrelscan` 0.0.190, bin `squirrel`)
+- is-agent-ready (erkamyaman/is-agent-ready 1.0.0, MIT; bin `is-agent-ready`, driven by `tools/isagentready.py`)
 
 It measures accuracy (planted defects found, clean pages left alone), speed, peak memory, CPU time and
 success rate. Python 3 standard library only. The Node tools are installed under `.tools/`.
@@ -16,7 +17,7 @@ success rate. Python 3 standard library only. The Node tools are installed under
 | `defects.json` | The defect catalogue: id, family, scope, description, incumbent ids, and the `html` ops that plant it. |
 | `gen_fixtures.py` | Generates `fixtures/` from the catalogue, including `fixtures/ground_truth.json`. |
 | `serve.py` | HTTPS static server for one fixture directory. Per-site routes (`_routes.json`), headers (`_headers.json`), request counting. |
-| `tools/webfold.py`, `tools/seomator.py`, `tools/squirrel.py` | One adapter per tool, each with `run(url, max_pages, out_dir) -> dict`. webfold runs `$WEBFOLD_BIN <url> --json --max-pages N` (the `webfold-seo-bench` dev binary). |
+| `tools/webfold.py`, `tools/seomator.py`, `tools/squirrel.py`, `tools/isagentready.py` | One adapter per tool, each with `run(url, max_pages, out_dir) -> dict`. webfold runs `$WEBFOLD_BIN <url> --json --max-pages N` (the `webfold-seo-bench` dev binary). is-agent-ready never crawls, so `max_pages` is recorded but unused; one adapter run makes two measured invocations (the default audit, then `--seo --aeo --geo`). |
 | `tools/common.py` | Measured subprocess runs (wall time, CPU, peak RSS of the largest process via `wait4`, peak resident memory summed over the tool's process tree sampled from `/proc` every 100 ms, 600 s timeout, process-group kill). |
 | `mapping.py` | Rule-id normalisation, COVERAGE table parsing for webfold, defect to rule mapping. |
 | `scoring.py` | Per-run scoring and per-tool aggregation. |
@@ -34,8 +35,12 @@ npm install --prefix .tools @seomator/seo-audit@8.0.1
 npm install --prefix .tools squirrelscan@0.0.190
 
 # webfold: the dev binary webfold-seo-bench (always permits loopback; no seo-audit subcommand)
-cd /home/user/webfold && CARGO_TARGET_DIR=/home/user/webfold-target-release cargo build --release --bin webfold-seo-bench
-export WEBFOLD_BIN=/home/user/webfold-target-release/release/webfold-seo-bench
+cargo build --release --locked --bin webfold-seo-bench -p webfold-seo
+export WEBFOLD_BIN="$PWD/target/release/webfold-seo-bench"
+
+# is-agent-ready: the upstream binary, built from its own checkout at the pinned commit
+cargo build --release --locked
+export ISAGENTREADY_BIN=/path/to/is-agent-ready/target/release/is-agent-ready
 
 python3 gen_fixtures.py          # writes fixtures/ (deterministic)
 python3 -m unittest -v           # unit tests
@@ -43,7 +48,7 @@ python3 run_bench.py --runs 3    # all tools, all sites, 3 runs each
 python3 run_bench.py --tools webfold,squirrel --sites 'site-*' --runs 1 --out /tmp/x
 ```
 
-Options for `run_bench.py`: `--tools webfold,seomator,squirrel`, `--sites <glob>` (for example
+Options for `run_bench.py`: `--tools webfold,seomator,squirrel,isagentready`, `--sites <glob>` (for example
 `site-*` or `clean-site`), `--runs N` (default 3), `--max-pages N` (default 200; the largest fixture has
 about 115 pages), `--out DIR` (default `results/<UTC date>`).
 

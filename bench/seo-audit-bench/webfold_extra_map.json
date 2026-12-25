@@ -1,5 +1,5 @@
 {
-  "_comment": "Hand-written map from defect id to webfold finding codes that are emitted outside the COVERAGE tables. A webfold finding with one of these codes counts as detecting the defect. Each code was checked to exist as a string literal in /home/user/webfold/src.",
+  "_comment": "Hand-written map from defect id to webfold finding codes that are emitted outside the COVERAGE tables. A webfold finding with one of these codes counts as detecting the defect. Each code was checked to exist as a string literal in the repository's webfold-seo source. The item-898 rows map the agent-readiness signals; the three invalid-JSON discovery classes share AGENT_WELL_KNOWN_INVALID.",
   "title-missing": [
     "MISSING_TITLE"
   ],
@@ -53,5 +53,41 @@
   ],
   "geo-meta-invalid": [
     "LOCAL_GEO_META_INVALID"
+  ],
+  "answer-bots-blocked": [
+    "AEO_ANSWER_BOT_BLOCKED"
+  ],
+  "snippet-restricted": [
+    "AEO_SNIPPET_RESTRICTED"
+  ],
+  "lead-passage-missing": [
+    "AEO_LEAD_PASSAGE_MISSING"
+  ],
+  "json-ld-attribution-missing": [
+    "GEO_JSONLD_ATTRIBUTION_MISSING"
+  ],
+  "machine-time-missing": [
+    "GEO_MACHINE_TIME_MISSING"
+  ],
+  "markdown-twin-mismatch": [
+    "GEO_MARKDOWN_TWIN_MISMATCH"
+  ],
+  "html-varies": [
+    "GEO_MARKDOWN_HTML_VARIES"
+  ],
+  "search-endpoint-broken": [
+    "AGENT_SEARCH_ENDPOINT_INVALID"
+  ],
+  "agent-skills-invalid": [
+    "AGENT_WELL_KNOWN_INVALID"
+  ],
+  "agent-readiness-json-invalid": [
+    "AGENT_WELL_KNOWN_INVALID"
+  ],
+  "mcp-server-card-invalid": [
+    "AGENT_WELL_KNOWN_INVALID"
+  ],
+  "issuer-metadata-missing": [
+    "AGENT_ISSUER_UNRESOLVED"
   ]
 }

@@ -4,6 +4,9 @@
 Behaviour is configured per site directory:
   _routes.json   {"/path": {"status": 301, "location": "/other"}}
                  {"/path": {"status": 200, "file": "other.html"}}
+                 {"/path": {"status": 200, "file": "other.html", "ua_contains": "GPTBot"}}
+                     a route with ua_contains applies only when the request's User-Agent carries
+                     that text; without it the route applies to every request (Orca item 898)
                  {"/path": {"status": 500, "body": "boom", "content_type": "text/plain"}}
                  {"_fallback": {"status": 200, "file": "index.html"}}   (soft 404 when set)
   _headers.json  {"default": {"Header-Name": "value"}, "/path.html": {"Set-Cookie": ["a=b"]}}
@@ -135,8 +138,15 @@ class FixtureServer:
         self.scheme = "https" if tls else "http"
         if tls:
             cert, key = ensure_cert()
+            # Some clients (squirrelscan) verify that the server sends the full chain and do not
+            # build it from NODE_EXTRA_CA_CERTS: serve the leaf and its issuing CA together.
+            chain = CERT_DIR / "chain.pem"
+            ca_cert = CERT_DIR / "cert.pem"
+            if not chain.exists() or chain.stat().st_mtime < cert.stat().st_mtime:
+                chain.write_text(cert.read_text(encoding="utf-8") + ca_cert.read_text(encoding="utf-8"),
+                                 encoding="utf-8")
             ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            ctx.load_cert_chain(str(cert), str(key))
+            ctx.load_cert_chain(str(chain), str(key))
             # Handshake happens in the handler thread, so one slow client cannot block accept().
             self.httpd.socket = ctx.wrap_socket(self.httpd.socket, server_side=True,
                                                 do_handshake_on_connect=False)
@@ -200,7 +210,7 @@ class FixtureServer:
             return None
         return candidate
 
-    def resolve(self, path: str):
+    def resolve(self, path: str, user_agent: str = ""):
         """Return (status, headers: list[(name, value)], body: bytes) for a request path."""
         path = posixpath.normpath(urllib.parse.unquote(path or "/"))
         if not path.startswith("/"):
@@ -211,6 +221,11 @@ class FixtureServer:
         route = self.routes.get(path)
         if route is None and path == "/":
             route = self.routes.get("/index.html")
+        # A route carrying ua_contains applies only to requests whose user agent carries that
+        # text; a request it does not match falls through to the plain file, as before.
+        if isinstance(route, dict) and "ua_contains" in route:
+            if route["ua_contains"].lower() not in (user_agent or "").lower():
+                route = None
         if route is not None:
             return self._route_response(path, route, headers_map)
         f = self._file_for(path)
@@ -298,7 +313,7 @@ def _make_handler(fixture: FixtureServer):
                 except (ssl.SSLError, OSError):
                     return
             path = urllib.parse.urlsplit(self.path).path
-            status, pairs, body = fixture.resolve(path)
+            status, pairs, body = fixture.resolve(path, self.headers.get("User-Agent") or "")
             fixture.record(self.command, self.path, status)
             if "gzip" in (self.headers.get("Accept-Encoding") or "").lower() and body:
                 ctype = next((v for k, v in pairs if k.lower() == "content-type"), "")
