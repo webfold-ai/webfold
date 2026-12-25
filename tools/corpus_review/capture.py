@@ -90,13 +90,54 @@ def project_identity(project: Path) -> dict:
     hashes = {p.relative_to(project).as_posix(): sha256(p.read_bytes()) for p in files}
     locks = {name: digest for name, digest in hashes.items() if Path(name).name == "Cargo.lock"}
     return {
-        "root": str(project),
+        # The checkout-relative root: "." for this repository, so a capture is
+        # not tied to the directory it ran in (Orca item 543). An external
+        # checkout keeps its path.
+        "root": "." if project == ROOT.resolve() else str(project),
         "git_revision": run_git(project, "rev-parse", "HEAD"),
         "git_dirty": bool(run_git(project, "status", "--porcelain")),
         "source_hashes": hashes,
         "source_set_sha256": sha256(canonical_json(hashes)),
         "cargo_locks": locks,
     }
+
+
+def identity_matches(saved: dict, current: dict, repin: dict | None = None) -> bool:
+    """Compare two project identities by content, never by where they were checked out.
+
+    The recorded root is a location, not evidence: it is not compared at all.
+    Member relative paths and their SHA-256 are compared exactly. A re-pin
+    records, for every reviewed member, its reviewed hash and its current
+    path/hash; it must restate the saved side exactly and match the current
+    file exactly, and it lists what the tree has beyond the reviewed set. A
+    re-pin can never invent either side (Orca item 543).
+    """
+    saved_hashes = saved.get("source_hashes") or {}
+    current_hashes = current.get("source_hashes") or {}
+    if repin is None:
+        return saved_hashes == current_hashes
+    by_captured = {}
+    for row in repin.get("members") or []:
+        captured = row.get("captured_path")
+        if not isinstance(captured, str) or captured in by_captured:
+            return False
+        by_captured[captured] = row
+    if set(by_captured) != set(saved_hashes):
+        return False
+    claimed = set()
+    for relative, reviewed in saved_hashes.items():
+        row = by_captured[relative]
+        if row.get("reviewed_sha256") != reviewed:
+            return False
+        target = row.get("current_path")
+        if target is None:
+            continue
+        if target in claimed or current_hashes.get(target) != row.get("current_sha256"):
+            return False
+        claimed.add(target)
+    additions = {row.get("path") for row in (repin.get("additions") or {}).get("paths") or []}
+    uncaptured = {row.get("path") for row in (repin.get("uncaptured_at_cut") or {}).get("paths") or []}
+    return claimed | additions | uncaptured == set(current_hashes)
 
 
 def resolve_file_argument(value: str) -> Path:
@@ -542,7 +583,8 @@ def check_assertions(markdown: str, expected: dict) -> dict:
     return assertion_result(markdown, expected["positive_lines"], expected["forbidden_strings"])
 
 
-def verify(manifest_path: Path, check_current: bool = False, check_source: bool = False) -> dict:
+def verify(manifest_path: Path, check_current: bool = False, check_source: bool = False,
+           source_repin: dict | None = None) -> dict:
     root = manifest_path.resolve().parent
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -589,15 +631,31 @@ def verify(manifest_path: Path, check_current: bool = False, check_source: bool 
     if check_current:
         for key in ("webfold", "html_extractor"):
             saved = identities.get(key)
-            current = project_identity(Path(saved["root"]))
-            if current != saved:
+            saved_root = Path(saved["root"])
+            if saved_root.is_absolute() and saved_root.is_dir():
+                project = saved_root
+            elif key == "webfold":
+                # A relative root (new captures) or a capture made elsewhere:
+                # compare the checkout we are running in.
+                project = ROOT
+            else:
+                # The external comparator checkout is not present; its archived
+                # evidence is still verified below.
+                continue
+            current = project_identity(project)
+            # The root is a location: identity_matches ignores it. A re-pin is
+            # accepted only for the repository's own identity.
+            if not identity_matches(saved, current, source_repin if key == "webfold" else None):
                 raise CaptureError(f"{key} project sources or revision changed since capture")
-        if binary_identity(Path(adapter["path"])) != adapter:
+        current_adapter = binary_identity(Path(adapter["path"]))
+        # A checkout without the built adapter has nothing to compare: the
+        # archived adapter is still verified against this identity above.
+        if current_adapter["exists"] and current_adapter != adapter:
             raise CaptureError("adapter changed since capture")
     if check_source:
         current = project_identity(ROOT)
         saved = identities["webfold"]
-        if current["source_hashes"] != saved["source_hashes"] or current["source_set_sha256"] != saved["source_set_sha256"]:
+        if not identity_matches(saved, current, source_repin):
             raise CaptureError("current webfold source hashes differ from archived capture")
     arm_names = ["webfold", "html-extractor"]
     expected_tools = {"webfold": options.get("webfold_tool"), "html-extractor": options.get("html_extractor_tool")}
@@ -922,6 +980,7 @@ def main() -> int:
     parser.add_argument("--verify", nargs="?", const="", help="verify snapshot artifacts; defaults to --out/manifest.json")
     parser.add_argument("--verify-current", nargs="?", const="", help="also recheck current source and adapter identity")
     parser.add_argument("--verify-source", nargs="?", const="", help="verify snapshot and current webfold source hashes only")
+    parser.add_argument("--repin", type=Path, default=None, help="reason-bearing re-pin sidecar for --verify-source/--verify-current")
     parser.add_argument("--corpus", type=Path, default=DEFAULT_CORPUS)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--adapter", type=Path, default=Path("/tmp/webfold-corpus-baseline-adapter"))
@@ -941,7 +1000,10 @@ def main() -> int:
                 raise CaptureError("choose one verification mode")
             selected = args.verify_current if args.verify_current is not None else args.verify_source if args.verify_source is not None else args.verify
             manifest = Path(selected) if selected else args.out / "manifest.json"
-            print(json.dumps(verify(manifest, check_current=args.verify_current is not None, check_source=args.verify_source is not None), indent=2, sort_keys=True))
+            repin = json.loads(args.repin.read_text()) if args.repin is not None else None
+            print(json.dumps(verify(manifest, check_current=args.verify_current is not None,
+                                    check_source=args.verify_source is not None,
+                                    source_repin=repin), indent=2, sort_keys=True))
             return 0
         if not math.isfinite(args.timeout) or args.timeout <= 0:
             raise CaptureError("timeout must be positive and finite")

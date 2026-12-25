@@ -1,6 +1,6 @@
 //! `claim_ledger` — Atlas-shaped claim auditing primitive.
 //!
-//! Per [`web-agents-marketing/docs/PLATFORM-SURFACE-BROWSER-AGENT.md`](../web-agents-marketing/docs/PLATFORM-SURFACE-BROWSER-AGENT.md)
+//! Per the W-1 platform-surface notes (internal, not published)
 //! W-1 wave 2 + wave 3 + wave 4: a research report is a list of
 //! claims, each backed by a source. The claim-ledger primitive takes
 //! the claim list and the source list and returns a per-claim

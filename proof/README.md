@@ -123,7 +123,7 @@ by pre-existing compiled files.
 
 ## Historical accepted cut
 
-The [final captured-source verification](../benchmarks/review/repairs/empty-wave6/perf-cut/verification.json)
+The [final captured-source verification](../bench/webfold/benchmarks/review/repairs/empty-wave6/perf-cut/verification.json)
 records both aggregate gates passing,784 Rust test executions and the
 111-declaration audit with empty transitive axiom sets. All47 required public
 theorem names and ten extracted roots remain present. The full138 registered
@@ -174,10 +174,10 @@ specification fetch and fallback navigation. The CLI adds an outer deadline.
 These proofs cover the scalar decision core; the transport, deadline scheduler
 and placement of calls are checked by runtime tests and mutation controls.
 They do not bound redirects, robots requests, bytes or RSS. The pilot's
-[verification record](../benchmarks/review/repairs/acquisition-pilot/README.md)
+[verification record](../bench/webfold/benchmarks/review/repairs/acquisition-pilot/README.md)
 keeps actual acquisition separate from the unchanged frozen-input cohort.
 
-The [accepted pilot receipt](../benchmarks/review/repairs/acquisition-pilot/cut/verification.json)
+The [accepted pilot receipt](../bench/webfold/benchmarks/review/repairs/acquisition-pilot/cut/verification.json)
 records both full repository gates passing, 794 Rust test executions, the
 combined 126-declaration audit and nine compiling acquisition assertion faults.
 An executing Rust guard mutant regenerates successfully and breaks the Lean
@@ -205,13 +205,13 @@ trailing commands and unregistered abbreviations have explicit negative controls
 This reviewed adapter extension does not prove integer enum representation or
 the translator itself.
 
-The [coordinator wave](../benchmarks/review/repairs/coordinator-wave1/README.md)
+The [coordinator wave](../bench/webfold/benchmarks/review/repairs/coordinator-wave1/README.md)
 records the accepted current capture and full gates. Page navigation still
 fetches and builds a DOM without JavaScript execution; selecting that capability
 does not prove remote availability or supported Engine execution.
 
 
-The [current accepted verification](../benchmarks/review/repairs/coordinator-wave1/cut/verification.json)
+The [current accepted verification](../bench/webfold/benchmarks/review/repairs/coordinator-wave1/cut/verification.json)
 records 796 Rust test executions, 149 audited source declarations with zero
 transitive axioms, 64 required public contracts and 13 kernel roots. All 138
 inherited repair faults and 12 acquisition faults pass, including the actual

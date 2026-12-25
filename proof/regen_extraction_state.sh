@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regenerate and check the extracted scalar frame-edge decision.
 #
-# Admitted root: `crate::frames::decide_edge_bounds` in `src/acquisition/frames.rs`,
+# Admitted root: `crate::frames::decide_edge_bounds` in `src/crates/webfold-core/src/acquisition/frames.rs`,
 # the pure depth/loop bound decision the frame-edge guard calls. Same A2 shape as
 # `regen_acquisition.sh`: the same pinned Charon/Aeneas invocation, the same
 # deterministic import adapter (Aeneas prelude -> `Constructive`, linter options
@@ -43,7 +43,7 @@ trap 'rm -rf "$TMP"' EXIT
     "$PROOF_DIR/extract_acquisition.rs"
 "$AENEAS" -backend lean -namespace webfold_extraction_state -dest "$TMP" \
     -warnings-as-errors -no-progress-bar "$TMP/webfold_extraction_state.llbc"
-python3 - "$TMP/WebfoldExtractionState.lean" "$PROOF_DIR/../src/acquisition/frames.rs" "$MODE" <<'PY'
+python3 - "$TMP/WebfoldExtractionState.lean" "$PROOF_DIR/../src/crates/webfold-core/src/acquisition/frames.rs" "$MODE" <<'PY'
 import pathlib
 import re
 import sys
@@ -68,7 +68,7 @@ code = re.sub(r'/--.*?-/', '', body, flags=re.S)
 code = re.sub(r'\n{3,}', '\n\n', code)
 
 # The real source, not a model: the extracted root's recorded span is the production
-# function's own span in `src/acquisition/frames.rs`. Both sides are read from the
+# function's own span in `src/crates/webfold-core/src/acquisition/frames.rs`. Both sides are read from the
 # tree, so an insertion above the function moves them together and a body extracted
 # from anywhere else fails here by name. Charon records an item's span as beginning
 # on its declaration line or the line after it (measured: both hold for this file),
@@ -76,12 +76,12 @@ code = re.sub(r'\n{3,}', '\n\n', code)
 # brace, which is that function's alone.
 lines = source.split('\n')
 starts = [i for i, line in enumerate(lines) if line.startswith('pub fn decide_edge_bounds(')]
-assert len(starts) == 1, 'src/acquisition/frames.rs no longer declares exactly one decide_edge_bounds'
+assert len(starts) == 1, 'src/crates/webfold-core/src/acquisition/frames.rs no longer declares exactly one decide_edge_bounds'
 start = starts[0]
 closes = [i for i in range(start + 1, len(lines)) if lines[i].rstrip() == '}']
-assert closes, 'decide_edge_bounds in src/acquisition/frames.rs has no closing brace at column 0'
+assert closes, 'decide_edge_bounds in src/crates/webfold-core/src/acquisition/frames.rs has no closing brace at column 0'
 recorded = re.findall(
-    r"Source: 'proof/\.\./src/acquisition/frames\.rs', lines (\d+):(\d+)-(\d+):(\d+)",
+    r"Source: 'proof/\.\./src/crates/webfold-core/src/acquisition/frames\.rs', lines (\d+):(\d+)-(\d+):(\d+)",
     raw,
 )
 assert len(recorded) == 2, (
@@ -89,7 +89,7 @@ assert len(recorded) == 2, (
 )
 lo_line, _, hi_line, hi_col = (int(n) for n in recorded[1])
 assert lo_line in (start, start + 1) and hi_line == closes[0] + 1 and hi_col == 1, (
-    f'Extracted body is not src/acquisition/frames.rs decide_edge_bounds '
+    f'Extracted body is not src/crates/webfold-core/src/acquisition/frames.rs decide_edge_bounds '
     f'(measured lines {lo_line}:{start}-{hi_line}:{hi_col}, function is '
     f'{start + 1}-{closes[0] + 1}); the admitted root must be the executing '
     f'function itself'

@@ -45,7 +45,7 @@ def main():
         assert red.returncode == 101, "disabled budget guard did not reach a failing test"
         assert b"test result: FAILED" in red.stdout, "control must fail assertions, not compilation"
         assert b"assertion" in red.stdout, "control must reach the CLI assertion"
-        assert b"zero_actions_refuse_before_browser_launch" in red.stdout
+        assert b"zero_actions_refuse_before_the_browser_is_contacted" in red.stdout
     finally:
         SOURCE.write_bytes(clean)
     assert SOURCE.read_bytes() == clean

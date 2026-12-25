@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Negative mutation controls for the C1 acquisition envelope and the C3 credential
-scoping in `src/fetch.rs`.
+scoping in `src/crates/webfold-core/src/fetch.rs`.
 
 Protocol per AGENTS.md §4 Pillar 4: BASELINE GREEN -> MUTANT RED -> RESTORE GREEN.
-Each mutant edits the real `src/fetch.rs`, and the gate it must turn red is the
+Each mutant edits the real `src/crates/webfold-core/src/fetch.rs`, and the gate it must turn red is the
 fetch contract test (`tests/fetch_transport_review.rs`) that asserts the
 corresponding refusal. The transport carries none of these checks — the
 redirect-loop refusal, the declared-length refusal, the accumulated-byte refusals
@@ -36,13 +36,13 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SOURCE = os.path.join(ROOT, "src", "fetch.rs")
-BACKUP = os.path.join(ROOT, "src", "fetch.rs.fetch_envelope_bak")
+SOURCE = os.path.join(ROOT, "src", "crates", "webfold-core", "src", "fetch.rs")
+BACKUP = os.path.join(ROOT, "src", "crates", "webfold-core", "src", "fetch.rs.fetch_envelope_bak")
 LOCK = "/tmp/webfold-repair-cargo.lock"
 TEST_TARGET = "fetch_transport_review"
 
 # ── anchors ───────────────────────────────────────────────────────────────────
-# Each is a verbatim slice of src/fetch.rs and must occur EXACTLY once, so a
+# Each is a verbatim slice of src/crates/webfold-core/src/fetch.rs and must occur EXACTLY once, so a
 # control that lands on the wrong code is a failed control, not a red gate.
 
 LOOP_GUARD = """                if let Some(previous) = hops.iter().position(|h| h.url == current) {
@@ -166,7 +166,7 @@ def restore(pristine: str) -> None:
 
     The backup is COPIED, never moved: an earlier version of this script moved it,
     so the second restore had nothing to restore and left a mutated
-    `src/fetch.rs` on disk behind a green report. The invariant is that the
+    `src/crates/webfold-core/src/fetch.rs` on disk behind a green report. The invariant is that the
     pristine bytes exist for as long as the lock is held.
 
     `shutil.copy`, NOT `copy2`: `copy2` preserves the source mtime, so a restored
@@ -244,7 +244,7 @@ def main() -> int:
     fcntl.flock(lock, fcntl.LOCK_EX)
     pristine = digest(SOURCE)
     shutil.copy(SOURCE, BACKUP)
-    print(f"[pristine] src/fetch.rs sha256={pristine}")
+    print(f"[pristine] src/crates/webfold-core/src/fetch.rs sha256={pristine}")
     try:
         run_gate("baseline", expect_pass=True, must_fail=[])
         for name in selected:
@@ -252,9 +252,9 @@ def main() -> int:
             print(f"[{name}] mutated: {MUTANTS[name]['claim']}")
             run_gate(name, expect_pass=False, must_fail=MUTANTS[name]["must_fail"])
             restore(pristine)
-            print(f"[{name}] restored src/fetch.rs")
+            print(f"[{name}] restored src/crates/webfold-core/src/fetch.rs")
         run_gate("restore", expect_pass=True, must_fail=[])
-        print(f"[all] restored src/fetch.rs sha256={pristine}")
+        print(f"[all] restored src/crates/webfold-core/src/fetch.rs sha256={pristine}")
         print("[all] CONTROL_SUITE_PASS")
         return 0
     finally:

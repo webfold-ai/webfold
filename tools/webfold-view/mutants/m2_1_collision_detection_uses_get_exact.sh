@@ -11,7 +11,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-FILE="src/l0_primitives.rs"
+FILE="src/crates/webfold-view/src/view/l0_primitives.rs"
 GATE=(cargo test -p webfold-view l0_primitives::)
 
 if ! git diff --quiet -- "$FILE" || ! git diff --cached --quiet -- "$FILE"; then

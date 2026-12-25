@@ -59,7 +59,11 @@ fn audit_and_ax_tree_survive_every_shipped_html_page() {
         let b = audit_all(&doc, &sheet, ViewportParams::default());
         let tree = ax_tree(&doc, &sheet);
         assert!(
-            start.elapsed() < Duration::from_secs(20),
+            // Guards against non-termination, not against runner speed: this is a
+            // debug build of two audits plus the AX tree over materialised live
+            // pages. A shipped page measured 28.05 s on a shared GitHub runner
+            // (Five-Pillar run 49469561632), so the bound is 60 s with headroom.
+            start.elapsed() < Duration::from_secs(60),
             "{} took {:?}",
             p.display(),
             start.elapsed()

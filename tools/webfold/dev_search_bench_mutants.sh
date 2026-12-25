@@ -57,10 +57,10 @@ cargo test --lib crawl_index::tests::crawls_full_gearhaven_fixture_offline --qui
 python3 -c '
 with open("src/crawl_index.rs", "r") as f:
     content = f.read()
-target = "            fetched.push(url.clone());"
+target = "            report.fetched.push(url.clone());"
 mutated = content.replace(
     target,
-    "            if !fetched.is_empty() { fetched.push(url.clone()); } // mutated: first page dropped",
+    "            if !report.fetched.is_empty() { report.fetched.push(url.clone()); } // mutated: first page dropped",
     1,
 )
 if mutated == content:

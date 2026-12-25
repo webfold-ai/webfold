@@ -1,0 +1,5275 @@
+{
+ "schema": 1,
+ "reason": "The reviewed capture was made at a workstation worktree of revision 76067163604d9e1fbaa3e681fcc8a35b9fbd8265 and its identity recorded that absolute root. The source tree has moved since (the Orca item 422 crate split among others), so the current-tree binding is restated here for the 125 REVIEWED members only, and what is beyond them is listed by path as outside the reviewed scope.",
+ "bundle": {
+  "path": "bench/webfold/benchmarks/review-bundle-pr6-merge-ready",
+  "index_sha256": "4961dfcd86020d3111930509a4a85f7ae68df7621bae925178f765ef506ae6a4"
+ },
+ "normalization": {
+  "rule": "the identity comparison strips the capture's recorded root prefix from both sides and compares member relative paths and hashes exactly; hashes and relative paths are never normalized",
+  "capture_root": "redacted: the capture recorded a workstation worktree path (public repository)"
+ },
+ "scope": "the capture covers the 125 reviewed members and the gate verifies THAT set is intact in the current tree; additions are listed, not captured or reviewed",
+ "capture": {
+  "cut_commit": "76067163604d9e1fbaa3e681fcc8a35b9fbd8265",
+  "members": 125,
+  "manifests": {
+   "corpus_final": "benchmarks/review/repairs/pr6-merge-ready/corpus/manifest.json",
+   "live_replay": "benchmarks/review/repairs/pr6-merge-ready/replay/manifest.json"
+  }
+ },
+ "members": [
+  {
+   "captured_path": ".cargo/config.toml",
+   "reviewed_sha256": "c4e1c2db1bfa9c749b0337e797631dd36db1cf9e055f17c047bb9d5d2669d8ed",
+   "current_path": ".cargo/config.toml",
+   "current_sha256": "c4e1c2db1bfa9c749b0337e797631dd36db1cf9e055f17c047bb9d5d2669d8ed",
+   "current_bytes": 216,
+   "state": "unchanged",
+   "reason": "fix(build): refresh worktree revision facts and use the authenticated Git CLI"
+  },
+  {
+   "captured_path": "Cargo.lock",
+   "reviewed_sha256": "875f870c3e6ba4e3873440cb3e95ab06440ead8f7f928b583adb7bd1b3fab3b2",
+   "current_path": "Cargo.lock",
+   "current_sha256": "23d75c9dc66b7ccf00f3f40ee3289f7aa7adeedaf3608cfb6a5ad30b56f0d061",
+   "current_bytes": 133469,
+   "state": "unchanged",
+   "reason": "Merge remote-tracking branch 'origin/main' into yokoszn/sweep-543-actions-green; deps(iotadb): re-pin iotadb, kleis and iotadb-bm25 to v0.3.1 (Orca item 426) (#313); deps(iotadb): v0.3.0 - the last by-tag re-pin (Orca item 426) (#312); deps: the final by-tag re-pin - transport v0.5.1, iotadb v0.2.2, verdict v0.1.1 (Orca item 426) (#311); Merge origin/main (b8c6976c) into the item-543 branch (Orca "
+  },
+  {
+   "captured_path": "Cargo.toml",
+   "reviewed_sha256": "050864f65cbbf13626bbfb49f91250eaf6d4966f3890eb57e9cc315399575087",
+   "current_path": "Cargo.toml",
+   "current_sha256": "8fbaed091426dcd3e67cde625d767232f92c0e541ba275f2155ecb276553e94d",
+   "current_bytes": 24592,
+   "state": "unchanged",
+   "reason": "Merge remote-tracking branch 'origin/main' into yokoszn/sweep-543-actions-green; deps(iotadb): re-pin iotadb, kleis and iotadb-bm25 to v0.3.1 (Orca item 426) (#313); deps(iotadb): v0.3.0 - the last by-tag re-pin (Orca item 426) (#312); deps: the final by-tag re-pin - transport v0.5.1, iotadb v0.2.2, verdict v0.1.1 (Orca item 426) (#311); Merge origin/main (b8c6976c) into the item-543 branch (Orca "
+  },
+  {
+   "captured_path": "build.rs",
+   "reviewed_sha256": "687259fff8a41d5e61fd3fc49f051e51fb352a8f45e003c3e3605ad16758a1a7",
+   "current_path": "build.rs",
+   "current_sha256": "1aba0afc0a7f31873678d8abe603eec0b6b85a88358c7e5b43d28f7df687d3f5",
+   "current_bytes": 6165,
+   "state": "unchanged",
+   "reason": "deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); deps: superdocuments (and calamine) on tag v0.9.0 instead of a branch-commit rev; deps: remove hashtrinity from the dependency graph; use wirefold + apeiron; Merge remote-tracking branch 'origin/chore/rev-pin-transport' into claude/webfold-consolidated; build: read transport and calamine pins from Cargo.toml in doctor outpu"
+  },
+  {
+   "captured_path": "integrations/Cargo.toml",
+   "reviewed_sha256": "ac5156e04c89cecd185e59e10736e1b5aa04415129c769f6bcd03335eaac5fc7",
+   "current_path": "src/crates/webfold-auth/Cargo.toml",
+   "current_sha256": "d2ef1e8f7d6b53c281fb820790e50679e2b48b814f9016c16fad8d4690a40839",
+   "current_bytes": 1256,
+   "state": "relocated",
+   "reason": "renamed: 8af60db3 Move compat/ and crates/ into src/ (#249)"
+  },
+  {
+   "captured_path": "proof/extract_algebra.rs",
+   "reviewed_sha256": "4cb6225553fcdabd8f48366de9b1dfdef4adc3fb1661bb6c49949d3fc886a15d",
+   "current_path": "proof/extract_algebra.rs",
+   "current_sha256": "778dd9daeaeff984f6aa6721ff93b513d27a2a8aaeddf3c1a8834c3cc65153a3",
+   "current_bytes": 4046,
+   "state": "unchanged",
+   "reason": "CSS floats through proved kernels, onto main (#97 never reached main) (#104); CSS Grid layout through proved kernels (G1 item 2) (#96); Text shaping: GSUB ligatures and GPOS mark attachment through proved kernels (G2) (#95); CDP: implement the held methods through proved kernels (G5) (#93); Moli port: proof-driven closure of G1, G2, G4, G6\u2013G11 with Charon/Aeneas-extracted kernels (#90); style: car"
+  },
+  {
+   "captured_path": "src/a11y.rs",
+   "reviewed_sha256": "a2d8a345dd62cfd1eb2c1c1e4812fbac8dcea5747c066e2f7b290fe09f1ee454",
+   "current_path": "crates/webfold-seo/src/seo_rules/a11y.rs",
+   "current_sha256": "f7da8e37d09e338d98557105ebe06e7c8c650b31fe5504846b224b5d60804060",
+   "current_bytes": 18759,
+   "state": "relocated",
+   "reason": "renamed: 497aacca webfold: the SEO surface moves to the webfold-seo consumer crate (#290)"
+  },
+  {
+   "captured_path": "src/acquisition/browser.rs",
+   "reviewed_sha256": "d919bb83e9054e905fd9384d8f65b9d947c8e71171723603a8a0dac08381d734",
+   "current_path": "src/crates/webfold-core/src/acquisition/browser.rs",
+   "current_sha256": "5862bf173d63372a626af3aee496e608db04ca067869ab5326b569eb80be3eb6",
+   "current_bytes": 60233,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/acquisition/cli.rs",
+   "reviewed_sha256": "feb3588ab8fbbcdee999a2b8f20e00aa03249e1ab015ec87ea3cc70439aa6912",
+   "current_path": "src/acquisition/cli.rs",
+   "current_sha256": "9227f6778a2f8b724b5fef569c3cb161bb3538dd1d509eab182569351126c9cc",
+   "current_bytes": 6376,
+   "state": "unchanged",
+   "reason": "browser: connect to a CDP endpoint; webfold no longer launches or requires Chrome (#114)"
+  },
+  {
+   "captured_path": "src/acquisition/coordinator.rs",
+   "reviewed_sha256": "b5d4812f6cb81ee8c3ee0b8816c40300c185e08e730545364a838bf26ea08e8b",
+   "current_path": "src/crates/webfold-core/src/acquisition/coordinator.rs",
+   "current_sha256": "6669d94b813e2bf058ac926da0d7569c432e7d54119f155bdaa386c3044376ac",
+   "current_bytes": 16499,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/acquisition/core.rs",
+   "reviewed_sha256": "cbce9e5319d8daee34871eb10a9296e55b80475750559cdd04f91b634513c20f",
+   "current_path": "src/crates/webfold-core/src/acquisition/core.rs",
+   "current_sha256": "cbce9e5319d8daee34871eb10a9296e55b80475750559cdd04f91b634513c20f",
+   "current_bytes": 521,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/acquisition/evaluation.rs",
+   "reviewed_sha256": "f3cb941d8b7ec4c8cae833e61d31991472f4e01a1eae3989d529d0a4646e3510",
+   "current_path": "src/crates/webfold-core/src/acquisition/evaluation.rs",
+   "current_sha256": "f3cb941d8b7ec4c8cae833e61d31991472f4e01a1eae3989d529d0a4646e3510",
+   "current_bytes": 22372,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/acquisition/frames.rs",
+   "reviewed_sha256": "3a1a6646f431b2f90437c5582a114e3ccbedcef800e23e71f59e4828381e3619",
+   "current_path": "src/crates/webfold-core/src/acquisition/frames.rs",
+   "current_sha256": "3a1a6646f431b2f90437c5582a114e3ccbedcef800e23e71f59e4828381e3619",
+   "current_bytes": 20881,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/acquisition/plan.rs",
+   "reviewed_sha256": "3ae56db9571a7c33b0b77ad062c0c685e64d3fd1b7b676e0c6a0a32a2264faf3",
+   "current_path": "src/crates/webfold-core/src/acquisition/plan.rs",
+   "current_sha256": "3ae56db9571a7c33b0b77ad062c0c685e64d3fd1b7b676e0c6a0a32a2264faf3",
+   "current_bytes": 21641,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/acquisition/readiness.rs",
+   "reviewed_sha256": "39d33f31d019e51986c85573b2e206ad254e7c3bb3ddae1d243d4387e191c6a2",
+   "current_path": "src/crates/webfold-core/src/acquisition/readiness.rs",
+   "current_sha256": "39d33f31d019e51986c85573b2e206ad254e7c3bb3ddae1d243d4387e191c6a2",
+   "current_bytes": 9246,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/acquisition/redoc.rs",
+   "reviewed_sha256": "1c45c2e9d5c4e9f9b8242918fad3b4c9f9159ffbd2b821fbd9b43ef04dc1343d",
+   "current_path": "src/crates/webfold-core/src/acquisition/redoc.rs",
+   "current_sha256": "d0db9c58cb7e0c13151bcd8fc1060f2016c5d45a32209bef1140b69c6d76069b",
+   "current_bytes": 40525,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/batch.rs",
+   "reviewed_sha256": "a65060c7679cfca3ec8e8e3f60e1b6511ac8fa1270f99f8f06bc960c42c5d717",
+   "current_path": "src/batch.rs",
+   "current_sha256": "b0ba2c43af83410ac833dd1076388aa917f7dd834e563a3e1aec30bb78286d19",
+   "current_bytes": 3559,
+   "state": "unchanged",
+   "reason": "reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119)"
+  },
+  {
+   "captured_path": "src/bin/bench.rs",
+   "reviewed_sha256": "e956733bd61aa06e2427e01ba1c95966e94cd706109a50eebe72da24f13b56dd",
+   "current_path": "src/bin/bench.rs",
+   "current_sha256": "80ec6f60add6db3e184b2beb86c6fb78a724cf71ce1f7ffa05f02ccf6a2f1daf",
+   "current_bytes": 20362,
+   "state": "unchanged",
+   "reason": "deps: remove hashtrinity from the dependency graph; use wirefold + apeiron"
+  },
+  {
+   "captured_path": "src/bin/dev_search_bench.rs",
+   "reviewed_sha256": "7cb7e86a9e379c28e0298b8a228b3669921afd00629ad647ebf9ac74bb5303af",
+   "current_path": "src/bin/dev_search_bench.rs",
+   "current_sha256": "f8196b402b21d94540c4d40d83442f9e089c8b060ac23082c40f3c7feb3da598",
+   "current_bytes": 25140,
+   "state": "unchanged",
+   "reason": "Consolidate top-level folders; drop vendored transport (#247)"
+  },
+  {
+   "captured_path": "src/bin/flaresolverr.rs",
+   "reviewed_sha256": "9a26ab5332df33c3f2442e86353c57036bd2b9faab0f8a266067d93701bebacc",
+   "current_path": "src/bin/flaresolverr.rs",
+   "current_sha256": "fe8d683d90d3248f9bcec94b8894845d766387a42503686ffcc90f761de718f9",
+   "current_bytes": 46401,
+   "state": "unchanged",
+   "reason": "deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); deps: remove hashtrinity from the dependency graph; use wirefold + apeiron; Generic sign-in, kleis TOTP, persistent profile, Chrome-style HTTP discovery and shared context, document.readyState (#113)"
+  },
+  {
+   "captured_path": "src/bin/webfold_mcp.rs",
+   "reviewed_sha256": "647066951cb1a6f7e8fa2bfb1a2e617485d9dbbbb58db5fe831797f9251fcfe8",
+   "current_path": "src/bin/webfold_mcp.rs",
+   "current_sha256": "5d5768dd59e651c5366716ad2f836dfef5620bc5ebc78eb101206859ba26161c",
+   "current_bytes": 109070,
+   "state": "unchanged",
+   "reason": "deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); fix(clippy): clear the 17 findings that blocked gate step 2 (#197); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); fix(acquisition): bound DOM depth, loopback access, robots.txt, workflow contract (#176); feat(index): JSON-record ingestion path + exact-name ranking (DevEx Compass);"
+  },
+  {
+   "captured_path": "src/bin/webfold_mcp/tests.rs",
+   "reviewed_sha256": "22bda50e2d057af237b822bcb5a7c19b2dcd26be92e85976cf544d98edd3a68e",
+   "current_path": "src/bin/webfold_mcp/tests.rs",
+   "current_sha256": "ef3456a59ee17796e6c2d65d45c349fbd6cfde1e724bc729357d5ca99f9c73a8",
+   "current_bytes": 22036,
+   "state": "unchanged",
+   "reason": "style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); wip: charset repair, crawl planner, body caps, MCP untrusted labelling, workflow postbacks (build pending); Moli port: proof-driven closure of G1, G2, G4, G6\u2013G11 with Charon/Aeneas-extracted kernels (#90); refactor(cli): move MCP binary tests under the existing module"
+  },
+  {
+   "captured_path": "src/bin/webfold_scanner.rs",
+   "reviewed_sha256": "386f482ca8e76339d2a9beda03083cfbd446c1eb30a499741607fbdf7bec8a0a",
+   "current_path": "crates/webfold-seo/src/bin/webfold-scanner.rs",
+   "current_sha256": "f32da3696b88e2399a1695c961c2a9fd6cb0230bc01fb4bdf26a554c8ab4a49c",
+   "current_bytes": 3379,
+   "state": "relocated",
+   "reason": "renamed: a455bcd6 refactor(scanner): give the scanner family a measured home (Orca item 533) (#301)"
+  },
+  {
+   "captured_path": "src/brand/mod.rs",
+   "reviewed_sha256": "e90d9f3d52a8fd28462295c8b58e57b350ec475384e76e94761af8719f900097",
+   "current_path": "src/brand/mod.rs",
+   "current_sha256": "e90d9f3d52a8fd28462295c8b58e57b350ec475384e76e94761af8719f900097",
+   "current_bytes": 14631,
+   "state": "unchanged",
+   "reason": "refactor(brand): reduce source directory fanout"
+  },
+  {
+   "captured_path": "src/cdp.rs",
+   "reviewed_sha256": "0c24ed24a0017bc07aded64e2a0ebd2049d14ddb58703874934b75ffacb02dad",
+   "current_path": "src/crates/webfold-view/src/cdp.rs",
+   "current_sha256": "49529545fa90113b334ca2aec8c1500d2ba148d003ef3238d1397568b08b12e7",
+   "current_bytes": 22535,
+   "state": "relocated",
+   "reason": "renamed: 3f9dc5e0 feat(split): create standalone webfold-view crate with THREAT-MODEL and 13 engine modules (Orca item 422 step 3) (#300)"
+  },
+  {
+   "captured_path": "src/cli/document.rs",
+   "reviewed_sha256": "cbd62d557665f2d60819fe2642b4d389a35f394179cb548f28ce30cd124148d7",
+   "current_path": "src/cli/document.rs",
+   "current_sha256": "0e751de82cd5c8d23750026df5ab284cfb2d8762bcacd9d19b449ecc70ffe09f",
+   "current_bytes": 26393,
+   "state": "unchanged",
+   "reason": "fix: webfold compiles again (the #216 producer), and a retired pdffold can no longer return raw PDF bytes (#221); fix(clippy): clear the 17 findings that blocked gate step 2 (#197); fix(acquisition): bound DOM depth, loopback access, robots.txt, workflow contract (#176); rustfmt cli/document.rs after the merge with main; wip: charset repair, crawl planner, body caps, MCP untrusted labelling, workf"
+  },
+  {
+   "captured_path": "src/cli/pdf_objstm.rs",
+   "reviewed_sha256": "5281bdcfdd9c38173878ba984edc441a4fb731e343c7f543a7565970ab9b48f1",
+   "current_path": "src/cli/pdf_objstm.rs",
+   "current_sha256": "0dcf1972c65895f144ccec5014dc652604646254cda085f5fa067aa09cca1229",
+   "current_bytes": 12250,
+   "state": "unchanged",
+   "reason": "Consolidate top-level folders; drop vendored transport (#247)"
+  },
+  {
+   "captured_path": "src/cli/warc.rs",
+   "reviewed_sha256": "c3c3def92d418b768f319f8c4804ab758911e8c2006d7e2b761eaf8e45fdc238",
+   "current_path": "src/cli/warc.rs",
+   "current_sha256": "23f84a04089758430733f4b1344acdc5b1a5463870f32197062930718c420422",
+   "current_bytes": 14288,
+   "state": "unchanged",
+   "reason": "warc: store full HTTP exchanges (WARC/1.1 request + response records)"
+  },
+  {
+   "captured_path": "src/clients/Cargo.toml",
+   "reviewed_sha256": "522e0d3a5ab0764c6507256981f0a191b6f3a08367fa9f0c1f29427ef08a1560",
+   "current_path": "src/clients/Cargo.toml",
+   "current_sha256": "4df44be39b6f0e68b4073c5a9be9b22ad4ec6b7c72df1316d6caa7edcab089cd",
+   "current_bytes": 233,
+   "state": "unchanged",
+   "reason": "chore: rename the orphan src/clients package away from biota"
+  },
+  {
+   "captured_path": "src/clients/mod.rs",
+   "reviewed_sha256": "9ffc95c8721e794df87fa4924a0e714fad1d2b03ce823448144f5ea23fc44363",
+   "current_path": "src/clients/mod.rs",
+   "current_sha256": "6a9729779115b1ec1cf65cadf1cb8fc5048c47dca376dfce2298826795c8a914",
+   "current_bytes": 9964,
+   "state": "unchanged",
+   "reason": "chore: remove the retired hashtrinity crate from nix, CI comments, docs and source prose; deps: remove hashtrinity from the dependency graph; use wirefold + apeiron"
+  },
+  {
+   "captured_path": "src/clients/select.rs",
+   "reviewed_sha256": "9a2639cbe87b5515c2ec259e2f9727f6f43d2c3469f718e2efc2e2ea2dd58638",
+   "current_path": "src/clients/select.rs",
+   "current_sha256": "9a2639cbe87b5515c2ec259e2f9727f6f43d2c3469f718e2efc2e2ea2dd58638",
+   "current_bytes": 16943,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/crawl_index.rs",
+   "reviewed_sha256": "ca6dacc5db78f57b203818fae544057010ef1ef9ec6a53db82718f00fadfd4ed",
+   "current_path": "src/crawl_index.rs",
+   "current_sha256": "40fe4c7fc4cf4f86ece8c80b1820ae0b3f0c447b92c55f31798afacbc264d21a",
+   "current_bytes": 47087,
+   "state": "unchanged",
+   "reason": "feat(split): move corosensei out of native, restate README features, prove --no-default-features (Orca item 422) (#297); refactor(tests): identifiers without the former org name; BM25 corpus re-frozen; saas_boundary scan scoped to src/; rustfmt; style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); fix(acquisition): bound DOM depth, loopback access, robots.txt, "
+  },
+  {
+   "captured_path": "src/css.rs",
+   "reviewed_sha256": "7022293e1d52aa3fda723992ae19ee416c95aea13f6c76d34703c324dca539a2",
+   "current_path": "crates/webfold-seo/src/seo_probe/linkscan/css.rs",
+   "current_sha256": "501bfc84017ec96153244ecbb35db29c33df1a16a932bf5bc640d4bf905ec2d9",
+   "current_bytes": 4727,
+   "state": "relocated",
+   "reason": "renamed: 497aacca webfold: the SEO surface moves to the webfold-seo consumer crate (#290)"
+  },
+  {
+   "captured_path": "src/diff.rs",
+   "reviewed_sha256": "6d1a27ed6255e28ff303cb34b2b178053a0371bc77beff29900e069643005628",
+   "current_path": "src/diff.rs",
+   "current_sha256": "6d1a27ed6255e28ff303cb34b2b178053a0371bc77beff29900e069643005628",
+   "current_bytes": 12914,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/dns.rs",
+   "reviewed_sha256": "dd20370d1b5cf4f5affd06150c6f3da2c5b948446de47997aef4b8066dac6f6a",
+   "current_path": "src/dns.rs",
+   "current_sha256": "239795ea194cd918c2082d5ed9ff59a846f0b8647b4190c96c885b128986e201",
+   "current_bytes": 18707,
+   "state": "unchanged",
+   "reason": "feat(dns): add the record generators, checkers and analysers from the mail/DNS toolkit; feat(dns): add CAA, DKIM, MTA-STS, TLS-RPT, SPF detail and SMTP STARTTLS checks; feat(dns): bulk domain DNS audit with SPF/DMARC status and CSV/JSON reports; reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119)"
+  },
+  {
+   "captured_path": "src/document.rs",
+   "reviewed_sha256": "6cd49cdc8483027c9192142966c0e3fa7a68d57cdff56c14d80025e6da3ca9ee",
+   "current_path": "src/crates/webfold-core/src/document.rs",
+   "current_sha256": "288b43c5c7aade931e5ed7f86c2d936dddfea28a769c593df4f715b786de74d0",
+   "current_bytes": 7728,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/document/cache.rs",
+   "reviewed_sha256": "f5dbecbeba0738efffcadd9c6ea15ef39046d1eaede666038d9c8b66e53c71e4",
+   "current_path": "src/crates/webfold-core/src/document/cache.rs",
+   "current_sha256": "11253256482525d81f147bb11ff44e0655faf6407ab8a56ddd3f065bae4d58ca",
+   "current_bytes": 3968,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/document/table.rs",
+   "reviewed_sha256": "17b7f7c4f2e1736d02e27587c9157da7ffcf74730a2432651e9e1bc4670fcdd8",
+   "current_path": "src/crates/webfold-core/src/document/table.rs",
+   "current_sha256": "17b7f7c4f2e1736d02e27587c9157da7ffcf74730a2432651e9e1bc4670fcdd8",
+   "current_bytes": 2594,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/dom.rs",
+   "reviewed_sha256": "e4f9be48838f4269681297070c5595e003c7f0cb63c2ce75df280dff4c543344",
+   "current_path": "src/crates/webfold-core/src/dom.rs",
+   "current_sha256": "438b8b67126e0bffa2e5922b41354b05e9a4dca7a4679dd1dfc620d1005ad6b7",
+   "current_bytes": 41140,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/engine.rs",
+   "reviewed_sha256": "dff5e388157a263e9065ab629af239411e341cc44607d454a91704df1c531a0b",
+   "current_path": "src/crates/webfold-view/src/engine.rs",
+   "current_sha256": "965e9c0e6b55817906b24dbdcfcda427445483485ddc76eaf195114a71a0fd5b",
+   "current_bytes": 199770,
+   "state": "relocated",
+   "reason": "renamed: 3f9dc5e0 feat(split): create standalone webfold-view crate with THREAT-MODEL and 13 engine modules (Orca item 422 step 3) (#300)"
+  },
+  {
+   "captured_path": "src/engine/tests.rs",
+   "reviewed_sha256": "b40ef5598651e274ac3589928fd4720d57d5108375e0da28443cf14a91cc216f",
+   "current_path": "src/crates/webfold-view/src/engine/tests.rs",
+   "current_sha256": "64cbee8f1fba9e44f6e8e51e48e7660509e26c00029988e6360851fe656ab7f8",
+   "current_bytes": 15178,
+   "state": "relocated",
+   "reason": "renamed: 3f9dc5e0 feat(split): create standalone webfold-view crate with THREAT-MODEL and 13 engine modules (Orca item 422 step 3) (#300)"
+  },
+  {
+   "captured_path": "src/extract.rs",
+   "reviewed_sha256": "3afec8c4b4ef6e30beec05ae493f30f6ede7e319d1c7356243cd9716e2a570de",
+   "current_path": "src/extract.rs",
+   "current_sha256": "3afec8c4b4ef6e30beec05ae493f30f6ede7e319d1c7356243cd9716e2a570de",
+   "current_bytes": 3440,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/fetch.rs",
+   "reviewed_sha256": "864b45037053c5651a46453c27b489d6bdd56b86e70ec421f4dd67d170712a49",
+   "current_path": "src/crates/webfold-core/src/fetch.rs",
+   "current_sha256": "264e8cd2ae9c0bc2988ee32d559acc44ca945c3962fa885212847bb5a22e6d96",
+   "current_bytes": 69278,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/fold.rs",
+   "reviewed_sha256": "cb34557caf0017e7f33c5b7de7bed2e184c7b0eb3e9bc7dbded643db2f136dc0",
+   "current_path": "src/crates/webfold-core/src/fold.rs",
+   "current_sha256": "9860f1cd9384f0985ed0889a13ae35001c9beb9117fd91c36e7aafc50240303a",
+   "current_bytes": 22858,
+   "state": "relocated",
+   "reason": "renamed: 1af0af2d webfold-core: the base crate, cut from webfold (Orca item 422) (#294)"
+  },
+  {
+   "captured_path": "src/headless.rs",
+   "reviewed_sha256": "51883cb8b0c50c4bc7ad08c8bb2f8cf3e76d553ebb28a3b2ed38739ab85eb135",
+   "current_path": "src/crates/webfold-core/src/headless.rs",
+   "current_sha256": "80a53f9a0fc378df9326cce004f26b788911eea269707711a03038ee12d4c9ae",
+   "current_bytes": 124494,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/html_extract.rs",
+   "reviewed_sha256": "00a2f510a459eda55ffc9c3efb441c7d6fc980284a8987301087dd6d89766c69",
+   "current_path": "src/crates/webfold-core/src/html_extract.rs",
+   "current_sha256": "4b93ed12246ae305e583d4a41213eaae0367b2f7feec33dd8ec5163e5b51ec2e",
+   "current_bytes": 53187,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/html_extract/booking.rs",
+   "reviewed_sha256": "e73c6f92e3cb58d4cca9163afbe08601044b6a3a63c83ca35e0d819efe7fd19d",
+   "current_path": "src/crates/webfold-core/src/html_extract/booking.rs",
+   "current_sha256": "e73c6f92e3cb58d4cca9163afbe08601044b6a3a63c83ca35e0d819efe7fd19d",
+   "current_bytes": 13188,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/html_extract/cms.rs",
+   "reviewed_sha256": "366b53c65374c0e7f9c0a238b8ca1d244f60efd6652512fa74080c183e4cc2a6",
+   "current_path": "src/crates/webfold-core/src/html_extract/cms.rs",
+   "current_sha256": "366b53c65374c0e7f9c0a238b8ca1d244f60efd6652512fa74080c183e4cc2a6",
+   "current_bytes": 7492,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/html_extract/content.rs",
+   "reviewed_sha256": "6bf9a1737b0f3ee19992d648903bff61b5dc9b73372b200d52001a04dc441a8b",
+   "current_path": "src/crates/webfold-core/src/html_extract/content.rs",
+   "current_sha256": "f9338e975f8daa2ca4dc6a4852be3900b04d2cce02d8aad346675fd002f93982",
+   "current_bytes": 27247,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/html_extract/extraction_state.rs",
+   "reviewed_sha256": "4df67d9c25a4ea2a1c1c12ed9c8566de70221ddcb768e226d4a35c5abe0c47b2",
+   "current_path": "src/crates/webfold-core/src/html_extract/extraction_state.rs",
+   "current_sha256": "b4cdb89da8e86cfb8695690dd3679fff358c9f4442b44923771a279f3f17658c",
+   "current_bytes": 23070,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/html_extract/next_data_fallback.rs",
+   "reviewed_sha256": "5656c34683df826cae635a5a97ea615c4a5097d7378799eea5beb5f495191d9f",
+   "current_path": "src/crates/webfold-core/src/html_extract/next_data_fallback.rs",
+   "current_sha256": "5656c34683df826cae635a5a97ea615c4a5097d7378799eea5beb5f495191d9f",
+   "current_bytes": 4222,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/html_extract/photo.rs",
+   "reviewed_sha256": "1eabf6515184eb432128cc40b291665aa78c4a903c0fada7c1e41c0640ffad95",
+   "current_path": "src/crates/webfold-core/src/html_extract/photo.rs",
+   "current_sha256": "1eabf6515184eb432128cc40b291665aa78c4a903c0fada7c1e41c0640ffad95",
+   "current_bytes": 10595,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/html_extract/scan.rs",
+   "reviewed_sha256": "44f8a2c7066304d47d5ee4b9d364e65ce89fd7a7a9269d7da1d51448b20b609e",
+   "current_path": "src/crates/webfold-core/src/html_extract/scan.rs",
+   "current_sha256": "1cc51d3ed12cd46010a0d676dac469d85b469e44e56de385a126840e98ad94f7",
+   "current_bytes": 8634,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/html_extract/script_authority.rs",
+   "reviewed_sha256": "585126a0838ed8d0bcfbd2c8173d09c5ed22e26fa92a23bfa73e1980d5556e1c",
+   "current_path": "src/crates/webfold-core/src/html_extract/script_authority.rs",
+   "current_sha256": "585126a0838ed8d0bcfbd2c8173d09c5ed22e26fa92a23bfa73e1980d5556e1c",
+   "current_bytes": 5524,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/html_extract/table.rs",
+   "reviewed_sha256": "55159a672ee20c76ba456356ca5d042f867508499db306d2b83f4d43d6e9ea58",
+   "current_path": "src/crates/webfold-core/src/html_extract/table.rs",
+   "current_sha256": "55a2f7c61a0e4ea64caad3763e718c69580f914414c5ac08876604fa945cfd5f",
+   "current_bytes": 12261,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/html_extract/url.rs",
+   "reviewed_sha256": "bf981dc8fce20329ea7e63c828ecc89460909c0e886e22b4edc8000e7ef3af1b",
+   "current_path": "src/crates/webfold-core/src/html_extract/url.rs",
+   "current_sha256": "e390f8bdc7b3d1950dee1559640604814d8fe6c6825d057a6724b7e67cf4e70c",
+   "current_bytes": 13220,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/html_extract/video.rs",
+   "reviewed_sha256": "30df85ea8f4004310efc9ad4b2fe660264a2b367a2d6aaec6515af5a3b117a02",
+   "current_path": "src/crates/webfold-core/src/html_extract/video.rs",
+   "current_sha256": "30df85ea8f4004310efc9ad4b2fe660264a2b367a2d6aaec6515af5a3b117a02",
+   "current_bytes": 5056,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/htmlfold/cascade.rs",
+   "reviewed_sha256": "9eef8031745ecb0d63e0273309a0549d9c16d41ec09e2edda0bc49d454f4300c",
+   "current_path": "src/htmlfold/cascade.rs",
+   "current_sha256": "0bbbc73fbb689d7ed1e8fb856e5d2e684c727d9ae2fde271dcc06c7f648e104e",
+   "current_bytes": 17282,
+   "state": "unchanged",
+   "reason": "deps: remove hashtrinity from the dependency graph; use wirefold + apeiron"
+  },
+  {
+   "captured_path": "src/htmlfold/css.rs",
+   "reviewed_sha256": "2f67197e7880011bab11d73946e7f7b8b49c52dafd4c50de850b9575b97886f9",
+   "current_path": "src/htmlfold/css.rs",
+   "current_sha256": "afc62b813ab7628d8af8d49d5fd102c4d2ed8c1daba25213dd4c071c513c8da3",
+   "current_bytes": 27501,
+   "state": "unchanged",
+   "reason": "deps: remove hashtrinity from the dependency graph; use wirefold + apeiron"
+  },
+  {
+   "captured_path": "src/htmlfold/dom.rs",
+   "reviewed_sha256": "356c628d05f1e26b45c6a38684035c62f60f411c086b0ab5fc9750c29c2eb491",
+   "current_path": "src/htmlfold/dom.rs",
+   "current_sha256": "9cbf1879af47ae662940cde40f98ca140da4ca68de5a4ca77e396005141bf45b",
+   "current_bytes": 13459,
+   "state": "unchanged",
+   "reason": "style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); Merge main into claude/wire-login-mfa; reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119); Connect the unconnected code: dead_code enforced, caller User-Agent on the wire, geo proxies fail closed"
+  },
+  {
+   "captured_path": "src/htmlfold/emit.rs",
+   "reviewed_sha256": "e195990abc47dd54be4233b4cf65628ea642df3b84eea8033982a46a8c1f1210",
+   "current_path": "src/htmlfold/emit.rs",
+   "current_sha256": "08a426a98fbb0d616835a6fc3e5f12ca132362797084b1497499ef04f6533f8a",
+   "current_bytes": 40406,
+   "state": "unchanged",
+   "reason": "deps: remove hashtrinity from the dependency graph; use wirefold + apeiron"
+  },
+  {
+   "captured_path": "src/htmlfold/font.rs",
+   "reviewed_sha256": "fd0536d4bdab1c6320c9daf86da0e7370b7abbe245e37420cb70fa88fce37ea1",
+   "current_path": "src/htmlfold/font.rs",
+   "current_sha256": "fd0536d4bdab1c6320c9daf86da0e7370b7abbe245e37420cb70fa88fce37ea1",
+   "current_bytes": 726,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/htmlfold/image.rs",
+   "reviewed_sha256": "2710f7879fd9e5277875d432c8aa24b2e48221dae93d8bc551a4a8477f64d10b",
+   "current_path": "src/htmlfold/image.rs",
+   "current_sha256": "2710f7879fd9e5277875d432c8aa24b2e48221dae93d8bc551a4a8477f64d10b",
+   "current_bytes": 6357,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/htmlfold/layout.rs",
+   "reviewed_sha256": "c5839784e8d95bb8a5544847b03203139f90cc7381687ad330e3c94ab819c7a1",
+   "current_path": "src/htmlfold/layout.rs",
+   "current_sha256": "b0552822967b5fc75189829ee6de3ec403c63ea0994c3fb9ff11474fc3d5f3a4",
+   "current_bytes": 44869,
+   "state": "unchanged",
+   "reason": "deps: remove hashtrinity from the dependency graph; use wirefold + apeiron"
+  },
+  {
+   "captured_path": "src/htmlfold/mod.rs",
+   "reviewed_sha256": "d3147640f9a339e021dcf0ba14078455652f1d48ed4d6b5b6d9e3aff1cb7a5ed",
+   "current_path": "src/htmlfold/mod.rs",
+   "current_sha256": "d3147640f9a339e021dcf0ba14078455652f1d48ed4d6b5b6d9e3aff1cb7a5ed",
+   "current_bytes": 131,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/htmlfold/pdf.rs",
+   "reviewed_sha256": "30738f6229ad3a5c3550e892f47bea3931f5fed2c07b964296a5410e19c3f1c7",
+   "current_path": "src/htmlfold/pdf.rs",
+   "current_sha256": "8eefabe557724001cc367e4dc6117edc8e917d111c8d63755145c69356f307d3",
+   "current_bytes": 11431,
+   "state": "unchanged",
+   "reason": "deps: remove hashtrinity from the dependency graph; use wirefold + apeiron"
+  },
+  {
+   "captured_path": "src/htmlfold/subset.rs",
+   "reviewed_sha256": "62d574dbf17ada712176350a33dacbe59542697a2125721b7bb3ddcc9c81a982",
+   "current_path": "src/htmlfold/subset.rs",
+   "current_sha256": "62d574dbf17ada712176350a33dacbe59542697a2125721b7bb3ddcc9c81a982",
+   "current_bytes": 11578,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/jobs.rs",
+   "reviewed_sha256": "5bdbe74b933a7196a9f1dc4baba9410fe6b1a46a4d57917359dba71fae0ad480",
+   "current_path": "src/jobs.rs",
+   "current_sha256": "88ba088e80ceb0d59287f0bfd3c3be962ebde2470e2ade588b8478bcdfba8f57",
+   "current_bytes": 14119,
+   "state": "unchanged",
+   "reason": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); webfold: the SEO surface moves to the webfold-seo consumer crate (#290)"
+  },
+  {
+   "captured_path": "src/layout.rs",
+   "reviewed_sha256": "0049f1e4545e09e204c3963981c9ff23f3266ee74d48e1b6a36f86bf100a3fe2",
+   "current_path": "src/crates/webfold-view/src/layout.rs",
+   "current_sha256": "5204b8a223c3b8ca4245fc7c5f7a3b3bd26aae6432a35088e2eadc80e8140552",
+   "current_bytes": 66485,
+   "state": "relocated",
+   "reason": "renamed: 3f9dc5e0 feat(split): create standalone webfold-view crate with THREAT-MODEL and 13 engine modules (Orca item 422 step 3) (#300)"
+  },
+  {
+   "captured_path": "src/lib.rs",
+   "reviewed_sha256": "5a73b3ccf7f1aa7599e076f4336e72eb482e3b102ca39919a6622bbe09b37a82",
+   "current_path": "src/lib.rs",
+   "current_sha256": "701617e58c8a3794075ce3fb0aef67adbc0d3722da6fb8f02238115ef8f062d8",
+   "current_bytes": 53100,
+   "state": "unchanged",
+   "reason": "Merge origin/main (fd438d12) into the item-543 branch (Orca item 543); deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); docs(evidence): fix broken links and drop internal marketing references (Orca item 543); refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); feat(split): create standalone webfold-view crate with THREAT-MODEL and 13 engine "
+  },
+  {
+   "captured_path": "src/lift.rs",
+   "reviewed_sha256": "825ca3a7bfb4038828ac988900d0d8fd6069f4b037eaca1665fa998fb715446b",
+   "current_path": "src/crates/webfold-core/src/lift.rs",
+   "current_sha256": "6a1aba5dba89c89eef3248eaf5c1c238e53993da7fe280f248327a3baf33e374",
+   "current_bytes": 47099,
+   "state": "relocated",
+   "reason": "renamed: 1af0af2d webfold-core: the base crate, cut from webfold (Orca item 422) (#294)"
+  },
+  {
+   "captured_path": "src/lift/tests.rs",
+   "reviewed_sha256": "764f402b85f8eb08205126cfc7263ed018670131a86271cd4cd07e40d59e7a75",
+   "current_path": "src/crates/webfold-core/src/lift/tests.rs",
+   "current_sha256": "32855171ad4d426ffde029ac47c764a87fe7e52ae429531ce67d73402735a47b",
+   "current_bytes": 10119,
+   "state": "relocated",
+   "reason": "renamed: 1af0af2d webfold-core: the base crate, cut from webfold (Orca item 422) (#294)"
+  },
+  {
+   "captured_path": "src/llm.rs",
+   "reviewed_sha256": "a249e9043d1cae5cbfeb73ec90d1c3db2a3729bdf21573ba3df9d8bb93316f43",
+   "current_path": "src/llm.rs",
+   "current_sha256": "1ec2d5ca6eabab5dbc2027e597f1525c7d721d85051e1944417805bb9b2ef679",
+   "current_bytes": 3258,
+   "state": "unchanged",
+   "reason": "deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308)"
+  },
+  {
+   "captured_path": "src/main.rs",
+   "reviewed_sha256": "8d540959e95c186b993f99b1aa337c673226e62ecbf6e764e7918e51f5e3e6f0",
+   "current_path": "src/main.rs",
+   "current_sha256": "ed6cf4a454b90507c5845b76962d845e2763c53d1adeff68ee8d8b48ccc1f605",
+   "current_bytes": 118209,
+   "state": "unchanged",
+   "reason": "deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); engine split (first cut) + the SQLite deletion + the dependency-disposition table (Orca item 422) (#293); webfold: the SEO surface moves to the webfold-seo consumer crate (#290); refactor(tests): identifiers without the former org name; BM25 "
+  },
+  {
+   "captured_path": "src/mcp.rs",
+   "reviewed_sha256": "783d567d8d907a797a3b630320c6cd0984bfa3b1f85dfe66f33b4444e894c89b",
+   "current_path": "src/mcp.rs",
+   "current_sha256": "1e790376238ed8c12a6aeac49a884c073ba73a7dfae6b3d182b866f9dbe4e526",
+   "current_bytes": 104458,
+   "state": "unchanged",
+   "reason": "refactor(scanner): give the scanner family a measured home (Orca item 533) (#301); webfold: the SEO surface moves to the webfold-seo consumer crate (#290); SEO wave 2 + axe-core (39 of 105), rebased onto main and mergeable (#216); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); SEO: snapshot of the collectors and the seo-audit CLI in progress; SEO: site-le"
+  },
+  {
+   "captured_path": "src/mcp/seo_output.rs",
+   "reviewed_sha256": "73243252f3ad083ea57cf9f24f11da162b323ef45d7507d7bdebd5cac6093000",
+   "current_path": "crates/webfold-seo/src/mcp/seo_output.rs",
+   "current_sha256": "bdebefe438f36d8012010ef83aa0320bd6cd7585b7fde5f0c5807350bc461594",
+   "current_bytes": 5524,
+   "state": "relocated",
+   "reason": "renamed: 497aacca webfold: the SEO surface moves to the webfold-seo consumer crate (#290)"
+  },
+  {
+   "captured_path": "src/metrics/mod.rs",
+   "reviewed_sha256": "976d4b547e4d35cea1445606416dab3d392fba628a7c4382f56c833c8c3ec3eb",
+   "current_path": "src/metrics/mod.rs",
+   "current_sha256": "d2c318e526e90f2607de2e216bcbed6f3059d26738b0f77a0c156fc226b23caf",
+   "current_bytes": 12919,
+   "state": "unchanged",
+   "reason": "deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); chore: remove the retired hashtrinity crate from nix, CI comments, docs and source prose; deps: remove hashtrinity from the dependency graph; use wirefold + apeiron; refactor(metrics): reduce source directory fanout"
+  },
+  {
+   "captured_path": "src/net_policy.rs",
+   "reviewed_sha256": "8af693445fa5fddb304dc8404eda8d66669a231f4bf0f8e396da81f9aa22499e",
+   "current_path": "src/crates/webfold-core/src/net_policy.rs",
+   "current_sha256": "498c45f9669a636e55c030cb77bb85990b6be79261c395ff4d7d76cfc6bc33f8",
+   "current_bytes": 19054,
+   "state": "relocated",
+   "reason": "renamed: 9e4d47ae refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/news_crawl.rs",
+   "reviewed_sha256": "efe029813ea01436fe47c27f3c69e3c0f6bffe3a547b6b98afd8a082ae4a876f",
+   "current_path": "src/news_crawl.rs",
+   "current_sha256": "20fcae7df53d3a89656a4cf61fa1549e956c69d68ffd3063e68403bf24478d38",
+   "current_bytes": 27188,
+   "state": "unchanged",
+   "reason": "style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119); warc: store full HTTP exchanges (WARC/1.1 request + response records); style(cli): format current CLI and news crawl paths"
+  },
+  {
+   "captured_path": "src/node_signature.rs",
+   "reviewed_sha256": "82d0cdb8c0fec65ca2acc1857eab93b550d5924c1dbd8d790d09b3849dd1ca81",
+   "current_path": "src/node_signature.rs",
+   "current_sha256": "c237a132a1dfe2cf0cc74b9417dd58af180ac182620bf2c0d835459ea162cea1",
+   "current_bytes": 4247,
+   "state": "unchanged",
+   "reason": "deps: remove hashtrinity from the dependency graph; use wirefold + apeiron"
+  },
+  {
+   "captured_path": "src/pdfcn.rs",
+   "reviewed_sha256": "8972c22a224f4364f1461aedf1957c2d104a286a7c1de580f04e0b5d7a1a0985",
+   "current_path": "src/pdfcn.rs",
+   "current_sha256": "8972c22a224f4364f1461aedf1957c2d104a286a7c1de580f04e0b5d7a1a0985",
+   "current_bytes": 50016,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/pii.rs",
+   "reviewed_sha256": "9737e940e84383c51ac8ef8f327ab3eb82df1c888861bbdcb6cb5dd8fd6a7454",
+   "current_path": "src/pii.rs",
+   "current_sha256": "9737e940e84383c51ac8ef8f327ab3eb82df1c888861bbdcb6cb5dd8fd6a7454",
+   "current_bytes": 12503,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/promotion.rs",
+   "reviewed_sha256": "7d55db608a6ed6c114a52cb5060e09a8b135ea607834f5ef71783e7cfa4d9b21",
+   "current_path": "src/promotion.rs",
+   "current_sha256": "7d55db608a6ed6c114a52cb5060e09a8b135ea607834f5ef71783e7cfa4d9b21",
+   "current_bytes": 11740,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/proxy.rs",
+   "reviewed_sha256": "a6c48c1c4d18fb25fd03ef22ed33ce7ce3f836bbe879b07556f2f5eef317fecc",
+   "current_path": "src/proxy.rs",
+   "current_sha256": "4363037c6efbd6b54a01fcf0b4fffab981d89b408d53d4f664ec7ca5eee058c7",
+   "current_bytes": 59882,
+   "state": "unchanged",
+   "reason": "proxy test: tell the guard's refusal from the network's Connection refused"
+  },
+  {
+   "captured_path": "src/record.rs",
+   "reviewed_sha256": "b51e96d03fd76c896596927582536f9c0ec3181d58c98e0951110578fa9de456",
+   "current_path": "src/record.rs",
+   "current_sha256": "8ffa847c29e863a41cb468fb4af09fd03c04f424779bb05fbb12d11411289801",
+   "current_bytes": 6248,
+   "state": "unchanged",
+   "reason": "style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119)"
+  },
+  {
+   "captured_path": "src/render.rs",
+   "reviewed_sha256": "8b246d1c954b8c2e8d713850d071176654d8f13e84a7b79ea99e32312945c7f1",
+   "current_path": "src/crates/webfold-view/src/render.rs",
+   "current_sha256": "72fe29d8eb73a8ee6410613405c278f7c2c00da0c75e32db5d005a6c15f6933a",
+   "current_bytes": 26022,
+   "state": "relocated",
+   "reason": "renamed: 3f9dc5e0 feat(split): create standalone webfold-view crate with THREAT-MODEL and 13 engine modules (Orca item 422 step 3) (#300)"
+  },
+  {
+   "captured_path": "src/router.rs",
+   "reviewed_sha256": "d42f74bbcf8443395109ab9fec6118ad1f412829dfb3eed115b7f120c8ae8eb1",
+   "current_path": "src/router.rs",
+   "current_sha256": "5da96abf5c4e7774f99aeb0f5a03218d1e5ac9bf9a74eeec9dd7e74ada7e39bc",
+   "current_bytes": 12553,
+   "state": "unchanged",
+   "reason": "deps: transport v0.5.0 and the sheetfold migration (Orca item 426) (#308); core: standalone iotaDB-backed search and crawl API (#161)"
+  },
+  {
+   "captured_path": "src/sandbox/mod.rs",
+   "reviewed_sha256": "24e04ad8c0799db3bb1c9994cc3cf333bc941e25b700b628ebc58683338e6fe6",
+   "current_path": "src/sandbox/mod.rs",
+   "current_sha256": "646b22a8e2e87b5ce6f718aa9527207ae18833e334c4bdb91063a0accc9a1dc1",
+   "current_bytes": 10285,
+   "state": "unchanged",
+   "reason": "reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119); refactor(sandbox): reduce source directory fanout"
+  },
+  {
+   "captured_path": "src/scan/mod.rs",
+   "reviewed_sha256": "918cda6e6e8e9a79b2b7dccb2b8e4b7a4f3ba8c49639795233c9c9eefe446e01",
+   "current_path": "src/scan/mod.rs",
+   "current_sha256": "918cda6e6e8e9a79b2b7dccb2b8e4b7a4f3ba8c49639795233c9c9eefe446e01",
+   "current_bytes": 22294,
+   "state": "unchanged",
+   "reason": "refactor(scan): reduce source directory fanout"
+  },
+  {
+   "captured_path": "src/scanner/analyze.rs",
+   "reviewed_sha256": "aad25ec8a2d26ed61d52f76d20366a0db0ff159f3ed27bf14526e5e0815e2c08",
+   "current_path": "crates/webfold-seo/src/scanner/analyze.rs",
+   "current_sha256": "aad25ec8a2d26ed61d52f76d20366a0db0ff159f3ed27bf14526e5e0815e2c08",
+   "current_bytes": 6276,
+   "state": "relocated",
+   "reason": "renamed: a455bcd6 refactor(scanner): give the scanner family a measured home (Orca item 533) (#301)"
+  },
+  {
+   "captured_path": "src/scanner/ghfetch.rs",
+   "reviewed_sha256": "d07d44717211156887dc7426d29dff2745706f4acecdc3f9f7e194f120290200",
+   "current_path": "crates/webfold-seo/src/scanner/ghfetch.rs",
+   "current_sha256": "e70fe08fbce27e6f71d75de3931c7b8ee4451e71bf5f66165a2a326e23a95167",
+   "current_bytes": 6284,
+   "state": "relocated",
+   "reason": "renamed: a455bcd6 refactor(scanner): give the scanner family a measured home (Orca item 533) (#301)"
+  },
+  {
+   "captured_path": "src/scanner/mod.rs",
+   "reviewed_sha256": "4b45f5beb1e4e2fc307c07dd251ecf50dca650efaf2d52ea4a162a13db359627",
+   "current_path": "crates/webfold-seo/src/scanner/mod.rs",
+   "current_sha256": "4b45f5beb1e4e2fc307c07dd251ecf50dca650efaf2d52ea4a162a13db359627",
+   "current_bytes": 1154,
+   "state": "relocated",
+   "reason": "renamed: a455bcd6 refactor(scanner): give the scanner family a measured home (Orca item 533) (#301)"
+  },
+  {
+   "captured_path": "src/scanner/registry.rs",
+   "reviewed_sha256": "124b26ce289868465051c154b3adde659091d04da9d482363fc1c5d2da7ec5a8",
+   "current_path": "crates/webfold-seo/src/scanner/registry.rs",
+   "current_sha256": "23a453ec18a18e1816327505c7789a86a4d96bb5473a51361b5e677dd039316b",
+   "current_bytes": 4219,
+   "state": "relocated",
+   "reason": "renamed: a455bcd6 refactor(scanner): give the scanner family a measured home (Orca item 533) (#301)"
+  },
+  {
+   "captured_path": "src/scanner/report.rs",
+   "reviewed_sha256": "9a78b6c30a9cd4fb9d0dc79f4890b7eba5c48490d72769cbd63f38cb4739a77d",
+   "current_path": "crates/webfold-seo/src/scanner/report.rs",
+   "current_sha256": "9a78b6c30a9cd4fb9d0dc79f4890b7eba5c48490d72769cbd63f38cb4739a77d",
+   "current_bytes": 4263,
+   "state": "relocated",
+   "reason": "renamed: a455bcd6 refactor(scanner): give the scanner family a measured home (Orca item 533) (#301)"
+  },
+  {
+   "captured_path": "src/scanner/scan.rs",
+   "reviewed_sha256": "45f747334a07ad058131f60f40beec9640210e76077451d71d8a6d75554d6d02",
+   "current_path": "crates/webfold-seo/src/scanner/scan.rs",
+   "current_sha256": "af91fd235b87ebe93642e31aba05ed8ac089f4eb746548b011a7f1cdb8f0035f",
+   "current_bytes": 32437,
+   "state": "relocated",
+   "reason": "renamed: a455bcd6 refactor(scanner): give the scanner family a measured home (Orca item 533) (#301)"
+  },
+  {
+   "captured_path": "src/scrape_options.rs",
+   "reviewed_sha256": "cbd1d321e1835bd3aa457224a9d98937ce22a30bf44585a70bce7123d6aa0bec",
+   "current_path": "src/scrape_options.rs",
+   "current_sha256": "32dd7f83771c204d9045b658380e8059e492fef95622de2c566abb0f9ddb2b70",
+   "current_bytes": 12303,
+   "state": "unchanged",
+   "reason": "refactor(split): move 10 foundation modules into webfold-core (Orca item 422 step 2) (#299)"
+  },
+  {
+   "captured_path": "src/security_headers.rs",
+   "reviewed_sha256": "a9e74ffc6264013a5fd2a2344e63b4195e5a283b508d8df30fcdce44eefd6849",
+   "current_path": "src/security_headers.rs",
+   "current_sha256": "a9e74ffc6264013a5fd2a2344e63b4195e5a283b508d8df30fcdce44eefd6849",
+   "current_bytes": 4757,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/seo.rs",
+   "reviewed_sha256": "3488817f3e53b26c080c680e1bf2d1ce49996c2888dbe7163b11fa38d853302e",
+   "current_path": "crates/webfold-seo/src/seo.rs",
+   "current_sha256": "d60e72f63683dfdc549f42cb94a6a77ec4ff5300c7df45371b3fd8c8d74fef0e",
+   "current_bytes": 48845,
+   "state": "relocated",
+   "reason": "renamed: 497aacca webfold: the SEO surface moves to the webfold-seo consumer crate (#290)"
+  },
+  {
+   "captured_path": "src/serp.rs",
+   "reviewed_sha256": "fc817f1ec5c3e25ed305513c0554e3d972b000ae9e9650f5ead8bde56edfbbb9",
+   "current_path": "src/serp.rs",
+   "current_sha256": "51f558901c0b5d9f4d145bc17e4f679a5498f042078a6596c40ad61747f5fb83",
+   "current_bytes": 30436,
+   "state": "unchanged",
+   "reason": "refactor(tests): identifiers without the former org name; BM25 corpus re-frozen; saas_boundary scan scoped to src/; rustfmt; The search core, cell-first: the plan and its harness, rebased onto main (#217); Main-content selection (WCXB test F1 0.815 \u2192 0.861), search consensus + ask, username checks (#99); style: cargo fmt --all; search: multi-engine fallback (DDG \u2192 Bing \u2192 Ecosia) on captcha"
+  },
+  {
+   "captured_path": "src/sink/iceberg.rs",
+   "reviewed_sha256": "2c75c0fa0588107292bae34df84f50d699d2004c6ed20379334052202e9ce41c",
+   "current_path": "src/sink/iceberg.rs",
+   "current_sha256": "f33bf8d13c49bffa5cc65b94293f749a8e5081eb9a68cd96bacf8a226497615c",
+   "current_bytes": 16430,
+   "state": "unchanged",
+   "reason": "fix(deps): thrift 0.23 and libsqlite3-sys 0.39 (RUSTSEC-2026-0435, RUSTSEC-2026-0459); Merge remote-tracking branch 'origin/yokoszn/w1-webfold-sink' into claude/webfold-consolidated; fix(sink/iceberg): refuse partitioned targets, read catalog credentials from env; fix(sink/iceberg): reject positional layout mismatch, unique data-file prefix; W1.4: Iceberg sink \u2014 moved from extract4llm/iceberg-sink"
+  },
+  {
+   "captured_path": "src/sink/jsonl.rs",
+   "reviewed_sha256": "8ec6053f4a68ec22b82ef365f63be42e3ca69d1eff0e7a4a47e90c14fac1dce9",
+   "current_path": "src/sink/jsonl.rs",
+   "current_sha256": "8ec6053f4a68ec22b82ef365f63be42e3ca69d1eff0e7a4a47e90c14fac1dce9",
+   "current_bytes": 3591,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/sink/mod.rs",
+   "reviewed_sha256": "a66ecdd83413529ba67f296bd33f8cee4b4cfb14da4de8d947a87f51c7528f14",
+   "current_path": "src/sink/mod.rs",
+   "current_sha256": "a66ecdd83413529ba67f296bd33f8cee4b4cfb14da4de8d947a87f51c7528f14",
+   "current_bytes": 2387,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/sink/parquet.rs",
+   "reviewed_sha256": "092626bee1a03eea641061a7836f7992058c608a1cdf1da5d3580aaebf84806b",
+   "current_path": "src/sink/parquet.rs",
+   "current_sha256": "092626bee1a03eea641061a7836f7992058c608a1cdf1da5d3580aaebf84806b",
+   "current_bytes": 6357,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/sink/registry.rs",
+   "reviewed_sha256": "7dab70c717b5423b9f0927414d96ccc2a254d43d6ebf9c6790de1eb5bc987764",
+   "current_path": "src/sink/registry.rs",
+   "current_sha256": "7dab70c717b5423b9f0927414d96ccc2a254d43d6ebf9c6790de1eb5bc987764",
+   "current_bytes": 2784,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/sitemap.rs",
+   "reviewed_sha256": "1ef2a8cc97e00514dc20748f1fa9d4fe5d5dbddb0ebfeb5ecb36d80c80fa4824",
+   "current_path": "src/sitemap.rs",
+   "current_sha256": "1ef2a8cc97e00514dc20748f1fa9d4fe5d5dbddb0ebfeb5ecb36d80c80fa4824",
+   "current_bytes": 14221,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/social.rs",
+   "reviewed_sha256": "a905388dc5c7356b63e0b2d401bf47496bb6d91c13d685d13f3fa47ece02e694",
+   "current_path": "src/social.rs",
+   "current_sha256": "a19e0e40a00baad62c7735e67ce7ca35897bb437ea8f43063c2cdee92b124943",
+   "current_bytes": 34978,
+   "state": "unchanged",
+   "reason": "deps: remove hashtrinity from the dependency graph; use wirefold + apeiron; Fix the rustdoc gate and the stale render goldens (#105)"
+  },
+  {
+   "captured_path": "src/ssl_chain.rs",
+   "reviewed_sha256": "f6714dbf7a725e2951bee7c0a71769ea4da24c5001beb7daa9ee6dac6255bd2c",
+   "current_path": "src/ssl_chain.rs",
+   "current_sha256": "29a2bee2bc1e70f888a79418239456f4e8d987fc5c36320090f2bdbef962c562",
+   "current_bytes": 21756,
+   "state": "unchanged",
+   "reason": "feat(split): move corosensei out of native, restate README features, prove --no-default-features (Orca item 422) (#297); SEO: snapshot of the collectors and the seo-audit CLI in progress"
+  },
+  {
+   "captured_path": "src/stealth.rs",
+   "reviewed_sha256": "f34c66c9f3e1837643389ad2b87b5fc0f189344cbfbb51b204c334191ec2df7a",
+   "current_path": "src/crates/webfold-core/src/stealth.rs",
+   "current_sha256": "cb5370bb845f64b2bd7fb1d16e7c8324a8c826fa4b3934f54c38b2a56ef80c94",
+   "current_bytes": 28795,
+   "state": "relocated",
+   "reason": "renamed: 1af0af2d webfold-core: the base crate, cut from webfold (Orca item 422) (#294)"
+  },
+  {
+   "captured_path": "src/streaming_crawl.rs",
+   "reviewed_sha256": "7773a9d001f0b3b5f9a3b9e3598e7d7d1ff8c131007d0a7092cedbc2a1c7889f",
+   "current_path": "src/streaming_crawl.rs",
+   "current_sha256": "97abb46ff58b4cfb752c3af22a30bd69cfc9ecf066cab8753fdcae504537678d",
+   "current_bytes": 67447,
+   "state": "unchanged",
+   "reason": "style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); Split nine over-ceiling source files into modules (file-length gate); Merge main into claude/wire-login-mfa; reduce 3/4: remove compiler-proven dead code, one void-element table, enforce the lints that hid it (#119); Connect the unconnected code: dead_code enforced, caller User-Agent on the wire, geo proxies "
+  },
+  {
+   "captured_path": "src/substrate.rs",
+   "reviewed_sha256": "2a57a30d48ce95ce85a986cd407939184c86cbf06b5508042883a29a5a98d096",
+   "current_path": "src/crates/webfold-core/src/substrate.rs",
+   "current_sha256": "0d7c3eae12ca767393f4588d265215fadf3b96c43d124375f7421ea96e89f8bf",
+   "current_bytes": 28461,
+   "state": "relocated",
+   "reason": "renamed: 1af0af2d webfold-core: the base crate, cut from webfold (Orca item 422) (#294)"
+  },
+  {
+   "captured_path": "src/summarize.rs",
+   "reviewed_sha256": "aa67196907023011d3c47b2c85c845cb0b688b4fa24c327b78dc476551c331ad",
+   "current_path": "src/summarize.rs",
+   "current_sha256": "1a122da62d2ce36ee9b2a1bdd8a08b963258f26a6a67375b019c70a7837a172f",
+   "current_bytes": 3398,
+   "state": "unchanged",
+   "reason": "ai surface: caller-supplied LLM endpoint/key for summarize, public extract_content, tells detector_names() + hits()"
+  },
+  {
+   "captured_path": "src/syscall.rs",
+   "reviewed_sha256": "c73cf97ad1f60d5a26179e5432c95e3da696c0ad8323649f11c4e110432a3e4f",
+   "current_path": "src/crates/webfold-view/src/syscall.rs",
+   "current_sha256": "cfa2d4dcb81351be7c9be9d1ae4fb6af6f2bf3366c6618bc7080ff894aa71c85",
+   "current_bytes": 36666,
+   "state": "relocated",
+   "reason": "renamed: 3f9dc5e0 feat(split): create standalone webfold-view crate with THREAT-MODEL and 13 engine modules (Orca item 422 step 3) (#300)"
+  },
+  {
+   "captured_path": "src/tech_stack.rs",
+   "reviewed_sha256": "35158d54767ace88570821db8c711b9b18137b482aa241d8d138f0e6e798e576",
+   "current_path": "src/tech_stack.rs",
+   "current_sha256": "35158d54767ace88570821db8c711b9b18137b482aa241d8d138f0e6e798e576",
+   "current_bytes": 7681,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  },
+  {
+   "captured_path": "src/tells/mod.rs",
+   "reviewed_sha256": "4df94136a07f36bdba125acf0891a5a00595d57ff9e45eb6a262159af5d9db42",
+   "current_path": "src/tells/mod.rs",
+   "current_sha256": "0d7d4beeb4d8c4f55d169999d59f736dad8dd6684e2076550bd6f35fccb5eca7",
+   "current_bytes": 21282,
+   "state": "unchanged",
+   "reason": "ai surface: caller-supplied LLM endpoint/key for summarize, public extract_content, tells detector_names() + hits(); chore: remove the retired hashtrinity crate from nix, CI comments, docs and source prose; deps: remove hashtrinity from the dependency graph; use wirefold + apeiron; refactor(tells): reduce source directory fanout"
+  },
+  {
+   "captured_path": "src/tools.rs",
+   "reviewed_sha256": "63eb4faa9b9d05a666b84d280848b0f26cd3f72d34175e589b0dc49ee8a4c6ec",
+   "current_path": "src/tools.rs",
+   "current_sha256": "8a924d76eb04a711554032f134468c450384bf19ba5da916dc20104405d4462b",
+   "current_bytes": 18456,
+   "state": "unchanged",
+   "reason": "webfold: the SEO surface moves to the webfold-seo consumer crate (#290); SEO: snapshot of the collectors and the seo-audit CLI in progress; SEO: site-level audit, per-page checks, and hashtrinity removal"
+  },
+  {
+   "captured_path": "src/warc/mod.rs",
+   "reviewed_sha256": "e511c6b44087f590e549d7f4f57a1a0a727b0095ae2d61723cd3ed1d887e805c",
+   "current_path": "src/warc/mod.rs",
+   "current_sha256": "f0166568b6126d5d8fd7e615e62efc9f5d03389f89382fc47ef3e17504def879",
+   "current_bytes": 48129,
+   "state": "unchanged",
+   "reason": "refactor(tests): identifiers without the former org name; BM25 corpus re-frozen; saas_boundary scan scoped to src/; rustfmt; style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); chore: remove the retired hashtrinity crate from nix, CI comments, docs and source prose; deps: remove hashtrinity from the dependency graph; use wirefold + apeiron; reduce 3/4: remove "
+  },
+  {
+   "captured_path": "src/wasm.rs",
+   "reviewed_sha256": "eaf17918052c2e9ff6716529aa2d8a854b12210138b5bb6f81a674f857d43513",
+   "current_path": "src/crates/webfold-core/src/wasm.rs",
+   "current_sha256": "a0fffa5ba4e5b15c671923d17185d1ba2b570422b49332652d4ece08f8df4d4b",
+   "current_bytes": 88287,
+   "state": "relocated",
+   "reason": "renamed: 1af0af2d webfold-core: the base crate, cut from webfold (Orca item 422) (#294)"
+  },
+  {
+   "captured_path": "src/wasm/tests.rs",
+   "reviewed_sha256": "4870dcf0641776d6bcfcd0d67e81d26efaff489ba1b5d84d5f6d7eabffa5ca05",
+   "current_path": "src/crates/webfold-core/src/wasm/tests.rs",
+   "current_sha256": "5455ee9685c83c08c34e236e3a97afb48bc9f8a70402973e9d47afee4aff2403",
+   "current_bytes": 45331,
+   "state": "relocated",
+   "reason": "renamed: 1af0af2d webfold-core: the base crate, cut from webfold (Orca item 422) (#294)"
+  },
+  {
+   "captured_path": "src/watch.rs",
+   "reviewed_sha256": "590c65842458754f8bca8fa5cd50f7bf81d92d57461f17a0c57bb8a2390519c1",
+   "current_path": "src/watch.rs",
+   "current_sha256": "b730c88457c10ce82d43a3f869d03e093de8972298e7b43e084d2508106a7e60",
+   "current_bytes": 20835,
+   "state": "unchanged",
+   "reason": "style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); catalogue: typed saved items (9 templates) from JSON-LD/microdata/meta; watch::compare over structured snapshots"
+  },
+  {
+   "captured_path": "src/whois.rs",
+   "reviewed_sha256": "ecc4bed6226a750ea008f27c2889a743f5d5effc9ee297006db4cbcac6f9f26c",
+   "current_path": "src/whois.rs",
+   "current_sha256": "9c0cad1906b245bc04e11fcaeda949789d9cca44754c954f32ac9243327e2c6f",
+   "current_bytes": 24882,
+   "state": "unchanged",
+   "reason": "feat(whois): RDAP lookups with IANA bootstrap, per-registry rate limits, and HTTPS proxy support"
+  },
+  {
+   "captured_path": "src/workflow.rs",
+   "reviewed_sha256": "077527b99ff35126c78ad81800d222799ae06003cac6eeb6f7a9a3670670a27d",
+   "current_path": "src/workflow.rs",
+   "current_sha256": "7f9be99ac75b66f62a95bfcaa3afaae294d68258ed3d00713b26aeaeeb46dd55",
+   "current_bytes": 87547,
+   "state": "unchanged",
+   "reason": "Consolidate top-level folders; drop vendored transport (#247); fix(clippy): clear the 17 findings that blocked gate step 2 (#197); style: cargo fmt --all \u2014 the tree was unformatted, so the fmt gate could not pass (#194); fix(acquisition): bound DOM depth, loopback access, robots.txt, workflow contract (#176); rustfmt the files this change adds or rewrites (workflow, cli/document, charset, crawl_pl"
+  },
+  {
+   "captured_path": "tools/corpus_review/Cargo.lock",
+   "reviewed_sha256": "88a89f710e4100a0065cb290ec23500eef60f1bfb6df4872ce9c4f25a83112fd",
+   "current_path": "tools/corpus_review/Cargo.lock",
+   "current_sha256": "3695cfe476d7f7e246757b57a61297cf5a2ec01d4078089872ad76bb3e24555b",
+   "current_bytes": 78843,
+   "state": "unchanged",
+   "reason": "Merge origin/main (ea1b0f77); regenerate the locks and both re-pin sidecars (Orca item 543); Merge origin/main (b8c6976c) into the item-543 branch (Orca item 543); ci: tolerate a stale corpus-review sub-lock; merge main (Orca item 543); Merge origin/main (fd438d12) into the item-543 branch (Orca item 543); chore(corpus-review): relock against the merged first-party release tags (Orca item 543); ch"
+  },
+  {
+   "captured_path": "tools/corpus_review/Cargo.toml",
+   "reviewed_sha256": "821012d8969595818d1f6022741a5ae570ea0133ef120fd410c6d307bfcf2b8e",
+   "current_path": "tools/corpus_review/Cargo.toml",
+   "current_sha256": "bd0d6c2ac7ea9eb8f015fa44af89a8d6bf00559239a56644aea467a066ae3419",
+   "current_bytes": 378,
+   "state": "unchanged",
+   "reason": "fix(deps): drop the /tmp html-extractor patch from tools/corpus_review; build(deps): converge wirefold/apeiron pins; chore: drop dead hashtrinity/apeiron [patch] redirects from sub-workspaces; CI follow-up: the parts of #100 main did not receive (pins, zip 9, lockfile, fmt) (#103); fix(review): lock the comparator adapter to the current dependency graph"
+  },
+  {
+   "captured_path": "tools/corpus_review/capture.py",
+   "reviewed_sha256": "e41695f513c4ce9047ea6fdf41ced1122ada95c52d02ce5dbd0e00178c1a1832",
+   "current_path": "tools/corpus_review/capture.py",
+   "current_sha256": "423c60d2ffd95172c842b843ff0adfd056d2a793aab1241442dfc50a0a7a0737",
+   "current_bytes": 51869,
+   "state": "unchanged",
+   "reason": "fix(corpus-review): re-pin the provenance to the current tree, scope exact (Orca item 543); fix(capture): root-independent identity comparison; adapter compared only when present (Orca item 543); CSS Grid layout through proved kernels (G1 item 2) (#96); fix(review): lock the comparator adapter to the current dependency graph"
+  },
+  {
+   "captured_path": "tools/corpus_review/main.rs",
+   "reviewed_sha256": "7b6484f5b2a685c1b0aef4f4283f909f88ee6dd7b391a514e2fe0d63f5f46625",
+   "current_path": "tools/corpus_review/main.rs",
+   "current_sha256": "7b6484f5b2a685c1b0aef4f4283f909f88ee6dd7b391a514e2fe0d63f5f46625",
+   "current_bytes": 10245,
+   "state": "unchanged",
+   "reason": "unchanged since the reviewed cut"
+  }
+ ],
+ "additions": {
+  "rule": "added after the reviewed cut; outside this capture's reviewed scope",
+  "from_cut": "76067163604d9e1fbaa3e681fcc8a35b9fbd8265",
+  "count": 823,
+  "paths": [
+   {
+    "path": "bench/Cargo.lock",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/bench-fetch/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/benches/warc_bench/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/calamine-h2h/Cargo.lock",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/calamine-h2h/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/cdp-latency/Cargo.lock",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/cdp-latency/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/document-cache-h2h/Cargo.lock",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/document-cache-h2h/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/document-h2h/Cargo.lock",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/document-h2h/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/document-throughput/Cargo.lock",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/document-throughput/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/document-vs-incumbents/Cargo.lock",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/document-vs-incumbents/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/memory-h2h/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/ocr-vs-incumbents/Cargo.lock",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/ocr-vs-incumbents/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/scrapling-h2h/Cargo.lock",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/scrapling-h2h/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/serp-vs-openserp/Cargo.lock",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/serp-vs-openserp/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/structured-h2h/Cargo.lock",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/structured-h2h/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/tests/harness/a11y-live/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/tests/harness/cdp-coverage/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/tests/harness/cli-examples/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/tests/harness/engine-h2h/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/tests/harness/js-expr-parity/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/tests/harness/kernel-contract/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/tests/harness/login-mfa/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/tests/harness/net-chaos/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/tests/harness/wcxb/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/xerj-h2h/Cargo.lock",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "bench/xerj-h2h/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/examples/axe_dump.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/bin/webfold-seo.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/bin/webfold_seo_bench.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/cli/lighthouse.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/cli/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/cli/seo_audit.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/cli/seo_diff.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/cli/seo_gsc.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/cli/seo_logs.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/cli/seo_rules.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/cli/seo_urls.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lib.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/artifacts.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/artifacts/context.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/artifacts/document.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/artifacts/elements.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/artifacts/features.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/artifacts/issues.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/artifacts/network.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/artifacts/scripts.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/artifacts/stacks.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/artifacts/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/artifacts/timing.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/accessibility.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/accessibility/axe_defs.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/accessibility/axe_rule.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/accessibility/manual.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/accessibility/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/agentic.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/agentic/accessibility_tree.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/agentic/ard_manifest.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/agentic/discovery.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/agentic/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/agentic/webmcp.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/best_practices.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/best_practices/baseline.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/best_practices/common.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/best_practices/console.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/best_practices/content.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/best_practices/csp.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/best_practices/images.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/best_practices/security.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/best_practices/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/diagnostics.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/diagnostics/bytes.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/diagnostics/minify.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/diagnostics/network.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/diagnostics/page.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/diagnostics/scripts.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/diagnostics/shared.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/diagnostics/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/diagnostics/tests_bytes.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/diagnostics/tests_rest.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/diagnostics/timing.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/diagnostics/visual.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/insights.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/insights/common.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/insights/interaction.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/insights/legacy_patterns.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/insights/loading.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/insights/network.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/insights/resources.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/insights/scripts.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/insights/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/metrics.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/metrics/format.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/metrics/summary.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/metrics/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/seo.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/seo/content.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/seo/crawl.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/seo/head.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/seo/links.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/seo/robots.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/audits/seo/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/aria.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/aria/attrs.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/aria/braille.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/aria/focus.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/aria/html_roles.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/aria/relations.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/aria/roledescription.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/aria/roles.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/aria/support.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/aria/tab_name.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/aria/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/names.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/names/aria_roles.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/names/controls.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/names/helpers.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/names/interactive.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/names/media.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/names/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/autocomplete.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/document.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/grid.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/headings.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/iso639.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/landmarks/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/landmarks/region.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/lang.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/lists.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/navigation.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/page/frames.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/page/hidden.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/page/ids.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/page/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/tables.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/structure/util.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/visual.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/visual/common.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/visual/contrast.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/visual/link_text.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/visual/maps.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/visual/media.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/visual/obsolete.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/visual/orientation.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/visual/spacing.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/visual/target.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/visual/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/axe/visual/video.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/config.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/lantern.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/lantern/connection.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/lantern/graph.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/lantern/metrics.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/lantern/network_analyzer.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/lantern/simulator.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/lantern/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/lhr.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/scoring.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/site.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/site/budget.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/site/history.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/site/report.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/site/select.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/lighthouse/site/summary.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/mcp/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/mcp/site_audit.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_audit.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_gsc.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_logs.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_logs/audit_join.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_logs/bots.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_logs/parse.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_logs/render.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_logs/report.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_logs/verify.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/layoutfacts.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/layoutfacts/anim.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/layoutfacts/controls.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/layoutfacts/css_scan.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/layoutfacts/derived.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/layoutfacts/doctype.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/layoutfacts/elements.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/layoutfacts/fold.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/layoutfacts/injected.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/layoutfacts/intrinsic.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/layoutfacts/sheets.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/layoutfacts/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/layoutfacts/tests_wave3.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/layoutfacts/tree.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/linkscan.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/linkscan/html.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/linkscan/refs.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/linkscan/scan.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/linkscan/sniff.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/linkscan/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/linkscan/trace.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/net.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/net/backend.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/net/html.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/net/live.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/net/probes.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/net/request.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/net/tls.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/render.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/render/benchmark.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/render/console.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/render/counter_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/render/engine_run.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/render/facts.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/render/fixture_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/render/network.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/render/network_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/render/runtime.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/render/script_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/render/sourcemap.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/render/static_scan.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/render/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/sitemap.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/sitemap/dates.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/sitemap/xml.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/vitals.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/vitals/blocking.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/vitals/cls.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/vitals/page.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/vitals/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_probe/vitals/timing.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_report.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_report/catalogue.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_report/diff.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_report/export.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_report/extract.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_report/graph.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_report/history.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_report/html.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_report/pages.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_report/policy.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_report/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/a11y/aliases.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/a11y/alt_ratio.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/a11y/aria.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/a11y/autocomplete.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/a11y/defect_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/a11y/html.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/a11y/layout_facts.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/a11y/names.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/a11y/rules.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/a11y/static_facts.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/a11y/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/a11y/wcag.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/a11y/wcag_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/content.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/content/aliases.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/content/ansvisor.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/content/defect_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/content/html.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/content/markup.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/content/page.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/content/product_opening.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/content/prose.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/content/quality.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/content/readable.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/content/site.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/content/targets.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/content/text.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/content/visual.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/crawl.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/crawl/aliases.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/crawl/defect_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/crawl/graph.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/crawl/no_js.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/crawl/page.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/crawl/probe_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/crawl/reach.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/crawl/redirects.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/crawl/refused.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/crawl/resources.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/crawl/shapes.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/crawl/site.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/crawl/sitemap_docs.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/crawl/snippets.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/crawl/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/fold.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/geo.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/geo/agent.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/geo/ansvisor.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/geo/defect_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/geo/discovery.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/geo/eeat.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/geo/local.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/geo/scan.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/geo/structure.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/aliases.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/coverage.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/css_background.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/defect_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/external.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/facts.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/hreflang_targets.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/i18n.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/images.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/inbound.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/mobile.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/mobile_web.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/oversize.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/reliability.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/scan.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/sitemap_orphans.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/urls.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/links/wave2_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/perf.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/perf/aliases.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/perf/assets.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/perf/coverage.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/perf/dom.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/perf/js.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/perf/lantern.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/perf/layout.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/perf/libs.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/perf/linked.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/perf/probe_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/perf/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/perf/transfer.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/perf/unused.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/perf/vitals.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/schema.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/schema/entity.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/schema/graph.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/schema/html.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/schema/hygiene.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/schema/jsonld.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/schema/micro.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/schema/rdfa.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/schema/scan.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/schema/source.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/schema/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/schema/tests_sources.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/schema/types.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/schema/visible.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security/aliases.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security/api.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security/api_probes.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security/console.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security/coverage.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security/defect_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security/headers.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security/integrity.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security/integrity/site.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security/legal.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security/markup.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security/meta.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security/redirects.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security/threat_list.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_rules/security/tls.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_score.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-seo/src/seo_urls.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-wizard/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-wizard/src/doctor.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-wizard/src/error.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-wizard/src/harness.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-wizard/src/install.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-wizard/src/jsonterm.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-wizard/src/lib.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-wizard/src/main.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-wizard/src/pathfix.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-wizard/src/register.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-wizard/tests/cli.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-wizard/tests/harness_install.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "crates/webfold-wizard/tests/install.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "examples/integrations/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "proof/extract_algebra_parts/cdp.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "proof/extract_algebra_parts/core.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "proof/extract_algebra_parts/font.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "proof/extract_algebra_parts/grid.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "proof/extract_bigint/Cargo.lock",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "proof/extract_bigint/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/arxiv/atom.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/arxiv/bibtex.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/arxiv/cache.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/arxiv/content.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/arxiv/gate.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/arxiv/html.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/arxiv/index.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/arxiv/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/arxiv/query.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/au_l0/abr.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/au_l0/asic.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/au_l0/ckan.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/au_l0/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/au_l0/portal.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/au_l0/rights.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/au_l0/source.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/au_l2/dc_mapper.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/au_l2/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/au_l2/oai_pmh.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/au_l2/rights.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/au_l2/seed.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/bin/registry_bench.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/bin/webfold_api.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/bin/webfold_mcp/capture.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/bin/webfold_mcp/dataset.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/bm25_parity.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/bulk.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/catalogue.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/catalogue/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/citation/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/citation/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/claim_ledger.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cli/arxiv/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cli/ask.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cli/auth.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cli/dataset.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cli/epub_walk.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cli/gain.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cli/replay.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cli/report.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cli/route.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cli/search.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cli/username.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cli/youtube.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cookie_import/chrome.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cookie_import/crypto.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cookie_import/firefox.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cookie_import/keyring.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cookie_import/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/cookie_import/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/corpus/ask.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/corpus/citation.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/corpus/doctree.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/corpus/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/corpus/postings.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/corpus/source.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-auth/src/device.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-auth/src/lib.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-auth/src/push.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-auth/src/store.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-auth/tests/local_stack.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-auth/tests/mock_flow.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-auth/tests/push_flow.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/acquisition/browser/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/charset.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/csp.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/css_selector.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/fetch/native/robots_conformance_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/fetch/native/robots_policy.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/fetch/native/robots_policy/robots_policy_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/hop_guard.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/html_extract/main_select/ctx.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/html_extract/main_select/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/html_extract/main_select/model.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/http_cache/date.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/http_cache/eviction.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/http_cache/fetcher.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/http_cache/fields.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/http_cache/metadata.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/http_cache/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/http_cache/path_safety.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/http_cache/policy.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/http_cache/revalidation.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/http_cache/store.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/http_cache/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/http_cache/time.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/http_cache/vary.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/http_cache/writer.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/http_header.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/identity.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/lib.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/lift/lexer.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/lift/parser.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/residential_proxy.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-core/src/webbotauth.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/agent/invariant.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/agent/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/agent/rendered.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/axis.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/bin/webfold-qa.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/capture/cdp.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/capture/cli.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/capture/config.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/capture/inprocess.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/capture/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/capture/run.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/capture/serve.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/capture/targets.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/evidence/cert.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/evidence/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/flags/eval.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/flags/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/fsutil.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/gateway/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/gateway/proxy.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/lib.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/replay/mock.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/replay/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/report/html.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/report/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/spbench_bridge.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/visual/baseline.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/visual/color.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/visual/diff.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/visual/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/visual/regions.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/src/visual/ssim.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/tests/baseline_store_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/tests/capture_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/tests/claims_hygiene.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/tests/cli_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/tests/integration_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/tests/visual_diff_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-qa/tests/visual_run_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/a11y/accname.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/a11y/audit.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/a11y/axtree.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/a11y/colors.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/a11y/finding.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/a11y/mod.rs",
+    "git_status": "R",
+    "from": "src/a11y.rs"
+   },
+   {
+    "path": "src/crates/webfold-view/src/a11y/roles.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/a11y/rules_content.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/a11y/rules_interactive.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/a11y/rules_visual.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/caps.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/cookies.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/debugger.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/dispatch.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/dom.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/dom/geometry.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/dom/selector.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/domains.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/emulation.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/extras.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/frames.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/held.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/http.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/hub.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/input/forms.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/input/keyboard.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/input/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/inspect.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/lifecycle.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/live/eventsource.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/live/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/login.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/network.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/page.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/array_buffer.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/async_fn.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/bigint.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/bigint_builtins.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/bigint_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/budget.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/builtins.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/bytes.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/coro.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/coverage.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/debug.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/dom_extra.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/dom_ns.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/dom_ops.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/es_extra.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/eval.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/eval_bigint.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/f16.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/fetchapi.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/forms_state.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/generators.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/globals.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/glue.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/host.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/host_methods.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/host_window.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/idb.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/injected.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/interp.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/intrinsics.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/json.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/jsre.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/lex.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/live.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/modules.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/objects.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/observers.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/parse.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/perf_timeline.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/platform.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/profile.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/protos.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/puppeteer.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/regexp.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/remote.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/runtime.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/stack.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/stdlib.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/subtle.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/sw.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/typed_array.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/value.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/webapi.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/webobjs.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/pw/world.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/runtime.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/session.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/subrequest.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/target.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/tests/aspnet.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/tests/capabilities.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/tests/extras.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/tests/held_domains.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/tests/held_domains_late.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/tests/login_flow.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/cdp/tests/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/css/color.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/css/computed.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/css/initial.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/css/media.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/css/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/engine/cdp_hooks.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/bidi.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/boxpaint/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/colors.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/controls.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/cx.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/flex.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/float/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/grid/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/grid/place.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/grid/track.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/inline.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/linebreak.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/ops.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/rich.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/style.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/tests/float.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/tests/grid.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/tests/rich_boxes.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/tests/shaping.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/tests/text_runs.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/layout/text.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/lib.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/pdf_out.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/pdf_out/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/profile.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/render/canvas.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/render/font.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/render/fontbook.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/render/images.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/render/page.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/render/paint.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/render/shape.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/render/shapes.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/render/svg.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/render/webp.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/secrets.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/totp.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/view/acquire.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/view/cli.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/view/convert.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/view/host_api.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/view/l0_primitives.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/view/l1_arena.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/view/l1_layout.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/view/l1_tokenizer.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/view/l2_ut_seam.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/view/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/view/structured_surface.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/webmcp/execute.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/webmcp/forms.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/webmcp/imperative.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/webmcp/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/webmcp/number.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/webmcp/plan.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/webmcp/result.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/webmcp/schema.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/webmcp/submit.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/webmcp/tools.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crates/webfold-view/src/webmcp/validity.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crawl_index/json_records.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crawl_index/json_records/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crawl_index/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/crawl_plan.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dataset/markup.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dataset/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dataset/record.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dataset/schema_org.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dataset/schema_org/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dataset/search.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dataset/search/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dataset/store.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dataset/url.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dns/analysis.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dns/audit.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dns/cli.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dns/fake.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dns/gen.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dns/keys.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dns/mail.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dns/probes.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dns/report.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dns/smtp.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dns/spf_expand.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/dns/tls.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/doctree/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/doctree/pyramid.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/doctree/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/doctree/tree_optimize.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/embed.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/folder.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/folder_cli.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/folder_ix/build.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/folder_ix/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/folder_ix/rank.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/folder_ix/serve.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/folder_ix/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/http_header.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/iotadb.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/iotadb/auth_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/iotadb/posting.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/iotadb/reconnect_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/iotadb/test_server.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/lexical.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/osint/calibrate.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/osint/cli.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/osint/faces.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/osint/ip.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/osint/mcp.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/osint/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/osint/phone.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/osint/probe.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/osint/regions.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/osint/sites.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/osint/username.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/pdf_guard.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/policy.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/postings.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/registry.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/registry/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/registry_bench.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/residential_session.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/rrf.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/answer.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/api.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/consensus.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/engine/code.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/engine/general.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/engine/images.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/engine/migrated.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/engine/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/engine/news.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/engine/registry.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/engine/tier2.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/eval.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/exec.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/fetch_policy.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/pipeline.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/plan/alias.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/plan/chunk.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/plan/classify.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/plan/compile.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/plan/deterministic.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/plan/lang.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/plan/llm_planner.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/plan/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/plan/parse.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/plan/protect.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/plan/rake.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/plan/types.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/rerank.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/resolve.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/route/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/route/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/service/fusion.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/service/host.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/service/http.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/service/index.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/service/meta.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/service/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/service/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/search/urlset.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/site_evidence.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/streaming_crawl/streaming/cross_host_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/streaming_crawl/streaming/tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/verify.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/warc/http.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/warc/http_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/warc/index.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/warc/random.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/warc/reader.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/warc/reader_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/warc/records.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/warc/roundtrip_tests.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/workflow_intent.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/youtube/chunk.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/youtube/error.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/youtube/id.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/youtube/mod.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/youtube/timedtext.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "src/youtube/tracks.rs",
+    "git_status": "A",
+    "from": null
+   },
+   {
+    "path": "tests/apeiron-resonance/Cargo.toml",
+    "git_status": "A",
+    "from": null
+   }
+  ]
+ },
+ "uncaptured_at_cut": {
+  "rule": "present at the reviewed cut but outside the capture's source-member scope",
+  "count": 0,
+  "paths": []
+ }
+}

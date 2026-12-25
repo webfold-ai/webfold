@@ -108,7 +108,9 @@ fn the_engine_does_not_depend_on_the_control_plane() {
         .current_dir(repo_root())
         .args([
             "tree",
-            "--offline",
+            // Not --offline: the graph is --target all, so cargo needs the
+            // Windows/macOS-only crates too, and a runner cache need not have
+            // every target's .crate file. --locked keeps the graph exact.
             "--locked",
             "--workspace",
             "--all-features",
@@ -214,11 +216,11 @@ fn the_shared_primitives_are_not_duplicated() {
     assert_eq!(
         classifiers.len(),
         1,
-        "the destination policy is defined more than once: {classifiers:?}. `src/net_policy.rs` \
+        "the destination policy is defined more than once: {classifiers:?}. `src/crates/webfold-core/src/net_policy.rs` \
          is the engine's answer to 'may this fetch reach that address'; a second classifier \
          makes the answer depend on which crate you asked."
     );
-    assert_eq!(classifiers[0], "src/net_policy.rs");
+    assert_eq!(classifiers[0], "src/crates/webfold-core/src/net_policy.rs");
 }
 
 #[test]

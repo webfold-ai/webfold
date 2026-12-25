@@ -262,8 +262,8 @@ A release is accepted if and only if:
 `webfold-view` MUST NOT read or copy source from Lightpanda (AGPL-3.0) or Obscura.
 Both are studied at arm's length as reference specifications only: public
 documentation and measured behavior, recorded in
-`webfold-bench/stealth/SURFACES.md` and the E2 track proposal in
-`web-agents-marketing/.../webfold-vs-crawler-incumbents/GAPS.md`. This rule
+`bench/stealth/SURFACES.md` and the E2 track proposal in the internal GAPS
+notes (not published). This rule
 is normative; see `SPEC.md` §4 for the full requirement and its rationale.
 
 ---

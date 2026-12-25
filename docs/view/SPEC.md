@@ -131,8 +131,8 @@ reference specification is public documentation and independently measured
 behavior. A reference specification is not source code.
 
 4.5 The reference-specification record for Lightpanda and Obscura MUST be
-`webfold-bench/stealth/SURFACES.md` and the E2 track proposal in
-`web-agents-marketing/.../webfold-vs-crawler-incumbents/GAPS.md`. These
+`bench/stealth/SURFACES.md` and the E2 track proposal in the internal
+GAPS notes (not published). These
 documents record measured navigator/CDP surfaces, header behavior, and
 JS-engine capability — not source code.
 
@@ -210,8 +210,8 @@ inherit `webfold`'s number as a `measured` grade for `webfold-view`.
 
 6.3 `webfold-view`'s embedded-surface cold-start latency and resident RSS are
 unmeasured today. GAPS.md's E2 track proposal names this gap explicitly:
-"the footprint/fidelity half has no run" (source:
-`web-agents-marketing/.../webfold-vs-crawler-incumbents/GAPS.md`, grade:
+"the footprint/fidelity half has no run" (source: the internal GAPS notes,
+not published; grade:
 anchor — a proposal, not a measurement). `webfold-view`'s M0 milestone MUST produce
 the first `measured`-grade cold-start and RSS numbers for the host-embedded
 shell, on named hardware, per `TEST-PLAN.md` §PARITY.

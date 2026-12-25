@@ -11,7 +11,7 @@
 //! be taken together and separately from the socket that consumes them:
 //!
 //! 1. **Destination.** [`classify`] names why an address is refused. It does not
-//!    *decide* — [`crate::fetch::hop_guard`] decides, from the committed per-hop
+//!    *decide* — [`crate::hop_guard`] decides, from the committed per-hop
 //!    destination policy that every egress route already runs. This adapter wraps the
 //!    committed decision so the refusal names a class (`private RFC 1918`, `IPv6 ULA`,
 //!    `IPv6 link-local`, …) instead of "non-public". `tests/net_policy.rs`
@@ -33,7 +33,7 @@
 
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 
-use crate::fetch::hop_guard::{self, DestinationPolicy};
+use crate::hop_guard::{self, DestinationPolicy};
 
 /// A scheme/host/port triple. Two origins are equal only when all three are, so the
 /// default port is already normalised (https is 443, http is 80) and `https://h` and

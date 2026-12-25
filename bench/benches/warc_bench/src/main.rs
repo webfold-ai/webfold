@@ -7,13 +7,13 @@
 //!
 //! The table is printed to stdout in markdown form. Each row says which
 //! library, what the per-record write throughput is, what the read
-//! throughput is, and what the round-trip SHA-256 is (i.e., the bytes
-//! written must equal the bytes read back). A row's "match" column is
-//! the round-trip SHA-256 hex of the body payload — identical across rows
-//! proves the libraries produce the same on-disk format for that input.
+//! throughput is, and the SHA-256 of the bytes that library wrote to disk.
+//! Each library writes its own format, so the hashes are expected to differ;
+//! the table shows where the formats diverge, and every row must be complete
+//! (a library that failed to write or read back has no row).
 
 use std::fmt::Write as _;
-use std::io::{Cursor, Read, Write};
+use std::io::Write;
 use std::time::Instant;
 
 use sha2::{Digest, Sha256};
@@ -79,6 +79,7 @@ fn write_then_read_webfold(path: &std::path::Path, records: &[(String, Vec<u8>)]
             tlp: Some("AMBER".into()),
             retention_days: Some(30),
             parser_version: env!("CARGO_PKG_VERSION"),
+            is_part_of: None,
         };
         let response = FetchResponse {
             status: 200,
@@ -120,27 +121,23 @@ fn write_then_read_jedireza(
     path: &std::path::Path,
     records: &[(String, Vec<u8>)],
 ) -> (std::time::Duration, std::time::Duration, String) {
-    use warc::WarcHeader as _;
-    use warc::{BufferedBody, RawRecordHeader, Record, RecordBuilder, WarcWriter};
+    use warc::{BufferedBody, Record, WarcHeader, WarcWriter};
 
     let t0 = Instant::now();
     let f = std::fs::File::create(path).expect("create");
     let mut gz = flate2::write::GzEncoder::new(f, flate2::Compression::default());
     let mut writer = WarcWriter::new(&mut gz);
     for (url, body) in records.iter() {
-        let body_len = body.len();
-        let rec: Record<BufferedBody> = RecordBuilder::new(url)
-            .content_type("text/html; charset=utf-8")
-            .body(body.as_slice())
-            .build();
-        // jedireza/warc wants a header map; the builder handles standard fields
-        // but we need to add the custom headers manually:
-        let mut rec = rec;
-        if let Some(h) = rec.header_mut().into_serde_map() {
-            h.insert("Webfold-Backend".into(), "TorFetcher".into());
-            h.insert("Webfold-TLP".into(), "AMBER".into());
-        }
-        writer.write_raw(rec.header.clone(), &rec.body).expect("warc write");
+        // warc 0.4 has no RecordBuilder constructor: start from the default
+        // record and set the headers by name.
+        let mut rec: Record<BufferedBody> = Record::default();
+        rec.set_warc_type(warc::RecordType::Response);
+        let _ = rec.set_header(WarcHeader::TargetURI, url.as_str());
+        let _ = rec.set_header(WarcHeader::ContentType, "text/html; charset=utf-8");
+        let _ = rec.set_header(WarcHeader::Unknown("Webfold-Backend".into()), "TorFetcher");
+        let _ = rec.set_header(WarcHeader::Unknown("Webfold-TLP".into()), "AMBER");
+        rec.replace_body(body.clone());
+        writer.write(&rec).expect("warc write");
     }
     drop(writer);
     gz.finish().expect("gz finish");
@@ -162,21 +159,29 @@ fn write_then_read_sbeckeriv(
     path: &std::path::Path,
     records: &[(String, Vec<u8>)],
 ) -> (std::time::Duration, std::time::Duration, String) {
-    use warc_parser::{WarcHeader, WarcRecord as WarcRecordPb};
+    use warc_parser::Record as WarcRecordPb;
 
     let t0 = Instant::now();
     let f = std::fs::File::create(path).expect("create");
     let mut gz = flate2::write::GzEncoder::new(f, flate2::Compression::default());
     for (url, body) in records.iter() {
-        let mut header = WarcHeader::new();
-        header.set("WARC-Type", "response");
-        header.set("WARC-Target-URI", url);
-        header.set("Content-Type", "text/html; charset=utf-8");
-        header.set("Content-Length", &body.len().to_string());
-        header.set("Webfold-Backend", "TorFetcher");
-        header.set("Webfold-TLP", "AMBER");
-        let rec = WarcRecordPb::new(header, body.clone());
-        write!(gz, "{}", rec).expect("write record");
+        // warc_parser 2.0 is a parser only: its Record is a header map plus the
+        // content, with no writer. Emit the WARC/1.0 wire form by hand.
+        let mut headers = std::collections::HashMap::new();
+        headers.insert("WARC-Type".to_string(), "response".to_string());
+        headers.insert("WARC-Target-URI".to_string(), url.clone());
+        headers.insert("Content-Type".to_string(), "text/html; charset=utf-8".to_string());
+        headers.insert("Content-Length".to_string(), body.len().to_string());
+        headers.insert("Webfold-Backend".to_string(), "TorFetcher".to_string());
+        headers.insert("Webfold-TLP".to_string(), "AMBER".to_string());
+        let rec = WarcRecordPb { headers, content: body.clone() };
+        write!(gz, "WARC/1.0\r\n").expect("write record");
+        for (name, value) in &rec.headers {
+            write!(gz, "{name}: {value}\r\n").expect("write header");
+        }
+        write!(gz, "\r\n").expect("write header end");
+        gz.write_all(&rec.content).expect("write content");
+        write!(gz, "\r\n\r\n").expect("write record end");
     }
     gz.finish().expect("gz finish");
     let write_dur = t0.elapsed();

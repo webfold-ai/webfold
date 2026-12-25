@@ -196,7 +196,7 @@ pub trait FetchBackend: Send + Sync {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Destination-network policy for one request hop.
-pub mod hop_guard;
+pub use crate::hop_guard;
 
 // Convenience: wrap Arc<dyn FetchBackend> so callers pass ownership cheaply.
 impl<T: FetchBackend + ?Sized> FetchBackend for Arc<T> {

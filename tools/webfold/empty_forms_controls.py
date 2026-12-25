@@ -10,7 +10,7 @@ import subprocess
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / 'src/html_extract/content.rs'
+SOURCE = ROOT / 'src/crates/webfold-core/src/html_extract/content.rs'
 RECEIPT = ROOT / 'benchmarks/review/repairs/empty-wave1/forms-controls.json'
 ANCHOR = 'if id.eq_ignore_ascii_case("Form")\n'
 
