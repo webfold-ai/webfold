@@ -26,7 +26,7 @@ const PAYLOAD: &[u8] = b"\
 The dark-web absorption chain captures content from .onion v3 URLs \
 through TorFetcher::fetch, then runs corpusforge::redact to replace \
 PII with [ENTITY_TYPE] markers per domain-ontologies::darkweb, then \
-sangsec::stix projects the IOCs onto STIX 2.1 bundles, then the WARC \
+talon::stix projects the IOCs onto STIX 2.1 bundles, then the WARC \
 writer emits WARC/1.0 records with Webfold-namespaced headers \
 (Webfold-Body-SHA256-B64, Webfold-Circuit-Token, Webfold-TLP, \
 Webfold-Retention-Days, Webfold-Parser-Version, Webfold-Backend). \
@@ -35,7 +35,7 @@ with the SHA-256 of the body. \
 The dark-web absorption chain captures content from .onion v3 URLs \
 through TorFetcher::fetch, then runs corpusforge::redact to replace \
 PII with [ENTITY_TYPE] markers per domain-ontologies::darkweb, then \
-sangsec::stix projects the IOCs onto STIX 2.1 bundles, then the WARC \
+talon::stix projects the IOCs onto STIX 2.1 bundles, then the WARC \
 writer emits WARC/1.0 records with Webfold-namespaced headers \
 (Webfold-Body-SHA256-B64, Webfold-Circuit-Token, Webfold-TLP, \
 Webfold-Retention-Days, Webfold-Parser-Version, Webfold-Backend). \
@@ -44,7 +44,7 @@ with the SHA-256 of the body. \
 The dark-web absorption chain captures content from .onion v3 URLs \
 through TorFetcher::fetch, then runs corpusforge::redact to replace \
 PII with [ENTITY_TYPE] markers per domain-ontologies::darkweb, then \
-sangsec::stix projects the IOCs onto STIX 2.1 bundles, then the WARC \
+talon::stix projects the IOCs onto STIX 2.1 bundles, then the WARC \
 writer emits WARC/1.0 records with Webfold-namespaced headers \
 (Webfold-Body-SHA256-B64, Webfold-Circuit-Token, Webfold-TLP, \
 Webfold-Retention-Days, Webfold-Parser-Version, Webfold-Backend). \

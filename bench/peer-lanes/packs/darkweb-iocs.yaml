@@ -13,20 +13,20 @@ classes:
   - IOC_RULES            # YARA / Sigma / Semgrep rule packs for IOC detection
   - ONTOLOGY             # domain-ontologies catalogue for the dark-web namespace
   - ORCHESTRATION        # pipeline script that wires scan → redact → aibom
-  - STIX_EXPORT          # STIX 2.1 emission bridge (sangsec::stix or equivalent)
+  - STIX_EXPORT          # STIX 2.1 emission bridge (talon::stix or equivalent)
   - REDACTION_GATE       # semgrep rule pack that catches redaction regressions
-  - COMPLIANCE_TSV       # controls.tsv + policy.tsv for sangsec::eval_compliance
+  - COMPLIANCE_TSV       # controls.tsv + policy.tsv for talon::eval_compliance
 
 tools:
-  - id: sangsec-darkweb-rules
-    label: sangsec dark-web IOC rule pack
+  - id: talon-darkweb-rules
+    label: talon dark-web IOC rule pack
     classification: IOC_RULES
     strong_paths:
-      - "sangsec/rules/darkweb/**/*.yar"
-      - "sangsec/rules/darkweb/**/*.yara"
-      - "sangsec/rules/darkweb/**/*.yml"
-      - "sangsec/rules/darkweb/**/*.yaml"
-      - "sangsec/rules/darkweb/**/*.json"
+      - "talon/rules/darkweb/**/*.yar"
+      - "talon/rules/darkweb/**/*.yara"
+      - "talon/rules/darkweb/**/*.yml"
+      - "talon/rules/darkweb/**/*.yaml"
+      - "talon/rules/darkweb/**/*.json"
     medium_paths:
       - "rules/darkweb/**/*.yar"
       - "rules/**/*.yar"
@@ -40,11 +40,11 @@ tools:
       - "rule honeypot_"
       - "logsource:"
 
-  - id: sangsec-stix-emitter
-    label: sangsec STIX 2.1 emission bridge
+  - id: talon-stix-emitter
+    label: talon STIX 2.1 emission bridge
     classification: STIX_EXPORT
     strong_paths:
-      - "sangsec/src/stix.rs"
+      - "talon/src/stix.rs"
     source_patterns:
       - "STIX 2.1"
       - "\"indicator--"
@@ -55,12 +55,12 @@ tools:
       - "[url:value"
       - "file:hashes.'SHA-256'"
 
-  - id: sangsec-darkweb-policies
-    label: sangsec dark-web control + policy TSV
+  - id: talon-darkweb-policies
+    label: talon dark-web control + policy TSV
     classification: COMPLIANCE_TSV
     strong_paths:
-      - "sangsec/policies/darkweb-controls.tsv"
-      - "sangsec/policies/darkweb-policy.tsv"
+      - "talon/policies/darkweb-controls.tsv"
+      - "talon/policies/darkweb-policy.tsv"
     source_patterns:
       - "DW-IOC-"
       - "DW-CLM-"
@@ -96,13 +96,13 @@ tools:
       - "corpusforge scan"
       - "corpusforge redact"
       - "corpusforge aibom"
-      - "sangsec-scan"
+      - "talon-scan"
 
   - id: semgrep-pii-redact-gate
     label: semgrep redaction-correctness gate for dark-web corpora
     classification: REDACTION_GATE
     strong_paths:
-      - "sangsec/rules/darkweb/semgrep/darkweb-pii-redact.yml"
+      - "talon/rules/darkweb/semgrep/darkweb-pii-redact.yml"
       - "rules/darkweb/semgrep/darkweb-pii-redact.yml"
     source_patterns:
       - "darkweb-redact-bypass-email"
