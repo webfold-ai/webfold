@@ -72,7 +72,7 @@ def main():
     receipt = parser.parse_args().receipt
     rows = []
     record = dict(schema=1, rows=rows, source_sha256={}, mutation=dict(
-        path="src/lift.rs", before=BEFORE.decode(), after=AFTER.decode(),
+        path="src/crates/webfold-core/src/lift.rs", before=BEFORE.decode(), after=AFTER.decode(),
         invariant="Malformed required delimiters return Err without a public dummy AST.",
         finite="The EOF loop guard remains enabled; only error acceptance changes.",
     ))
@@ -81,16 +81,16 @@ def main():
             directory = Path(name)
             for path in ("Cargo.toml", "Cargo.lock", "build.rs"):
                 shutil.copy2(ROOT / path, directory / path)
-            for path in ("src", "proof", "tests"):
+            for path in ("src", "crates", "assets", "proof", "tests", "tools"):
                 shutil.copytree(ROOT / path, directory / path,
                                 ignore=shutil.ignore_patterns(".lake", "__pycache__"))
             (directory / ".cargo").mkdir()
             shutil.copy2(ROOT / ".cargo/config.toml", directory / ".cargo/config.toml")
-            source = directory / "src/lift.rs"
+            source = directory / "src/crates/webfold-core/src/lift.rs"
             clean = source.read_bytes()
             if clean.count(BEFORE) != 1:
                 raise RuntimeError("Mutation target must occur once in the clean parser")
-            owned = ("src/lift.rs", "src/engine.rs", "tests/runtime_parser_review.rs")
+            owned = ("src/crates/webfold-core/src/lift.rs", "src/crates/webfold-view/src/engine.rs", "tests/runtime_parser_review.rs")
             hashes = {path: digest((directory / path).read_bytes()) for path in owned}
             record["source_sha256"] = hashes
             environment = dict(os.environ, CARGO_TARGET_DIR=str(ROOT / "target" / "review-controls"))

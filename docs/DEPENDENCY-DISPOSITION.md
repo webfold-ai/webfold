@@ -39,12 +39,33 @@ These consumer-boundary moves are landed:
 Note: `glossa` and `servelet-*` are house crates in the wider workspace/transitive dependency
 graph (not direct `[dependencies]` of `webfold`'s root `Cargo.toml`).
 
+## The house serialisation rule (Orca item 786)
+
+**No first-party member crate's manifest declares `serde` or `serde_json`.** The house's
+serialisation crate is `wirefold` (codec, syntax surfaces, `Error`, `Validate`), built on
+apeiron, and every substrate crate shares it. The rule is mechanical: `tools/webfold/check.sh`
+runs `tools/webfold/no_serde_gate.py`, which reads every workspace member's manifest
+(`[dependencies]`, `[dev-dependencies]`, `[build-dependencies]`, and the same three under
+`[target.<cfg>]`), fails on a declaration of either crate - by key or by a `package = "..."`
+rename, inherited or not - and names the crate and the table it was found in.
+
+The workspace's own table (`[workspace.dependencies]`) is checked with it: an entry no member
+inherits has nothing to be there for and must go. `serde` and `serde_json` stay in it because
+`webfold-auth` and `webfold-seo` inherit them. Those two, and the four other crates that declare
+serde in their own manifests, carry a written exception in `tools/webfold/serde_exceptions.txt`,
+each with its reason and the count of source files that name serde in that crate. They predate
+the rule: the engine's serde use is the ecosystem boundary (JSON values, configs, CDP and report
+shapes) that the table below records as KEEP, and moving it onto wirefold is its own lane.
+
+`disclosure-lookup` is the first crate to move: its JSON goes through wirefold's codec and syntax
+surfaces, and its manifest declares neither crate.
+
 ## Direct dependencies with a verdict
 
 | Crate | What we use it for | House alternative | Verdict |
 |---|---|---|---|
 | `tokio` | The async runtime, timers, fs, net, process | none (apeiron is sync) | KEEP: it is the runtime every async face runs on |
-| `serde`, `serde_json` | Derive/serialize at the wire and config boundary | wirefold codec covers typed codecs, but serde is the ecosystem boundary (JSON values, configs) | KEEP: reason recorded |
+| `serde`, `serde_json` | Derive/serialize at the wire and config boundary | wirefold codec covers typed codecs, but serde is the ecosystem boundary (JSON values, configs) | KEEP: reason recorded; the crates that declare it carry a written exception (`tools/webfold/serde_exceptions.txt`) and a new crate may not |
 | `serde_yaml` (package `serde_norway` 0.9) | YAML parsing for scanner fingerprint packs (`crates/webfold-seo/src/scanner`) | wirefold syntax has no YAML parser; maintained fork replacing unmaintained `serde_yaml` (RUSTSEC-2024-0449) | KEEP: reason recorded |
 | `futures-util` | Stream/sink combinators, `join_all` | none | KEEP |
 | `async-trait` | `Sink`, `FetchBackend` and other async traits | none | KEEP |

@@ -1,0 +1,133 @@
+{
+  "input": "example.org",
+  "assetType": "domain",
+  "status": "complete",
+  "attribution": {
+    "confidence": "medium",
+    "organization": "Example Organisation"
+  },
+  "contacts": [
+    {
+      "type": "bug_bounty",
+      "value": "https://bounty.example/programs/example-org",
+      "confidence": "high",
+      "source": "security-txt",
+      "label": "Disclosure program (linked from security.txt)",
+      "verified": true,
+      "entity": "example.org",
+      "relation": "self",
+      "routeClass": "authorized_agent",
+      "deliveryAgent": "Example Bounty Platform"
+    },
+    {
+      "type": "cert",
+      "value": "https://coord.example/report",
+      "confidence": "low",
+      "source": "cert",
+      "label": "Coordinator of last resort (may forward the report)",
+      "verified": true,
+      "entity": "Coordinator of last resort (may forward the report)",
+      "relation": "coordinator",
+      "routeClass": "coordinator"
+    },
+    {
+      "type": "security_txt",
+      "value": "https://www.example.org/security/contact/",
+      "confidence": "high",
+      "source": "security-txt",
+      "label": "Contact published in security.txt",
+      "verified": true,
+      "entity": "example.org",
+      "relation": "self",
+      "routeClass": "first_party"
+    },
+    {
+      "type": "web_form",
+      "value": "https://registrant.example/example.org",
+      "confidence": "medium",
+      "source": "rdap",
+      "label": "Registrant contact form from RDAP",
+      "verified": true,
+      "entity": "example.org",
+      "relation": "self",
+      "routeClass": "related_party"
+    },
+    {
+      "type": "convention",
+      "value": "security@example.org",
+      "confidence": "low",
+      "source": "convention",
+      "label": "Guessed: security@ by convention (not verified)",
+      "verified": false,
+      "entity": "example.org",
+      "relation": "self",
+      "routeClass": "inferred"
+    },
+    {
+      "type": "cna",
+      "value": "cna@example.org",
+      "confidence": "medium",
+      "source": "cna-roster",
+      "label": "CVE assignment - Example Organisation - scope: Example Organisation projects and anything hosted under example.org, as the roster lists them.",
+      "verified": false,
+      "entity": "Example Organisation (CNA)",
+      "relation": "disclosure_agent",
+      "routeClass": "coordinator"
+    },
+    {
+      "type": "convention",
+      "value": "abuse@example.org",
+      "confidence": "low",
+      "source": "convention",
+      "label": "Guessed: abuse@ by convention (not verified)",
+      "verified": false,
+      "entity": "example.org",
+      "relation": "self",
+      "routeClass": "inferred"
+    },
+    {
+      "type": "dns_contact",
+      "value": "tls-incidents@example.org",
+      "confidence": "medium",
+      "source": "caa-iodef",
+      "label": "Certificate incident contact from the CAA iodef record",
+      "verified": true,
+      "entity": "example.org",
+      "relation": "self",
+      "routeClass": "related_party",
+      "purpose": "reference"
+    },
+    {
+      "type": "dns_contact",
+      "value": "dns@example.org",
+      "confidence": "low",
+      "source": "dns-soa",
+      "label": "DNS administrator from the SOA record",
+      "verified": true,
+      "entity": "example.org",
+      "relation": "self",
+      "routeClass": "related_party",
+      "purpose": "reference"
+    },
+    {
+      "type": "bug_bounty",
+      "value": "https://www.example.org/disclosure/",
+      "confidence": "low",
+      "source": "diodb",
+      "label": "Example Organisation (bounty, not verified)",
+      "verified": false,
+      "entity": "example.org",
+      "relation": "self",
+      "routeClass": "inferred",
+      "purpose": "reference"
+    }
+  ],
+  "routeSummary": {
+    "recommendedContactIndex": 0,
+    "routeClass": "authorized_agent",
+    "headline": "A managed disclosure program is the recommended route",
+    "firstPartyFound": true,
+    "ownerRouteFound": true,
+    "coordinatorAvailable": true
+  }
+}

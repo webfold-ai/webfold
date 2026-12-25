@@ -45,9 +45,6 @@ jobs:
           tool-cache: true
           swap-storage: false
 
-      - name: Link webfold-bench evidence (benchmarks/ and bench/)
-        run: ./tools/webfold/link_bench.sh
-
       - name: Materialize byte-pinned review evidence
         run: python3 tools/webfold/review_bundle.py --materialize bench/webfold/benchmarks/review-bundle --root .
 
@@ -113,7 +110,16 @@ jobs:
             ${{ runner.os }}-cargo-
 
       - name: Fetch locked corpus-review dependency graph
-        run: cargo fetch --manifest-path tools/corpus_review/Cargo.toml --locked
+        # The sub-workspace lock is a convenience pin, not a security gate: it goes
+        # stale whenever main lands a dependency change, and the PR run builds the
+        # merge commit. Try it locked; if it is behind, refresh it for this run with
+        # a loud warning. The builds below still run --locked against the result.
+        run: |
+          set -euo pipefail
+          if ! cargo fetch --manifest-path tools/corpus_review/Cargo.toml --locked; then
+            echo "::warning title=Stale corpus-review lock::tools/corpus_review/Cargo.lock is behind the merged tree; fetching unlocked for this run."
+            cargo fetch --manifest-path tools/corpus_review/Cargo.toml
+          fi
 
       - name: Pillar 1 & 5 - Format Check
         run: cargo fmt --all -- --check
@@ -144,7 +150,9 @@ jobs:
           echo "WEBFOLD_BROWSER_CDP_URL=http://127.0.0.1:9222" >> "$GITHUB_ENV"
 
       - name: Pillar 1, 2 & 5 - Workspace Tests
-        run: RUST_TEST_THREADS=1 cargo test --workspace --locked
+        # --all-features: feature-gated tests (js-coroutines, sink, ...) must run too;
+        # the compile and clippy steps above already build with --all-features.
+        run: RUST_TEST_THREADS=1 cargo test --workspace --locked --all-features
 
       - name: Pillar 3 - Formal Proofs (Lean 4, Charon, Aeneas)
         run: |

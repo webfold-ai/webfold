@@ -8,7 +8,7 @@ import subprocess
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "src/acquisition/browser.rs"
+SOURCE = ROOT / "src/crates/webfold-core/src/acquisition/browser.rs"
 
 
 def main():
@@ -41,8 +41,8 @@ def main():
          b'    frame_ids(&tree["frameTree"], &mut ids, o.max_frames)?;\n    ids.clear();', test),
         ("css", b"if(st.display==='none'||Number(st.opacity)===0)return '';",
          b"if(false)return '';", test),
-        ("scripts", b'            "--disable-gpu",',
-         b'            "--disable-gpu",\n            "--blink-settings=scriptEnabled=false",', test),
+        # "scripts" retired: webfold connects to a CDP endpoint and no longer
+        # launches Chrome, so there is no launch flag to disable scripts with.
     ]
     # The authority fault uses a deliberately nonexistent executable. It can
     # reach launch rejection but cannot perform a private browser navigation.
@@ -50,7 +50,7 @@ def main():
     end = clean.index(b"async fn resolve(", start)
     mutations.append(("authority", clean[start:end],
                       b"fn permitted(_ip: IpAddr, _local: bool) -> bool { true }\n",
-                      "production_private_authority_is_refused_before_browser_launch"))
+                      "production_private_authority_is_refused_before_the_browser_is_contacted"))
     mutations.append(("disclosures", b"          header.click();", b"          /* activation disabled by negative control */",
                       "exclusive_disclosures_are_captured_before_the_next_closes_them"))
     mutations.append(("scroll", b"          window.scrollBy({top:delta,left:0,behavior:'instant'});",

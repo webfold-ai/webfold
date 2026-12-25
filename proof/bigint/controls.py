@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Mutation controls: a green proof must not be vacuous.
 
-Each mutant applies one deliberate bug to a COPY of `src/cdp/pw/bigint.rs` (the working tree is never
+Each mutant applies one deliberate bug to a COPY of `src/crates/webfold-view/src/cdp/pw/bigint.rs` (the working tree is never
 touched; another agent builds it). For every mutant the script reports, independently:
 
   rust   do the Rust unit tests (kernel tests + 42,141-vector Python oracle) fail?
@@ -170,16 +170,16 @@ def make_workspace(tmp: pathlib.Path, old: str | None, new: str | None):
     (tmp / "tests/fixtures/bigint").mkdir(parents=True)
     (tmp / "proof/extract_bigint").mkdir(parents=True)
     (tmp / "proof/bigint").mkdir(parents=True)
-    src = (ROOT / "src/cdp/pw/bigint.rs").read_text()
+    src = (ROOT / "src/crates/webfold-view/src/cdp/pw/bigint.rs").read_text()
     if old is not None:
         if src.count(old) != 1:
             raise SystemExit(f"controls: mutation anchor occurs {src.count(old)} times: {old!r}")
         src = src.replace(old, new)
-    (tmp / "src/cdp/pw/bigint.rs").write_text(src)
-    shutil.copy(ROOT / "src/cdp/pw/bigint_tests.rs", tmp / "src/cdp/pw/bigint_tests.rs")
+    (tmp / "src/crates/webfold-view/src/cdp/pw/bigint.rs").write_text(src)
+    shutil.copy(ROOT / "src/crates/webfold-view/src/cdp/pw/bigint_tests.rs", tmp / "src/crates/webfold-view/src/cdp/pw/bigint_tests.rs")
     shutil.copy(ROOT / "tests/fixtures/bigint/oracle.py", tmp / "tests/fixtures/bigint/oracle.py")
     (tmp / "Cargo.toml").write_text('[package]\nname = "bigint_mut"\nversion = "0.0.0"\nedition = "2021"\n[lib]\npath = "lib.rs"\n[workspace]\n')
-    (tmp / "lib.rs").write_text('#[path = "src/cdp/pw/bigint.rs"]\n#[allow(dead_code)]\npub mod bigint;\n')
+    (tmp / "lib.rs").write_text('#[path = "src/crates/webfold-view/src/cdp/pw/bigint.rs"]\n#[allow(dead_code)]\npub mod bigint;\n')
     for f in ("Cargo.toml", "Cargo.lock", "lib.rs"):
         if (ROOT / "proof/extract_bigint" / f).exists():
             shutil.copy(ROOT / "proof/extract_bigint" / f, tmp / "proof/extract_bigint" / f)

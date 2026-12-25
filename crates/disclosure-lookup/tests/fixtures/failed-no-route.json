@@ -1,0 +1,17 @@
+{
+  "input": "example.com",
+  "assetType": "domain",
+  "status": "failed",
+  "attribution": {
+    "confidence": "low"
+  },
+  "contacts": [],
+  "routeSummary": {
+    "recommendedContactIndex": null,
+    "routeClass": "none",
+    "headline": "No reporting route could be verified for this domain",
+    "firstPartyFound": false,
+    "ownerRouteFound": false,
+    "coordinatorAvailable": false
+  }
+}

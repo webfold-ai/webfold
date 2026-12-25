@@ -1,7 +1,6 @@
 //! `webfold replay` — WARC + DOM snapshot join.
 //!
-//! Per the W-1 white-space move in
-//! `web-agents-marketing/docs/PLATFORM-SURFACE-BROWSER-AGENT.md`:
+//! Per the W-1 platform-surface notes (internal, not published):
 //! a single-file audit artefact that joins the WARC exchange
 //! (the bytes on the wire) with the canonical webfold extraction
 //! (the canonical DOM). Together they answer the audit question

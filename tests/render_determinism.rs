@@ -290,7 +290,7 @@ fn forbidden_in(src: &str) -> Vec<&'static str> {
 
 #[test]
 fn paint_path_sources_have_no_host_dependent_calls() {
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/crates/webfold-view/src");
     let mut files: Vec<std::path::PathBuf> = [
         "render/canvas.rs",
         "render/font.rs",

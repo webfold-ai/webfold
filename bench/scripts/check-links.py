@@ -50,6 +50,8 @@ SKIPPED = [
     ("bench/tests/harness/js-expr-parity/", "JavaScript expression test vectors; `src=`/`href=` inside them are JS source text, not links"),
     ("bench/tests/public-benchmarks-v1/devdex-docs/results/", "captured converter output compared by binary_diff.json: site-relative links of the converted documentation pages"),
     ("/historical-snapshots/", "byte-pinned historical snapshots: a frozen copy of an earlier tree whose links point inside that earlier tree; editing them would break the pinned hashes"),
+    ("tests/data/bm25-corpus/", "BM25 test corpus: documents captured from their source trees and fed to the search test as data; their relative links point inside those source trees, not at this repository"),
+    ("tests/fixtures/pw_wire.json", "captured Playwright wire-protocol fixture: the `...args` strings are JavaScript source text inside the captured payload, not repository links"),
 ]
 # Raw review artifacts are not files in the tree: they are byte-pinned in bench/webfold/benchmarks/review-bundle (zip parts,
 # manifest of path + sha256) and become files only after `tools/webfold/review_bundle.py --materialize` from the webfold
@@ -323,14 +325,14 @@ def main(argv):
         if list_skipped:
             for rel, line, tgt in items:
                 print(f"    {rel}:{line}: {tgt}")
-    for rel, line, kind, tgt in problems:
-        print(f"{rel}:{line}: {kind}: {tgt}")
     scan = subprocess.run(["git", "grep", "-n", "-I", "-i", "-e", MARKETING.pattern, "--", ".", ":!bench/scripts/check-links.py"], capture_output=True, cwd=ROOT, text=True, errors="replace").stdout
     seen = {(r, l) for r, l, k, _ in problems if k == "marketing"}
     for hit in scan.splitlines():
         rel, line, text_ = hit.split(":", 2)
         if (rel, int(line)) not in seen and (not only or any(rel == r or rel.startswith(r.rstrip("/") + "/") for r in rels)):
             problems.append((rel, int(line), "marketing", text_.strip()[:100]))
+    for rel, line, kind, tgt in problems:
+        print(f"{rel}:{line}: {kind}: {tgt}")
     counts = Counter(k for _, _, k, _ in problems)
     print(f"checked {len(targets)} files, {n_links} link targets; problems: {sum(counts.values())}" + (" (" + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) + ")" if counts else ""))
     return 0 if report_only or not problems else 1

@@ -1,0 +1,51 @@
+{
+  "input": "example.co.uk",
+  "assetType": "domain",
+  "status": "partial",
+  "attribution": {
+    "confidence": "medium"
+  },
+  "contacts": [
+    {
+      "type": "convention",
+      "value": "security@example.co.uk",
+      "confidence": "low",
+      "source": "convention",
+      "label": "Guessed: security@ by convention (not verified)",
+      "verified": false,
+      "entity": "example.co.uk",
+      "relation": "self",
+      "routeClass": "inferred"
+    },
+    {
+      "type": "cert",
+      "value": "https://coord.example/report",
+      "confidence": "low",
+      "source": "cert",
+      "label": "Coordinator of last resort (may forward the report)",
+      "verified": true,
+      "entity": "Coordinator of last resort (may forward the report)",
+      "relation": "coordinator",
+      "routeClass": "coordinator"
+    },
+    {
+      "type": "convention",
+      "value": "abuse@example.co.uk",
+      "confidence": "low",
+      "source": "convention",
+      "label": "Guessed: abuse@ by convention (not verified)",
+      "verified": false,
+      "entity": "example.co.uk",
+      "relation": "self",
+      "routeClass": "inferred"
+    }
+  ],
+  "routeSummary": {
+    "recommendedContactIndex": 0,
+    "routeClass": "inferred",
+    "headline": "Only guesses by convention; the coordinator is named",
+    "firstPartyFound": false,
+    "ownerRouteFound": false,
+    "coordinatorAvailable": true
+  }
+}

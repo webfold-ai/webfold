@@ -3,9 +3,9 @@
 CORPUS = "a11y_corpus"
 RULES = "a11y_rules"
 AX = "a11y_axtree"
-C = "src/a11y/rules_content.rs"
-V = "src/a11y/rules_visual.rs"
-I = "src/a11y/rules_interactive.rs"
+C = "src/crates/webfold-view/src/a11y/rules_content.rs"
+V = "src/crates/webfold-view/src/a11y/rules_visual.rs"
+I = "src/crates/webfold-view/src/a11y/rules_interactive.rs"
 
 MUTANTS = [
     ("rule-1.1.1-missing-alt-ignored", C, "None if name.is_empty() => out.push(", "None if false => out.push(", CORPUS),
@@ -14,8 +14,8 @@ MUTANTS = [
      "pub fn is_valid_autocomplete(value: &str) -> bool {",
      "pub fn is_valid_autocomplete(value: &str) -> bool {\n    if !value.is_empty() {\n        return true;\n    }", CORPUS),
     ("rule-1.4.3-never-fails", V, "if ratio < required {", "if ratio < 0.0 {", CORPUS),
-    ("rule-1.4.3-large-text-threshold", "src/css/computed.rs", "px >= 24.0 || (px >= 18.66", "px >= 14.0 || (px >= 18.66", RULES),
-    ("rule-1.4.3-opacity-ignored", "src/a11y/colors.rs", ".with_alpha_scaled(opacity)", ".with_alpha_scaled(1.0)", RULES),
+    ("rule-1.4.3-large-text-threshold", "src/crates/webfold-view/src/css/computed.rs", "px >= 24.0 || (px >= 18.66", "px >= 14.0 || (px >= 18.66", RULES),
+    ("rule-1.4.3-opacity-ignored", "src/crates/webfold-view/src/a11y/colors.rs", ".with_alpha_scaled(opacity)", ".with_alpha_scaled(1.0)", RULES),
     ("rule-1.4.6-threshold", V, "contrast_rule(cx, CONTRAST_ENH, 7.0, 4.5, false)", "contrast_rule(cx, CONTRAST_ENH, 3.0, 2.0, false)", CORPUS),
     ("rule-1.4.4-user-scalable-ignored", V, '"user-scalable" => matches!(v, "no" | "0" | "false"),', '"user-scalable" => false,', CORPUS),
     ("rule-1.4.10-explicit-width-ignored", V, "if px > w as f64 + 0.5 {", "if px > w as f64 + 5000.0 {", CORPUS),
@@ -40,7 +40,7 @@ MUTANTS = [
     ("rule-4.1.2-invalid-role-ignored", I, "if !rc.valid {", "if false && !rc.valid {", CORPUS),
     ("rule-4.1.2-required-attribute-ignored", I, "&& !cx.has_attr(el, attr)", "&& cx.has_attr(el, attr)", CORPUS),
     ("rule-4.1.2-idref-ignored", I, "if relevant && !expanded_false {", "if false && relevant && !expanded_false {", CORPUS),
-    ("ax-aria-hidden-subtree-reason", "src/a11y/axtree.rs", 'reasons.push("ariaHiddenSubtree");', 'reasons.push("ariaHiddenElement");', AX),
-    ("ax-checked-state-dropped", "src/a11y/axtree.rs", 'push("checked", v);', "let _ = v;", AX),
-    ("ax-heading-level-off-by-one", "src/a11y/axtree.rs", 'push("level", AxValue::Int(l));', 'push("level", AxValue::Int(l + 1));', AX),
+    ("ax-aria-hidden-subtree-reason", "src/crates/webfold-view/src/a11y/axtree.rs", 'reasons.push("ariaHiddenSubtree");', 'reasons.push("ariaHiddenElement");', AX),
+    ("ax-checked-state-dropped", "src/crates/webfold-view/src/a11y/axtree.rs", 'push("checked", v);', "let _ = v;", AX),
+    ("ax-heading-level-off-by-one", "src/crates/webfold-view/src/a11y/axtree.rs", 'push("level", AxValue::Int(l));', 'push("level", AxValue::Int(l + 1));', AX),
 ]

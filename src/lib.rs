@@ -15,6 +15,8 @@
 
 #[cfg(feature = "view")]
 pub use webfold_view::a11y;
+#[cfg(feature = "view")]
+pub use webfold_view::perception;
 #[cfg(feature = "native")]
 pub mod arxiv; // arXiv search, retrieval and warming (native): see src/arxiv/mod.rs
                // Expands compressed PDF object streams for the pinned parser; the binary includes the same file.
@@ -35,7 +37,7 @@ pub use webfold_core::csp; // Content-Security-Policy: what a page's inline scri
 pub mod postings; // Inverted index (postings) — the public API over CrawlIndex's per-corpus term → (doc, term-freq) map
 pub mod rrf; // Reciprocal Rank Fusion — the engine math for the exa-d trichotomy hybrid retrieval (PR #12 in the super-stack sequence)
              // BotIdentity mode — Web Bot Auth (RFC 9421 HTTP Message Signatures) + BotIdentityConfig.
-             // Per the W-7 white-space move in web-agents-marketing/docs/PLATFORM-SURFACE-BROWSER-AGENT.md:
+             // Per the W-7 white-space move in the platform-surface notes (internal, not published):
              // the implementation ships on the original `feat/bot-identity-mode` branch (commit fd7b85d);
              // this PR ports the new modules into main without yet wiring the headless.rs CDP path
              // or engine.rs. Threading is a follow-up PR per the W-7 spec.
@@ -144,6 +146,8 @@ pub mod tells;
 pub use webfold_view::totp; // RFC 6238 TOTP (SHA-1/256/512), moved from apeiron
 #[cfg(feature = "view")]
 pub use webfold_view::view; // embedded browser-like render/interaction engine (src/crates/webfold-view/THREAT-MODEL.md)
+#[cfg(feature = "view")]
+pub mod vision_llm; // the vision channel's adapter onto our OpenAI-compatible serving stack
 pub mod warc; // WARC writer + CDX index (closes CTI-LANE.md §7 gap; needs uuid + chrono)
 pub use webfold_core::wasm;
 #[cfg(feature = "view")]

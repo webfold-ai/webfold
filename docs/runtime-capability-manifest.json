@@ -29,7 +29,7 @@
       "surface": "acquisition::browser",
       "evidence": {
         "kind": "source",
-        "path": "src/acquisition/browser.rs",
+        "path": "src/crates/webfold-core/src/acquisition/browser.rs",
         "symbol": "pub async fn acquire"
       },
       "note": "Chromium navigation via Target.createTarget with the final page URL observed from the document."
@@ -62,7 +62,7 @@
       "surface": "acquisition::browser",
       "evidence": {
         "kind": "source",
-        "path": "src/acquisition/browser.rs",
+        "path": "src/crates/webfold-core/src/acquisition/browser.rs",
         "symbol": "ready_texts"
       },
       "note": "Ready literals and ready selector over CSS-retained root, frame and disclosure text, after a stable-text window."
@@ -139,7 +139,7 @@
       "surface": "acquisition::browser",
       "evidence": {
         "kind": "source",
-        "path": "src/acquisition/browser.rs",
+        "path": "src/crates/webfold-core/src/acquisition/browser.rs",
         "symbol": "async fn proxy_connection"
       },
       "note": "Every browser connection resolves through the validating proxy; private and metadata addresses refuse before connect."
@@ -150,7 +150,7 @@
       "surface": "acquisition::browser",
       "evidence": {
         "kind": "source",
-        "path": "src/acquisition/browser.rs",
+        "path": "src/crates/webfold-core/src/acquisition/browser.rs",
         "symbol": "Page.captureScreenshot"
       },
       "note": "Opt-in viewport PNG inside the output byte budget."
@@ -161,7 +161,7 @@
       "surface": "engine",
       "evidence": {
         "kind": "source",
-        "path": "src/engine.rs",
+        "path": "src/crates/webfold-view/src/engine.rs",
         "symbol": "fn extract_scripts"
       },
       "note": "Supported inline script bodies and inline event handlers; external script elements are not fetched."
@@ -183,7 +183,7 @@
       "surface": "acquisition::readiness",
       "evidence": {
         "kind": "source",
-        "path": "src/acquisition/readiness.rs",
+        "path": "src/crates/webfold-core/src/acquisition/readiness.rs",
         "symbol": "pub struct ReadinessPolicy"
       },
       "note": "Target literals plus settled observations; stable-empty-shell and target-absent refuse by name."
@@ -205,7 +205,7 @@
       "surface": "acquisition::coordinator",
       "evidence": {
         "kind": "source",
-        "path": "src/acquisition/coordinator.rs",
+        "path": "src/crates/webfold-core/src/acquisition/coordinator.rs",
         "symbol": "pub enum RuntimeCapability"
       },
       "note": "The rendered adapter now carries its own typed capability, BrowserRenderCapability::{Held, Absent} (of_target, name()), held exactly when the request registers a target literal. It is a selection surface beside RuntimeCapability, not a variant of it, and nothing selects it yet.",
@@ -221,7 +221,7 @@
         "path": "tests/browser_acquisition_review.rs",
         "name": "rendered_target_acceptance_routes_through_the_coordinator_readiness_selection"
       },
-      "note": "The adapter's target acceptance is the coordinator rendered readiness route's: select_rendered_readiness is select_readiness_route(ReadinessRoute::Rendered, ..) when the capability is held and None when it is absent, and BrowserSnapshot.readiness_route records the route name (readiness_rendered_accepted_target_visible, readiness_rendered_refused_target_absent, readiness_rendered_refused_stable_empty_shell). src/acquisition/readiness.rs still owns the bounded target predicate, and a settled empty shell is refused by name rather than accepted as content.",
+      "note": "The adapter's target acceptance is the coordinator rendered readiness route's: select_rendered_readiness is select_readiness_route(ReadinessRoute::Rendered, ..) when the capability is held and None when it is absent, and BrowserSnapshot.readiness_route records the route name (readiness_rendered_accepted_target_visible, readiness_rendered_refused_target_absent, readiness_rendered_refused_stable_empty_shell). src/crates/webfold-core/src/acquisition/readiness.rs still owns the bounded target predicate, and a settled empty shell is refused by name rather than accepted as content.",
       "blocker": "The rendered acceptance binding and the readiness acceptance decision are landed and routed; what is not landed is the coordinator Strategy-table row that carries the acceptance as a coordinator decision for the tiered dispatcher, so a settled empty shell is refused by name inside the adapter route but not yet by a Strategy row.",
       "next": "Carry the rendered readiness acceptance into the tiered strategy table in src/lib.rs — the same row the browser-render capability needs — with its budget effect, so the acceptance is a coordinator decision and not only an adapter route."
     },
@@ -731,8 +731,8 @@
     "external_browser_spike_required": false,
     "external_browser_spike_reason": "The local headless Chromium adapter is the executing browser and the saved later observation for case 457 contains the recipe body; the open work is capability routing and target-fact acceptance, which the focused fixture checks offline.",
     "source": [
-      "src/acquisition/browser.rs",
-      "src/acquisition/coordinator.rs",
+      "src/crates/webfold-core/src/acquisition/browser.rs",
+      "src/crates/webfold-core/src/acquisition/coordinator.rs",
       "src/lib.rs"
     ]
   },

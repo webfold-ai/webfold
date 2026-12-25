@@ -1,119 +1,7 @@
 {
-  "fixture_sites": 16,
   "planted_total": 118,
-  "claimed_defects": 18,
-  "claimed_planted": 18,
-  "semantic_measurable": 16,
-  "baseline_shadowed": [
-    "robots-blocks-ai-crawlers",
-    "table-no-headers",
-    "thin-content"
-  ],
-  "baseline_lost": [
-    {
-      "defect": "robots-blocks-ai-crawlers",
-      "signals": [
-        "ai-bot-access"
-      ],
-      "baseline": {
-        "ai-bot-access": 1.0
-      }
-    },
-    {
-      "defect": "thin-content",
-      "signals": [
-        "length"
-      ],
-      "baseline": {
-        "length": 0.08333333333333333
-      }
-    }
-  ],
-  "not_detected": [
-    "table-no-headers"
-  ],
-  "mapping_dropped": [
-    {
-      "defect": "canonical-fragment",
-      "signal": "canonical",
-      "reason": "the signal checks only that a canonical tag is present; the target, host, fragment and multiplicity are Action Center evidence, not this signal"
-    },
-    {
-      "defect": "canonical-multiple",
-      "signal": "canonical",
-      "reason": "the signal reads the first canonical tag's presence, not how many there are"
-    },
-    {
-      "defect": "canonical-other-host",
-      "signal": "canonical",
-      "reason": "the signal does not resolve the canonical target's host"
-    },
-    {
-      "defect": "canonical-redirect-target",
-      "signal": "canonical",
-      "reason": "the signal does not follow or compare the canonical target"
-    },
-    {
-      "defect": "zoom-disabled",
-      "signal": "viewport",
-      "reason": "the signal checks that the viewport meta tag is present, not what it contains"
-    },
-    {
-      "defect": "multiple-descriptions",
-      "signal": "meta-description",
-      "reason": "the signal reads the first description tag's length only"
-    },
-    {
-      "defect": "broken-internal-link",
-      "signal": "internal-linking",
-      "reason": "the signal counts internal links; it never resolves them"
-    },
-    {
-      "defect": "excessive-links",
-      "signal": "internal-linking",
-      "reason": "the signal counts internal links but has no upper bound to exceed"
-    },
-    {
-      "defect": "empty-heading",
-      "signal": "h2-coverage",
-      "reason": "the signal counts h2 elements; an empty h2 still counts"
-    },
-    {
-      "defect": "heading-level-skip",
-      "signal": "h2-coverage",
-      "reason": "the signal counts h2 elements; it does not read the heading level sequence"
-    },
-    {
-      "defect": "breadcrumb-malformed",
-      "signal": "json-ld-validity",
-      "reason": "the planted BreadcrumbList is valid JSON-LD with a schema.org context and an @type; missing position/item is not what this signal checks"
-    },
-    {
-      "defect": "jsonld-missing-type",
-      "signal": "json-ld-validity",
-      "reason": "the planted block without an @type is still valid JSON-LD with a schema.org context; the signal checks parse validity and context, and the recorded run raised no finding on the @type-less node"
-    },
-    {
-      "defect": "article-headline-missing",
-      "signal": "json-ld-relevance",
-      "reason": "the signal checks whether any high-value @type is present, not whether an Article has a headline"
-    },
-    {
-      "defect": "product-no-offers",
-      "signal": "json-ld-relevance",
-      "reason": "the signal checks @type presence, not a Product's offers"
-    },
-    {
-      "defect": "local-business-no-address",
-      "signal": "json-ld-relevance",
-      "reason": "the signal checks @type presence, not a LocalBusiness's address"
-    },
-    {
-      "defect": "keyword-stuffing",
-      "signal": "info-density",
-      "reason": "info-density is not a registered signal"
-    }
-  ],
+  "claimed_defects": 34,
+  "claimed_planted": 34,
   "detected_raw": 17,
   "detected": 15,
   "by_defect": [
@@ -141,7 +29,9 @@
     {
       "defect": "article-headline-missing",
       "planted": 1,
-      "mapped_signals": [],
+      "mapped_signals": [
+        "json-ld-relevance"
+      ],
       "detected_raw": 0,
       "detected": 0
     },
@@ -149,7 +39,8 @@
       "defect": "author-byline-missing",
       "planted": 1,
       "mapped_signals": [
-        "author-byline"
+        "author-byline",
+        "byline-depth"
       ],
       "detected_raw": 1,
       "detected": 1
@@ -157,7 +48,9 @@
     {
       "defect": "breadcrumb-malformed",
       "planted": 1,
-      "mapped_signals": [],
+      "mapped_signals": [
+        "json-ld-validity"
+      ],
       "detected_raw": 0,
       "detected": 0
     },
@@ -178,7 +71,9 @@
     {
       "defect": "broken-internal-link",
       "planted": 1,
-      "mapped_signals": [],
+      "mapped_signals": [
+        "internal-linking"
+      ],
       "detected_raw": 0,
       "detected": 0
     },
@@ -192,7 +87,9 @@
     {
       "defect": "canonical-fragment",
       "planted": 1,
-      "mapped_signals": [],
+      "mapped_signals": [
+        "canonical"
+      ],
       "detected_raw": 0,
       "detected": 0
     },
@@ -208,21 +105,27 @@
     {
       "defect": "canonical-multiple",
       "planted": 1,
-      "mapped_signals": [],
+      "mapped_signals": [
+        "canonical"
+      ],
       "detected_raw": 0,
       "detected": 0
     },
     {
       "defect": "canonical-other-host",
       "planted": 1,
-      "mapped_signals": [],
+      "mapped_signals": [
+        "canonical"
+      ],
       "detected_raw": 0,
       "detected": 0
     },
     {
       "defect": "canonical-redirect-target",
       "planted": 1,
-      "mapped_signals": [],
+      "mapped_signals": [
+        "canonical"
+      ],
       "detected_raw": 0,
       "detected": 0
     },
@@ -310,7 +213,9 @@
     {
       "defect": "empty-heading",
       "planted": 1,
-      "mapped_signals": [],
+      "mapped_signals": [
+        "h2-coverage"
+      ],
       "detected_raw": 0,
       "detected": 0
     },
@@ -324,7 +229,9 @@
     {
       "defect": "excessive-links",
       "planted": 1,
-      "mapped_signals": [],
+      "mapped_signals": [
+        "internal-linking"
+      ],
       "detected_raw": 0,
       "detected": 0
     },
@@ -398,7 +305,9 @@
     {
       "defect": "heading-level-skip",
       "planted": 1,
-      "mapped_signals": [],
+      "mapped_signals": [
+        "h2-coverage"
+      ],
       "detected_raw": 0,
       "detected": 0
     },
@@ -535,14 +444,18 @@
     {
       "defect": "jsonld-missing-type",
       "planted": 1,
-      "mapped_signals": [],
+      "mapped_signals": [
+        "json-ld-validity"
+      ],
       "detected_raw": 0,
       "detected": 0
     },
     {
       "defect": "keyword-stuffing",
       "planted": 1,
-      "mapped_signals": [],
+      "mapped_signals": [
+        "info-density"
+      ],
       "detected_raw": 0,
       "detected": 0
     },
@@ -586,7 +499,9 @@
     {
       "defect": "local-business-no-address",
       "planted": 1,
-      "mapped_signals": [],
+      "mapped_signals": [
+        "json-ld-relevance"
+      ],
       "detected_raw": 0,
       "detected": 0
     },
@@ -649,7 +564,9 @@
     {
       "defect": "multiple-descriptions",
       "planted": 1,
-      "mapped_signals": [],
+      "mapped_signals": [
+        "meta-description"
+      ],
       "detected_raw": 0,
       "detected": 0
     },
@@ -755,7 +672,9 @@
     {
       "defect": "product-no-offers",
       "planted": 1,
-      "mapped_signals": [],
+      "mapped_signals": [
+        "json-ld-relevance"
+      ],
       "detected_raw": 0,
       "detected": 0
     },
@@ -975,7 +894,9 @@
     {
       "defect": "zoom-disabled",
       "planted": 1,
-      "mapped_signals": [],
+      "mapped_signals": [
+        "viewport"
+      ],
       "detected_raw": 0,
       "detected": 0
     }
@@ -1017,12 +938,9 @@
     "quotations": 222,
     "youtube-embed": 222,
     "readability": 206,
-    "json-ld-relevance": 112,
     "structural-depth": 24,
     "first-person": 23,
-    "h2-coverage": 22,
     "freshness": 7,
-    "internal-linking": 6,
     "json-ld-presence": 6,
     "lists": 6,
     "contact-info": 6,
@@ -1034,22 +952,6 @@
   "false_positive_signals": {
     "llms-txt-presence": 7
   },
-  "false_positive_attribution": [
-    {
-      "site": "site-llms-txt-missing",
-      "clean_visits": 7,
-      "clean_pages": 7,
-      "signals": [
-        "llms-txt-presence"
-      ],
-      "site_scope_defects": [
-        "llms-txt-missing"
-      ],
-      "site_scope_signals": [
-        "llms-txt-presence"
-      ]
-    }
-  ],
   "rows": [
     {
       "site": "pages-site",
@@ -1119,7 +1021,7 @@
       "site": "pages-site",
       "page": "/d/canonical-other-host.html",
       "defect": "canonical-other-host",
-      "claimed": false,
+      "claimed": true,
       "signals": [],
       "detected": false
     },
@@ -1127,7 +1029,7 @@
       "site": "pages-site",
       "page": "/d/canonical-fragment.html",
       "defect": "canonical-fragment",
-      "claimed": false,
+      "claimed": true,
       "signals": [],
       "detected": false
     },
@@ -1135,7 +1037,7 @@
       "site": "pages-site",
       "page": "/d/canonical-multiple.html",
       "defect": "canonical-multiple",
-      "claimed": false,
+      "claimed": true,
       "signals": [],
       "detected": false
     },
@@ -1201,7 +1103,7 @@
       "site": "pages-site",
       "page": "/d/multiple-descriptions.html",
       "defect": "multiple-descriptions",
-      "claimed": false,
+      "claimed": true,
       "signals": [],
       "detected": false
     },
@@ -1283,7 +1185,7 @@
       "site": "pages-site",
       "page": "/d/keyword-stuffing.html",
       "defect": "keyword-stuffing",
-      "claimed": false,
+      "claimed": true,
       "signals": [],
       "detected": false
     },
@@ -1339,7 +1241,7 @@
       "site": "pages-site",
       "page": "/d/heading-level-skip.html",
       "defect": "heading-level-skip",
-      "claimed": false,
+      "claimed": true,
       "signals": [],
       "detected": false
     },
@@ -1363,7 +1265,7 @@
       "site": "pages-site",
       "page": "/d/canonical-redirect-target.html",
       "defect": "canonical-redirect-target",
-      "claimed": false,
+      "claimed": true,
       "signals": [],
       "detected": false
     },
@@ -1413,7 +1315,7 @@
       "site": "pages-site",
       "page": "/d/excessive-links.html",
       "defect": "excessive-links",
-      "claimed": false,
+      "claimed": true,
       "signals": [],
       "detected": false
     },
@@ -1421,7 +1323,7 @@
       "site": "pages-site",
       "page": "/d/broken-internal-link.html",
       "defect": "broken-internal-link",
-      "claimed": false,
+      "claimed": true,
       "signals": [],
       "detected": false
     },
@@ -1565,7 +1467,7 @@
       "site": "pages-site",
       "page": "/d/empty-heading.html",
       "defect": "empty-heading",
-      "claimed": false,
+      "claimed": true,
       "signals": [],
       "detected": false
     },
@@ -1605,7 +1507,7 @@
       "site": "pages-site",
       "page": "/d/zoom-disabled.html",
       "defect": "zoom-disabled",
-      "claimed": false,
+      "claimed": true,
       "signals": [],
       "detected": false
     },
@@ -1845,7 +1747,7 @@
       "site": "pages-site",
       "page": "/d/article-headline-missing.html",
       "defect": "article-headline-missing",
-      "claimed": false,
+      "claimed": true,
       "signals": [],
       "detected": false
     },
@@ -1853,7 +1755,7 @@
       "site": "pages-site",
       "page": "/d/product-no-offers.html",
       "defect": "product-no-offers",
-      "claimed": false,
+      "claimed": true,
       "signals": [],
       "detected": false
     },
@@ -1861,7 +1763,7 @@
       "site": "pages-site",
       "page": "/d/breadcrumb-malformed.html",
       "defect": "breadcrumb-malformed",
-      "claimed": false,
+      "claimed": true,
       "signals": [],
       "detected": false
     },
@@ -1869,7 +1771,7 @@
       "site": "pages-site",
       "page": "/d/jsonld-missing-type.html",
       "defect": "jsonld-missing-type",
-      "claimed": false,
+      "claimed": true,
       "signals": [],
       "detected": false
     },
@@ -1877,7 +1779,7 @@
       "site": "pages-site",
       "page": "/d/local-business-no-address.html",
       "defect": "local-business-no-address",
-      "claimed": false,
+      "claimed": true,
       "signals": [],
       "detected": false
     },
