@@ -133,6 +133,13 @@ else:
     print("PASS: Structural code bounds and directory perimeters satisfied.")
 EOF
 
+echo "=== House serialisation rule (no serde in a first-party member manifest) ==="
+# The house's serialisation crate is wirefold; a first-party member crate's manifest that
+# declares serde or serde_json fails here and is named. Written exceptions live in
+# tools/webfold/serde_exceptions.txt, each with its reason.
+python3 tools/webfold/no_serde_gate.py
+echo "PASS: no first-party member manifest declares serde or serde_json outside the written exceptions."
+
 echo "========================================="
 python3 tools/webfold/check_evidence.py
 python3 tools/webfold/check_dataset.py
