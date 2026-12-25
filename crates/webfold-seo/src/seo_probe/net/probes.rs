@@ -1,15 +1,18 @@
 //! The individual network probes. Each one takes the shared `Budget`, makes its requests through
 //! `cx.backend` (see `request::get`), and returns facts with no judgement attached.
 
+use super::dns::{AgentDnsFacts, SvcbRecord};
 use super::html::{attr, has_amp_marker, href_for_rel, start_tags};
 use super::request::{
     analyse_body, get, header, keep_headers, options, parse_json, parses_as_json, prefix, Budget,
     TIMEOUT_MS, WAYBACK_TIMEOUT_MS,
 };
 use super::{
-    ApiProbeFact, CompressionFact, ManifestFact, UaVariantFact, UrlShapeFact, WellKnownFact,
+    ApiProbeFact, CompressionFact, IssuerMetaFact, ManifestFact, TwinFact, UaVariantFact,
+    UrlShapeFact, WellKnownFact,
 };
 use crate::html_extract::resolve;
+use crate::seo_audit::CrawledPage;
 use crate::seo_probe::ProbeCx;
 
 /// Most text subresources (stylesheets and scripts) whose encoding is compared.
@@ -75,7 +78,7 @@ pub(super) const UA_VARIANTS: [(&str, &str); 9] = [
 ];
 
 /// Well-known and discovery paths probed at the origin root.
-pub(super) const WELL_KNOWN_PATHS: [&str; 25] = [
+pub(super) const WELL_KNOWN_PATHS: [&str; 29] = [
     "/.well-known/security.txt",
     "/security.txt",
     "/.well-known/ai-plugin.json",
@@ -84,6 +87,13 @@ pub(super) const WELL_KNOWN_PATHS: [&str; 25] = [
     "/.well-known/agents.json",
     "/.well-known/ard.json",
     "/.well-known/ai-catalog.json",
+    // The agent discovery surfaces of the DNS-AID and skills drafts (Orca item 898): the MCP
+    // server card, the published skills index, the readiness convention file, and the agent
+    // search endpoint. Absence of any of them is honest silence, never a failure.
+    "/.well-known/mcp/server-card.json",
+    "/.well-known/agent-skills/index.json",
+    "/.well-known/agent-readiness.json",
+    "/.well-known/search?q=about",
     "/.well-known/oauth-protected-resource",
     "/.well-known/oauth-authorization-server",
     "/.well-known/mcp.json",
@@ -650,6 +660,331 @@ pub(super) fn wayback(cx: &ProbeCx<'_>, budget: &mut Budget) -> (Option<bool>, O
     (Some(available), timestamp)
 }
 
+/// Most crawled pages whose advertised Markdown twin the collector fetches.
+const MAX_TWINS: usize = 20;
+/// Most DoH requests one collection spends on the `_agents` records.
+const DNS_BUDGET: usize = 16;
+/// Most alias hops followed per entry point.
+const MAX_DNS_ALIASES: usize = 4;
+
+/// The Markdown twin a page advertises: the href of a `rel=alternate type=text/markdown` link,
+/// or of a `Link` response header naming a Markdown alternate. None when the page names none.
+fn advertised_twin_href(html: &str, headers: &[(String, String)]) -> Option<String> {
+    for attrs in start_tags(html, "link") {
+        let rel_ok = attr(&attrs, "rel").is_some_and(|r| {
+            r.split_whitespace()
+                .any(|t| t.eq_ignore_ascii_case("alternate"))
+        });
+        let type_ok =
+            attr(&attrs, "type").is_some_and(|t| t.to_ascii_lowercase().contains("markdown"));
+        if rel_ok && type_ok {
+            if let Some(href) = attr(&attrs, "href") {
+                return Some(href.to_string());
+            }
+        }
+    }
+    header(headers, "link").and_then(|l| {
+        // `Link: <target>; rel="alternate"; type="text/markdown"`, possibly several.
+        l.split(',').find_map(|part| {
+            let part = part.trim();
+            let target = part.split(';').next()?.trim();
+            let target = target.strip_prefix('<')?.strip_suffix('>')?;
+            let lower = part.to_ascii_lowercase();
+            (lower.contains("alternate") && lower.contains("text/markdown"))
+                .then(|| target.to_string())
+        })
+    })
+}
+
+/// Fetches the advertised Markdown twin of every OK crawled page that advertises one, deduped
+/// and capped. A twin the origin does not serve is a fact like any other: the rules judge it.
+pub(super) fn advertised_twins(
+    cx: &ProbeCx<'_>,
+    budget: &mut Budget,
+    pages: &[CrawledPage],
+) -> Vec<TwinFact> {
+    let mut out: Vec<TwinFact> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for page in pages {
+        if out.len() >= MAX_TWINS {
+            break;
+        }
+        if !(200..300).contains(&page.status) {
+            continue;
+        }
+        let href = match advertised_twin_href(&page.html, &page.headers) {
+            Some(href) => href,
+            None => continue,
+        };
+        let target = resolve(&page.url, &href);
+        if !(target.starts_with("http://") || target.starts_with("https://"))
+            || !seen.insert(target.clone())
+        {
+            continue;
+        }
+        let probed = probe_resource(cx, budget, &target);
+        out.push(TwinFact {
+            page_url: page.url.clone(),
+            target_url: target,
+            status: probed.fact.status,
+            content_type: probed.fact.content_type,
+            bytes: probed.fact.bytes,
+            body_prefix: probed.fact.body_prefix,
+            error: probed.fact.error,
+        });
+    }
+    out
+}
+
+/// Fetches the authorization-server metadata of the OAuth issuer the origin's protected-resource
+/// metadata names, wherever that issuer lives. The upstream shape of this check is same-origin
+/// only, which would report a correctly deployed cross-origin issuer (the common shape) as
+/// missing; resolving the issuer across origins is the reimplementation's correction.
+pub(super) fn issuer_metadata(
+    cx: &ProbeCx<'_>,
+    budget: &mut Budget,
+    well_known: &[WellKnownFact],
+) -> Option<IssuerMetaFact> {
+    let prm = well_known.iter().find(|f| {
+        f.url.ends_with("/.well-known/oauth-protected-resource")
+            && f.error.is_none()
+            && (200..300).contains(&f.status)
+            && f.parses_as_json
+    })?;
+    let value: serde_json::Value = serde_json::from_str(&prm.body_prefix).ok()?;
+    let issuer = value
+        .get("authorization_servers")?
+        .as_array()?
+        .iter()
+        .filter_map(|v| v.as_str())
+        .map(str::trim)
+        .find(|s| s.starts_with("https://"))?
+        .trim_end_matches('/')
+        .to_string();
+    let url = format!("{issuer}/.well-known/oauth-authorization-server");
+    let mut probed = probe_resource(cx, budget, &url);
+    // RFC 8414 names the OAuth metadata path; many issuers publish the same document only at the
+    // OIDC discovery path. A definitive 404/410 at the OAuth path is not yet an unresolved
+    // issuer: try the OIDC path before judging, and record which URL answered.
+    if matches!(probed.fact.status, 404 | 410) && probed.fact.error.is_none() {
+        let oidc = format!("{issuer}/.well-known/openid-configuration");
+        let fallback = probe_resource(cx, budget, &oidc);
+        if fallback.fact.error.is_none() && (200..300).contains(&fallback.fact.status) {
+            probed = fallback;
+        }
+    }
+    let issuer_matches = probed
+        .json
+        .as_ref()
+        .and_then(|v| v.get("issuer"))
+        .and_then(|v| v.as_str())
+        .map(|claimed| claimed.trim_end_matches('/').eq_ignore_ascii_case(&issuer));
+    Some(IssuerMetaFact {
+        issuer_url: issuer,
+        metadata: probed.fact,
+        issuer_matches,
+    })
+}
+
+/// Whether the origin's host is a public name the `_agents` records apply to: a dotted domain
+/// that is not an IP literal and not a reserved or fixture name. Returns the lowercase name.
+fn dns_applicable(origin: &str) -> Option<String> {
+    let url = url::Url::parse(origin).ok()?;
+    match url.host()? {
+        url::Host::Domain(domain) => {
+            let domain = domain.to_ascii_lowercase();
+            let reserved = [
+                ".test",
+                ".invalid",
+                ".localhost",
+                ".local",
+                ".example",
+                ".lan",
+                ".internal",
+            ]
+            .iter()
+            .any(|suffix| domain.ends_with(suffix));
+            (!reserved && domain.contains('.')).then_some(domain)
+        }
+        _ => None,
+    }
+}
+
+/// One resolver's view of the `_agents` records: the service records found and whether the
+/// lookup stopped early.
+struct DnsView {
+    records: Vec<SvcbRecord>,
+    notes: Vec<String>,
+    failed: bool,
+}
+
+/// Asks one DoH resolver for one name. Returns the response code and the RDATA strings of the
+/// asked type. None when the request failed or the answer is not DoH JSON.
+fn doh_query(
+    cx: &ProbeCx<'_>,
+    budget: &mut Budget,
+    spent: &mut usize,
+    base: &str,
+    name: &str,
+    rdata_type: u16,
+) -> Option<(i64, Vec<String>)> {
+    if *spent >= DNS_BUDGET || !budget.take() {
+        return None;
+    }
+    *spent += 1;
+    let url = format!("{base}?name={name}&type={rdata_type}");
+    let mut opts = options(true, TIMEOUT_MS);
+    opts.extra_headers = Some(vec![(
+        "Accept".to_string(),
+        "application/dns-json".to_string(),
+    )]);
+    let resp = get(cx, budget, &url, &opts).ok()?;
+    if resp.status != 200 {
+        return None;
+    }
+    let body = String::from_utf8_lossy(&resp.body);
+    super::dns::parse_doh_json(&body, name, rdata_type)
+}
+
+/// Reads one resolver's view of the four `_agents` entry points of `host`: follows alias chains
+/// and reads each service owner's TXT hints.
+fn dns_view(
+    cx: &ProbeCx<'_>,
+    budget: &mut Budget,
+    spent: &mut usize,
+    host: &str,
+    base: &str,
+) -> DnsView {
+    let mut view = DnsView {
+        records: Vec::new(),
+        notes: Vec::new(),
+        failed: false,
+    };
+    for entry in super::dns::ENTRY_POINTS {
+        let mut owner = format!("{entry}._agents.{host}");
+        for _hop in 0..=MAX_DNS_ALIASES {
+            let Some((status, data)) =
+                doh_query(cx, budget, spent, base, &owner, super::dns::SVCB_TYPE)
+            else {
+                view.failed = true;
+                view.notes
+                    .push(format!("{owner}: the resolver could not be asked"));
+                break;
+            };
+            let records: Vec<(u16, String, Vec<String>, Option<u16>)> =
+                if status == super::dns::NXDOMAIN {
+                    Vec::new()
+                } else {
+                    data.iter()
+                        .filter_map(|d| super::dns::parse_svcb(d))
+                        .collect()
+                };
+            if records.is_empty() {
+                if view.records.iter().any(|r| r.entry_point == entry) {
+                    view.notes.push(format!(
+                        "{owner}: an alias points at a name with no SVCB record"
+                    ));
+                }
+                break;
+            }
+            let service: Vec<_> = records.iter().filter(|(p, ..)| *p != 0).collect();
+            if !service.is_empty() {
+                let mut hints = std::collections::BTreeMap::new();
+                if let Some((_, txt)) =
+                    doh_query(cx, budget, spent, base, &owner, super::dns::TXT_TYPE)
+                {
+                    for t in &txt {
+                        if let Some((k, v)) = super::dns::parse_txt(t).split_once('=') {
+                            hints.insert(k.to_ascii_lowercase(), v.to_string());
+                        }
+                    }
+                }
+                for (priority, target, alpn, port) in service {
+                    view.records.push(SvcbRecord {
+                        entry_point: entry.to_string(),
+                        owner: owner.clone(),
+                        priority: *priority,
+                        target: target.clone(),
+                        alpn: alpn.clone(),
+                        port: *port,
+                        hints: hints.clone(),
+                    });
+                }
+                break;
+            }
+            let alias = &records[0];
+            if alias.1.is_empty() {
+                view.notes
+                    .push(format!("{owner}: an alias record names no target"));
+                break;
+            }
+            owner = alias.1.clone();
+            if _hop == MAX_DNS_ALIASES {
+                view.notes.push(format!("{entry}: too many alias hops"));
+            }
+        }
+    }
+    view
+}
+
+/// Asks the `_agents` SVCB records of the origin host at the public DoH resolvers. None when the
+/// origin has no applicable name (an IP address or a reserved name): the records were never
+/// asked for, which is the honest reading a fixture origin gets.
+pub(super) fn agent_dns(cx: &ProbeCx<'_>, budget: &mut Budget) -> Option<AgentDnsFacts> {
+    let host = dns_applicable(cx.origin)?;
+    let mut spent = 0usize;
+    let mut views: Vec<DnsView> = Vec::new();
+    for (_, base) in super::dns::RESOLVERS {
+        views.push(dns_view(cx, budget, &mut spent, &host, base));
+    }
+    let mut notes: Vec<String> = Vec::new();
+    let mut facts = AgentDnsFacts {
+        host: host.clone(),
+        ..Default::default()
+    };
+    let (first, second) = match views.len() {
+        2 => (&views[0], &views[1]),
+        _ => return None,
+    };
+    let source = if first.failed && !second.failed {
+        second
+    } else {
+        first
+    };
+    facts.records = source.records.clone();
+    notes.extend(source.notes.iter().cloned());
+    if first.failed && second.failed {
+        facts.error = Some("no public resolver answered".to_string());
+        notes.push("neither resolver answered".to_string());
+        facts.notes = notes;
+        return Some(facts);
+    }
+    if !first.failed && !second.failed {
+        let signature = |r: &SvcbRecord| {
+            (
+                r.entry_point.clone(),
+                r.owner.clone(),
+                r.priority,
+                r.target.clone(),
+                r.alpn.clone(),
+                r.port,
+            )
+        };
+        let a: Vec<_> = first.records.iter().map(signature).collect();
+        let b: Vec<_> = second.records.iter().map(signature).collect();
+        let agree = a == b;
+        facts.resolvers_agree = Some(agree);
+        if !agree {
+            notes.push("the two resolvers do not give the same records".to_string());
+        }
+    }
+    if spent >= DNS_BUDGET {
+        facts.error = Some("the request budget for the DNS records was reached".to_string());
+    }
+    facts.notes = notes;
+    Some(facts)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -703,7 +1038,19 @@ mod tests {
         ] {
             assert!(WELL_KNOWN_PATHS.contains(&path), "{path}");
         }
-        assert_eq!(WELL_KNOWN_PATHS.len(), 25);
+        assert_eq!(WELL_KNOWN_PATHS.len(), 29);
+    }
+
+    #[test]
+    fn agent_discovery_surfaces_are_probed() {
+        for path in [
+            "/.well-known/mcp/server-card.json",
+            "/.well-known/agent-skills/index.json",
+            "/.well-known/agent-readiness.json",
+            "/.well-known/search?q=about",
+        ] {
+            assert!(WELL_KNOWN_PATHS.contains(&path), "{path}");
+        }
     }
 
     #[test]

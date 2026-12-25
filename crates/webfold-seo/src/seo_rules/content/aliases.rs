@@ -16,4 +16,7 @@ pub const ALIAS_GROUPS: &[(&str, &[&str])] = &[
     ("OG_TITLE_MISSING", &["SOCIAL_OG_TITLE"]),
     ("SOCIAL_OG_DESCRIPTION", &["OG_DESCRIPTION_MISSING"]),
     ("SOCIAL_OG_IMAGE", &["OG_IMAGE_MISSING"]),
+    // The snippet restriction an answer engine honours folds with the search engines' own
+    // finding: same directives, same page (Orca item 898).
+    ("CORE_NOSNIPPET", &["AEO_SNIPPET_RESTRICTED"]),
 ];

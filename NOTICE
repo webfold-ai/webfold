@@ -47,3 +47,18 @@ everyinfra/seo-skills (https://github.com/everyinfra/seo-skills, commit c8395223
       skills/seo-suite/LEDGER.md; the licence text ships at skills/seo-suite/LICENSE.
     - scripts/tooling.py, tests/, GOVERNANCE.md, README.md, CONTRIBUTING.md, HOSTS.md,
       manifest.json, action.yml and install.sh are webfold's own, shaped by the port.
+
+is-agent-ready (https://github.com/erkamyaman/is-agent-ready, commit 7535ac60)
+  Licensed under MIT; Copyright (c) 2026 Erkam Yaman (erkamyaman).
+  Used in:
+  - crates/webfold-seo/src/seo_rules/geo/agent.rs, crates/webfold-seo/src/seo_rules/geo/discovery.rs
+    and crates/webfold-seo/src/seo_probe/net/ (the dns.rs facts, the new probes and the sweep
+    paths beside them): the agent-readiness checks — the answer-crawler crawl policy, the
+    snippet-restriction and lead-passage signals, the JSON-LD attribution, machine-readable-time
+    and external-domain signals, the Markdown twin-match and HTML-stability signals, the
+    discovery probes (search endpoint, api-catalog, agent-skills index, agent-readiness.json,
+    MCP server card), and the DNS-records-versus-site cross-check and the cross-origin
+    issuer-resolution check. The behaviour is reimplemented onto webfold-seo's scanner, probe
+    and finding model; the upstream code is not copied.
+  - bench/seo-audit-bench/tools/isagentready.py: the bench adapter drives the upstream binary
+    itself (MIT), so its output is used under that licence and never republished as ours.

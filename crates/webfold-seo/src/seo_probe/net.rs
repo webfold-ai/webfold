@@ -9,12 +9,15 @@
 //! `request::REQUEST_BUDGET` requests, each with a 15 s deadline (10 s for the archive lookup).
 
 mod backend;
+mod dns;
 mod html;
 #[cfg(feature = "native")]
 mod live;
 mod probes;
 mod request;
 mod tls;
+
+pub use dns::{AgentDnsFacts, SvcbRecord};
 
 use super::ProbeCx;
 use crate::seo_audit::CrawledPage;
@@ -195,6 +198,41 @@ pub struct UrlShapeFact {
     pub error: Option<String>,
 }
 
+/// The advertised Markdown twin of one page: the target of the page's own `rel=alternate`
+/// `type=text/markdown` link (or Markdown `Link` header), fetched as the collector found it.
+/// Empty list when no crawled page advertises a Markdown twin or none was fetched.
+#[derive(Debug, Clone, Default)]
+pub struct TwinFact {
+    /// The page that advertises the twin.
+    pub page_url: String,
+    /// The twin URL the advertisement resolves to.
+    pub target_url: String,
+    /// Final status of the twin request; 0 when the request failed.
+    pub status: u16,
+    /// `Content-Type` of the twin response.
+    pub content_type: Option<String>,
+    /// Body length in bytes.
+    pub bytes: usize,
+    /// The first 16 KiB of the twin body, as text.
+    pub body_prefix: String,
+    /// Why the request failed, when it did.
+    pub error: Option<String>,
+}
+
+/// The OAuth issuer one origin's protected-resource metadata names, and that issuer's own
+/// authorization-server metadata, fetched wherever the issuer lives (across origins).
+#[derive(Debug, Clone, Default)]
+pub struct IssuerMetaFact {
+    /// The issuer URL the protected-resource metadata names.
+    pub issuer_url: String,
+    /// The issuer's `/.well-known/oauth-authorization-server` response. Its fields mean what
+    /// they mean for a `WellKnownFact`; `error` says why the fetch failed when it did.
+    pub metadata: WellKnownFact,
+    /// Whether the metadata's own `issuer` claim equals the named issuer URL. None when the
+    /// metadata was not usable JSON with an issuer claim.
+    pub issuer_matches: Option<bool>,
+}
+
 /// One read-only API exposure probe: a GET, redirects not followed, no credentials.
 #[derive(Debug, Clone, Default)]
 pub struct ApiProbeFact {
@@ -262,6 +300,16 @@ pub struct NetFacts {
     pub url_shapes: Vec<UrlShapeFact>,
     /// The read-only API exposure probes. Empty unless `api_probes` is set.
     pub api_probes: Vec<ApiProbeFact>,
+    /// The advertised Markdown twins of the crawled pages, fetched. Empty when no crawled page
+    /// advertises a Markdown twin (the common case) or the page limit of the probe was reached.
+    pub markdown_twins: Vec<TwinFact>,
+    /// The OAuth issuer the protected-resource metadata names and its authorization-server
+    /// metadata, when the origin publishes the metadata and names an HTTPS issuer. None otherwise.
+    pub issuer_metadata: Option<IssuerMetaFact>,
+    /// The `_agents` SVCB discovery records of the origin host, asked at two public DoH
+    /// resolvers. None when the origin has no name the check applies to (an IP address or a
+    /// reserved name), so the records were never asked for.
+    pub agent_dns: Option<AgentDnsFacts>,
     /// True when the Wayback Machine has a snapshot closest to the start URL, false when it has
     /// none, None when the lookup failed or `live_network` is unset.
     pub wayback_available: Option<bool>,
@@ -322,6 +370,10 @@ pub fn collect(cx: &ProbeCx<'_>, pages: &[CrawledPage]) -> NetFacts {
     facts.rsl_licence = sweep.rsl_licence;
 
     facts.url_shapes = probes::url_shapes(cx, &mut budget, &start_html);
+
+    facts.markdown_twins = probes::advertised_twins(cx, &mut budget, pages);
+    facts.issuer_metadata = probes::issuer_metadata(cx, &mut budget, &facts.well_known);
+    facts.agent_dns = probes::agent_dns(cx, &mut budget);
 
     if cx.options.api_probes {
         facts.api_probes = probes::api_probes(cx, &mut budget);

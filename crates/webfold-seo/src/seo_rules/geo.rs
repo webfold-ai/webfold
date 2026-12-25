@@ -249,8 +249,10 @@ pub const COVERAGE: &[(&str, &str)] = &[
         "squirrelscan:eeat/authority-signals",
         "EEAT_CITATIONS_MISSING",
     ),
-    // Ansvisor bands and the seosmith nosnippet check (see the module docs of each rule).
+    // Ansvisor bands and the seosmith nosnippet check (see the module docs of each rule). The
+    // answer-crawler reading of the same directives is the AEO snippet signal (Orca item 898).
     ("ansvisor:author-byline", "EEAT_BYLINE_MISSING"),
+    ("seosmith:nosnippet", "AEO_SNIPPET_RESTRICTED"),
     ("ansvisor:citation-density", "GEO_CITATION_DENSITY"),
     ("ansvisor:contact-info", "GEO_CONTACT_INFO_MISSING"),
     ("ansvisor:first-person", "GEO_FIRST_PERSON_LOW"),
@@ -264,14 +266,14 @@ pub const COVERAGE: &[(&str, &str)] = &[
 
 /// Page-level geo checks: local-business geo meta, semantic structure, schema drift, opt-out tags,
 /// text weight, answer blocks, tables, WebMCP declarations and commerce offers.
-pub fn page_checks(_inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> Vec<Finding> {
+pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> Vec<Finding> {
     if !is_ok(page) {
         return Vec::new();
     }
     let facts = PageFacts::new(page);
     let mut out = Vec::new();
     local::page(&facts, &mut out);
-    agent::page(&facts, &mut out);
+    agent::page(inputs, &facts, &mut out);
     structure::page(&facts, &mut out);
     ansvisor::page(&facts, &mut out);
     out
@@ -353,7 +355,7 @@ mod tests {
     fn coverage_codes_use_the_family_prefixes() {
         for (id, code) in COVERAGE {
             assert!(
-                ["EEAT_", "GEO_", "LOCAL_", "AGENT_", "AI_CRAWLER_"]
+                ["EEAT_", "GEO_", "LOCAL_", "AGENT_", "AEO_", "AI_CRAWLER_"]
                     .iter()
                     .any(|p| code.starts_with(p))
                     || CORE_CODES.contains(code),

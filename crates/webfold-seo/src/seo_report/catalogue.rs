@@ -12,7 +12,7 @@
 //! `seo_report::tests` fail when a code in `coverage()` or one emitted by an audit is missing here.
 
 /// Version of this table. Bump it when a code is added, removed, or changes severity or scoring.
-pub const CATALOGUE_VERSION: &str = "1.4.0";
+pub const CATALOGUE_VERSION: &str = "1.5.0";
 
 /// One catalogue row as stored in the table, with the incumbents resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -162,6 +162,9 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("A11Y_WCAG_TEXT_SPACING", "accessibility", "warn", false, "WCAG 1.4.12 (text-spacing), from webfold's rule engine on the laid-out page: Clipped text in fixed-height boxes (F104 pattern); needs rendering with user spacing to confirm."),
     ("A11Y_XML_LANG_MISMATCH", "accessibility", "fail", true, "Accessibility check covering seomator:a11y-xml-lang-mismatch"),
     ("A11Y_ZOOM_DISABLED", "accessibility", "fail", true, "Accessibility check covering seomator:a11y-zoom-disabled"),
+    ("AEO_ANSWER_BOT_BLOCKED", "ai_readiness", "warn", false, "robots.txt blocks a named answer crawler (OAI-SearchBot, PerplexityBot, Claude-SearchBot) from the site root"),
+    ("AEO_LEAD_PASSAGE_MISSING", "ai_readiness", "warn", true, "No paragraph of at least five words in the main content, so an answer engine cannot quote a lead passage"),
+    ("AEO_SNIPPET_RESTRICTED", "ai_readiness", "warn", false, "The robots directives carry nosnippet or max-snippet:0, so an answer engine may not quote the page"),
     ("AGENT_AI_CRAWLER_CLASS_BLOCKED", "ai_readiness", "warn", false, "An AI crawler class is blocked by robots.txt or the site policy"),
     ("AGENT_ANSWER_BLOCK_WEAK", "ai_readiness", "warn", false, "The page has no concise answer block that an answer engine can quote"),
     ("AGENT_API_DESCRIPTOR_INVALID", "ai_readiness", "warn", false, "A published API descriptor does not parse or lacks required fields"),
@@ -172,9 +175,14 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("AGENT_COMMERCE_OFFER_INCOMPLETE", "ai_readiness", "warn", true, "A commerce offer is missing fields that agents need to compare it"),
     ("AGENT_CONTENT_SIGNAL_CONFLICT", "ai_readiness", "warn", false, "Content-usage signals in robots.txt and headers disagree"),
     ("AGENT_CONTENT_SIGNAL_INVALID", "ai_readiness", "warn", false, "A content-usage signal value is not a recognised term"),
+    ("AGENT_DISCOVERY_SURFACE_ABSENT", "ai_readiness", "warn", false, "Agent discovery surfaces (search endpoint, API catalog, skills index, readiness file, MCP server card) answer 404/410, named as not detected"),
+    ("AGENT_DNS_RECORDS_ABSENT", "ai_readiness", "warn", false, "No _agents SVCB discovery records resolve for the host, so agents find the site only by URL"),
+    ("AGENT_DNS_SITE_MISMATCH", "ai_readiness", "warn", true, "The published _agents discovery records name surfaces the site does not serve"),
+    ("AGENT_ISSUER_UNRESOLVED", "ai_readiness", "warn", true, "The OAuth issuer named by the protected-resource metadata does not resolve to a live authorization server, across origins"),
     ("AGENT_PAY_PER_CRAWL", "ai_readiness", "warn", false, "The site declares a pay-per-crawl or licence term for agents"),
-    ("AGENT_RSL_LICENCE_INVALID", "ai_readiness", "warn", false, "A Really Simple Licensing document is invalid"),
     ("AGENT_RESOURCE_DIRECTORY_MISSING", "ai_readiness", "warn", false, "Both conventional resource directories are absent and no same-origin rel=ard link is advertised"),
+    ("AGENT_RSL_LICENCE_INVALID", "ai_readiness", "warn", false, "A Really Simple Licensing document is invalid"),
+    ("AGENT_SEARCH_ENDPOINT_INVALID", "ai_readiness", "warn", true, "The agent search endpoint answers 200 with an HTML page instead of a search response"),
     ("AGENT_TABLE_SOURCE_MISSING", "ai_readiness", "warn", false, "A data table has no source or attribution"),
     ("AGENT_TEXT_RATIO_LOW", "ai_readiness", "warn", false, "Visible text is a small share of the HTML an agent must read"),
     ("AGENT_TOKEN_BUDGET", "ai_readiness", "warn", false, "The page is larger than an agent token budget"),
@@ -371,13 +379,18 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("GEO_CITATION_DENSITY", "ai_readiness", "fail", false, "Citation density is low for the amount of factual text"),
     ("GEO_CONTACT_INFO_MISSING", "ai_readiness", "fail", false, "No contact details: no mailto or tel link, no contact link, and no email address in the text"),
     ("GEO_CONTENT_STRUCTURE", "ai_readiness", "warn", true, "The content lacks the headings and lists that answer engines extract"),
+    ("GEO_EXTERNAL_DOMAINS", "ai_readiness", "warn", false, "The external domains a content page cites, enumerated for agents weighing its sources"),
     ("GEO_FIRST_PERSON_LOW", "ai_readiness", "fail", false, "The page uses little first-person experience language"),
     ("GEO_FRESHNESS_AGE", "ai_readiness", "fail", false, "No dated signal on the page, so its age is unknown"),
+    ("GEO_JSONLD_ATTRIBUTION_MISSING", "ai_readiness", "warn", true, "Typed JSON-LD names no author, publisher or sameAs, so agents attribute quotes to the visible byline only"),
     ("GEO_LLMS_TXT_FORMAT", "ai_readiness", "warn", false, "llms.txt does not follow the expected format"),
     ("GEO_LLMS_TXT_HTML_FALLBACK", "ai_readiness", "warn", true, "llms.txt is served as HTML instead of plain text"),
     ("GEO_LLMS_TXT_PRESENCE", "ai_readiness", "info", false, "No llms.txt file is served at the site root"),
+    ("GEO_MACHINE_TIME_MISSING", "ai_readiness", "warn", true, "The content page carries no machine-readable <time datetime=...> element"),
+    ("GEO_MARKDOWN_HTML_VARIES", "ai_readiness", "fail", true, "The start page's visible text differs between the desktop-browser and agent requests"),
     ("GEO_MARKDOWN_NEGOTIATION_ERROR", "ai_readiness", "warn", true, "The Markdown variant of a page answers Accept: text/markdown incorrectly"),
     ("GEO_MARKDOWN_PAGE_NOT_ADVERTISED", "ai_readiness", "warn", false, "The Markdown variant of a page is not advertised"),
+    ("GEO_MARKDOWN_TWIN_MISMATCH", "ai_readiness", "warn", true, "The advertised Markdown twin is missing, is an HTML page, or does not match the page it is advertised from"),
     ("GEO_MARKDOWN_UNAVAILABLE", "ai_readiness", "warn", false, "No Markdown variant is served on Accept: text/markdown"),
     ("GEO_NOAI_DECLARED", "ai_readiness", "warn", false, "The page declares a noai or noimageai preference"),
     ("GEO_PAGE_TYPE_MISMATCH", "ai_readiness", "warn", false, "The page type does not match its structured data type"),
