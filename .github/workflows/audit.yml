@@ -1,0 +1,102 @@
+# Webfold Audit over webfold's own surfaces.
+#
+# Non-gating: the audit reports, it does not block a merge. It is not a
+# required check, and every audit step is continue-on-error. The owner decides
+# later whether it gates.
+#
+# Inputs
+#   WEBFOLD_AUDIT_READ_TOKEN  a read-only token for webfold-ai/webfold-audit
+#                            (repository secret; the job skips when unset)
+#   AUDIT_TARGET             the page set to read (default https://webfold.ai)
+#   AUDIT_MAX_PAGES          page cap (default 20)
+#   AUDIT_REF                the webfold-audit ref to check out (default main)
+#
+# Outputs
+#   the `webfold-audit` artifact: bench/seo-audit-bench/results/audit-*/
+#   (findings.json, report.md, and the console summary in the job log)
+#
+# No credential value is in this file. Nothing is published anywhere: the run
+# reads webfold.ai, the audit writes a file, and the artifact keeps it.
+
+name: Webfold Audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'bench/seo-audit-bench/**'
+      - 'skills/**'
+      - 'docs/**'
+      - '.github/workflows/audit.yml'
+  pull_request:
+    paths:
+      - 'bench/seo-audit-bench/**'
+      - 'skills/**'
+      - 'docs/**'
+      - '.github/workflows/audit.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webfold-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Audit webfold.ai (non-gating)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WEBFOLD_AUDIT_READ_TOKEN: ${{ secrets.WEBFOLD_AUDIT_READ_TOKEN }}
+      AUDIT_TARGET: https://webfold.ai
+      AUDIT_MAX_PAGES: '20'
+      AUDIT_REF: dc2ace750cfa9125c1ccf8db0507745571f1df8b
+    steps:
+      - name: Check out webfold
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check out webfold-audit (read-only)
+        if: env.WEBFOLD_AUDIT_READ_TOKEN != ''
+        uses: actions/checkout@v4
+        with:
+          repository: webfold-ai/webfold-audit
+          ref: ${{ env.AUDIT_REF }}
+          path: .audit
+          token: ${{ env.WEBFOLD_AUDIT_READ_TOKEN }}
+          persist-credentials: false
+
+      - name: Set up Node 20
+        if: env.WEBFOLD_AUDIT_READ_TOKEN != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install the audit server
+        if: env.WEBFOLD_AUDIT_READ_TOKEN != ''
+        continue-on-error: true
+        working-directory: .audit/server
+        run: npm ci --no-audit --no-fund
+
+      - name: Audit webfold.ai
+        if: env.WEBFOLD_AUDIT_READ_TOKEN != ''
+        continue-on-error: true
+        env:
+          WEBFOLD_AUDIT_DIR: ${{ github.workspace }}/.audit
+        run: bash bench/seo-audit-bench/run_webfold_audit.sh
+
+      - name: Say why the audit was skipped
+        if: env.WEBFOLD_AUDIT_READ_TOKEN == ''
+        run: echo "WEBFOLD_AUDIT_READ_TOKEN is not set; the audit is skipped. It is non-gating."
+
+      - name: Keep the findings
+        if: always() && env.WEBFOLD_AUDIT_READ_TOKEN != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: webfold-audit-${{ github.run_id }}
+          path: bench/seo-audit-bench/results/audit-*/
+          if-no-files-found: warn
+          retention-days: 14

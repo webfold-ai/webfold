@@ -78,6 +78,18 @@ ignore = [
     # iceberg (0.11.0) requires parquet ^58.4; a [patch] to thrift 0.23 cannot satisfy ^0.17.
     # Removal: iceberg ships a release on parquet >= 59, then bump iceberg/parquet and delete this.
     "RUSTSEC-2026-0435",
+    # Added 2026-12-15 (Orca item 543 advisory sweep). rustls-pemfile 2.2.0 is unmaintained
+    # (informational; no patched release exists). It is reached only through iotadb
+    # (git pin v0.1.1), which reads it for PEM certificate loading. Removal: an iotadb
+    # release that drops rustls-pemfile. Re-evaluate at the next iotadb pin.
+    "RUSTSEC-2025-0134",
+    # Added 2026-12-15: cargo-deny now reports the zvariant 5.x unmaintained set too (it did
+    # not when deny.toml was last swept). Same three ids and the same reason as
+    # .cargo/audit.toml: merged into zbus 6, reached only through atspi 0.30.0 (latest on
+    # crates.io), which depends on zbus 5. Removal: an atspi release on zbus >= 6.
+    "RUSTSEC-2026-0370",
+    "RUSTSEC-2026-0371",
+    "RUSTSEC-2026-0372",
     # RUSTSEC-2026-0543: chrono is unmaintained (all versions; informational, no patched version).
     # Used directly and through arrow/iceberg. Removal: migrate to jiff or time, or the maintainers
     # resume releases.
@@ -115,7 +127,7 @@ ignore = true
 [bans]
 # Banned crates — keep this list SHORT. The substrate crates (memoryfold,
 # apeiron, kleis, iotadb, modelfold, verdict, guardfold,
-# telos, sangsec) are a path-dep stack, not a crates.io dep. Anything else
+# telos, talon) are a path-dep stack, not a crates.io dep. Anything else
 # pulled from crates.io must have a justified reason.
 multiple-versions = "warn"
 wildcards = "deny"

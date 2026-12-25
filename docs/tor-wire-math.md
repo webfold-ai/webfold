@@ -62,7 +62,7 @@ For every `TorFetcher::fetch(url, options)` call:
    `fusion_round_trips`: a round-trip reader can verify byte-identity
    by comparing SHA-256 hashes, which the WARC header carries.
 
-   **Record shapes.** Since the sangsec#12 fix the default record is the
+   **Record shapes.** Since the talon#12 fix the default record is the
    full HTTP exchange, not just the body (module docs: `src/warc/http.rs`).
 
    | Record | `WARC-Type` / `Content-Type` | Block |

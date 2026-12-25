@@ -74,6 +74,11 @@ ignore = [
     "RUSTSEC-2026-0370",
     "RUSTSEC-2026-0371",
     "RUSTSEC-2026-0372",
+    # Added 2026-12-15 (Orca item 543 advisory sweep). rustls-pemfile 2.2.0 is unmaintained
+    # (informational; no patched release exists). It is reached only through iotadb
+    # (git pin v0.1.1), which reads it for PEM certificate loading. Removal: an iotadb
+    # release that drops rustls-pemfile. Re-evaluate at the next iotadb pin.
+    "RUSTSEC-2025-0134",
     # RUSTSEC-2026-0543: chrono is unmaintained (all versions; informational, no patched version).
     # Used directly and through arrow/iceberg. Removal: migrate to jiff or time, or the maintainers
     # resume releases.

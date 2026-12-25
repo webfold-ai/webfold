@@ -74,4 +74,4 @@ apeiron = { git = "https://github.com/webfold-ai/apeiron", rev = "a2b50938679888
   superdocuments 786e8bd applied only FlateDecode. The decode landed in 0ac4ca9, before the pin webfold ships (2aaec13). With that arm disabled the three
   regression tests in superdocuments `bench/tests/pdf_native_born_digital.rs` fail and the invoice passes, which is the 2026-10-14 pattern. The pre-pin parser
   could not be rebuilt for a direct before/after (its `hashtrinity` git dependency now answers 401).
-- Re-run: [`bench/tests/pdf-extractors-v1/results/SUMMARY.md`](../../tests/pdf-extractors-v1/results/SUMMARY.md).
+- Re-run: [`bench/tests/pdf-extractors-v1/results/SUMMARY.md`](../tests/pdf-extractors-v1/results/SUMMARY.md).

@@ -76,13 +76,13 @@ mod html_extract {
     }
 }
 
-#[path = "../src/acquisition/core.rs"]
+#[path = "../src/crates/webfold-core/src/acquisition/core.rs"]
 mod core;
-#[path = "../src/acquisition/coordinator.rs"]
+#[path = "../src/crates/webfold-core/src/acquisition/coordinator.rs"]
 mod coordinator;
-#[path = "../src/acquisition/frames.rs"]
+#[path = "../src/crates/webfold-core/src/acquisition/frames.rs"]
 mod frames;
-#[path = "../src/acquisition/readiness.rs"]
+#[path = "../src/crates/webfold-core/src/acquisition/readiness.rs"]
 mod readiness;
 
 // The production path the acquisition sources import. Declared as re-exports so

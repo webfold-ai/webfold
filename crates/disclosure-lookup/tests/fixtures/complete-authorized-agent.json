@@ -1,0 +1,184 @@
+{
+  "input": "example.net",
+  "assetType": "domain",
+  "status": "complete",
+  "attribution": {
+    "confidence": "high",
+    "organization": "Example Networks",
+    "parentCompany": "Example Holdings"
+  },
+  "contacts": [
+    {
+      "type": "bug_bounty",
+      "value": "https://bounty.example/programs/example-networks",
+      "confidence": "high",
+      "source": "security-txt",
+      "label": "Disclosure program (linked from security.txt)",
+      "verified": true,
+      "entity": "Example Networks",
+      "relation": "self",
+      "routeClass": "authorized_agent",
+      "deliveryAgent": "Example Bounty Platform"
+    },
+    {
+      "type": "psirt",
+      "value": "security@example.net",
+      "confidence": "high",
+      "source": "first-psirt",
+      "label": "Example Networks security team",
+      "verified": true,
+      "entity": "Example Networks",
+      "relation": "host",
+      "routeClass": "related_party",
+      "purpose": "intake"
+    },
+    {
+      "type": "convention",
+      "value": "security@example.net",
+      "confidence": "low",
+      "source": "convention",
+      "label": "Guessed: security@ by convention (not verified)",
+      "verified": false,
+      "entity": "Example Networks",
+      "relation": "self",
+      "routeClass": "inferred"
+    },
+    {
+      "type": "cert",
+      "value": "https://coord.example/report",
+      "confidence": "low",
+      "source": "cert",
+      "label": "Coordinator of last resort (may forward the report)",
+      "verified": true,
+      "entity": "Coordinator of last resort (may forward the report)",
+      "relation": "coordinator",
+      "routeClass": "coordinator"
+    },
+    {
+      "type": "cna",
+      "value": "cna@example.net",
+      "confidence": "medium",
+      "source": "cna-roster",
+      "label": "CVE assignment - Example Networks - scope: Example Networks products only, as the roster lists them.",
+      "verified": false,
+      "entity": "Example Networks (CNA)",
+      "relation": "disclosure_agent",
+      "routeClass": "coordinator"
+    },
+    {
+      "type": "convention",
+      "value": "abuse@example.net",
+      "confidence": "low",
+      "source": "convention",
+      "label": "Guessed: abuse@ by convention (not verified)",
+      "verified": false,
+      "entity": "Example Networks",
+      "relation": "self",
+      "routeClass": "inferred"
+    },
+    {
+      "type": "security_txt",
+      "value": "https://holdings.example/report",
+      "confidence": "high",
+      "source": "security-txt",
+      "label": "Security contact (security.txt on holdings.example)",
+      "verified": true,
+      "entity": "Example Holdings",
+      "relation": "parent",
+      "routeClass": "related_party",
+      "purpose": "reference"
+    },
+    {
+      "type": "bug_bounty",
+      "value": "https://holdings.example/bug-bounty",
+      "confidence": "high",
+      "source": "bounty-platforms",
+      "label": "Example Holdings program",
+      "verified": true,
+      "entity": "Example Holdings",
+      "relation": "parent",
+      "routeClass": "related_party",
+      "purpose": "reference"
+    },
+    {
+      "type": "psirt",
+      "value": "https://directory.example/teams/example-holdings-psirt",
+      "confidence": "high",
+      "source": "first-psirt",
+      "label": "Example Holdings (PSIRT directory)",
+      "verified": true,
+      "entity": "Example Holdings",
+      "relation": "parent",
+      "routeClass": "related_party",
+      "purpose": "reference"
+    },
+    {
+      "type": "psirt",
+      "value": "security@holdings.example",
+      "confidence": "high",
+      "source": "first-psirt",
+      "label": "Example Holdings security email",
+      "verified": true,
+      "entity": "Example Holdings",
+      "relation": "parent",
+      "routeClass": "related_party",
+      "purpose": "reference"
+    },
+    {
+      "type": "psirt",
+      "value": "https://directory.example/teams/example-networks",
+      "confidence": "high",
+      "source": "first-psirt",
+      "label": "Example Networks (PSIRT directory)",
+      "verified": true,
+      "entity": "Example Networks",
+      "relation": "host",
+      "routeClass": "related_party",
+      "purpose": "reference"
+    },
+    {
+      "type": "bug_bounty",
+      "value": "https://holdings.example/bounty",
+      "confidence": "low",
+      "source": "diodb",
+      "label": "Example Holdings (bounty, not verified)",
+      "verified": false,
+      "entity": "Example Holdings",
+      "relation": "parent",
+      "routeClass": "inferred",
+      "purpose": "reference"
+    },
+    {
+      "type": "cna",
+      "value": "https://roster.example/cna/example-holdings",
+      "confidence": "medium",
+      "source": "cna-roster",
+      "label": "CVE assignment - Example Holdings - scope: Example Holdings products only, as the roster lists them.",
+      "verified": false,
+      "entity": "Example Holdings (CNA)",
+      "relation": "parent",
+      "routeClass": "coordinator",
+      "purpose": "reference"
+    },
+    {
+      "type": "cna",
+      "value": "secure@holdings.example",
+      "confidence": "medium",
+      "source": "cna-roster",
+      "label": "CVE assignment - Example Holdings - scope: Example Holdings products only, as the roster lists them.",
+      "verified": false,
+      "entity": "Example Holdings (CNA)",
+      "relation": "parent",
+      "routeClass": "coordinator",
+      "purpose": "reference"
+    }
+  ],
+  "routeSummary": {
+    "recommendedContactIndex": 0,
+    "routeClass": "authorized_agent",
+    "headline": "A managed disclosure program is the recommended route",
+    "firstPartyFound": false,
+    "ownerRouteFound": true,
+    "coordinatorAvailable": true
+  }
+}

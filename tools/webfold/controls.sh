@@ -17,18 +17,18 @@ mkdir -p "${ROOT_DIR}/.bench-out"
 CONTROL_OUT="${WEBFOLD_CONTROL_OUT:-$(mktemp -d "${ROOT_DIR}/.bench-out/controls.XXXXXX")}"
 mkdir -p "${CONTROL_OUT}"
 
-TARGET_FILE="src/html_extract.rs"
-BACKUP_FILE="src/html_extract.rs.control_bak"
-CONTENT_FILE="src/html_extract/content.rs"
-CONTENT_BAK="src/html_extract/content.rs.control_bak"
-URL_FILE="src/html_extract/url.rs"
-URL_BAK="src/html_extract/url.rs.control_bak"
-SUBSTRATE_FILE="src/substrate.rs"
-SUBSTRATE_BAK="src/substrate.rs.control_bak"
-SCAN_FILE="src/html_extract/scan.rs"
-SCAN_BAK="src/html_extract/scan.rs.control_bak"
-STATE_FILE="src/html_extract/extraction_state.rs"
-STATE_BAK="src/html_extract/extraction_state.rs.control_bak"
+TARGET_FILE="src/crates/webfold-core/src/html_extract.rs"
+BACKUP_FILE="src/crates/webfold-core/src/html_extract.rs.control_bak"
+CONTENT_FILE="src/crates/webfold-core/src/html_extract/content.rs"
+CONTENT_BAK="src/crates/webfold-core/src/html_extract/content.rs.control_bak"
+URL_FILE="src/crates/webfold-core/src/html_extract/url.rs"
+URL_BAK="src/crates/webfold-core/src/html_extract/url.rs.control_bak"
+SUBSTRATE_FILE="src/crates/webfold-core/src/substrate.rs"
+SUBSTRATE_BAK="src/crates/webfold-core/src/substrate.rs.control_bak"
+SCAN_FILE="src/crates/webfold-core/src/html_extract/scan.rs"
+SCAN_BAK="src/crates/webfold-core/src/html_extract/scan.rs.control_bak"
+STATE_FILE="src/crates/webfold-core/src/html_extract/extraction_state.rs"
+STATE_BAK="src/crates/webfold-core/src/html_extract/extraction_state.rs.control_bak"
 
 cleanup() {
     if [[ -f "${BACKUP_FILE}" ]]; then
@@ -86,11 +86,11 @@ cp "${URL_FILE}" "${URL_BAK}"
 echo "--> Testing Control 1: DropTag Stack Containment"
 
 # Verify baseline passes
-cargo test --lib html_extract::tests::mismatched_drop_close_tags_do_not_leak_subtrees --quiet
+cargo test -p webfold-core --lib html_extract::tests::mismatched_drop_close_tags_do_not_leak_subtrees --quiet
 
 # Inject mutant: clear the stack on any closing drop tag (simulating mismatched tag leak)
 python3 -c '
-with open("src/html_extract/content.rs", "r") as f:
+with open("src/crates/webfold-core/src/html_extract/content.rs", "r") as f:
     content = f.read()
 target = "let position = self\n            .frames\n            .iter()\n            .rposition(|frame| eqi(frame.tag.as_bytes(), tag))?;"
 replacement = "let Some(position) = self.frames.iter().rposition(|frame| eqi(frame.tag.as_bytes(), tag)) else { *self = Self::default(); return None; };"
@@ -99,17 +99,17 @@ if content.count(target) != 1:
 mutated = content.replace(target, replacement)
 if mutated == content:
     raise RuntimeError("Mutation 1 pattern match failed")
-with open("src/html_extract/content.rs", "w") as f:
+with open("src/crates/webfold-core/src/html_extract/content.rs", "w") as f:
     f.write(mutated)
 '
 
 # The test MUST fail (RED)
-assertion_red cargo test --locked --lib html_extract::tests::mismatched_drop_close_tags_do_not_leak_subtrees
+assertion_red cargo test -p webfold-core --locked --lib html_extract::tests::mismatched_drop_close_tags_do_not_leak_subtrees
 echo "  [OK] Mutant 1 correctly detected (RED)."
 
 # Restore and verify green
 cp "${CONTENT_BAK}" "${CONTENT_FILE}"
-cargo test --lib html_extract::tests::mismatched_drop_close_tags_do_not_leak_subtrees --quiet
+cargo test -p webfold-core --lib html_extract::tests::mismatched_drop_close_tags_do_not_leak_subtrees --quiet
 echo "  [OK] Baseline restored (GREEN)."
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -118,11 +118,11 @@ echo "  [OK] Baseline restored (GREEN)."
 echo "--> Testing Control 2: Dangerous Scheme Resolution Defense"
 
 # Verify baseline passes
-cargo test --lib html_extract::tests::resolve_preserves_dangerous_and_non_http_schemes --quiet
+cargo test -p webfold-core --lib html_extract::tests::resolve_preserves_dangerous_and_non_http_schemes --quiet
 
 # Inject mutant: disable explicit scheme preservation in resolve
 python3 -c '
-with open("src/html_extract/url.rs", "r") as f:
+with open("src/crates/webfold-core/src/html_extract/url.rs", "r") as f:
     content = f.read()
 target = " || scheme(href).is_some()"
 if content.count(target) != 1:
@@ -130,17 +130,17 @@ if content.count(target) != 1:
 mutated = content.replace(target, " || false")
 if mutated == content:
     raise RuntimeError("Mutation 2 pattern match failed")
-with open("src/html_extract/url.rs", "w") as f:
+with open("src/crates/webfold-core/src/html_extract/url.rs", "w") as f:
     f.write(mutated)
 '
 
 # The test MUST fail (RED)
-assertion_red cargo test --locked --lib html_extract::tests::resolve_preserves_dangerous_and_non_http_schemes
+assertion_red cargo test -p webfold-core --locked --lib html_extract::tests::resolve_preserves_dangerous_and_non_http_schemes
 echo "  [OK] Mutant 2 correctly detected (RED)."
 
 # Restore and verify green
 cp "${URL_BAK}" "${URL_FILE}"
-cargo test --lib html_extract::tests::resolve_preserves_dangerous_and_non_http_schemes --quiet
+cargo test -p webfold-core --lib html_extract::tests::resolve_preserves_dangerous_and_non_http_schemes --quiet
 echo "  [OK] Baseline restored (GREEN)."
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -153,13 +153,13 @@ cargo test --test firecrawl_compat -- template_deduplication --quiet
 
 # Inject mutant: collapse mix2 coordinate fold to constant 0
 python3 -c '
-with open("src/html_extract.rs", "r") as f:
+with open("src/crates/webfold-core/src/html_extract.rs", "r") as f:
     content = f.read()
 target = "p ^ a.wrapping_sub(b)"
 mutated = content.replace(target, "0u64")
 if mutated == content:
     raise RuntimeError("Mutation 3 pattern match failed")
-with open("src/html_extract.rs", "w") as f:
+with open("src/crates/webfold-core/src/html_extract.rs", "w") as f:
     f.write(mutated)
 '
 
@@ -183,28 +183,28 @@ echo "--> Testing Control 4: Combinator Step Termination Budget"
 cp "${SUBSTRATE_FILE}" "${SUBSTRATE_BAK}"
 
 # Verify baseline passes
-cargo test --lib substrate::tests::step_budget_prevents_infinite_reduction_loop --quiet
+cargo test -p webfold-core --lib substrate::tests::step_budget_prevents_infinite_reduction_loop --quiet
 
 # Inject mutant: swallow the step budget error by returning Ok on budget exceeded
 python3 -c '
-with open("src/substrate.rs", "r") as f:
+with open("src/crates/webfold-core/src/substrate.rs", "r") as f:
     content = f.read()
 target = "return Err(format!(\n                    \"reduction step budget exceeded ({max_steps} steps)\"\n                ));"
 mutated = content.replace(target, "return Ok(self.term_to_value(&t));")
 if mutated == content:
     raise RuntimeError("Mutation 4 pattern match failed")
-with open("src/substrate.rs", "w") as f:
+with open("src/crates/webfold-core/src/substrate.rs", "w") as f:
     f.write(mutated)
 '
 
 # The test MUST fail (RED)
-assertion_red cargo test --locked --lib substrate::tests::step_budget_prevents_infinite_reduction_loop
+assertion_red cargo test -p webfold-core --locked --lib substrate::tests::step_budget_prevents_infinite_reduction_loop
 echo "  [OK] Mutant 4 correctly detected (RED)."
 
 # Restore and verify green
 cp "${SUBSTRATE_BAK}" "${SUBSTRATE_FILE}"
 rm -f "${SUBSTRATE_BAK}"
-cargo test --lib substrate::tests::step_budget_prevents_infinite_reduction_loop --quiet
+cargo test -p webfold-core --lib substrate::tests::step_budget_prevents_infinite_reduction_loop --quiet
 echo "  [OK] Baseline restored (GREEN)."
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -219,20 +219,20 @@ for control in rawtext_terminator depth_gate_close; do
     else
         test_name=html_extract::extraction_state::tests::depth_gate_matches_bounded_extraction
     fi
-    cargo test --locked --lib "$test_name" -- --exact --quiet
+    cargo test -p webfold-core --locked --lib "$test_name" -- --exact --quiet
     python3 - "$control" <<'PY'
 import pathlib
 import sys
 path, old, new = {
     # Accept a closing name without its terminator byte (`</scripts` ends a script).
     "rawtext_terminator": (
-        "src/html_extract/scan.rs",
+        "src/crates/webfold-core/src/html_extract/scan.rs",
         "            && (window[name.len()].is_ascii_whitespace()\n                || matches!(window[name.len()], b'/' | b'>'))\n",
         "            && true\n",
     ),
     # Pop the innermost element on any end tag, matching or not.
     "depth_gate_close": (
-        "src/html_extract/extraction_state.rs",
+        "src/crates/webfold-core/src/html_extract/extraction_state.rs",
         "        if !innermost.eq_ignore_ascii_case(&src[name.0..name.1]) {\n            return;\n        }\n",
         "",
     ),
@@ -242,11 +242,11 @@ source = path.read_text()
 assert source.count(old) == 1, "mutation target must be unique"
 path.write_text(source.replace(old, new))
 PY
-    assertion_red cargo test --locked --lib "$test_name" -- --exact
+    assertion_red cargo test -p webfold-core --locked --lib "$test_name" -- --exact
     echo "  [OK] $control mutant detected by assertion (RED)."
     cp "${SCAN_BAK}" "${SCAN_FILE}"
     cp "${STATE_BAK}" "${STATE_FILE}"
-    cargo test --locked --lib "$test_name" -- --exact --quiet
+    cargo test -p webfold-core --locked --lib "$test_name" -- --exact --quiet
     echo "  [OK] $control baseline restored (GREEN)."
 done
 rm -f "${SCAN_BAK}" "${STATE_BAK}"
@@ -265,7 +265,7 @@ for control in blockquote language empty_attrs; do
     python3 - "$control" <<'PY'
 import pathlib
 import sys
-path = pathlib.Path("src/html_extract/content.rs")
+path = pathlib.Path("src/crates/webfold-core/src/html_extract/content.rs")
 source = path.read_text()
 old, new = {
     "blockquote": ("w.blockquote_depth += 1;", "w.blockquote_depth += 0;"),
@@ -294,8 +294,11 @@ rm -f "${CONTENT_BAK}"
 
 echo "========================================="
 echo "Running source/formal mutation controls..."
-WEBFOLD_PROOF_CONTROL_LOGS="${CONTROL_OUT}/proof-control-logs" timeout 600 python3 proof/controls.py
-WEBFOLD_DAG_CONTROL_LOG="${CONTROL_OUT}/docs/dag-equality-mutant.log" timeout 600 bash docs/dag/proof/controls.sh
+# 600 s was measured too tight: the fresh proof build plus the audits passed it
+# on a shared runner (Five-Pillar run 49673954454, exit 124). 1800 s is a hang
+# guard, not a grade.
+WEBFOLD_PROOF_CONTROL_LOGS="${CONTROL_OUT}/proof-control-logs" timeout 1800 python3 proof/controls.py
+WEBFOLD_DAG_CONTROL_LOG="${CONTROL_OUT}/docs/dag-equality-mutant.log" timeout 1800 bash docs/dag/proof/controls.sh
 echo "========================================="
 
 python3 tools/webfold/review_bundle.py --self-test

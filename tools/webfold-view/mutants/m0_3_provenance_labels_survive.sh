@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-FILE="src/convert.rs"
+FILE="src/crates/webfold-view/src/view/convert.rs"
 GATE=(cargo test -p webfold-view convert::)
 
 if ! git diff --quiet -- "$FILE" || ! git diff --cached --quiet -- "$FILE"; then

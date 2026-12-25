@@ -20,6 +20,7 @@ sys.path.insert(0, str(BENCH))
 import gen_fixtures  # noqa: E402
 import mapping  # noqa: E402
 import scoring  # noqa: E402
+import audit_h2h  # noqa: E402
 from serve import FixtureServer, ensure_cert  # noqa: E402
 from tools import seomator, squirrel, webfold  # noqa: E402
 
@@ -503,3 +504,60 @@ class MeasureTests(unittest.TestCase):
             res = common.run_measured(["/nonexistent/tool"], d, d / "out", d / "err")
         self.assertIsNotNone(res["spawn_error"])
         self.assertIsNone(res["tree_peak_rss_mb"])
+
+
+class AuditH2HTests(unittest.TestCase):
+    """The audit head-to-head: only mappings that can fail, and the honest split."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="audit-h2h-test-"))
+        fixtures = cls.tmp / "fixtures"
+        gen_fixtures.main(["--out", str(fixtures)])
+        gt = json.loads((fixtures / "ground_truth.json").read_text())["sites"]
+        runs = audit_h2h.load_runs(BENCH / "audit-h2h" / "runs")
+        cls.result = audit_h2h.score(gt, runs)
+        cls.record = json.loads((BENCH / "audit-h2h" / "audit-h2h.json").read_text())
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_every_mapping_has_a_signal_and_is_not_also_dropped(self):
+        self.assertTrue(all(audit_h2h.MAPPING.values()))
+        for keys in audit_h2h.MAPPING.values():
+            self.assertTrue(all(isinstance(k, str) and k for k in keys))
+        self.assertFalse(set(audit_h2h.MAPPING) & set(audit_h2h.DROPPED_MAPPING))
+        for defect, (signal, reason) in audit_h2h.DROPPED_MAPPING.items():
+            self.assertTrue(signal and reason, defect)
+
+    def test_the_split_is_the_measured_one(self):
+        r = self.result
+        self.assertEqual(r["fixture_sites"], 16)
+        self.assertEqual(r["claimed_defects"], 18)
+        self.assertEqual((r["detected_raw"], r["detected"]), (17, 15))
+        self.assertEqual(r["semantic_measurable"], 16)
+        self.assertEqual([x["defect"] for x in r["baseline_lost"]],
+                         ["robots-blocks-ai-crawlers", "thin-content"])
+        self.assertEqual(r["not_detected"], ["table-no-headers"])
+
+    def test_the_clean_half_is_one_site_scoped_defect_and_no_other(self):
+        r = self.result
+        self.assertEqual((r["clean_visits_with_fp"], r["clean_visits"]), (7, 120))
+        self.assertEqual(r["false_positive_signals"], {"llms-txt-presence": 7})
+        attribution = r["false_positive_attribution"]
+        self.assertEqual(len(attribution), 1)
+        a = attribution[0]
+        self.assertEqual((a["site"], a["clean_visits"], a["clean_pages"]),
+                         ("site-llms-txt-missing", 7, 7))
+        self.assertEqual(a["site_scope_defects"], ["llms-txt-missing"])
+        self.assertTrue(set(a["signals"]) <= set(a["site_scope_signals"]))
+
+    def test_the_committed_record_is_this_scorer_s_output(self):
+        self.assertEqual(self.result, self.record)
+
+    def test_the_render_states_the_split_not_the_headline(self):
+        report = audit_h2h.render(self.result)
+        self.assertIn("15 of 18", report)
+        self.assertIn("15 of 16 measurable", report)
+        self.assertNotIn("15/34", report)

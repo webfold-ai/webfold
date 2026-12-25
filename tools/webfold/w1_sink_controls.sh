@@ -44,7 +44,7 @@ echo "--> Testing Control 1: JsonlSink trailing-newline separator"
 TARGET="src/sink/jsonl.rs"
 cp "${TARGET}" "${TARGET}.control_bak"
 
-cargo test --lib sink::jsonl::tests::writes_100_records_and_round_trips_content --quiet
+cargo test --all-features --lib sink::jsonl::tests::writes_100_records_and_round_trips_content --quiet
 
 python3 -c '
 with open("src/sink/jsonl.rs", "r") as f:
@@ -57,11 +57,11 @@ with open("src/sink/jsonl.rs", "w") as f:
     f.write(mutated)
 '
 
-assertion_red sink::jsonl::tests::writes_100_records_and_round_trips_content cargo test --locked --lib sink::jsonl::tests::writes_100_records_and_round_trips_content -- --exact
+assertion_red sink::jsonl::tests::writes_100_records_and_round_trips_content cargo test --locked --all-features --lib sink::jsonl::tests::writes_100_records_and_round_trips_content -- --exact
 echo "  [OK] Mutant 1 correctly detected (RED)."
 
 cp "${TARGET}.control_bak" "${TARGET}"
-cargo test --lib sink::jsonl::tests::writes_100_records_and_round_trips_content --quiet
+cargo test --all-features --lib sink::jsonl::tests::writes_100_records_and_round_trips_content --quiet
 echo "  [OK] Baseline restored (GREEN)."
 rm -f "${TARGET}.control_bak"
 
@@ -73,7 +73,7 @@ echo "--> Testing Control 2: ParquetSink 3-column raw-landing schema"
 TARGET="src/sink/parquet.rs"
 cp "${TARGET}" "${TARGET}.control_bak"
 
-cargo test --lib sink::parquet::tests::writes_100_records_and_round_trips_schema_and_content --quiet
+cargo test --all-features --lib sink::parquet::tests::writes_100_records_and_round_trips_schema_and_content --quiet
 
 python3 -c '
 with open("src/sink/parquet.rs", "r") as f:
@@ -86,11 +86,11 @@ with open("src/sink/parquet.rs", "w") as f:
     f.write(mutated)
 '
 
-assertion_red sink::parquet::tests::writes_100_records_and_round_trips_schema_and_content cargo test --locked --lib sink::parquet::tests::writes_100_records_and_round_trips_schema_and_content -- --exact
+assertion_red sink::parquet::tests::writes_100_records_and_round_trips_schema_and_content cargo test --locked --all-features --lib sink::parquet::tests::writes_100_records_and_round_trips_schema_and_content -- --exact
 echo "  [OK] Mutant 2 correctly detected (RED)."
 
 cp "${TARGET}.control_bak" "${TARGET}"
-cargo test --lib sink::parquet::tests::writes_100_records_and_round_trips_schema_and_content --quiet
+cargo test --all-features --lib sink::parquet::tests::writes_100_records_and_round_trips_schema_and_content --quiet
 echo "  [OK] Baseline restored (GREEN)."
 rm -f "${TARGET}.control_bak"
 
@@ -102,7 +102,7 @@ echo "--> Testing Control 3: IcebergSinkConfig empty catalog_uri rejection"
 TARGET="src/sink/iceberg.rs"
 cp "${TARGET}" "${TARGET}.control_bak"
 
-cargo test --lib sink::iceberg::tests::flush_rejects_empty_catalog_uri_before_connecting --quiet
+cargo test --all-features --lib sink::iceberg::tests::flush_rejects_empty_catalog_uri_before_connecting --quiet
 
 python3 -c '
 with open("src/sink/iceberg.rs", "r") as f:
@@ -116,11 +116,11 @@ with open("src/sink/iceberg.rs", "w") as f:
 '
 
 # Bounded: the mutant falls through to a real (fast-failing, no-network) catalog-builder call.
-assertion_red sink::iceberg::tests::flush_rejects_empty_catalog_uri_before_connecting timeout 30 cargo test --locked --lib sink::iceberg::tests::flush_rejects_empty_catalog_uri_before_connecting -- --exact
+assertion_red sink::iceberg::tests::flush_rejects_empty_catalog_uri_before_connecting timeout 30 cargo test --locked --all-features --lib sink::iceberg::tests::flush_rejects_empty_catalog_uri_before_connecting -- --exact
 echo "  [OK] Mutant 3 correctly detected (RED)."
 
 cp "${TARGET}.control_bak" "${TARGET}"
-cargo test --lib sink::iceberg::tests::flush_rejects_empty_catalog_uri_before_connecting --quiet
+cargo test --all-features --lib sink::iceberg::tests::flush_rejects_empty_catalog_uri_before_connecting --quiet
 echo "  [OK] Baseline restored (GREEN)."
 rm -f "${TARGET}.control_bak"
 

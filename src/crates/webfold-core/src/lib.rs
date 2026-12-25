@@ -29,13 +29,16 @@ pub mod css_selector;
 #[cfg(feature = "native")]
 pub mod document;
 pub mod dom;
+#[cfg(feature = "native")]
 pub mod fetch;
 pub mod fold;
 #[cfg(feature = "native")]
 pub mod headless;
+pub mod hop_guard;
 pub mod html_extract;
 #[cfg(feature = "native")]
 pub mod http_cache;
+#[cfg(feature = "native")]
 pub mod http_header; // checked header values for transport
 pub mod identity;
 pub mod lift;

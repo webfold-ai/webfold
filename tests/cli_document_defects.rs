@@ -9,6 +9,7 @@
 //! webfold starts and what it prints, and need neither tool installed.
 
 use std::io::Write as _;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -129,6 +130,10 @@ impl Shims {
                 .unwrap()
                 .write_all(body.as_bytes())
                 .unwrap();
+            // The stand-ins are shell scripts; only a Unix host needs the
+            // executable bit. Windows compiles this test but does not run it
+            // (the OCR stand-ins are /bin/sh scripts).
+            #[cfg(unix)]
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         };
         let log = dir.join("calls.log");
@@ -193,10 +198,12 @@ fn no_ocr_flag_starts_neither_pdftoppm_nor_tesseract() {
             text(&out.stderr)
         );
     }
-    // without the flag the same file does start OCR (so the stand-ins are on the path)
+    // without the flag the same file does start OCR (so the stand-ins are on the path).
+    // The OCR engine is the contract here: the page renderer may be in-process
+    // (webfold's own PDF rendering) instead of the pdftoppm stand-in.
     let out = shims.run(&["pdf", file]);
     assert!(
-        shims.calls().contains("pdftoppm"),
+        shims.calls().contains("tesseract"),
         "{}{}",
         text(&out.stdout),
         text(&out.stderr)

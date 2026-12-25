@@ -84,8 +84,8 @@ evidence per task and per claim.
 `webfold-view`'s render/interaction semantics are re-derived, not copied. Lightpanda
 (AGPL-3.0) and Obscura are studied at arm's length as reference
 specifications only: public documentation and independently measured
-behavior (`webfold-bench/stealth/SURFACES.md`, the E2 track proposal in
-`web-agents-marketing/.../webfold-vs-crawler-incumbents/GAPS.md`), never
+behavior (`bench/stealth/SURFACES.md`, the E2 track proposal in the
+internal GAPS notes, not published), never
 their source code. Phase 1 re-derives the required semantics in Lean 4;
 Phase 2 implements Rust on Webfold primitives against that model. See
 `SPEC.md` 4 for the full normative rule.

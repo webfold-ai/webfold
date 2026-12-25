@@ -1,0 +1,183 @@
+{
+  "input": "example.edu",
+  "assetType": "domain",
+  "status": "complete",
+  "attribution": {
+    "confidence": "high",
+    "organization": "Example College"
+  },
+  "contacts": [
+    {
+      "type": "vdp",
+      "value": "https://www.example.edu/security/disclosure",
+      "confidence": "high",
+      "source": "security-page-probe",
+      "label": "Vulnerability disclosure policy (example.edu)",
+      "verified": true,
+      "entity": "Example College",
+      "relation": "self",
+      "routeClass": "first_party",
+      "purpose": "instructions"
+    },
+    {
+      "type": "vdp",
+      "value": "https://www.example.edu/about/security/reporting",
+      "confidence": "high",
+      "source": "org-vdp-probe",
+      "label": "example.edu reporting link",
+      "verified": true,
+      "entity": "Example College",
+      "relation": "host",
+      "routeClass": "related_party"
+    },
+    {
+      "type": "vdp",
+      "value": "https://www.example.edu/security/acknowledgements",
+      "confidence": "high",
+      "source": "org-vdp-probe",
+      "label": "example.edu reporting link",
+      "verified": true,
+      "entity": "Example College",
+      "relation": "host",
+      "routeClass": "related_party"
+    },
+    {
+      "type": "cert",
+      "value": "https://coord.example/report",
+      "confidence": "low",
+      "source": "cert",
+      "label": "Coordinator of last resort (may forward the report)",
+      "verified": true,
+      "entity": "Coordinator of last resort (may forward the report)",
+      "relation": "coordinator",
+      "routeClass": "coordinator"
+    },
+    {
+      "type": "security_txt",
+      "value": "https://assets.example/.well-known/security.txt",
+      "confidence": "low",
+      "source": "diodb",
+      "label": "example.edu security.txt on assets.example (not verified)",
+      "verified": false,
+      "entity": "Example College",
+      "relation": "host",
+      "routeClass": "inferred",
+      "purpose": "instructions"
+    },
+    {
+      "type": "email",
+      "value": "security-team@example.edu",
+      "confidence": "low",
+      "source": "diodb",
+      "label": "example.edu email (not verified)",
+      "verified": false,
+      "entity": "Example College",
+      "relation": "host",
+      "routeClass": "inferred",
+      "purpose": "intake"
+    },
+    {
+      "type": "abuse_contact",
+      "value": "hostmaster@example.edu",
+      "confidence": "medium",
+      "source": "rdap",
+      "label": "Registrant contact from RDAP",
+      "verified": true,
+      "entity": "Example College",
+      "relation": "host",
+      "routeClass": "related_party"
+    },
+    {
+      "type": "security_txt",
+      "value": "security@example.edu",
+      "confidence": "high",
+      "source": "security-txt",
+      "label": "Contact published in security.txt",
+      "verified": true,
+      "entity": "Example College",
+      "relation": "self",
+      "routeClass": "first_party",
+      "purpose": "reference"
+    },
+    {
+      "type": "psirt",
+      "value": "security@example.edu",
+      "confidence": "high",
+      "source": "org-vdp-probe",
+      "label": "example.edu security contact",
+      "verified": true,
+      "entity": "Example College",
+      "relation": "host",
+      "routeClass": "related_party",
+      "purpose": "reference"
+    },
+    {
+      "type": "dns_contact",
+      "value": "cert-incident@example.edu",
+      "confidence": "medium",
+      "source": "caa-iodef",
+      "label": "Certificate incident contact from the CAA iodef record",
+      "verified": true,
+      "entity": "Example College",
+      "relation": "host",
+      "routeClass": "related_party",
+      "purpose": "reference"
+    },
+    {
+      "type": "dns_contact",
+      "value": "hostmaster@example.edu",
+      "confidence": "low",
+      "source": "dns-soa",
+      "label": "DNS administrator from the SOA record",
+      "verified": true,
+      "entity": "Example College",
+      "relation": "host",
+      "routeClass": "related_party",
+      "purpose": "reference"
+    },
+    {
+      "type": "convention",
+      "value": "security@example.edu",
+      "confidence": "low",
+      "source": "convention",
+      "label": "Guessed: security@ by convention (not verified)",
+      "verified": false,
+      "entity": "Example College",
+      "relation": "self",
+      "routeClass": "inferred",
+      "purpose": "reference"
+    },
+    {
+      "type": "convention",
+      "value": "abuse@example.edu",
+      "confidence": "low",
+      "source": "convention",
+      "label": "Guessed: abuse@ by convention (not verified)",
+      "verified": false,
+      "entity": "Example College",
+      "relation": "self",
+      "routeClass": "inferred",
+      "purpose": "reference"
+    },
+    {
+      "type": "cna",
+      "value": "security@example.edu",
+      "confidence": "medium",
+      "source": "cna-roster",
+      "label": "CVE assignment - Example College - scope: Example College products only, as the roster lists them.",
+      "verified": false,
+      "entity": "Example College (CNA)",
+      "relation": "disclosure_agent",
+      "routeClass": "coordinator",
+      "purpose": "reference"
+    }
+  ],
+  "routeSummary": {
+    "recommendedContactIndex": 0,
+    "routeClass": "first_party",
+    "headline": "The owner's own policy is the recommended route",
+    "firstPartyFound": true,
+    "ownerRouteFound": true,
+    "coordinatorAvailable": true
+  }
+}

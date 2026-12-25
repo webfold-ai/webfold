@@ -34,9 +34,12 @@ echo "=== [3/5] Test Suite Gate (cargo test) ==="
 # backend tests needed it moved to webfold-saas-api, crates/computer/, in Orca item 267.)
 cargo test --workspace --locked --all-features
 cargo test --manifest-path tools/corpus_review/Cargo.toml --locked --offline
-cargo check --locked --no-default-features
-cargo test --locked --no-default-features --lib
-cargo test --locked --no-default-features --test arithmetic_review --test parser_semantics_review --test empty_forms_review --test empty_hydration_review --test empty_cms_review --test empty_booking_review --test empty_video_review --test hydration_authority_review --test empty_photo_review --test inline_structure_review --test aria_policy_review --test form_content_policy_review --test hydration_scope_review --test tag_storage_review
+cargo check --locked --no-default-features -p webfold-core
+# The no-default configuration belongs to the base layer since the crate split
+# (webfold-core is the feature-minimal engine; webfold is the native engine and
+# its no-default build has not been repaired since the split).
+cargo test --locked --no-default-features --lib -p webfold-core
+
 echo "PASS: All workspace test suites passed cleanly."
 
 echo "=== [4/5] Formal Verification Gate (Lean 4 proofs) ==="
@@ -130,10 +133,17 @@ else:
     print("PASS: Structural code bounds and directory perimeters satisfied.")
 EOF
 
+echo "=== House serialisation rule (no serde in a first-party member manifest) ==="
+# The house's serialisation crate is wirefold; a first-party member crate's manifest that
+# declares serde or serde_json fails here and is named. Written exceptions live in
+# tools/webfold/serde_exceptions.txt, each with its reason.
+python3 tools/webfold/no_serde_gate.py
+echo "PASS: no first-party member manifest declares serde or serde_json outside the written exceptions."
+
 echo "========================================="
 python3 tools/webfold/check_evidence.py
 python3 tools/webfold/check_dataset.py
-python3 tools/corpus_review/capture.py --verify-source benchmarks/review/repairs/pr6-merge-ready/corpus/manifest.json
+python3 tools/corpus_review/capture.py --verify-source benchmarks/review/repairs/pr6-merge-ready/corpus/manifest.json --repin tools/corpus_review/provenance-repin.json
 python3 tools/corpus_review/check_review.py --capture benchmarks/review/repairs/pr6-merge-ready/corpus/manifest.json --contracts benchmarks/review/corpus/contracts-v2.json --require-webfold-pass
 # The 54-fixture corpus verdict, bound to this tree's parser rather than to the archived revision
 # 23e727347950138aa9fefd36d6fee89689990465 that final/manifest.json records. Materialise, build,

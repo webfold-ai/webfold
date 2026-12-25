@@ -1,0 +1,25 @@
+# Written exceptions to the house serialisation rule (Orca item 786).
+#
+# The rule: no first-party member crate's manifest declares `serde` or `serde_json`. The house's
+# serialisation crate is wirefold (codec, syntax surfaces, `Error`, `Validate`), built on
+# apeiron. `tools/webfold/no_serde_gate.py` enforces the rule and names the crate that breaks
+# it; `tools/webfold/check.sh` runs it.
+#
+# Each line is `crate-name | reason`. The gate refuses a line without a reason: an exception is
+# a record, not a shortcut. Adding a crate here is the owner's call, not a way past the gate.
+#
+# The crates below predate the rule. They are the engine and its siblings, where serde is the
+# ecosystem boundary (JSON values, config, CDP and report shapes) recorded as KEEP in
+# docs/DEPENDENCY-DISPOSITION.md; the counts are the source files in each crate that name serde
+# at the head this file was written (`grep -rl serde <crate> --include=*.rs | wc -l`). Moving
+# them onto wirefold is its own lane and is not part of the rule.
+#
+# `disclosure-lookup` is not on this list: it moved onto wirefold (Orca item 786), and a new
+# crate that declares serde fails the gate until the owner records an exception here.
+
+webfold | the engine's own wire and config boundary: 99 source files under src/ name serde; recorded as KEEP in docs/DEPENDENCY-DISPOSITION.md, moving them onto wirefold is its own lane
+webfold-auth | platform sign-in: 7 source files; the device-grant token responses and the stored token payloads are serde types, inherited from the workspace table
+webfold-core | the base layer: 12 source files; serde and serde_json behind the `native` feature at the fetch and DOM boundary, plus a dev-dependency for its tests
+webfold-qa | visual regression and QA: 22 source files; the HTML, JUnit and JSON reports are serde types
+webfold-seo | the SEO consumer: 79 source files; inherits the workspace table for its audit reports, and its YAML fingerprint packs need serde_norway
+webfold-view | the browser engine: 37 source files; the CDP message shapes are serde types

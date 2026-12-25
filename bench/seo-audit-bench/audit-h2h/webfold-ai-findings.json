@@ -1,0 +1,1981 @@
+{
+  "version": 1,
+  "tool": "webfold-audit pages-audit",
+  "generated_at": "2026-12-23T11:22:45.853Z",
+  "target": "https://webfold.ai",
+  "mode": "url",
+  "env": {
+    "node": "v20.19.2",
+    "proxy": "none",
+    "fetcher": "plain"
+  },
+  "site_files": {
+    "robots_txt": true,
+    "llms_txt": true
+  },
+  "summary": {
+    "pages": 12,
+    "scoredPages": 12,
+    "meanScore": 0.6876984126984128,
+    "findings": 109,
+    "signals": [
+      {
+        "key": "faq-schema",
+        "label": "FAQ schema",
+        "fail": 12,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "outbound-authority-links",
+        "label": "Outbound authority links",
+        "fail": 11,
+        "warn": 1,
+        "na": 0
+      },
+      {
+        "key": "quotations",
+        "label": "Direct quotations",
+        "fail": 12,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "youtube-embed",
+        "label": "YouTube embed",
+        "fail": 12,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "author-byline",
+        "label": "Author byline",
+        "fail": 10,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "date-markup",
+        "label": "Date markup",
+        "fail": 8,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "freshness",
+        "label": "Freshness",
+        "fail": 8,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "tables",
+        "label": "Tables",
+        "fail": 8,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "json-ld-relevance",
+        "label": "JSON-LD type relevance",
+        "fail": 0,
+        "warn": 7,
+        "na": 0
+      },
+      {
+        "key": "readability",
+        "label": "Readability",
+        "fail": 1,
+        "warn": 5,
+        "na": 0
+      },
+      {
+        "key": "first-person",
+        "label": "First-person evidence",
+        "fail": 3,
+        "warn": 2,
+        "na": 0
+      },
+      {
+        "key": "length",
+        "label": "Page length",
+        "fail": 1,
+        "warn": 4,
+        "na": 0
+      },
+      {
+        "key": "meta-description",
+        "label": "Meta description",
+        "fail": 0,
+        "warn": 3,
+        "na": 0
+      },
+      {
+        "key": "h1-quality",
+        "label": "H1 quality",
+        "fail": 0,
+        "warn": 1,
+        "na": 0
+      },
+      {
+        "key": "ai-bot-access",
+        "label": "AI bot access",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "alt-text",
+        "label": "Alt-text",
+        "fail": 0,
+        "warn": 0,
+        "na": 12
+      },
+      {
+        "key": "canonical",
+        "label": "Canonical URL",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "citation-density",
+        "label": "Citation density",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "contact-info",
+        "label": "Contact info",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "h2-coverage",
+        "label": "H2 coverage",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "https",
+        "label": "HTTPS",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "internal-linking",
+        "label": "Internal linking",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "json-ld-presence",
+        "label": "JSON-LD presence",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "json-ld-validity",
+        "label": "JSON-LD validity",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "lists",
+        "label": "Lists",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "llms-txt-presence",
+        "label": "llms.txt presence",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "no-js-content",
+        "label": "Main text without JavaScript",
+        "fail": 0,
+        "warn": 0,
+        "na": 12
+      },
+      {
+        "key": "open-graph",
+        "label": "Open Graph metadata",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "page-weight",
+        "label": "Page weight",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "privacy-terms",
+        "label": "Privacy + terms",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "product-description-opening",
+        "label": "Product description opening",
+        "fail": 0,
+        "warn": 0,
+        "na": 12
+      },
+      {
+        "key": "statistic-density",
+        "label": "Statistic density",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "structural-depth",
+        "label": "Structural depth (GEO-SFE)",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "twitter-card",
+        "label": "Twitter card",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      },
+      {
+        "key": "viewport",
+        "label": "Viewport meta",
+        "fail": 0,
+        "warn": 0,
+        "na": 0
+      }
+    ]
+  },
+  "pages": [
+    {
+      "url": "https://webfold.ai/",
+      "status_code": 200,
+      "total_score": 0.7523809523809524,
+      "category_scores": {
+        "structure": {
+          "score": 0.8333333333333334,
+          "evaluated": 12,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.42857142857142855,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.6666666666666666,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 0.9166666666666666,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 1,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 32,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "tables",
+          "label": "Tables",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "tables": 0,
+            "structuredTables": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [
+              "trust.webfold.ai",
+              "linkedin.com"
+            ],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "date-markup",
+          "label": "Date markup",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "dateSignals": 0
+          }
+        },
+        {
+          "key": "freshness",
+          "label": "Freshness",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "reason": "no date markup"
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "meta-description",
+          "label": "Meta description",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "length": 217
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "alt-text",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "https://webfold.ai/about/",
+      "status_code": 200,
+      "total_score": 0.6383928571428572,
+      "category_scores": {
+        "structure": {
+          "score": 0.7916666666666666,
+          "evaluated": 12,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.2857142857142857,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.3333333333333333,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 1,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 1,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 32,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "types": [
+              "organization",
+              "website"
+            ]
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "tables",
+          "label": "Tables",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "tables": 0,
+            "structuredTables": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [
+              "trust.webfold.ai",
+              "linkedin.com"
+            ],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "author-byline",
+          "label": "Author byline",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "schemaAuthor": false,
+            "metaAuthor": false,
+            "relAuthor": false,
+            "textByline": false
+          }
+        },
+        {
+          "key": "date-markup",
+          "label": "Date markup",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "dateSignals": 0
+          }
+        },
+        {
+          "key": "freshness",
+          "label": "Freshness",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "reason": "no date markup"
+          }
+        },
+        {
+          "key": "readability",
+          "label": "Readability",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "language": "en",
+            "formula": "flesch",
+            "readingScore": 43,
+            "wordsPerSentence": 12.4,
+            "syllablesPerWord": 1.8,
+            "lettersPerWord": 5.5,
+            "wordsPerParagraph": 22,
+            "mobileLinesPerParagraph": 4
+          }
+        },
+        {
+          "key": "length",
+          "label": "Page length",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "words": 466
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "alt-text",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "https://webfold.ai/agent-onboarding/",
+      "status_code": 200,
+      "total_score": 0.5300595238095238,
+      "category_scores": {
+        "structure": {
+          "score": 0.7916666666666666,
+          "evaluated": 12,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.2857142857142857,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.16666666666666666,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 1,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 0.6666666666666666,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 32,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "types": [
+              "organization",
+              "website"
+            ]
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "tables",
+          "label": "Tables",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "tables": 0,
+            "structuredTables": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [
+              "trust.webfold.ai",
+              "linkedin.com"
+            ],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "author-byline",
+          "label": "Author byline",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "schemaAuthor": false,
+            "metaAuthor": false,
+            "relAuthor": false,
+            "textByline": false
+          }
+        },
+        {
+          "key": "date-markup",
+          "label": "Date markup",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "dateSignals": 0
+          }
+        },
+        {
+          "key": "freshness",
+          "label": "Freshness",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "reason": "no date markup"
+          }
+        },
+        {
+          "key": "readability",
+          "label": "Readability",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "language": "en",
+            "formula": "flesch",
+            "readingScore": 73,
+            "wordsPerSentence": 8.2,
+            "syllablesPerWord": 1.5,
+            "lettersPerWord": 4.6,
+            "wordsPerParagraph": 13,
+            "mobileLinesPerParagraph": 2
+          }
+        },
+        {
+          "key": "length",
+          "label": "Page length",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "words": 391
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "first-person",
+          "label": "First-person evidence",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "language": "en",
+            "firstPersonSentences": 0,
+            "sentences": 17
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "alt-text",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "https://webfold.ai/agents/",
+      "status_code": 200,
+      "total_score": 0.6467261904761905,
+      "category_scores": {
+        "structure": {
+          "score": 0.7916666666666666,
+          "evaluated": 12,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.2857142857142857,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.5,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 1,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 0.8333333333333334,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 32,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "types": [
+              "organization",
+              "website"
+            ]
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "tables",
+          "label": "Tables",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "tables": 0,
+            "structuredTables": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [
+              "trust.webfold.ai",
+              "linkedin.com"
+            ],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "author-byline",
+          "label": "Author byline",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "schemaAuthor": false,
+            "metaAuthor": false,
+            "relAuthor": false,
+            "textByline": false
+          }
+        },
+        {
+          "key": "date-markup",
+          "label": "Date markup",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "dateSignals": 0
+          }
+        },
+        {
+          "key": "freshness",
+          "label": "Freshness",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "reason": "no date markup"
+          }
+        },
+        {
+          "key": "length",
+          "label": "Page length",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "words": 465
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "first-person",
+          "label": "First-person evidence",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "language": "en",
+            "firstPersonSentences": 1,
+            "sentences": 24
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "alt-text",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "https://webfold.ai/api/",
+      "status_code": 200,
+      "total_score": 0.6383928571428572,
+      "category_scores": {
+        "structure": {
+          "score": 0.7916666666666666,
+          "evaluated": 12,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.2857142857142857,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.5,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 0.9166666666666666,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 0.8333333333333334,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 32,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "types": [
+              "organization",
+              "website"
+            ]
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "tables",
+          "label": "Tables",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "tables": 0,
+            "structuredTables": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [
+              "trust.webfold.ai",
+              "linkedin.com"
+            ],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "author-byline",
+          "label": "Author byline",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "schemaAuthor": false,
+            "metaAuthor": false,
+            "relAuthor": false,
+            "textByline": false
+          }
+        },
+        {
+          "key": "date-markup",
+          "label": "Date markup",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "dateSignals": 0
+          }
+        },
+        {
+          "key": "freshness",
+          "label": "Freshness",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "reason": "no date markup"
+          }
+        },
+        {
+          "key": "length",
+          "label": "Page length",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "words": 488
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "meta-description",
+          "label": "Meta description",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "length": 180
+          }
+        },
+        {
+          "key": "first-person",
+          "label": "First-person evidence",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "language": "en",
+            "firstPersonSentences": 1,
+            "sentences": 30
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "alt-text",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "https://webfold.ai/archive/",
+      "status_code": 200,
+      "total_score": 0.6133928571428571,
+      "category_scores": {
+        "structure": {
+          "score": 0.7916666666666666,
+          "evaluated": 12,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.2857142857142857,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.5,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 1,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 0.6666666666666666,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 32,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "types": [
+              "organization",
+              "website"
+            ]
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "tables",
+          "label": "Tables",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "tables": 0,
+            "structuredTables": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [
+              "trust.webfold.ai",
+              "linkedin.com"
+            ],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "author-byline",
+          "label": "Author byline",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "schemaAuthor": false,
+            "metaAuthor": false,
+            "relAuthor": false,
+            "textByline": false
+          }
+        },
+        {
+          "key": "date-markup",
+          "label": "Date markup",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "dateSignals": 0
+          }
+        },
+        {
+          "key": "freshness",
+          "label": "Freshness",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "reason": "no date markup"
+          }
+        },
+        {
+          "key": "length",
+          "label": "Page length",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "words": 472
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "first-person",
+          "label": "First-person evidence",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "language": "en",
+            "firstPersonSentences": 0,
+            "sentences": 26
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "alt-text",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "https://webfold.ai/australian-privacy-principles/",
+      "status_code": 200,
+      "total_score": 0.6526785714285714,
+      "category_scores": {
+        "structure": {
+          "score": 0.7916666666666666,
+          "evaluated": 12,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.35714285714285715,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.3333333333333333,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 1,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 1,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 32,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "types": [
+              "organization",
+              "website"
+            ]
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "tables",
+          "label": "Tables",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "tables": 0,
+            "structuredTables": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "authorityHosts": [
+              "oaic.gov.au"
+            ],
+            "count": 1,
+            "authorityKinds": {
+              "oaic.gov.au": "official"
+            },
+            "otherHosts": [
+              "trust.webfold.ai",
+              "linkedin.com"
+            ],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "author-byline",
+          "label": "Author byline",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "schemaAuthor": false,
+            "metaAuthor": false,
+            "relAuthor": false,
+            "textByline": false
+          }
+        },
+        {
+          "key": "date-markup",
+          "label": "Date markup",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "dateSignals": 0
+          }
+        },
+        {
+          "key": "freshness",
+          "label": "Freshness",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "reason": "no date markup"
+          }
+        },
+        {
+          "key": "readability",
+          "label": "Readability",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "language": "en",
+            "formula": "flesch",
+            "readingScore": 28,
+            "wordsPerSentence": 14.2,
+            "syllablesPerWord": 1.9,
+            "lettersPerWord": 5.8,
+            "wordsPerParagraph": 41,
+            "mobileLinesPerParagraph": 8
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "alt-text",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "https://webfold.ai/benchmarks/",
+      "status_code": 200,
+      "total_score": 0.6717261904761904,
+      "category_scores": {
+        "structure": {
+          "score": 0.7916666666666666,
+          "evaluated": 12,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.2857142857142857,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.5,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 0.9166666666666666,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 1,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 32,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "json-ld-relevance",
+          "label": "JSON-LD type relevance",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "types": [
+              "organization",
+              "website"
+            ]
+          }
+        },
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "tables",
+          "label": "Tables",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "tables": 0,
+            "structuredTables": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [
+              "trust.webfold.ai",
+              "linkedin.com"
+            ],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "author-byline",
+          "label": "Author byline",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "schemaAuthor": false,
+            "metaAuthor": false,
+            "relAuthor": false,
+            "textByline": false
+          }
+        },
+        {
+          "key": "date-markup",
+          "label": "Date markup",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "dateSignals": 0
+          }
+        },
+        {
+          "key": "freshness",
+          "label": "Freshness",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "reason": "no date markup"
+          }
+        },
+        {
+          "key": "readability",
+          "label": "Readability",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "language": "en",
+            "formula": "flesch",
+            "readingScore": 81,
+            "wordsPerSentence": 5,
+            "syllablesPerWord": 1.4,
+            "lettersPerWord": 4.5,
+            "wordsPerParagraph": 5,
+            "mobileLinesPerParagraph": 1
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "meta-description",
+          "label": "Meta description",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "length": 171
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "alt-text",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "https://webfold.ai/benchmarks/browser-compatibility/",
+      "status_code": 200,
+      "total_score": 0.8386904761904761,
+      "category_scores": {
+        "structure": {
+          "score": 0.9166666666666666,
+          "evaluated": 12,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.7142857142857143,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.6666666666666666,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 1,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 1,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 32,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [
+              "trust.webfold.ai",
+              "linkedin.com"
+            ],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "alt-text",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "https://webfold.ai/benchmarks/bulk-sitemap/",
+      "status_code": 200,
+      "total_score": 0.7684523809523809,
+      "category_scores": {
+        "structure": {
+          "score": 0.9166666666666666,
+          "evaluated": 12,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.5714285714285714,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.5,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 1,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 1,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 32,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [
+              "trust.webfold.ai",
+              "linkedin.com"
+            ],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "author-byline",
+          "label": "Author byline",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "schemaAuthor": false,
+            "metaAuthor": false,
+            "relAuthor": false,
+            "textByline": false
+          }
+        },
+        {
+          "key": "readability",
+          "label": "Readability",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "language": "en",
+            "formula": "flesch",
+            "readingScore": 74,
+            "wordsPerSentence": 10.7,
+            "syllablesPerWord": 1.4,
+            "lettersPerWord": 4.6,
+            "wordsPerParagraph": 14,
+            "mobileLinesPerParagraph": 2
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "alt-text",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "https://webfold.ai/benchmarks/crw-h2h/",
+      "status_code": 200,
+      "total_score": 0.8101190476190476,
+      "category_scores": {
+        "structure": {
+          "score": 0.9166666666666666,
+          "evaluated": 12,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.5714285714285714,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.6666666666666666,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 1,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 1,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 32,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [
+              "trust.webfold.ai",
+              "linkedin.com"
+            ],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "author-byline",
+          "label": "Author byline",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "schemaAuthor": false,
+            "metaAuthor": false,
+            "relAuthor": false,
+            "textByline": false
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "alt-text",
+        "product-description-opening"
+      ]
+    },
+    {
+      "url": "https://webfold.ai/benchmarks/documents/",
+      "status_code": 200,
+      "total_score": 0.6913690476190476,
+      "category_scores": {
+        "structure": {
+          "score": 0.875,
+          "evaluated": 12,
+          "total": 14
+        },
+        "authority": {
+          "score": 0.5714285714285714,
+          "evaluated": 7,
+          "total": 8
+        },
+        "content": {
+          "score": 0.5,
+          "evaluated": 3,
+          "total": 12
+        },
+        "trust": {
+          "score": 1,
+          "evaluated": 6,
+          "total": 6
+        },
+        "eeat": {
+          "score": 0.6666666666666666,
+          "evaluated": 3,
+          "total": 8
+        }
+      },
+      "coverage": {
+        "evaluated": 32,
+        "total": 49
+      },
+      "findings": [
+        {
+          "key": "faq-schema",
+          "label": "FAQ schema",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "faqPage": false,
+            "questionCount": 0
+          }
+        },
+        {
+          "key": "h1-quality",
+          "label": "H1 quality",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "count": 1,
+            "length": 19,
+            "text": "Document conversion"
+          }
+        },
+        {
+          "key": "outbound-authority-links",
+          "label": "Outbound authority links",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "authorityHosts": [],
+            "count": 0,
+            "authorityKinds": {},
+            "otherHosts": [
+              "trust.webfold.ai",
+              "linkedin.com"
+            ],
+            "trustedSources": []
+          }
+        },
+        {
+          "key": "quotations",
+          "label": "Direct quotations",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "quotations": 0
+          }
+        },
+        {
+          "key": "author-byline",
+          "label": "Author byline",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "schemaAuthor": false,
+            "metaAuthor": false,
+            "relAuthor": false,
+            "textByline": false
+          }
+        },
+        {
+          "key": "readability",
+          "label": "Readability",
+          "status": "warn",
+          "score": 0.5,
+          "evidence": {
+            "language": "en",
+            "formula": "flesch",
+            "readingScore": 72,
+            "wordsPerSentence": 8.3,
+            "syllablesPerWord": 1.5,
+            "lettersPerWord": 4.7,
+            "wordsPerParagraph": 8,
+            "mobileLinesPerParagraph": 2
+          }
+        },
+        {
+          "key": "youtube-embed",
+          "label": "YouTube embed",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "youtubeEmbed": false
+          }
+        },
+        {
+          "key": "first-person",
+          "label": "First-person evidence",
+          "status": "fail",
+          "score": 0,
+          "evidence": {
+            "language": "en",
+            "firstPersonSentences": 0,
+            "sentences": 86
+          }
+        }
+      ],
+      "not_applicable": [
+        "no-js-content",
+        "alt-text",
+        "product-description-opening"
+      ]
+    }
+  ]
+}

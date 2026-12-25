@@ -11,7 +11,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-FILE="src/structured_surface.rs"
+FILE="src/crates/webfold-view/src/view/structured_surface.rs"
 GATE=(cargo test -p webfold-view structured_surface::)
 
 if ! git diff --quiet -- "$FILE" || ! git diff --cached --quiet -- "$FILE"; then

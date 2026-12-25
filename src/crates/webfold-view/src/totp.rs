@@ -6,7 +6,7 @@
 //! [`totp`] reach it, and HMAC-SHA1 does not depend on collision resistance.
 //!
 //! ```
-//! use webfold::totp::{Algorithm, totp};
+//! use webfold_view::totp::{Algorithm, totp};
 //! // RFC 6238 Appendix B, SHA-1, T = 59 s, 8 digits.
 //! assert_eq!(totp(b"12345678901234567890", 59, 30, 8, Algorithm::Sha1).unwrap(), "94287082");
 //! ```

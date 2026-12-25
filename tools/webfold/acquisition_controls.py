@@ -26,7 +26,7 @@ LOCK_PATH = Path('/tmp/webfold-repair-cargo.lock')
 FAULTS = [
     (
         'selector-empty-prefers-specification',
-        'src/acquisition/coordinator.rs',
+        'src/crates/webfold-core/src/acquisition/coordinator.rs',
         '(Empty, CanNavigate) => OpenApiThenDomNavigation,',
         '(Empty, CanNavigate) => DomNavigation,',
         'redoc_acquisition_review',
@@ -35,7 +35,7 @@ FAULTS = [
     ),
     (
         'selector-conversion-only-refuses-navigation',
-        'src/acquisition/coordinator.rs',
+        'src/crates/webfold-core/src/acquisition/coordinator.rs',
         '(Blocked, ConversionOnly) => RefuseBlocked,',
         '(Blocked, ConversionOnly) => DomNavigation,',
         'redoc_acquisition_review',
@@ -53,7 +53,7 @@ FAULTS = [
     ),
     (
         'budget-zero-threshold',
-        'src/acquisition/core.rs',
+        'src/crates/webfold-core/src/acquisition/core.rs',
         'remaining > 0 && authorized',
         'remaining > 1 && authorized',
         'acquisition_core_review',
@@ -62,7 +62,7 @@ FAULTS = [
     ),
     (
         'budget-reservation-charge',
-        'src/acquisition/core.rs',
+        'src/crates/webfold-core/src/acquisition/core.rs',
         'remaining - 1',
         'remaining',
         'acquisition_core_review',
@@ -98,7 +98,7 @@ FAULTS = [
     ),
     (
         'redoc-secondary-budget-guard',
-        'src/acquisition/redoc.rs',
+        'src/crates/webfold-core/src/acquisition/redoc.rs',
         'if !crate::acquisition::core::action_eligible(*remaining, true) {',
         'if false {',
         'acquisition_core_review',
@@ -108,17 +108,17 @@ FAULTS = [
     (
         'initial-request-fragment-strip',
         'src/lib.rs',
-        "let request_url = url.split('#').next().unwrap_or(url);",
-        'let request_url = url;',
+        "let request_url = url.split('#').next().unwrap_or(url);\n        let fetched = self.backend.fetch_with_metadata(request_url, &opts).await?;",
+        'let request_url = url;\n        let fetched = self.backend.fetch_with_metadata(request_url, &opts).await?;',
         'cli_acquisition_review',
-        'actual_https_cli_enforces_budget_and_separates_http_target',
+        'selected_scrape_strips_the_fragment_before_the_backend_sees_it',
         'assertion',
     ),
     (
         'cli-tiered-url-route',
         'src/main.rs',
-        'if args[1] == "scrape" && (src.starts_with("https://") || src.starts_with("http://")) {',
-        'if false {',
+        'if args[1] == "scrape"\n                && (src.starts_with("https://") || src.starts_with("http://"))\n                && !arg_present(&args, "--json")\n            {',
+        'if false\n            {',
         'cli_acquisition_review',
         'shipped_cli_refuses_loopback_without_contacting_fixture',
         'tiered URL route must refuse loopback before transport',

@@ -44,6 +44,10 @@ members = [
     # standalone webfold-ai/webfold-wizard repository (Orca item 492); it depends on neither the
     # webfold library nor webfold-seo.
     "crates/webfold-wizard",
+    # Where to report a security issue for each domain, from lookup.disclose.io: the Rust port of
+    # the disclose/bbot-lookup contract, one request per registered domain, JSONL out (Orca item
+    # 780). It depends on neither the webfold library nor any sibling crate.
+    "crates/disclosure-lookup",
 ]
 
 # Defaults the member crates inherit with `field.workspace = true`. The root package sets
@@ -55,12 +59,13 @@ license = "Apache-2.0"
 repository = "https://github.com/webfold-ai/webfold"
 rust-version = "1.87"
 
-# Shared dependency versions for the member crates (webfold-auth inherits these two). The
-# desktop-lane entries (atspi, zbus, evdev, uinput, tokio, rmcp and the rest) moved with the
-# crates to webfold-saas-api's crates/computer/Cargo.toml.
+# Shared dependency versions for the member crates (webfold-auth inherits serde and serde_json;
+# disclosure-lookup inherits uuid). The desktop-lane entries (atspi, zbus, evdev, uinput, tokio,
+# rmcp and the rest) moved with the crates to webfold-saas-api's crates/computer/Cargo.toml.
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
 
 [features]
 default = ["native", "bundled-fonts", "osint", "view", "secrets", "js-coroutines"]
