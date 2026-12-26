@@ -36,6 +36,23 @@ pub(super) struct RawUrl {
     pub image_count: usize,
     /// `(hreflang, href)` of each `link rel="alternate"` child.
     pub hreflang: Vec<(String, String)>,
+    /// The direct `news:news` child (the Google News sitemap extension), when present. An
+    /// element that carries no readable field is still `Some`, so the caller can tell an
+    /// empty tag (which misses the required news elements) from no tag at all.
+    pub news: Option<RawNews>,
+}
+
+/// The `news:news` fields of one `url` entry, as written.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct RawNews {
+    /// `news:publication/news:name` text.
+    pub publication_name: Option<String>,
+    /// `news:publication/news:language` text.
+    pub publication_language: Option<String>,
+    /// `news:publication_date` text.
+    pub publication_date: Option<String>,
+    /// `news:title` text.
+    pub title: Option<String>,
 }
 
 /// Parse and check one sitemap document.
@@ -364,6 +381,34 @@ fn read_url(els: &[El], entry: &El, loc: String) -> RawUrl {
             ))
         })
         .collect();
+    // The Google News extension: a direct `news` child of the entry. Its fields are read by
+    // local name, so `news:publication/news:name` is `name` inside `publication`.
+    let news = entry
+        .children
+        .iter()
+        .map(|&c| &els[c])
+        .find(|c| c.name == "news")
+        .map(|n| {
+            let field = |el: &El, name: &str| {
+                el.children
+                    .iter()
+                    .map(|&c| &els[c])
+                    .find(|c| c.name == name)
+                    .map(|c| c.text.trim().to_string())
+                    .filter(|t| !t.is_empty())
+            };
+            let publication = n
+                .children
+                .iter()
+                .map(|&c| &els[c])
+                .find(|c| c.name == "publication");
+            RawNews {
+                publication_name: publication.and_then(|p| field(p, "name")),
+                publication_language: publication.and_then(|p| field(p, "language")),
+                publication_date: field(n, "publication_date"),
+                title: field(n, "title"),
+            }
+        });
     RawUrl {
         loc,
         lastmod: child_text("lastmod"),
@@ -375,6 +420,7 @@ fn read_url(els: &[El], entry: &El, loc: String) -> RawUrl {
             .filter(|&&c| els[c].name == "image")
             .count(),
         hreflang,
+        news,
     }
 }
 
@@ -476,6 +522,76 @@ mod tests {
             vec![("de".to_string(), "https://ex.test/de/a".to_string())]
         );
         assert_eq!(p.urls[1].loc, "https://ex.test/b");
+    }
+
+    /// The news extension as the source suite's tests write it (`test_news_sitemap_check.py`
+    /// `news_xml`/`entry`): one full entry, one that carries only a date, and one plain URL.
+    const NEWS_URLSET: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
+  <url>
+    <loc>https://ex.test/news/a</loc>
+    <lastmod>2024-05-01T10:00:00Z</lastmod>
+    <news:news>
+      <news:publication>
+        <news:name>Example News</news:name>
+        <news:language>en</news:language>
+      </news:publication>
+      <news:publication_date>2024-05-01T09:30:00Z</news:publication_date>
+      <news:title>Something happened today</news:title>
+    </news:news>
+  </url>
+  <url>
+    <loc>https://ex.test/news/partial</loc>
+    <news:news><news:publication_date>2024-05-01</news:publication_date></news:news>
+  </url>
+  <url><loc>https://ex.test/news/plain</loc><lastmod>2024-05-01</lastmod></url>
+</urlset>"#;
+
+    #[test]
+    fn news_extension_is_read() {
+        let p = parse(NEWS_URLSET).expect("well formed");
+        assert_eq!(p.urls.len(), 3);
+        let full = p.urls[0].news.as_ref().expect("news on the first entry");
+        assert_eq!(full.publication_name.as_deref(), Some("Example News"));
+        assert_eq!(full.publication_language.as_deref(), Some("en"));
+        assert_eq!(
+            full.publication_date.as_deref(),
+            Some("2024-05-01T09:30:00Z")
+        );
+        assert_eq!(full.title.as_deref(), Some("Something happened today"));
+        // An empty tag is still news: it misses the required elements, which is a finding the
+        // rules make; a plain entry is not.
+        let partial = p.urls[1]
+            .news
+            .as_ref()
+            .expect("empty news tag is still news");
+        assert_eq!(partial.publication_date.as_deref(), Some("2024-05-01"));
+        assert_eq!(partial.publication_name, None);
+        assert_eq!(partial.title, None);
+        assert!(p.urls[2].news.is_none());
+    }
+
+    #[test]
+    fn news_fields_are_direct_children_only() {
+        // An image title is not a news title, and a news tag nested in an image is not read.
+        let mixed = "<urlset xmlns:news=\"http://www.google.com/schemas/sitemap-news/0.9\" \
+            xmlns:image=\"http://www.google.com/schemas/sitemap-image/1.1\">\
+            <url><loc>https://ex.test/x</loc>\
+            <image:image><image:title>Picture</image:title>\
+            <news:news><news:title>Nested</news:title></news:news></image:image>\
+            </url></urlset>";
+        let p = parse(mixed).expect("well formed");
+        assert!(p.urls[0].news.is_none());
+        assert_eq!(p.urls[0].image_count, 1);
+        // Whitespace-only text is absent, and a CDATA title is read.
+        let cdata = "<urlset xmlns:news=\"http://www.google.com/schemas/sitemap-news/0.9\">\
+            <url><loc>https://ex.test/x</loc><news:news><news:name>  </news:name>\
+            <news:title><![CDATA[Lead story & more]]></news:title></news:news></url></urlset>";
+        let p = parse(cdata).expect("well formed");
+        let news = p.urls[0].news.as_ref().expect("news");
+        assert_eq!(news.publication_name, None);
+        assert_eq!(news.title.as_deref(), Some("Lead story & more"));
     }
 
     #[test]

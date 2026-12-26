@@ -17,6 +17,7 @@ mod images;
 pub(crate) mod inbound;
 mod mobile;
 mod mobile_web;
+mod orphan_fix;
 mod oversize;
 mod reliability;
 mod scan;
@@ -782,7 +783,18 @@ fn site_link_rules(site: &Site, out: &mut Vec<Finding>) {
     // Isolation findings (no inbound link, only weak or nofollow inbound links, chrome-only links)
     // need every internal target fetched. When the crawl stopped early, they are not judged.
     let capped = facts::crawl_capped(site.inputs);
-    sitemap_orphans::unlinked_sitemap_urls(site, &inbound, capped, out);
+    // The orphans of this audit (crawled pages nothing links to, plus the sitemap URLs below),
+    // for the fix plan: no orphan is proposed as another orphan's source page. A page the crawl
+    // reached through a redirect is not an orphan; its links belong to the final address.
+    let inlinks = orphan_fix::inlink_counts(site);
+    let mut orphan_keys: HashSet<String> = site
+        .pages
+        .iter()
+        .filter(|p| p.page.final_url.is_none() && !noindex(p.page))
+        .filter_map(|p| p.key())
+        .filter(|key| start.as_deref() != Some(key.as_str()) && !inbound.contains_key(key))
+        .collect();
+    sitemap_orphans::unlinked_sitemap_urls(site, &inbound, &inlinks, &mut orphan_keys, capped, out);
     if site.pages.len() >= 2 {
         for p in &site.pages {
             let Some(key) = p.key() else { continue };
@@ -792,8 +804,11 @@ fn site_link_rules(site: &Site, out: &mut Vec<Finding>) {
             let url = p.page.url.as_str();
             let inb: &[Inbound] = inbound.get(&key).map_or(&[][..], Vec::as_slice);
             if inb.is_empty() {
-                if !capped {
-                    let message = "No other crawled page links to this page".to_string();
+                if !capped && p.page.final_url.is_none() {
+                    let title = (!p.page.analysis.title.trim().is_empty())
+                        .then_some(p.page.analysis.title.as_str());
+                    let plan = orphan_fix::plan(site, &inlinks, &orphan_keys, &key, title);
+                    let message = format!("No other crawled page links to this page.{plan}");
                     out.push(flag("links", "LINK_ORPHAN_PAGE", message, Some(url), true));
                 }
                 continue;

@@ -700,7 +700,7 @@ The 39 axe-only rules produce no Lighthouse audit at all, so no Lighthouse compa
 | `seomator:redirect-resource-broken` | `REDIRECT_RESOURCE_BROKEN` |
 | `seomator:redirect-resource-chain` | `REDIRECT_RESOURCE_CHAIN` |
 | `seomator:redirect-resource-loop` | `REDIRECT_RESOURCE_LOOP` |
-| `seomator:redirect-type` | `REDIRECT_TYPE` |
+| `seomator:redirect-type` | `REDIRECT_CHAIN_TEMPORARY`, `REDIRECT_TYPE` |
 | `seomator:schema-article` | `SCHEMA_ARTICLE_FIELD_MISSING` |
 | `seomator:schema-breadcrumb` | `SCHEMA_BREADCRUMB_MISSING` |
 | `seomator:schema-entity-conflict` | `SCHEMA_ENTITY_CONFLICT` |
@@ -862,7 +862,7 @@ The 39 axe-only rules produce no Lighthouse audit at all, so no Lighthouse compa
 | `seosmith:nofollow_indexable` | `LINK_NOFOLLOW_INTERNAL` |
 | `seosmith:noimageindex` | `CRAWL_NOIMAGEINDEX` |
 | `seosmith:noindex` | `NOINDEX` |
-| `seosmith:nosnippet` | `CORE_NOSNIPPET`, `CRAWL_NOSNIPPET` |
+| `seosmith:nosnippet` | `AEO_SNIPPET_RESTRICTED`, `CORE_NOSNIPPET`, `CRAWL_NOSNIPPET` |
 | `seosmith:orphan_page` | `SITEMAP_ORPHANS` |
 | `seosmith:pagination_not_linked` | `CRAWL_PAGINATION_NOT_LINKED` |
 | `seosmith:picture_without_img` | `IMG_PICTURE_NO_FALLBACK` |

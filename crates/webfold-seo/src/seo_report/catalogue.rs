@@ -12,7 +12,7 @@
 //! `seo_report::tests` fail when a code in `coverage()` or one emitted by an audit is missing here.
 
 /// Version of this table. Bump it when a code is added, removed, or changes severity or scoring.
-pub const CATALOGUE_VERSION: &str = "1.5.0";
+pub const CATALOGUE_VERSION: &str = "1.6.0";
 
 /// One catalogue row as stored in the table, with the incumbents resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -548,6 +548,17 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("MOBILE_VIEWPORT_MULTIPLE", "mobile", "warn", true, "More than one viewport meta tag is present"),
     ("MOBILE_VIEWPORT_ZOOM_DISABLED", "mobile", "warn", true, "The viewport disables user zoom"),
     ("MULTIPLE_H1", "core", "warn", true, "Page has … H1 headings (best: 1)"),
+    ("NEWS_SITEMAP_DATE_PRECISION", "crawlability", "warn", false, "… publication_date value(s) give a date without a time or a timezone; prefer ISO 8601 with seconds and a timezone"),
+    ("NEWS_SITEMAP_MISSING_TRIO", "crawlability", "fail", true, "… of … news entries miss required elements (publication name+language, publication_date, title): …"),
+    ("NEWS_SITEMAP_MIXED_ENTRIES", "crawlability", "warn", true, "News sitemap … mixes non-news URLs into its entries: … of … carry <news:news>, … do not (…)"),
+    ("NEWS_SITEMAP_NOINDEX", "crawlability", "fail", true, "… news article URL(s) answer 200 but carry noindex, so Google News cannot index them: …"),
+    ("NEWS_SITEMAP_NOT_DECLARED", "crawlability", "warn", false, "robots.txt does not declare … (directly or through its sitemap index); a news sitemap is discovered later without it"),
+    ("NEWS_SITEMAP_NOT_NEWS", "crawlability", "fail", true, "News sitemap … has no <news:news> element on any of its … entries; it is a plain urlset, not a news sitemap"),
+    ("NEWS_SITEMAP_PUBNAME_INCONSISTENT", "crawlability", "warn", false, "The publication name differs across … values: …"),
+    ("NEWS_SITEMAP_REDIRECT", "crawlability", "fail", true, "News sitemap … answers HTTP … with a redirect to …; serve it directly at 200, a redirected news sitemap cannot be read"),
+    ("NEWS_SITEMAP_SOFT_LIMIT", "crawlability", "warn", true, "News sitemap … lists … URLs, far above the 1,000 a 48-hour window keeps; the rolling window logic is likely broken"),
+    ("NEWS_SITEMAP_STALE", "crawlability", "fail", true, "… of … news entries are older than the 48-hour window or carry an unreadable date; Google News drops them: …"),
+    ("NEWS_SITEMAP_TITLE_FORMAT", "crawlability", "warn", false, "… news:title value(s) repeat the publication name before or after the headline; use the bare article title: …"),
     ("NOFOLLOW", "crawlability", "warn", true, "robots meta is '…': links on the page are not followed"),
     ("NOINDEX", "crawlability", "fail", true, "robots meta is '…': the page is excluded from search"),
     ("NO_CANONICAL", "core", "warn", true, "No canonical URL declared"),
@@ -617,6 +628,9 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("PERF_UNUSED_CSS", "performance", "warn", true, "A stylesheet has many rules the page does not use"),
     ("PERF_UNUSED_JS", "performance", "fail", true, "… of JavaScript loaded but never run during page load (fix hint); or … JavaScript file(s) mostly unused during load"),
     ("REDIRECT_CASE_NORMALIZATION", "redirects", "warn", false, "… answers HTTP … without redirecting to its lowercase form, so the page exists at two addresses"),
+    ("REDIRECT_CHAIN_DOWNGRADE", "redirects", "warn", false, "Redirect chain from … sends an https address to http: …"),
+    ("REDIRECT_CHAIN_PARAM_LOST", "redirects", "warn", false, "Redirect chain from … drops query parameters across a hop: …"),
+    ("REDIRECT_CHAIN_TEMPORARY", "redirects", "warn", false, "Redirect chain from … has a hop that moves the page for good but answers with a temporary status: …"),
     ("REDIRECT_HTTP_REFRESH", "redirects", "warn", true, "Redirect http refresh (seo_rules/crawl/page.rs:426)"),
     ("REDIRECT_JAVASCRIPT", "redirects", "warn", true, "Redirect javascript (seo_rules/crawl/page.rs:468)"),
     ("REDIRECT_META_REFRESH", "redirects", "warn", true, "Redirect meta refresh (seo_rules/crawl/page.rs:413)"),
