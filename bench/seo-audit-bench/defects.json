@@ -2510,6 +2510,121 @@
           ".well-known/oauth-protected-resource": "{\"resource\":\"__BASE__/\",\"authorization_servers\":[\"https://auth.invalid\"]}"
         }
       }
+    },
+    {
+      "id": "news-sitemap-stale",
+      "family": "crawl",
+      "scope": "site",
+      "description": "The declared news sitemap lists articles whose news:publication_date is months outside the 48-hour window Google News keeps.",
+      "incumbent_ids": [
+        "seomator:technical-sitemap-valid",
+        "squirrelscan:crawl/sitemap-valid"
+      ],
+      "site": {
+        "robots": "User-agent: *\nAllow: /\n\nSitemap: __BASE__/sitemap.xml\nSitemap: __BASE__/news-sitemap.xml\n",
+        "files": {
+          "news-sitemap.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:news=\"http://www.google.com/schemas/sitemap-news/0.9\">\n  <url><loc>__BASE__/about.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>2026-05-01T09:30:00Z</news:publication_date><news:title>Guide update /about.html</news:title></news:news></url>\n  <url><loc>__BASE__/contact.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>2026-05-01T09:30:00Z</news:publication_date><news:title>Guide update /contact.html</news:title></news:news></url>\n  <url><loc>__BASE__/privacy.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>2026-05-01T09:30:00Z</news:publication_date><news:title>Guide update /privacy.html</news:title></news:news></url>\n</urlset>\n"
+        }
+      }
+    },
+    {
+      "id": "news-sitemap-missing-required",
+      "family": "crawl",
+      "scope": "site",
+      "description": "The declared news sitemap's entries carry only a publication_date: no news:publication (name and language) and no news:title.",
+      "incumbent_ids": [
+        "seomator:technical-sitemap-valid",
+        "squirrelscan:crawl/sitemap-valid"
+      ],
+      "site": {
+        "robots": "User-agent: *\nAllow: /\n\nSitemap: __BASE__/sitemap.xml\nSitemap: __BASE__/news-sitemap.xml\n",
+        "files": {
+          "news-sitemap.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:news=\"http://www.google.com/schemas/sitemap-news/0.9\">\n  <url><loc>__BASE__/about.html</loc><news:news><news:publication_date>__FRESH_DATE__</news:publication_date></news:news></url>\n  <url><loc>__BASE__/contact.html</loc><news:news><news:publication_date>__FRESH_DATE__</news:publication_date></news:news></url>\n  <url><loc>__BASE__/privacy.html</loc><news:news><news:publication_date>__FRESH_DATE__</news:publication_date></news:news></url>\n</urlset>\n"
+        }
+      }
+    },
+    {
+      "id": "news-sitemap-redirects",
+      "family": "crawl",
+      "scope": "site",
+      "description": "The declared news sitemap address answers 301 to /news-final.xml instead of serving the sitemap at 200.",
+      "incumbent_ids": [
+        "seomator:technical-sitemap-valid",
+        "squirrelscan:crawl/sitemap-valid"
+      ],
+      "site": {
+        "robots": "User-agent: *\nAllow: /\n\nSitemap: __BASE__/sitemap.xml\nSitemap: __BASE__/news-sitemap.xml\n",
+        "routes": {
+          "/news-sitemap.xml": {
+            "status": 301,
+            "location": "/news-final.xml"
+          }
+        },
+        "files": {
+          "news-final.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:news=\"http://www.google.com/schemas/sitemap-news/0.9\">\n  <url><loc>__BASE__/about.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>__FRESH_DATE__</news:publication_date><news:title>Guide update /about.html</news:title></news:news></url>\n  <url><loc>__BASE__/contact.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>__FRESH_DATE__</news:publication_date><news:title>Guide update /contact.html</news:title></news:news></url>\n  <url><loc>__BASE__/privacy.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>__FRESH_DATE__</news:publication_date><news:title>Guide update /privacy.html</news:title></news:news></url>\n</urlset>\n"
+        }
+      }
+    },
+    {
+      "id": "news-sitemap-undeclared",
+      "family": "crawl",
+      "scope": "site",
+      "description": "/news-sitemap.xml is a well-formed news sitemap that robots.txt does not declare (it names only sitemap.xml).",
+      "incumbent_ids": [
+        "seomator:crawl-sitemap-in-robotstxt"
+      ],
+      "site": {
+        "files": {
+          "news-sitemap.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:news=\"http://www.google.com/schemas/sitemap-news/0.9\">\n  <url><loc>__BASE__/about.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>__FRESH_DATE__</news:publication_date><news:title>Guide update /about.html</news:title></news:news></url>\n  <url><loc>__BASE__/contact.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>__FRESH_DATE__</news:publication_date><news:title>Guide update /contact.html</news:title></news:news></url>\n  <url><loc>__BASE__/privacy.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>__FRESH_DATE__</news:publication_date><news:title>Guide update /privacy.html</news:title></news:news></url>\n</urlset>\n"
+        }
+      }
+    },
+    {
+      "id": "redirect-drops-query",
+      "family": "crawl",
+      "scope": "site",
+      "description": "The home page links to /offer?utm_source=newsletter&code=7, which redirects to /about.html and drops both parameters.",
+      "incumbent_ids": [
+        "seomator:links-redirect-chains",
+        "squirrelscan:links/redirect-chains"
+      ],
+      "site": {
+        "routes": {
+          "/offer": {
+            "status": 301,
+            "location": "/about.html"
+          }
+        },
+        "index_extra_links": [
+          [
+            "/offer?utm_source=newsletter&code=7",
+            "Current offer"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "redirect-https-to-http",
+      "family": "crawl",
+      "scope": "site",
+      "description": "The home page links to /insecure-hop.html, which redirects from the https site to the http address of /about.html.",
+      "incumbent_ids": [
+        "seomator:security-https-redirect"
+      ],
+      "site": {
+        "routes": {
+          "/insecure-hop.html": {
+            "status": 301,
+            "location": "__HTTP_BASE__/about.html"
+          }
+        },
+        "index_extra_links": [
+          [
+            "/insecure-hop.html",
+            "Insecure hop"
+          ]
+        ]
+      }
     }
   ]
 }

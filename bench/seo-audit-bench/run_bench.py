@@ -105,45 +105,59 @@ def html_page_count(site_dir: Path) -> int:
 def run_tool_on_site(tool: str, site_name: str, site_dir: Path, runs: int, max_pages: int, raw_root: Path,
                      tls: bool = True, alt_base: str | None = None) -> list[dict]:
     adapter = importlib.import_module(TOOL_MODULES[tool])
+    # Over https, a companion server answers plain http from the same directory, so an
+    # https-to-http redirect planted in a fixture has a target that resolves (the __HTTP_BASE__
+    # token, Orca item 782). A tool already served over http is its own companion.
+    if tls:
+        with FixtureServer(site_dir, port=0, tls=False, alt_base=alt_base).start() as companion, \
+                FixtureServer(site_dir, port=0, tls=True, alt_base=alt_base,
+                              http_base=companion.base).start() as server:
+            return measured_runs(adapter, tool, site_name, runs, max_pages, raw_root, server)
+    with FixtureServer(site_dir, port=0, tls=False, alt_base=alt_base).start() as server:
+        server.http_base = server.base
+        return measured_runs(adapter, tool, site_name, runs, max_pages, raw_root, server)
+
+
+def measured_runs(adapter, tool: str, site_name: str, runs: int, max_pages: int, raw_root: Path,
+                  server: FixtureServer) -> list[dict]:
     records: list[dict] = []
-    with FixtureServer(site_dir, port=0, tls=tls, alt_base=alt_base).start() as server:
-        for r in range(1, runs + 1):
-            run_dir = raw_root / tool / site_name / f"run{r}"
-            if run_dir.exists():
-                shutil.rmtree(run_dir)
-            before = server.stats()["requests"]
-            res = adapter.run(server.base + "/", max_pages, run_dir)
-            requests = server.stats()["requests"] - before
-            catalogue: list[str] = []
-            if res.get("ok") and tool in ("seomator", "squirrel") and res.get("raw_path"):
-                raw = json.loads(Path(res["raw_path"]).read_text(encoding="utf-8"))
-                catalogue = sorted(mapping.catalogue_from_raw(tool, raw))
-            rec = {
-                "tool": tool,
-                "site": site_name,
-                "run": r,
-                "ok": bool(res.get("ok")),
-                "exit_code": res.get("exit_code"),
-                "wall_s": res.get("wall_s"),
-                "cpu_s": res.get("cpu_s"),
-                "peak_rss_mb": res.get("peak_rss_mb"),
-                "tree_peak_rss_mb": res.get("tree_peak_rss_mb"),
-                "tree_max_procs": res.get("tree_max_procs"),
-                "timed_out": res.get("timed_out"),
-                "pages_audited": res.get("pages_audited"),
-                "requests": requests,
-                "error": res.get("error"),
-                "raw_path": res.get("raw_path"),
-                "findings": res.get("findings", []),
-                "finding_count": len(res.get("findings", [])),
-                "catalogue": catalogue,
-            }
-            records.append(rec)
-            status = "ok" if rec["ok"] else "FAILED"
-            print(f"  {tool:9s} {site_name:34s} run {r}: {status} wall={rec['wall_s']}s "
-                  f"findings={rec['finding_count']} requests={requests}", flush=True)
-            if rec["error"]:
-                print(f"      error: {str(rec['error'])[:300]}", flush=True)
+    for r in range(1, runs + 1):
+        run_dir = raw_root / tool / site_name / f"run{r}"
+        if run_dir.exists():
+            shutil.rmtree(run_dir)
+        before = server.stats()["requests"]
+        res = adapter.run(server.base + "/", max_pages, run_dir)
+        requests = server.stats()["requests"] - before
+        catalogue: list[str] = []
+        if res.get("ok") and tool in ("seomator", "squirrel") and res.get("raw_path"):
+            raw = json.loads(Path(res["raw_path"]).read_text(encoding="utf-8"))
+            catalogue = sorted(mapping.catalogue_from_raw(tool, raw))
+        rec = {
+            "tool": tool,
+            "site": site_name,
+            "run": r,
+            "ok": bool(res.get("ok")),
+            "exit_code": res.get("exit_code"),
+            "wall_s": res.get("wall_s"),
+            "cpu_s": res.get("cpu_s"),
+            "peak_rss_mb": res.get("peak_rss_mb"),
+            "tree_peak_rss_mb": res.get("tree_peak_rss_mb"),
+            "tree_max_procs": res.get("tree_max_procs"),
+            "timed_out": res.get("timed_out"),
+            "pages_audited": res.get("pages_audited"),
+            "requests": requests,
+            "error": res.get("error"),
+            "raw_path": res.get("raw_path"),
+            "findings": res.get("findings", []),
+            "finding_count": len(res.get("findings", [])),
+            "catalogue": catalogue,
+        }
+        records.append(rec)
+        status = "ok" if rec["ok"] else "FAILED"
+        print(f"  {tool:9s} {site_name:34s} run {r}: {status} wall={rec['wall_s']}s "
+              f"findings={rec['finding_count']} requests={requests}", flush=True)
+        if rec["error"]:
+            print(f"      error: {str(rec['error'])[:300]}", flush=True)
     return records
 
 

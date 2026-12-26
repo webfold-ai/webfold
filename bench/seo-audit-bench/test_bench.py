@@ -12,6 +12,7 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent
@@ -561,3 +562,83 @@ class AuditH2HTests(unittest.TestCase):
         self.assertIn("15 of 18", report)
         self.assertIn("15 of 16 measurable", report)
         self.assertNotIn("15/34", report)
+
+
+class ServeTokenTests(unittest.TestCase):
+    """The serve-time tokens the item-782 fixture classes need (Orca item 782): `__FRESH_DATE__`
+    for a news sitemap that sits inside the 48-hour window at any run date, and `__HTTP_BASE__`
+    for an https-to-http redirect that has a target. Served over plain HTTP, so the tests do not
+    depend on the test certificate."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="seo-bench-tokens-"))
+        (self.tmp / "index.html").write_text(
+            '<!DOCTYPE html><title>home</title><link rel="canonical" href="__BASE__/index.html">',
+            encoding="utf-8")
+        (self.tmp / "about.html").write_text("<!DOCTYPE html><title>about</title>", encoding="utf-8")
+        (self.tmp / "news-sitemap.xml").write_text(
+            '<?xml version="1.0"?><urlset><url><loc>__BASE__/about.html</loc>'
+            "<news:publication_date>__FRESH_DATE__</news:publication_date></url></urlset>",
+            encoding="utf-8")
+        (self.tmp / "_routes.json").write_text(json.dumps({
+            "/insecure-hop.html": {"status": 301, "location": "__HTTP_BASE__/about.html"},
+        }), encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _plain(self, url: str):
+        """(status, headers, body) over plain HTTP without following redirects."""
+        opener = urllib.request.build_opener(_NoRedirect)
+        try:
+            resp = opener.open(url, timeout=10)
+            return resp.status, dict(resp.headers), resp.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, dict(exc.headers), exc.read()
+
+    def test_fresh_date_is_two_hours_before_the_serve_time(self):
+        with FixtureServer(self.tmp, tls=False).start() as srv:
+            self.assertTrue(srv.base.startswith("http://127.0.0.1:"))
+            status, _, body = self._plain(srv.base + "/news-sitemap.xml")
+            self.assertEqual(status, 200)
+            text = body.decode("utf-8")
+            self.assertIn(f"<loc>{srv.base}/about.html</loc>", text, "__BASE__ is the live origin")
+            m = re.search(r"<news:publication_date>(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)</news:publication_date>", text)
+            self.assertIsNotNone(m, text)
+            served = datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            age = datetime.now(timezone.utc) - served
+            self.assertTrue(timedelta(hours=1, minutes=55) < age < timedelta(hours=2, minutes=5), age)
+            self.assertNotIn("__FRESH_DATE__", text)
+
+    def test_http_base_reaches_files_and_route_locations_only_with_a_companion(self):
+        with FixtureServer(self.tmp, tls=False, http_base="http://127.0.0.1:9").start() as srv:
+            status, headers, _ = self._plain(srv.base + "/insecure-hop.html")
+            self.assertEqual(status, 301)
+            self.assertEqual(headers["Location"], "http://127.0.0.1:9/about.html")
+        # without a companion the token is left as written (the class cannot occur in this run)
+        with FixtureServer(self.tmp, tls=False).start() as srv:
+            status, headers, _ = self._plain(srv.base + "/insecure-hop.html")
+            self.assertEqual(status, 301)
+            self.assertEqual(headers["Location"], "__HTTP_BASE__/about.html")
+        # a server told its own address is its own companion, as run_bench does for plain http
+        with FixtureServer(self.tmp, tls=False).start() as srv:
+            srv.http_base = srv.base
+            status, headers, _ = self._plain(srv.base + "/insecure-hop.html")
+            self.assertEqual(headers["Location"], srv.base + "/about.html")
+
+    def test_the_item_782_classes_are_in_the_catalogue_and_mapped_for_webfold(self):
+        extra = json.loads((BENCH / "webfold_extra_map.json").read_text(encoding="utf-8"))
+        for defect, codes in {
+            "news-sitemap-stale": "NEWS_SITEMAP_STALE",
+            "news-sitemap-missing-required": "NEWS_SITEMAP_MISSING_TRIO",
+            "news-sitemap-redirects": "NEWS_SITEMAP_REDIRECT",
+            "news-sitemap-undeclared": "NEWS_SITEMAP_NOT_DECLARED",
+            "redirect-drops-query": "REDIRECT_CHAIN_PARAM_LOST",
+            "redirect-https-to-http": "REDIRECT_CHAIN_DOWNGRADE",
+        }.items():
+            self.assertIn(defect, DEFECTS, defect)
+            self.assertEqual(DEFECTS[defect]["scope"], "site", defect)
+            self.assertIn(codes, extra[defect], defect)
+        # no incumbent has a news-sitemap rule, so the news classes name the generic sitemap rules
+        for defect in ("news-sitemap-stale", "news-sitemap-missing-required", "news-sitemap-redirects"):
+            self.assertIn("seomator:technical-sitemap-valid", DEFECTS[defect]["incumbent_ids"], defect)

@@ -155,6 +155,35 @@ rendering runs in the cloud and needs a login, so this benchmark does not use it
 scripts. The JS defects therefore measure each tool's configured mode, and the report says which of them
 rendered.
 
+## News-sitemap and redirect-chain classes (Orca item 782)
+
+Six site-scope defects plant the checks the `webfold-seo` crate gained from the everyinfra/seo-skills
+core-audit port (the golden unit tests of each module are in the crate; the bench measures them end to end
+against the incumbent tools on the same fixtures):
+
+| Defect | What is planted | webfold code | Incumbent ids named |
+|---|---|---|---|
+| `news-sitemap-stale` | a declared news sitemap whose `news:publication_date` values are months outside the 48-hour window | `NEWS_SITEMAP_STALE` | `seomator:technical-sitemap-valid`, `squirrelscan:crawl/sitemap-valid` |
+| `news-sitemap-missing-required` | entries with a `publication_date` only: no `news:publication` (name, language), no `news:title` | `NEWS_SITEMAP_MISSING_TRIO` | the same two |
+| `news-sitemap-redirects` | the declared `/news-sitemap.xml` answers 301 to `/news-final.xml` | `NEWS_SITEMAP_REDIRECT` | the same two |
+| `news-sitemap-undeclared` | `/news-sitemap.xml` is a well-formed news sitemap that robots.txt does not declare | `NEWS_SITEMAP_NOT_DECLARED` | `seomator:crawl-sitemap-in-robotstxt` |
+| `redirect-drops-query` | the home page links to `/offer?utm_source=newsletter&code=7`, which 301s to `/about.html` | `REDIRECT_CHAIN_PARAM_LOST` | `seomator:links-redirect-chains`, `squirrelscan:links/redirect-chains` |
+| `redirect-https-to-http` | the home page links to `/insecure-hop.html`, which 301s from the https site to the http address of `/about.html` | `REDIRECT_CHAIN_DOWNGRADE` | `seomator:security-https-redirect` |
+
+No incumbent has a news-sitemap rule, so the news classes name the incumbents' generic sitemap rules: the
+report's `recall_claimed` for SEOmator and squirrelscan counts these classes as claimed, and a miss on
+them is a miss. The webfold codes are outside the COVERAGE tables for the same reason and live in
+`webfold_extra_map.json`.
+
+Two serve-time tokens make the fixtures deterministic in shape but correct at any run date:
+
+- `__FRESH_DATE__` is the serve time minus two hours as a W3C datetime, so a news sitemap can sit inside
+  the 48-hour window (the stale fixture uses a fixed 2026 date instead).
+- `__HTTP_BASE__` is the plain-http base of a companion server that `run_bench.py` starts for the same
+  directory whenever a tool is served over https, so an https-to-http redirect has a target that answers.
+  A tool already served over http (squirrelscan) is its own companion, and the class cannot occur in its
+  run; the report scores it as not detected there.
+
 ## Rule mapping
 
 - SEOmator: `ruleId` from `seomator audit --format json` (for example `core-title-present`) gets the
