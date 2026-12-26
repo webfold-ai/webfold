@@ -13,6 +13,7 @@
 
 pub mod aliases;
 mod ansvisor;
+mod core_eeat;
 mod html;
 mod markup;
 mod page;
@@ -675,6 +676,7 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, is_start: bool) -> V
         prose::run(&ctx, &mut out);
         readable::run(&ctx, &mut out);
         visual::page(&ctx, &mut out);
+        core_eeat::run(&ctx, &mut out);
     }
     out.extend(quality::page_findings(inputs, page));
     out.extend(product_opening::page_findings(inputs, page));

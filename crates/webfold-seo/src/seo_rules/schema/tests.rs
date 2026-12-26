@@ -365,6 +365,116 @@ fn rating_scope_and_visibility() {
     ));
 }
 
+/// The source suite's `schema_lint.py` rating rule: `ratingValue` must sit inside
+/// `worstRating..bestRating`, which Google reads as 1..5 when neither bound is written.
+#[test]
+fn rating_range_follows_the_written_bounds() {
+    let aggregate = |value: &str, extra: &str| {
+        format!(
+            r#"{{{CTX},"@type":"Product","name":"m","aggregateRating":{{"@type":"AggregateRating","ratingValue":"{value}","ratingCount":3{extra}}}}}"#
+        )
+    };
+    // 9.9 of 5, and 0 of 1, with the bounds not written
+    for value in ["9.9", "0"] {
+        let codes = run(
+            SHOP,
+            &format!("<p>Rated {value}</p>"),
+            &[&aggregate(value, "")],
+        );
+        assert!(has(&codes, "SCHEMA_RATING_OUT_OF_RANGE"), "{value}");
+    }
+    // inside the default scale
+    assert!(!has(
+        &run(SHOP, "<p>Rated 4.8</p>", &[&aggregate("4.8", "")]),
+        "SCHEMA_RATING_OUT_OF_RANGE"
+    ));
+    // the bounds written decide: 7 is inside 1..10, and 0 inside 0..5
+    assert!(!has(
+        &run(
+            SHOP,
+            "<p>Rated 7</p>",
+            &[&aggregate("7", r#","bestRating":10"#)]
+        ),
+        "SCHEMA_RATING_OUT_OF_RANGE"
+    ));
+    assert!(!has(
+        &run(
+            SHOP,
+            "<p>Rated 0</p>",
+            &[&aggregate("0", r#","worstRating":0"#)]
+        ),
+        "SCHEMA_RATING_OUT_OF_RANGE"
+    ));
+    // a Review's nested reviewRating is judged too, and a number may be a JSON number
+    let review = |value: &str| {
+        format!(
+            r#"{{{CTX},"@type":"Review","itemReviewed":{{"@type":"Product","name":"m"}},"author":{{"@type":"Person","name":"A"}},"reviewRating":{{"@type":"Rating","ratingValue":{value}}}}}"#
+        )
+    };
+    assert!(!has(
+        &run(SHOP, "<p>Rated 5</p>", &[&review("5")]),
+        "SCHEMA_RATING_OUT_OF_RANGE"
+    ));
+    assert!(has(
+        &run(SHOP, "<p>Rated 6</p>", &[&review("6")]),
+        "SCHEMA_RATING_OUT_OF_RANGE"
+    ));
+    // a ratingValue that is not a number is not a range finding
+    assert!(!has(
+        &run(SHOP, "<p>Rated great</p>", &[&aggregate("great", "")]),
+        "SCHEMA_RATING_OUT_OF_RANGE"
+    ));
+}
+
+/// The source suite's placeholder blacklist: template text left in the structured data.
+#[test]
+fn placeholder_text_in_structured_data_is_reported() {
+    let clean = format!(
+        r#"{{{CTX},"@type":"Organization","name":"Harbor Garden","address":{{"@type":"PostalAddress","addressLocality":"Hobart"}}}}"#
+    );
+    assert!(!has(&run(HOME, "", &[&clean]), "SCHEMA_PLACEHOLDER_VALUE"));
+    let templated = format!(
+        r#"{{{CTX},"@type":"Organization","name":"[Business Name]","address":{{"@type":"PostalAddress","addressLocality":"[City]"}},"description":"TODO: describe the business","logo":"https://example.com/logo.png"}}"#
+    );
+    let found = super::page_checks(
+        &SiteInputs::default(),
+        &page(HOME, "", &[&templated]),
+        false,
+    )
+    .into_iter()
+    .find(|f| f.code == "SCHEMA_PLACEHOLDER_VALUE")
+    .expect("placeholder finding");
+    for token in ["[Business Name]", "[City]", "TODO", "example.com"] {
+        assert!(found.message.contains(token), "{}", found.message);
+    }
+    // a word that merely contains TODO is not a leftover, and a page served on an example
+    // domain is not judged for naming its own host
+    let fine = format!(
+        r#"{{{CTX},"@type":"Organization","name":"TODOS Ltd","url":"https://{}/"}}"#,
+        "example.com"
+    );
+    assert!(!has(
+        &run("https://www.example.com/", "", &[&fine]),
+        "SCHEMA_PLACEHOLDER_VALUE"
+    ));
+    // but another page naming the reserved domain is
+    assert!(has(
+        &run(
+            HOME,
+            "",
+            &[&format!(
+                r#"{{{CTX},"@type":"Organization","name":"Harbor Garden","url":"https://example.org/"}}"#
+            )]
+        ),
+        "SCHEMA_PLACEHOLDER_VALUE"
+    ));
+    // markup in the HTML itself is read the same way
+    let inline = format!(
+        r#"<script type="application/ld+json">{{{CTX},"@type":"Organization","name":"[INSERT NAME]"}}</script>"#
+    );
+    assert!(has(&run(HOME, &inline, &[]), "SCHEMA_PLACEHOLDER_VALUE"));
+}
+
 #[test]
 fn expected_type_from_og_type() {
     let mut p = page(POST, "", &[]);
