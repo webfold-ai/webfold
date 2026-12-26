@@ -145,3 +145,6 @@ ansvisor:canonical-noindex
 ansvisor:canonical-not-found
 canonry:site.reachability.down
 canonry:site.reachability.refused-address
+isagentready:robots-txt-missing
+isagentready:sitemap-missing
+isagentready:seo-googlebot-blocked

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "notes": "Page-scope defects are planted on the control template by gen_fixtures.py. Site-scope defects use a 4-page site (5 where a page must exist). incumbent_ids use the form of bench/docs/seo/incumbents/*.txt; squirrelscan ids are written in incumbent form (accessibility/, performance/, agent-experience/, structured-data/, site-integrity/, reliability/). The DNS-records-versus-site cross-check of Orca item 898 has no planted fixture: every fixture is served from a loopback address, so the _agents records of a fixture host cannot be planted in a file tree; its red test is the crate's unit test with canned records.",
+  "notes": "Page-scope defects are planted on the control template by gen_fixtures.py. Site-scope defects use a 4-page site (5 where a page must exist). incumbent_ids use the form of bench/docs/seo/incumbents/*.txt; squirrelscan ids are written in incumbent form (accessibility/, performance/, agent-experience/, structured-data/, site-integrity/, reliability/). The DNS-records-versus-site cross-check of Orca item 898 has no planted fixture: every fixture is served from a loopback address, so the _agents records of a fixture host cannot be planted in a file tree; its red test is the crate's unit test with canned records. A defect may carry no incumbent id when its mapping_notes record that no incumbent rule detected it on its fixture; such a class is webfold-only through webfold_extra_map.json. A generic incumbent id stays only when the rule fired on the fixture in every run of the wave; otherwise it is removed, since a claimed class the rule never detects distorts recall_claimed. isagentready: ids are the bench adapter's rule ids (tools/isagentready.py), registered per family in docs/seo/incumbents.",
   "defects": [
     {
       "id": "title-missing",
@@ -2004,13 +2004,15 @@
       "description": "No robots.txt (returns 404).",
       "incumbent_ids": [
         "seomator:technical-robots-txt-exists",
-        "squirrelscan:crawl/robots-txt"
+        "squirrelscan:crawl/robots-txt",
+        "isagentready:robots-txt-missing"
       ],
       "site": {
         "remove": [
           "robots.txt"
         ]
-      }
+      },
+      "mapping_notes": "is-agent-ready's default audit probes /robots.txt and reports a 404 or worse as isagentready:robots-txt-missing (error). Added at the item-782 review: the rule fires on this fixture in every run of the item-782 wave (the positive control) and on none of the clean-site pages (the clean control); no other is-agent-ready rule fired on any fixture, so no other defect names one (Orca item 782)."
     },
     {
       "id": "robots-disallow-all",
@@ -2019,11 +2021,13 @@
       "description": "robots.txt disallows every path for every agent.",
       "incumbent_ids": [
         "squirrelscan:crawl/indexability",
-        "seomator:crawl-sitemap-disallowed"
+        "seomator:crawl-sitemap-disallowed",
+        "isagentready:seo-googlebot-blocked"
       ],
       "site": {
         "robots": "User-agent: *\nDisallow: /\n\nSitemap: __BASE__/sitemap.xml\n"
-      }
+      },
+      "mapping_notes": "is-agent-ready's --seo audit reads robots.txt and reports googlebotAllowed false as isagentready:seo-googlebot-blocked (error); its --aeo audit also reports the answer bots blocked (isagentready:aeo-searchbot-blocked), the same planted disallow. Added at the item-782 review: the rule fires on this fixture in every run of the item-782 wave (the positive control) and on none of the clean-site pages (the clean control); no other is-agent-ready rule fired on any fixture, so no other defect names one (Orca item 782)."
     },
     {
       "id": "robots-blocks-ai-crawlers",
@@ -2045,14 +2049,16 @@
       "description": "No sitemap.xml and no Sitemap line in robots.txt.",
       "incumbent_ids": [
         "seomator:technical-sitemap-exists",
-        "squirrelscan:crawl/sitemap-exists"
+        "squirrelscan:crawl/sitemap-exists",
+        "isagentready:sitemap-missing"
       ],
       "site": {
         "remove": [
           "sitemap.xml"
         ],
         "robots": "User-agent: *\nAllow: /\n"
-      }
+      },
+      "mapping_notes": "is-agent-ready's default audit probes /sitemap.xml and reports a 404 or worse as isagentready:sitemap-missing (error). Added at the item-782 review: the rule fires on this fixture in every run of the item-782 wave (the positive control) and on none of the clean-site pages (the clean control); no other is-agent-ready rule fired on any fixture, so no other defect names one (Orca item 782)."
     },
     {
       "id": "sitemap-lists-404",
@@ -2106,13 +2112,15 @@
       "description": "No llms.txt at the site root.",
       "incumbent_ids": [
         "seomator:geo-llms-txt",
-        "squirrelscan:agent-experience/llms-txt"
+        "squirrelscan:agent-experience/llms-txt",
+        "isagentready:llms-txt-absent"
       ],
       "site": {
         "remove": [
           "llms.txt"
         ]
-      }
+      },
+      "mapping_notes": "is-agent-ready's default audit probes /llms.txt and reports a 404 or worse as isagentready:llms-txt-absent (warning). Added at the item-782 review: the rule fires on this fixture in every run of the item-782 wave (the positive control) and on none of the clean-site pages (the clean control); no other is-agent-ready rule fired on any fixture, so no other defect names one (Orca item 782)."
     },
     {
       "id": "security-headers-missing",
@@ -2300,11 +2308,13 @@
       "description": "robots.txt disallows the three named answer crawlers (OAI-SearchBot, PerplexityBot, Claude-SearchBot) from the site root.",
       "incumbent_ids": [
         "seomator:geo-ai-bot-access",
-        "squirrelscan:agent-experience/ai-crawlers"
+        "squirrelscan:agent-experience/ai-crawlers",
+        "isagentready:aeo-searchbot-blocked"
       ],
       "site": {
         "robots": "User-agent: *\nAllow: /\n\nSitemap: __BASE__/sitemap.xml\n\nUser-agent: OAI-SearchBot\nDisallow: /\n\nUser-agent: PerplexityBot\nDisallow: /\n\nUser-agent: Claude-SearchBot\nDisallow: /\n"
-      }
+      },
+      "mapping_notes": "is-agent-ready's --aeo audit reads the robots policy per answer bot and reports a blocked one as isagentready:aeo-searchbot-blocked (warning). Added at the item-782 review: the rule fires on this fixture in every run of the item-782 wave (the positive control) and on none of the clean-site pages (the clean control); no other is-agent-ready rule fired on any fixture, so no other defect names one (Orca item 782)."
     },
     {
       "id": "snippet-restricted",
@@ -2516,42 +2526,35 @@
       "family": "crawl",
       "scope": "site",
       "description": "The declared news sitemap lists articles whose news:publication_date is months outside the 48-hour window Google News keeps.",
-      "incumbent_ids": [
-        "seomator:technical-sitemap-valid",
-        "squirrelscan:crawl/sitemap-valid"
-      ],
+      "incumbent_ids": [],
       "site": {
         "robots": "User-agent: *\nAllow: /\n\nSitemap: __BASE__/sitemap.xml\nSitemap: __BASE__/news-sitemap.xml\n",
         "files": {
           "news-sitemap.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:news=\"http://www.google.com/schemas/sitemap-news/0.9\">\n  <url><loc>__BASE__/about.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>2026-05-01T09:30:00Z</news:publication_date><news:title>Guide update /about.html</news:title></news:news></url>\n  <url><loc>__BASE__/contact.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>2026-05-01T09:30:00Z</news:publication_date><news:title>Guide update /contact.html</news:title></news:news></url>\n  <url><loc>__BASE__/privacy.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>2026-05-01T09:30:00Z</news:publication_date><news:title>Guide update /privacy.html</news:title></news:news></url>\n</urlset>\n"
         }
-      }
+      },
+      "mapping_notes": "No incumbent id: seomator:technical-sitemap-valid and squirrelscan:crawl/sitemap-valid were named here at first as generic neighbours of this class, but neither fired on this fixture in any of the three runs (a generic sitemap-valid rule does not claim a news-specific check) of the item-782 wave, so the class claims none (webfold alone detects it); webfold detects it through webfold_extra_map.json and the class counts as a miss for every other tool in recall_all and as unclaimed in recall_claimed (Orca item 782 review)."
     },
     {
       "id": "news-sitemap-missing-required",
       "family": "crawl",
       "scope": "site",
       "description": "The declared news sitemap's entries carry only a publication_date: no news:publication (name and language) and no news:title.",
-      "incumbent_ids": [
-        "seomator:technical-sitemap-valid",
-        "squirrelscan:crawl/sitemap-valid"
-      ],
+      "incumbent_ids": [],
       "site": {
         "robots": "User-agent: *\nAllow: /\n\nSitemap: __BASE__/sitemap.xml\nSitemap: __BASE__/news-sitemap.xml\n",
         "files": {
           "news-sitemap.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:news=\"http://www.google.com/schemas/sitemap-news/0.9\">\n  <url><loc>__BASE__/about.html</loc><news:news><news:publication_date>__FRESH_DATE__</news:publication_date></news:news></url>\n  <url><loc>__BASE__/contact.html</loc><news:news><news:publication_date>__FRESH_DATE__</news:publication_date></news:news></url>\n  <url><loc>__BASE__/privacy.html</loc><news:news><news:publication_date>__FRESH_DATE__</news:publication_date></news:news></url>\n</urlset>\n"
         }
-      }
+      },
+      "mapping_notes": "No incumbent id: seomator:technical-sitemap-valid and squirrelscan:crawl/sitemap-valid were named here at first as generic neighbours of this class, but neither fired on this fixture in any of the three runs (a generic sitemap-valid rule does not claim a news-specific check) of the item-782 wave, so the class claims none (webfold alone detects it); webfold detects it through webfold_extra_map.json and the class counts as a miss for every other tool in recall_all and as unclaimed in recall_claimed (Orca item 782 review)."
     },
     {
       "id": "news-sitemap-redirects",
       "family": "crawl",
       "scope": "site",
       "description": "The declared news sitemap address answers 301 to /news-final.xml instead of serving the sitemap at 200.",
-      "incumbent_ids": [
-        "seomator:technical-sitemap-valid",
-        "squirrelscan:crawl/sitemap-valid"
-      ],
+      "incumbent_ids": [],
       "site": {
         "robots": "User-agent: *\nAllow: /\n\nSitemap: __BASE__/sitemap.xml\nSitemap: __BASE__/news-sitemap.xml\n",
         "routes": {
@@ -2563,21 +2566,21 @@
         "files": {
           "news-final.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:news=\"http://www.google.com/schemas/sitemap-news/0.9\">\n  <url><loc>__BASE__/about.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>__FRESH_DATE__</news:publication_date><news:title>Guide update /about.html</news:title></news:news></url>\n  <url><loc>__BASE__/contact.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>__FRESH_DATE__</news:publication_date><news:title>Guide update /contact.html</news:title></news:news></url>\n  <url><loc>__BASE__/privacy.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>__FRESH_DATE__</news:publication_date><news:title>Guide update /privacy.html</news:title></news:news></url>\n</urlset>\n"
         }
-      }
+      },
+      "mapping_notes": "No incumbent id: seomator:technical-sitemap-valid and squirrelscan:crawl/sitemap-valid were named here at first as generic neighbours of this class, but neither fired on this fixture in any of the three runs (a generic sitemap-valid rule does not claim a news-specific check) of the item-782 wave, so the class claims none (webfold alone detects it); webfold detects it through webfold_extra_map.json and the class counts as a miss for every other tool in recall_all and as unclaimed in recall_claimed (Orca item 782 review)."
     },
     {
       "id": "news-sitemap-undeclared",
       "family": "crawl",
       "scope": "site",
       "description": "/news-sitemap.xml is a well-formed news sitemap that robots.txt does not declare (it names only sitemap.xml).",
-      "incumbent_ids": [
-        "seomator:crawl-sitemap-in-robotstxt"
-      ],
+      "incumbent_ids": [],
       "site": {
         "files": {
           "news-sitemap.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:news=\"http://www.google.com/schemas/sitemap-news/0.9\">\n  <url><loc>__BASE__/about.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>__FRESH_DATE__</news:publication_date><news:title>Guide update /about.html</news:title></news:news></url>\n  <url><loc>__BASE__/contact.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>__FRESH_DATE__</news:publication_date><news:title>Guide update /contact.html</news:title></news:news></url>\n  <url><loc>__BASE__/privacy.html</loc><news:news><news:publication><news:name>Harbor Garden Guides</news:name><news:language>en</news:language></news:publication><news:publication_date>__FRESH_DATE__</news:publication_date><news:title>Guide update /privacy.html</news:title></news:news></url>\n</urlset>\n"
         }
-      }
+      },
+      "mapping_notes": "No incumbent id: seomator:crawl-sitemap-in-robotstxt were named here at first as generic neighbours of this class, but neither fired on this fixture in any of the three runs (a generic sitemap-valid rule does not claim a news-specific check) of the item-782 wave, so the class claims none (webfold alone detects it); webfold detects it through webfold_extra_map.json and the class counts as a miss for every other tool in recall_all and as unclaimed in recall_claimed (Orca item 782 review)."
     },
     {
       "id": "redirect-drops-query",
@@ -2585,8 +2588,7 @@
       "scope": "site",
       "description": "The home page links to /offer?utm_source=newsletter&code=7, which redirects to /about.html and drops both parameters.",
       "incumbent_ids": [
-        "seomator:links-redirect-chains",
-        "squirrelscan:links/redirect-chains"
+        "seomator:links-redirect-chains"
       ],
       "site": {
         "routes": {
@@ -2601,7 +2603,8 @@
             "Current offer"
           ]
         ]
-      }
+      },
+      "mapping_notes": "First named seomator:links-redirect-chains and squirrelscan:links/redirect-chains as generic neighbours. SEOmator's links-redirect-chains fired on this fixture in every one of the three runs of the item-782 wave (arriving folded into another finding's `also`), so that id stays as a claim with evidence; the generic id first named for the other incumbent never fired and is removed. (Orca item 782 review.)"
     },
     {
       "id": "redirect-https-to-http",
@@ -2624,7 +2627,8 @@
             "Insecure hop"
           ]
         ]
-      }
+      },
+      "mapping_notes": "First named seomator:security-https-redirect as a generic neighbour. SEOmator's security-https-redirect fired on this fixture in every one of the three runs of the item-782 wave (arriving folded into another finding's `also`), so that id stays as a claim with evidence; the generic id first named for the other incumbent never fired and is removed. (Orca item 782 review.)"
     }
   ]
 }

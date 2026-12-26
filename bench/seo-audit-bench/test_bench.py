@@ -23,7 +23,7 @@ import mapping  # noqa: E402
 import scoring  # noqa: E402
 import audit_h2h  # noqa: E402
 from serve import FixtureServer, ensure_cert  # noqa: E402
-from tools import seomator, squirrel, webfold  # noqa: E402
+from tools import isagentready, seomator, squirrel, webfold  # noqa: E402
 
 CATALOGUE = json.loads((BENCH / "defects.json").read_text(encoding="utf-8"))
 DEFECTS = {d["id"]: d for d in CATALOGUE["defects"]}
@@ -56,7 +56,9 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)), "defect ids are unique")
         known = mapping.load_incumbent_ids()
         for d in CATALOGUE["defects"]:
-            self.assertTrue(d["incumbent_ids"], f"{d['id']} has incumbent ids")
+            # a class no incumbent rule detected on its fixture carries no id, and must say so
+            self.assertTrue(d["incumbent_ids"] or d.get("mapping_notes"),
+                            f"{d['id']} has incumbent ids or a mapping note recording why none")
             for inc in d["incumbent_ids"]:
                 self.assertIn(inc, known, f"{d['id']}: {inc} is not in bench/docs/seo/incumbents")
 
@@ -639,6 +641,234 @@ class ServeTokenTests(unittest.TestCase):
             self.assertIn(defect, DEFECTS, defect)
             self.assertEqual(DEFECTS[defect]["scope"], "site", defect)
             self.assertIn(codes, extra[defect], defect)
-        # no incumbent has a news-sitemap rule, so the news classes name the generic sitemap rules
-        for defect in ("news-sitemap-stale", "news-sitemap-missing-required", "news-sitemap-redirects"):
-            self.assertIn("seomator:technical-sitemap-valid", DEFECTS[defect]["incumbent_ids"], defect)
+        # the news classes name no incumbent id (no incumbent rule detected them); the redirect
+        # classes keep the one SEOmator rule each that fired on their fixture in every run
+        for defect in ("news-sitemap-stale", "news-sitemap-missing-required", "news-sitemap-redirects",
+                       "news-sitemap-undeclared"):
+            self.assertEqual(DEFECTS[defect]["incumbent_ids"], [], defect)
+            self.assertTrue(DEFECTS[defect].get("mapping_notes"), defect)
+        self.assertEqual(DEFECTS["redirect-drops-query"]["incumbent_ids"], ["seomator:links-redirect-chains"])
+        self.assertEqual(DEFECTS["redirect-https-to-http"]["incumbent_ids"], ["seomator:security-https-redirect"])
+
+
+class ReviewScoringTests(unittest.TestCase):
+    """The item-782 review's scoring corrections (Orca item 782), each with a positive and a control."""
+
+    CLEANS = ["/", "/about.html", "/contact.html", "/privacy.html", "/terms.html",
+              "/authors/ana-reyes.html", "/editorial-policy.html"]
+    GOOD = {  # a clean origin as the tool reports it: every field present and passing
+        "default": {"/robots.txt": {"status": 200}, "/sitemap.xml": {"status": 200}, "/llms.txt": {"status": 200},
+                    "/llms-full.txt": {"status": 200}},
+        "page": {"markdown": True, "alternateMatches": True, "varies": False, "htmlVaries": False,
+                 "searchAdvertised": True},
+        "seo": {"title": "A title", "description": "A description", "h1": ["H"],
+                "canonical": "https://127.0.0.1:9/", "googlebotAllowed": True, "noindex": False,
+                "sitemapListed": True, "imagesMissingAlt": 0},
+        "aeo": {"robotsAllowed": {"OAI-SearchBot": True, "PerplexityBot": True, "Claude-SearchBot": True},
+                "googleSnippetRestricted": False, "paragraphs": 3, "lead": "Some lead", "invalidJsonLd": 0},
+    }
+    SUPPORTED = {  # defect -> (rule, part of the output, the one field that is wrong on its fixture)
+        "robots-missing": ("isagentready:robots-txt-missing", "default", {"/robots.txt": {"status": 404}}),
+        "sitemap-missing": ("isagentready:sitemap-missing", "default", {"/sitemap.xml": {"status": 404}}),
+        "llms-txt-missing": ("isagentready:llms-txt-absent", "default", {"/llms.txt": {"status": 404}}),
+        "robots-disallow-all": ("isagentready:seo-googlebot-blocked", "seo", {"googlebotAllowed": False}),
+        "answer-bots-blocked": ("isagentready:aeo-searchbot-blocked", "aeo",
+                                {"robotsAllowed": {"OAI-SearchBot": False, "PerplexityBot": True,
+                                                   "Claude-SearchBot": True}}),
+    }
+
+    def setUp(self):
+        self.defects = {d["id"]: d for d in CATALOGUE["defects"]}
+        self.extra = mapping.load_extra_map()
+
+    @staticmethod
+    def _truth(defect):
+        return {"kind": "site", "planted": [["(site)", defect]], "clean_pages": list(ReviewScoringTests.CLEANS)}
+
+    @classmethod
+    def _iar(cls, broken_part=None, broken=None):
+        """The tool's findings and evaluated rules on the clean origin, with one part broken when asked."""
+        d = json.loads(json.dumps(isagentready.CANNED_DEFAULT))
+        c = json.loads(json.dumps(isagentready.CANNED_CATEGORIES))
+        d["discovery"].update(cls.GOOD["default"])
+        d["pages"][0].update(cls.GOOD["page"])
+        d["a2a"]["found"] = d["auth"]["found"] = d["poppy"]["found"] = True
+        for part in ("seo", "aeo"):
+            c[part][0].update(cls.GOOD[part])
+        if broken_part == "default":
+            d["discovery"].update(broken)
+        elif broken_part:
+            c[broken_part][0].update(broken)
+        findings = isagentready.parse_default(d)[0] + isagentready.parse_categories(c)[0]
+        return findings, isagentready.evaluated_rules(d, c)
+
+    def _score(self, tool, findings, catalogue, truth, pages_audited=None):
+        return scoring.score_run(tool, findings, truth, self.defects, {}, self.extra, catalogue,
+                                 "site-x", pages_audited=pages_audited)
+
+    def test_isagent_ready_claims_and_detects_exactly_its_five_proven_checks(self):
+        for defect, (rule, part, broken) in self.SUPPORTED.items():
+            findings, catalogue = self._iar(part, broken)
+            fired = {f["rule"] for f in findings if f["severity"] != "info"}
+            self.assertEqual(fired, {rule}, f"{defect}: exactly its rule fires")
+            s = self._score("isagentready", findings, catalogue, self._truth(defect))
+            det = s["detections"][0]
+            self.assertTrue(det["claimed"], f"{defect}: the tool has the rule")
+            self.assertTrue(det["detected"], f"{defect}: positive control")
+            self.assertEqual(det["mapped_keys"], [rule], f"{defect}: one is-agent-ready id maps it")
+        # the clean control: the same tool on a clean origin reports no error or warning, and still claims
+        findings, catalogue = self._iar()
+        self.assertEqual({f["rule"] for f in findings if f["severity"] != "info"}, set())
+        for defect in self.SUPPORTED:
+            s = self._score("isagentready", findings, catalogue, self._truth(defect))
+            self.assertTrue(s["detections"][0]["claimed"])
+            self.assertFalse(s["detections"][0]["detected"], f"{defect}: clean control must stay quiet")
+        # a check the tool did not prove is not claimed: no id on the defect, whatever it outputs
+        for defect in ("mcp-server-card-invalid", "robots-blocks-ai-crawlers", "news-sitemap-stale",
+                       "redirect-https-to-http", "title-missing"):
+            s = self._score("isagentready", findings, catalogue, self._truth(defect))
+            self.assertFalse(s["detections"][0]["claimed"], defect)
+            self.assertFalse(s["detections"][0]["detected"], defect)
+
+    def test_the_item_782_classes_claim_only_what_fired_on_their_fixtures(self):
+        # the four news classes: no incumbent rule detected them, so they claim none
+        for defect in ("news-sitemap-stale", "news-sitemap-missing-required", "news-sitemap-redirects",
+                       "news-sitemap-undeclared"):
+            d = self.defects[defect]
+            self.assertEqual(d["incumbent_ids"], [], defect)
+            self.assertIn("so the class claims none", d["mapping_notes"], defect)
+            for tool in ("seomator", "squirrel"):
+                self.assertFalse(mapping.claimed(d, tool, {"x"}, {}, self.extra), f"{defect} {tool}")
+            self.assertTrue(mapping.claimed(d, "webfold", {"x"}, {}, self.extra), f"{defect} webfold")
+        # the redirect classes: SEOmator's rules fired in every run and stay; squirrelscan's never did
+        self.assertEqual(self.defects["redirect-drops-query"]["incumbent_ids"], ["seomator:links-redirect-chains"])
+        self.assertEqual(self.defects["redirect-https-to-http"]["incumbent_ids"], ["seomator:security-https-redirect"])
+        for defect in ("redirect-drops-query", "redirect-https-to-http"):
+            ids = self.defects[defect]["incumbent_ids"]
+            self.assertFalse(mapping.claimed(self.defects[defect], "squirrel", set(ids), {}, self.extra), defect)
+            self.assertTrue(mapping.claimed(self.defects[defect], "seomator", set(ids), {}, self.extra), defect)
+
+    def test_a_site_defect_detection_on_the_root_is_not_a_clean_page_false_positive(self):
+        truth = self._truth("robots-missing")
+        root = "https://127.0.0.1:9/"
+        # the shape webfold emits: a site-level finding with no URL
+        s = self._score("webfold", [{"rule": "ROBOTS_MISSING", "severity": "fail", "url": None, "message": ""}],
+                        set(), truth)
+        self.assertTrue(s["detections"][0]["detected"])
+        self.assertEqual(s["site_level"], {"error_warning": 1, "info": 0}, "counted apart, as site-level")
+        self.assertFalse(any(c["fp"] for c in s["clean"]))
+        # the same detection attributed to the root page
+        s = self._score("webfold", [{"rule": "ROBOTS_MISSING", "severity": "fail", "url": root, "message": ""}],
+                        set(), truth)
+        self.assertTrue(s["detections"][0]["detected"])
+        root_clean = next(c for c in s["clean"] if c["path"] == "/")
+        self.assertFalse(root_clean["fp"], "the detection is not also a false positive")
+        self.assertEqual(root_clean["error_warning"], 0)
+        # an unrelated error on the same page still counts
+        s = self._score("webfold", [{"rule": "ROBOTS_MISSING", "severity": "fail", "url": root, "message": ""},
+                                    {"rule": "LINK_EQUITY_LOW", "severity": "warn", "url": root, "message": ""}],
+                        set(), truth)
+        root_clean = next(c for c in s["clean"] if c["path"] == "/")
+        self.assertTrue(root_clean["fp"])
+        self.assertEqual(root_clean["error_warning"], 1)
+
+    def test_a_partial_visit_scores_only_the_clean_pages_the_tool_reported_on(self):
+        truth = self._truth("robots-missing")
+        root = "https://127.0.0.1:9/"
+        findings = [{"rule": "isagentready:a2a-card-absent", "severity": "info", "url": root, "message": ""}]
+        full = self._score("isagentready", findings, set(), truth)
+        self.assertEqual(len(full["clean"]), len(self.CLEANS))
+        self.assertFalse(full["partial_visit"])
+        partial = self._score("isagentready", findings, set(), truth, pages_audited=1)
+        self.assertTrue(partial["partial_visit"])
+        self.assertEqual([c["path"] for c in partial["clean"]], ["/"])
+        self.assertEqual(partial["clean_pages_unvisited"], len(self.CLEANS) - 1)
+        agg = scoring.aggregate_tool("isagentready", [{"ok": True, "site": "site-x", "run": 1, "wall_s": 0.4,
+                                                       "cpu_s": 0.2, "peak_rss_mb": 30.0, "requests": 5,
+                                                       "pages_audited": 1}],
+                                     [partial], self.defects, {"site-x": 7})
+        self.assertEqual(agg["clean_pages_scored"], 1)
+        self.assertEqual(agg["clean_pages_unvisited"], len(self.CLEANS) - 1)
+        self.assertEqual(agg["partial_visit_sites"], ["site-x"])
+        self.assertIsNone(agg["per_site"]["site-x"]["pages_per_s"], "fixture pages/s is undefined for a partial visit")
+        self.assertEqual(agg["per_site"]["site-x"]["pages_per_s_audited"], 2.5)
+
+    def test_fixture_pages_per_second_is_defined_only_for_a_full_crawl(self):
+        rec = {"ok": True, "site": "site-x", "run": 1, "wall_s": 2.0, "cpu_s": 1.0, "peak_rss_mb": 10.0,
+               "requests": 5, "pages_audited": 7}
+        agg = scoring.aggregate_tool("webfold", [rec], [], self.defects, {"site-x": 7})
+        self.assertTrue(agg["per_site"]["site-x"]["full_crawl"])
+        self.assertEqual(agg["per_site"]["site-x"]["pages_per_s"], 3.5)
+        rec["pages_audited"] = 6
+        agg = scoring.aggregate_tool("webfold", [rec], [], self.defects, {"site-x": 7})
+        self.assertIsNone(agg["per_site"]["site-x"]["pages_per_s"])
+        self.assertEqual(agg["per_site"]["site-x"]["pages_per_s_audited"], 3.0)
+
+    def test_requests_are_counted_on_every_server_of_a_pair(self):
+        import run_bench as rb  # noqa: PLC0415 - the function under test
+        self.tmp = Path(tempfile.mkdtemp(prefix="seo-bench-req-"))
+        try:
+            (self.tmp / "index.html").write_text("<!DOCTYPE html><title>home</title>", encoding="utf-8")
+            with FixtureServer(self.tmp, tls=False).start() as a, FixtureServer(self.tmp, tls=False).start() as b:
+                self.assertEqual(rb.request_count(a, b), 0)
+                urllib.request.urlopen(a.base + "/", timeout=10).read()
+                urllib.request.urlopen(b.base + "/", timeout=10).read()
+                self.assertEqual(rb.request_count(a, b), 2)
+                self.assertEqual(rb.request_count(a, None), 1)
+        finally:
+            shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_a_record_scored_before_the_catalogue_existed_gets_it_from_its_raw_output(self):
+        import run_bench as rb  # noqa: PLC0415 - the function under test
+        tmp = Path(tempfile.mkdtemp(prefix="seo-bench-cat-"))
+        try:
+            raw = tmp / "isagentready-raw.json"
+            raw.write_text(json.dumps(isagentready.CANNED_DEFAULT), encoding="utf-8")
+            (tmp / "isagentready-raw.categories.json").write_text(json.dumps(isagentready.CANNED_CATEGORIES), encoding="utf-8")
+            rec = {"catalogue": [], "raw_path": str(raw)}
+            self.assertEqual(rb.record_catalogue("isagentready", rec),
+                             isagentready.evaluated_rules(isagentready.CANNED_DEFAULT, isagentready.CANNED_CATEGORIES))
+            rec = {"catalogue": ["isagentready:kept"], "raw_path": str(raw)}
+            self.assertEqual(rb.record_catalogue("isagentready", rec), {"isagentready:kept"})
+            self.assertEqual(rb.record_catalogue("isagentready", {"catalogue": [], "raw_path": str(tmp / "none.json")}), set())
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class RescoreTests(unittest.TestCase):
+    """The committed wave re-scores under the current scorer without a tool run (the README's
+    `--rescore` path): every record of every tool goes through score_run and aggregate_tool."""
+
+    WAVE = BENCH / "results" / "2026-12-26-s2" / "results.json.gz"
+
+    def test_the_committed_wave_rescores_under_the_current_scorer(self):
+        import gzip
+        if not self.WAVE.is_file():
+            self.skipTest("the wave is not committed at this revision")
+        with gzip.open(self.WAVE) as fh:
+            wave = json.load(fh)
+        fixtures = BENCH / "fixtures" / "ground_truth.json"
+        self.assertTrue(fixtures.is_file(), "run gen_fixtures.py first")
+        sites = json.loads(fixtures.read_text(encoding="utf-8"))["sites"]
+        defects_by_id = {d["id"]: d for d in CATALOGUE["defects"]}
+        coverage = mapping.load_webfold_coverage()
+        extra = mapping.load_extra_map()
+        baseline = scoring.load_clean_baseline(BENCH / "clean_baseline.json")
+        for tool in ("webfold", "seomator", "squirrel", "isagentready"):
+            records = [r for r in wave["records"] if r["tool"] == tool and r["ok"]]
+            scored = []
+            for rec in records:
+                site_truth = sites[rec["site"]]
+                cat = {c for c in rec["catalogue"]}
+                scored.append(scoring.score_run(tool, rec["findings"], site_truth, defects_by_id, coverage, extra,
+                                                cat, rec["site"], baseline=set(baseline.get(tool, {})),
+                                                pages_audited=rec.get("pages_audited")))
+            agg = scoring.aggregate_tool(tool, records, scored, defects_by_id, {})
+            self.assertEqual(agg["ok_runs"], len(records))
+            self.assertIsNotNone(agg["recall_all"], tool)
+            if tool == "isagentready" and any(rec["catalogue"] for rec in records):
+                # records scored before the tool had a catalogue carry none; a re-score re-reads
+                # it from the raw output when that is present
+                self.assertGreater(agg["claimed_pairs"], 0, "the proven checks are claimed")
+                self.assertGreater(agg["clean_pages_unvisited"], 0, "it visits one page per site")
+                self.assertIsNone(agg["per_site"]["pages-site"]["pages_per_s"], "no full crawl")

@@ -11,6 +11,13 @@ Definitions (see README for the prose version):
   precision      for each defect page: distinct rule keys reported on it (all severities) that are either
                  mapped to the planted defect or also reported on the control page, divided by all
                  distinct rule keys reported on it. Averaged over defect pages that reported something.
+  site-defect    a finding that detects the site's own planted site-scope defect and is attributed to
+  detections     the root (a clean page) is the detection, not a false positive: it is left out of the
+                 clean-page counts (Orca item 782 review; the earlier reports counted it twice).
+  partial visit  a run whose tool audited fewer pages than the site has clean pages (a non-crawling
+                 tool, or a crawl that stopped at robots.txt) is scored only over the clean pages the
+                 tool reported on (any severity); the other clean pages are counted as unvisited
+                 (clean_pages_unvisited), and the per-site pages/s is undefined for that run.
 """
 from __future__ import annotations
 
@@ -37,13 +44,19 @@ def path_of(url: str | None) -> str | None:
     return path or "/"
 
 
-def _index_findings(tool: str, findings: list[dict], baseline: set[str] | None = None):
+def _index_findings(tool: str, findings: list[dict], baseline: set[str] | None = None,
+                    ignore_ew: set[str] | None = None):
     """Index findings by page path.
 
     Returns (keys by path, counts by path, site keys, site counts, error/warning keys by path, folded keys by
     path, folded site keys). A finding may carry `also`: rule codes the tool folded into it because they report
     the same problem. Folded codes count as reported when deciding detection and relevance; they are not
     findings of their own, so they never add to a count or to the precision denominator.
+
+    ignore_ew: rule keys that detect the site's own planted site-scope defect. They stay in the per-page
+    key sets (detection reads those) but are not counted as error/warning findings on a page and never
+    as a finding outside the baseline, so a detection attributed to the root is not also a clean-page
+    false positive.
     """
     by_path: dict[str, set[str]] = defaultdict(set)
     ew_by_path: dict[str, set[str]] = defaultdict(set)
@@ -54,12 +67,17 @@ def _index_findings(tool: str, findings: list[dict], baseline: set[str] | None =
     also_of: dict[tuple, set[str]] = defaultdict(set)
     also_site: set[str] = set()
     baseline = baseline or set()
+    ignore_ew = ignore_ew or set()
     for f in findings:
         key = mapping.rule_key(tool, f)
         if key is None:
             continue
         path = path_of(f.get("url"))
         level = "info" if f.get("severity") == "info" else "error_warning"
+        # only a finding attributed to a page can be a clean-page false positive; a site-level
+        # finding (no URL) is counted apart whatever it detects
+        if path is not None and level == "error_warning" and key in ignore_ew:
+            level = "site_defect"
         folded = {k for k in (mapping.normalize_rule(tool, c) for c in f.get("also") or []) if k}
         if path is None:
             also_site |= folded
@@ -75,19 +93,30 @@ def _index_findings(tool: str, findings: list[dict], baseline: set[str] | None =
             if level == "error_warning" and key not in baseline:
                 counts[path]["outside"] += 1
             by_path[path].add(key)
-            counts[path][level] += 1
+            if level != "site_defect":
+                counts[path][level] += 1
     return by_path, counts, site_keys, site_counts, ew_by_path, also_by_path, also_site, also_of
 
 
 def score_run(tool: str, findings: list[dict], truth: dict, defects_by_id: dict, coverage: dict,
-              extra: dict, catalogue: set[str], site_name: str, baseline: set[str] | None = None) -> dict:
+              extra: dict, catalogue: set[str], site_name: str, baseline: set[str] | None = None,
+              pages_audited: int | None = None) -> dict:
     """Score one tool run against one fixture site's ground truth.
 
     baseline: the rule keys of this tool's clean-page baseline (clean_baseline.json). Clean pages are scored
     twice: with any error or warning, and with an error or warning outside the baseline.
+    pages_audited: the page count the tool reported for this run. When it is below the site's clean-page
+    count the run is a partial visit: only the clean pages the tool reported on are scored, and the rest
+    are counted as unvisited (see the module docstring).
     """
+    # The keys that detect this site's own planted site-scope defect: a detection attributed to the
+    # root is not also a false positive on a clean page.
+    site_defect_keys: set[str] = set()
+    for path, did in truth.get("planted", []):
+        if path == SITE_MARK:
+            site_defect_keys |= mapping.mapped_keys(defects_by_id[did], tool, coverage, extra)
     by_path, counts, site_keys, site_counts, ew_by_path, also_by_path, also_site, also_of = _index_findings(
-        tool, findings, baseline)
+        tool, findings, baseline, ignore_ew=site_defect_keys)
     all_keys = set(site_keys) | also_site
     for keys in by_path.values():
         all_keys |= keys
@@ -114,7 +143,14 @@ def score_run(tool: str, findings: list[dict], truth: dict, defects_by_id: dict,
             "mapped_keys": sorted(mapped),
         })
 
-    for path in truth.get("clean_pages", []):
+    clean_paths = list(truth.get("clean_pages", []))
+    clean_total = len(clean_paths)
+    partial = pages_audited is not None and pages_audited < clean_total
+    if partial:
+        # A partial visit: the clean pages the tool reported on (a finding of any severity) are the
+        # ones it is known to have visited; the others are unvisited, not clean.
+        clean_paths = [p for p in clean_paths if p in by_path]
+    for path in clean_paths:
         c = counts.get(path, {"error_warning": 0, "info": 0, "outside": 0})
         result["clean"].append({
             "site": site_name,
@@ -125,6 +161,11 @@ def score_run(tool: str, findings: list[dict], truth: dict, defects_by_id: dict,
             "outside": c["outside"],
             "info": c["info"],
         })
+    result["clean_page_count"] = clean_total
+    result["clean_pages_scored"] = len(clean_paths)
+    result["clean_pages_unvisited"] = clean_total - len(clean_paths)
+    result["partial_visit"] = partial
+    result["pages_audited"] = pages_audited
 
     control_keys = by_path.get(CONTROL_PATH, set())
     if truth.get("kind") == "pages":
@@ -155,7 +196,6 @@ def score_run(tool: str, findings: list[dict], truth: dict, defects_by_id: dict,
         for k in ew_by_path.get(p, set()):
             clean_rule_pages[k] += 1
     result["clean_rule_pages"] = dict(clean_rule_pages)
-    result["clean_page_count"] = len(truth.get("clean_pages", []))
     result["control_rules"] = sorted(control_keys)
     result["defect_page_rules"] = {p: sorted(by_path.get(p, set())) for p, _ in truth.get("planted", [])
                                    if p != SITE_MARK}
@@ -183,6 +223,7 @@ def aggregate_tool(tool: str, run_records: list[dict], scored: list[dict], defec
         claimed = [d for d in det_pairs if d["claimed"]]
         out["recall_claimed"] = round(sum(d["detected"] for d in claimed) / len(claimed), 4) if claimed else None
         out["claimed_pairs"] = len(claimed)
+        out["claimed_pairs_per_run"] = len({(d["site"], d["path"], d["defect"]) for d in claimed})
         out["planted_pairs"] = len(det_pairs) // max(1, len(scored))
         out["defect_entries"] = len({(d["site"], d["path"], d["defect"]) for d in det_pairs})
     else:
@@ -204,6 +245,11 @@ def aggregate_tool(tool: str, run_records: list[dict], scored: list[dict], defec
     out["missed_in_all_runs"] = missed_all
     out["missed_in_some_runs"] = missed_some
     out["inconsistent_entries"] = len(missed_some)
+    if det_pairs:
+        # the applicable slice: recall_claimed is over the planted pairs the tool claims; the rest are
+        # unclaimed and count in recall_all only
+        claimed = [d for d in det_pairs if d["claimed"]]
+        out["unclaimed_pairs"] = len(det_pairs) - len(claimed)
 
     # clean pages
     clean = [c for s in scored for c in s["clean"]]
@@ -223,6 +269,9 @@ def aggregate_tool(tool: str, run_records: list[dict], scored: list[dict], defec
         out["clean_pages_info_per_page"] = round(sum(c["info"] for c in clean) / len(clean), 3)
     else:
         out["clean_page_fp_rate"] = None
+    out["clean_pages_scored"] = sum(s.get("clean_pages_scored", s.get("clean_page_count", 0)) for s in scored)
+    out["clean_pages_unvisited"] = sum(s.get("clean_pages_unvisited", 0) for s in scored)
+    out["partial_visit_sites"] = sorted({s["site"] for s in scored if s.get("partial_visit")})
     # which rules fire on clean pages, as a share of all clean pages across the successful runs
     rule_pages: dict[str, int] = defaultdict(int)
     clean_total = 0
@@ -257,15 +306,21 @@ def aggregate_tool(tool: str, run_records: list[dict], scored: list[dict], defec
         walls = [r["wall_s"] for r in rs]
         pages = site_pages.get(site)
         med = _median(walls)
+        audited = _median([r.get("pages_audited") for r in rs])
+        # Pages per second of the fixture is a crawl throughput: defined only when the tool audited
+        # every page of the fixture. A tool that audited fewer pages gets the rate over its own pages.
+        full_crawl = audited is not None and pages is not None and audited >= pages
         per_site[site] = {
             "runs_ok": len(rs),
             "wall_median_s": med,
             "wall_min_s": round(min(walls), 3) if walls else None,
             "wall_max_s": round(max(walls), 3) if walls else None,
             "pages": pages,
-            "pages_per_s": round(pages / med, 3) if (med and pages) else None,
+            "pages_per_s": round(pages / med, 3) if (med and pages and full_crawl) else None,
+            "pages_per_s_audited": round(audited / med, 3) if (med and audited) else None,
+            "full_crawl": full_crawl,
             "requests_median": _median([r.get("requests") for r in rs]),
-            "tool_pages_audited_median": _median([r.get("pages_audited") for r in rs]),
+            "tool_pages_audited_median": audited,
             "peak_rss_mb_median": _median([r.get("peak_rss_mb") for r in rs]),
             "tree_peak_rss_mb_median": _median([r.get("tree_peak_rss_mb") for r in rs]),
             "cpu_s_median": _median([r.get("cpu_s") for r in rs]),

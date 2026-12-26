@@ -81,3 +81,5 @@ ansvisor:llms-txt-presence
 ansvisor:first-person
 ansvisor:privacy-terms
 ansvisor:contact-info
+isagentready:llms-txt-absent
+isagentready:aeo-searchbot-blocked
