@@ -41,8 +41,9 @@ everyinfra/seo-skills (https://github.com/everyinfra/seo-skills, commit c8395223
     expectations of news_sitemap_check.py, redirect_chain.py, orphan_fix.py,
     health_score.py, envelope.py, fix_plan.py, trust_signals.py, core_eeat.py,
     hreflang_cluster.py, site_audit.py with markets.json, schema_lint.py, field_data.py
-    and launch_check.py with launch-checklist.json; no source text is copied, and
-    ATTRIBUTION.md names the modules)
+    launch_check.py with launch-checklist.json, and the fix generator, the per-category
+    persistence and the field-data client (the same scripts' methods); no source text is
+    copied, and ATTRIBUTION.md names the modules)
     - the workflow scripts and their library layer, the data files, the 25 templates, the
       161 reference notes, the agents, commands, SessionStart hook, eval suites and the
       packaging surfaces: carried with per-file attribution headers, adapted to webfold's

@@ -1,6 +1,6 @@
 {
  "schema_version": "1.0",
- "updated": "2026-11-21",
+ "updated": "2026-12-26",
  "governance": {
   "origin": "references/research/niubigeo-deep-read.md N10(CAPABILITY_MATRIX 治理格式)",
   "completion_rule": "能力=完成 三条件:真实代码存在 + 测试守护存在 + data-source-contract 对勘入表(脚本存在≠能力完成)",
@@ -48,9 +48,16 @@
    "target": "T2",
    "port_shape": "extend",
    "lane": "S2",
-   "ours": "`crates/webfold-seo/src/cli/seo_audit.rs` + `src/seo_audit.rs` (the audit chain) — direct",
-   "ours_command": "{webfold} seo-audit <url> --json --out <FILE>",
-   "source_tests_file": "tests/test_ai_search_health.py"
+   "ours": "`crates/webfold-seo/src/seo.rs` (`market`: per-market title and description lengths in the page language's unit) over the audit chain `cli/seo_audit.rs` + `seo_audit.rs` — landed (slice S2)",
+   "ours_command": "{webfold} seo-audit <url> --json",
+   "source_tests_file": "tests/test_ai_search_health.py",
+   "landed": {
+    "slice": "S2",
+    "status": "landed",
+    "target": "T2",
+    "pull_request": "webfold-ai/webfold#325",
+    "record": "docs/seo/S2-CORE-AUDIT-PARITY.md"
+   }
   },
   {
    "type": "script",
@@ -68,8 +75,16 @@
    "target": "T2",
    "port_shape": "extend",
    "lane": "S2",
-   "ours": "`src/seo_score.rs:1-13` (category scoring arithmetic) — direct",
-   "source_tests_file": "tests/test_health_score.py"
+   "ours": "`crates/webfold-seo/src/seo_report/health.rs` (`health_report`: main score and bands, refused pages, the pillar tree, the composite, the impact ranking; `health` in the audit JSON) — landed (slice S2)",
+   "source_tests_file": "tests/test_health_score.py",
+   "ours_command": "{webfold} seo-audit <url> --json",
+   "landed": {
+    "slice": "S2",
+    "status": "landed",
+    "target": "T2",
+    "pull_request": "webfold-ai/webfold#325",
+    "record": "docs/seo/S2-CORE-AUDIT-PARITY.md"
+   }
   },
   {
    "type": "script",
@@ -146,7 +161,15 @@
    "target": "T2",
    "port_shape": "extend",
    "lane": "S2",
-   "ours": "`src/seo_rules/geo/eeat.rs` — partial"
+   "ours": "`crates/webfold-seo/src/seo_rules/geo/trust.rs` (the four-dimension score of a page that sells: `EEAT_TRUST_SIGNALS_WEAK`, `EEAT_TRUST_SIGNALS_PARTIAL`) — landed (slice S2)",
+   "ours_command": "{webfold} seo-audit <url> --json",
+   "landed": {
+    "slice": "S2",
+    "status": "landed",
+    "target": "T2",
+    "pull_request": "webfold-ai/webfold#325",
+    "record": "docs/seo/S2-CORE-AUDIT-PARITY.md"
+   }
   },
   {
    "type": "script",
@@ -164,7 +187,15 @@
    "target": "T2",
    "port_shape": "extend",
    "lane": "S2",
-   "ours": "`src/seo_rules/geo/eeat.rs` — partial"
+   "ours": "`crates/webfold-seo/src/seo_rules/content/core_eeat.rs` (`CONTENT_CORE_EEAT_SCORE`, `CONTENT_EEAT_CAPPED`, `CONTENT_EEAT_BLOCKED`) — landed (slice S2)",
+   "ours_command": "{webfold} seo-audit <url> --json",
+   "landed": {
+    "slice": "S2",
+    "status": "landed",
+    "target": "T2",
+    "pull_request": "webfold-ai/webfold#325",
+    "record": "docs/seo/S2-CORE-AUDIT-PARITY.md"
+   }
   },
   {
    "type": "script",
@@ -204,8 +235,16 @@
    "target": "T2",
    "port_shape": "extend",
    "lane": "S2",
-   "ours": "finding catalogue carries per-code fix prompts + `seo_report::report_fields` remediations (docs/seo/CAPABILITY-GAPS.md §Agent-readiness) — partial",
-   "source_tests_file": "tests/test_fix_plan.py"
+   "ours": "`crates/webfold-seo/src/seo_report/fix_plan.rs` (the artefacts of six categories, dry-run previews in the audit JSON as `fix_plan`, written under `--apply-fixes DIR`) and `health::fix_estimate` — landed (slice S2)",
+   "source_tests_file": "tests/test_fix_plan.py",
+   "ours_command": "{webfold} seo-audit <url> --json --apply-fixes seo-fixes",
+   "landed": {
+    "slice": "S2",
+    "status": "landed",
+    "target": "T2",
+    "pull_request": "webfold-ai/webfold#325",
+    "record": "docs/seo/S2-CORE-AUDIT-PARITY.md"
+   }
   },
   {
    "type": "script",
@@ -380,8 +419,16 @@
    "target": "T2",
    "port_shape": "extend",
    "lane": "S2",
-   "ours": "`src/lighthouse/audits/agentic/` (accessibility_tree, ard_manifest, webmcp, discovery) + `src/seo_rules/geo/agent.rs` — direct",
-   "source_tests_file": "tests/test_ai_views.py"
+   "ours": "`crates/webfold-seo/src/lighthouse/audits/agentic/` + `seo_rules/geo/agent.rs` (the Markdown twin checks) — equivalent-ours; the AI-views generator is a product surface, not a check (slice S2)",
+   "source_tests_file": "tests/test_ai_views.py",
+   "ours_command": null,
+   "landed": {
+    "slice": "S2",
+    "status": "equivalent-ours",
+    "target": "T2",
+    "pull_request": "webfold-ai/webfold#325",
+    "record": "docs/seo/S2-CORE-AUDIT-PARITY.md"
+   }
   },
   {
    "type": "script",
@@ -401,8 +448,16 @@
    "target": "T2",
    "port_shape": "extend",
    "lane": "S2",
-   "ours": "`src/mcp/site_audit.rs` (machine output contract, 40 KB) — partial",
-   "source_tests_file": "tests/test_envelope.py"
+   "ours": "`crates/webfold-seo/src/seo_report/health.rs` (`action_plan`, the action plan in the audit JSON) and `seo_report/envelope.rs` (one file per finding category under `--persist-dir DIR`, read back with `--resume`) — landed (slice S2)",
+   "source_tests_file": "tests/test_envelope.py",
+   "ours_command": "{webfold} seo-audit <url> --json --persist-dir audit-run [--resume]",
+   "landed": {
+    "slice": "S2",
+    "status": "landed",
+    "target": "T2",
+    "pull_request": "webfold-ai/webfold#325",
+    "record": "docs/seo/S2-CORE-AUDIT-PARITY.md"
+   }
   },
   {
    "type": "script",
@@ -440,8 +495,16 @@
    "target": "T2",
    "port_shape": "extend",
    "lane": "S2",
-   "ours": "`src/seo_probe/sitemap/` (`xml.rs` 50 KB, `dates.rs`) + `src/seo_rules/crawl/sitemap_docs.rs` — direct",
-   "also_in_package": "required in-package by ops.py (light-check sitemap parsing)"
+   "ours": "`crates/webfold-seo/src/seo_probe/sitemap/` + `seo_rules/crawl/sitemap_docs.rs` (the six buckets, the lastmod verdicts, the limits, the hreflang annotations) — equivalent-ours (slice S2)",
+   "also_in_package": "required in-package by ops.py (light-check sitemap parsing)",
+   "ours_command": "{webfold} seo-audit <url> --json",
+   "landed": {
+    "slice": "S2",
+    "status": "equivalent-ours",
+    "target": "T2",
+    "pull_request": "webfold-ai/webfold#325",
+    "record": "docs/seo/S2-CORE-AUDIT-PARITY.md"
+   }
   },
   {
    "type": "script",
@@ -460,9 +523,17 @@
    "target": "T2",
    "port_shape": "extend",
    "lane": "S2",
-   "ours": "`src/seo_rules/links/hreflang_targets.rs` + `links/i18n.rs` — direct",
+   "ours": "`crates/webfold-seo/src/seo.rs` (`is_valid_hreflang`: what Google supports) used by `seo_rules/links/i18n.rs` — landed (slice S2)",
    "also_in_package": "required in-package by site_crawl.py and sitemap_audit.py",
-   "source_tests_file": "tests/test_hreflang_cluster.py"
+   "source_tests_file": "tests/test_hreflang_cluster.py",
+   "ours_command": "{webfold} seo-audit <url> --json",
+   "landed": {
+    "slice": "S2",
+    "status": "landed",
+    "target": "T2",
+    "pull_request": "webfold-ai/webfold#325",
+    "record": "docs/seo/S2-CORE-AUDIT-PARITY.md"
+   }
   },
   {
    "type": "script",
@@ -480,7 +551,15 @@
    "target": "T2",
    "port_shape": "extend",
    "lane": "S2",
-   "ours": "`src/seo_rules/links` `LINK_REDIRECT_CHAIN` + `src/seo_rules/crawl/redirects.rs` — direct"
+   "ours": "`crates/webfold-seo/src/seo_rules/crawl/redirects.rs` (per-hop hygiene over the traced chains: `REDIRECT_CHAIN_TEMPORARY`, `REDIRECT_CHAIN_PARAM_LOST`, `REDIRECT_CHAIN_DOWNGRADE`) — landed (slice S2)",
+   "ours_command": "{webfold} seo-audit <url> --json",
+   "landed": {
+    "slice": "S2",
+    "status": "landed",
+    "target": "T2",
+    "pull_request": "webfold-ai/webfold#325",
+    "record": "docs/seo/S2-CORE-AUDIT-PARITY.md"
+   }
   },
   {
    "type": "script",
@@ -537,8 +616,16 @@
    "target": "T2",
    "port_shape": "extend",
    "lane": "S2",
-   "ours": "`src/seo_rules/schema/` (jsonld, types, graph, hygiene, micro, rdfa) — direct",
-   "source_tests_file": "tests/test_ahrefs_coverage.py"
+   "ours": "`crates/webfold-seo/src/seo_rules/schema/types.rs` (`SCHEMA_RATING_OUT_OF_RANGE`, `SCHEMA_PLACEHOLDER_VALUE`) beside the existing schema rules — landed (slice S2)",
+   "source_tests_file": "tests/test_ahrefs_coverage.py",
+   "ours_command": "{webfold} seo-audit <url> --json",
+   "landed": {
+    "slice": "S2",
+    "status": "landed",
+    "target": "T2",
+    "pull_request": "webfold-ai/webfold#325",
+    "record": "docs/seo/S2-CORE-AUDIT-PARITY.md"
+   }
   },
   {
    "type": "script",
@@ -1783,8 +1870,16 @@
    "target": "T2",
    "port_shape": "extend",
    "lane": "S2",
-   "ours": "`src/seo_probe/vitals/` models CWV from webfold's own render; PSI/CrUX API client is new — partial",
-   "source_tests_file": "tests/test_field_data.py"
+   "ours": "`crates/webfold-seo/src/seo_field.rs` (the judge) + `seo_field/client.rs` (the keyed client over a transport) + `cli/seo_field.rs` (`webfold-seo seo-field`) — landed (slice S2); the CrUX record is a POST the engine's fetch layer cannot issue yet, named in the run's errors until it can",
+   "source_tests_file": "tests/test_field_data.py",
+   "ours_command": "{webfold} seo-field <url> --json",
+   "landed": {
+    "slice": "S2",
+    "status": "landed (CrUX POST pending the engine's fetch layer)",
+    "target": "T2",
+    "pull_request": "webfold-ai/webfold#325",
+    "record": "docs/seo/S2-CORE-AUDIT-PARITY.md"
+   }
   },
   {
    "type": "reference",
@@ -2116,8 +2211,16 @@
    "target": "T2",
    "port_shape": "extend",
    "lane": "S2",
-   "ours": "`src/seo_rules/links/sitemap_orphans.rs` + `links/inbound.rs` — direct",
-   "source_tests_file": "tests/test_link_tools.py"
+   "ours": "`crates/webfold-seo/src/seo_rules/links/orphan_fix.rs` (the fix plan appended to every `LINK_ORPHAN_PAGE`) and `links/sitemap_orphans.rs` — landed (slice S2)",
+   "source_tests_file": "tests/test_link_tools.py",
+   "ours_command": "{webfold} seo-audit <url> --json",
+   "landed": {
+    "slice": "S2",
+    "status": "landed",
+    "target": "T2",
+    "pull_request": "webfold-ai/webfold#325",
+    "record": "docs/seo/S2-CORE-AUDIT-PARITY.md"
+   }
   },
   {
    "type": "script",
@@ -2366,8 +2469,16 @@
    "target": "T2",
    "port_shape": "new module",
    "lane": "S2",
-   "ours": "**verified gap**: grepped `seo_probe/sitemap/` and `crawl/sitemap_docs.rs` — no news-sitemap checks exist",
-   "source_tests_file": "tests/test_news_sitemap_check.py"
+   "ours": "`crates/webfold-seo/src/seo_rules/crawl/news_sitemap.rs` (11 codes) over the collector's news facts in `seo_probe/sitemap.rs` — landed (slice S2, the record's one verified gap closed)",
+   "source_tests_file": "tests/test_news_sitemap_check.py",
+   "ours_command": "{webfold} seo-audit <url> --json",
+   "landed": {
+    "slice": "S2",
+    "status": "landed",
+    "target": "T2",
+    "pull_request": "webfold-ai/webfold#325",
+    "record": "docs/seo/S2-CORE-AUDIT-PARITY.md"
+   }
   },
   {
    "type": "script",
@@ -2551,9 +2662,17 @@
    "target": "T1-data + T2",
    "port_shape": "extend",
    "lane": "S1(data) + S2",
-   "ours": "the auto items are covered page-by-page by `lighthouse/audits/seo/*` + `seo_rules/crawl/*`; the checklist runner + `data/launch-checklist.json` port are new — partial",
+   "ours": "`crates/webfold-seo/src/seo_report/launch.rs` (the 25-item checklist over the audit's findings; `launch_check` in the audit JSON) and this package's `data/launch-checklist.json` (T1-data) — landed (slice S2)",
    "data_file": "data/launch-checklist.json",
-   "source_tests_file": "tests/test_plan.py"
+   "source_tests_file": "tests/test_plan.py",
+   "ours_command": "{webfold} seo-audit <url> --json",
+   "landed": {
+    "slice": "S2",
+    "status": "landed",
+    "target": "T1-data + T2",
+    "pull_request": "webfold-ai/webfold#325",
+    "record": "docs/seo/S2-CORE-AUDIT-PARITY.md"
+   }
   },
   {
    "type": "script",
@@ -2696,6 +2815,7 @@
    "S4": "the audit-product repository's product modules (lane S4)",
    "deferred": "recorded decision, named per row"
   },
-  "statuses_carried": "76 stable / 64 beta / 1 draft (unchanged from the source matrix)"
+  "statuses_carried": "76 stable / 64 beta / 1 draft (unchanged from the source matrix)",
+  "reconciliation": "Slice S2 (crates/webfold-seo) reconciled at webfold-ai/webfold#325: every S2 row names its landed module and the webfold command that reaches it (`ours`, `ours_command`, `landed`); targets T2 (or T1-data + T2 for launch_check, whose data file ships here). No S2 row targets T3: the audit-product rows are lane S4. Two rows are equivalent-ours (sitemap_audit, ai_views' check half); ai_views' generator is a product decision; field_data's CrUX POST waits on the engine's fetch layer."
  }
 }
