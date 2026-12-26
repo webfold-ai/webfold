@@ -14,6 +14,7 @@ dependencies and its licence history. `NOTICE` carries the notices that must tra
 | `EventSourceParser` (lifted; only module path and visibility changed) | `src/cdp/live/eventsource.rs` | moli, `moli-renderer-v8/src/network_host/event_source/parser.rs` | Apache-2.0 OR MIT |
 | Login candidate selectors, their preference order and the origin binding that confines a credential to its site (reworked) | `src/cdp/login.rs` | agent-browser, https://github.com/vercel-labs/agent-browser at commit 372ac5c (`cli/src/native/actions.rs`) | Apache-2.0 |
 | SEO/GEO workflow skill package: the scripts, data files, templates and reference notes (carried with attribution headers and reworked onto webfold's tooling and routing) | `skills/seo-suite/` | everyinfra/seo-skills, https://github.com/everyinfra/seo-skills at commit c8395223017149886d3af1f6855005745abe1882 | Apache-2.0 |
+| SEO core-audit checks, behavioral ports (method and test expectations only; no source text copied): the news-sitemap module and its collector facts, the per-hop redirect-chain hygiene, the orphan fix planner, the health view with its action plan and fix estimate, the trust-signal score, the CORE-EEAT subset, the hreflang language-code rule, the per-market title and description lengths, the schema rating-range and placeholder rules, the field-data judgments (PSI and CrUX shapes, thresholds, merge, funnel CSV) and the pre-launch checklist (item 782, slice S2) | `crates/webfold-seo/src/seo_rules/crawl/news_sitemap.rs` (with `seo_probe/sitemap.rs`, `seo_probe/sitemap/xml.rs`), `seo_rules/crawl/redirects.rs`, `seo_rules/links/orphan_fix.rs`, `seo_report/health.rs`, `seo_rules/geo/trust.rs`, `seo_rules/content/core_eeat.rs`, `seo.rs` (`is_valid_hreflang`, `market`), `seo_rules/schema/types.rs`, `seo_field.rs`, `seo_report/launch.rs` | everyinfra/seo-skills at commit c8395223017149886d3af1f6855005745abe1882 (`news_sitemap_check.py`, `redirect_chain.py`, `orphan_fix.py`, `health_score.py`, `envelope.py`, `fix_plan.py`, `trust_signals.py`, `core_eeat.py`, `hreflang_cluster.py`, `site_audit.py` with `scripts/markets.json`, `schema_lint.py`, `field_data.py`, `launch_check.py` with `data/launch-checklist.json`, and their tests) | Apache-2.0 |
 | PageIndex-shaped document tree and its worst-case-search-cost laws (`should_expand` / `should_merge`) | `src/doctree/` | VectifyAI/PageIndex, https://github.com/VectifyAI/PageIndex (`tree_optimize.py`, MIT) | MIT |
 | Liberation Fonts 2.1.5, twelve subset faces (bundled behind `bundled-fonts`) | `assets/fonts/` | Liberation Fonts, https://github.com/liberationfonts | SIL OFL 1.1 |
 
@@ -54,8 +55,9 @@ The `skills/seo-suite/` lift (item 782) records its per-file accounting in
 `skills/seo-suite/LEDGER.md`; the capability matrix
 (`skills/seo-suite/data/capability-matrix.json`) pins the source commit and
 carries each row's landing target and lane. Behavioral ports routed to
-`crates/webfold-seo` and `the audit-product repository` land with their own
-slices and are attributed there.
+`crates/webfold-seo` and the audit-product repository land with their own
+slices and are attributed there; the slice S2 ports in `crates/webfold-seo`
+are the row above, each module's doc comment naming its source script.
 
 ## Relicensing history
 
