@@ -254,6 +254,8 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> 
     types::review(&doc, page, &mut out);
     types::required_fields(&doc, page, &mut out);
     types::rating_scope(&doc, page, &vis, &mut out);
+    types::rating_range(&doc, page, &mut out);
+    types::placeholders(&doc, page, &mut out);
     types::expected_type(&doc, page, &mut out);
     types::author(&doc, page, &mut out);
     types::entity_ids(&doc, page, &mut out);

@@ -17,6 +17,7 @@
 //! - `graph`: links between crawled pages (canonical, hreflang, pagination).
 //! - `site`: robots.txt, the sitemap, index signals and the root probes.
 //! - `sitemap_docs`: sitemap documents and listed URL statuses.
+//! - `news_sitemap`: news sitemaps (the Google News extension).
 //! - `redirects`, `resources`, `shapes`: redirects of pages, subresources and URL shapes.
 //! - `reach`: inbound links, pagination links, and robots-blocked link targets.
 
@@ -31,6 +32,14 @@ pub mod aliases;
 #[cfg(test)]
 mod defect_tests;
 mod graph;
+mod news_sitemap;
+
+/// The news-sitemap checks alone, so a test of the sitemap collector can prove that its
+/// classification of a document reaches the rules (Orca item 782 review).
+#[cfg(test)]
+pub(crate) fn news_site_checks_for_test(inputs: &SiteInputs) -> Vec<Finding> {
+    news_sitemap::site_checks(inputs)
+}
 mod no_js;
 mod page;
 #[cfg(test)]
@@ -201,6 +210,9 @@ pub const COVERAGE: &[(&str, &str)] = &[
     ("seomator:redirect-http-refresh", "REDIRECT_HTTP_REFRESH"),
     ("seomator:redirect-javascript", "REDIRECT_JAVASCRIPT"),
     ("seomator:redirect-type", "REDIRECT_TYPE"),
+    // A permanent kind of move (http→https, www, trailing slash) answered with a temporary
+    // status, per hop of every traced chain; the site-level probes above judge the start URL only.
+    ("seomator:redirect-type", "REDIRECT_CHAIN_TEMPORARY"),
     // Claimed existing codes (core and this family).
     ("rustyseo:5xx-errors", "PAGE_HTTP_ERROR"),
     ("rustyseo:5xx-response", "PAGE_HTTP_ERROR"),
@@ -404,6 +416,7 @@ pub fn site_checks(inputs: &SiteInputs) -> Vec<Finding> {
     let mut out = site::site_checks(inputs, &index);
     out.extend(graph::site_checks(&index));
     out.extend(sitemap_docs::site_checks(inputs, &index));
+    out.extend(news_sitemap::site_checks(inputs));
     out.extend(reach::site_checks(inputs, &index));
     out.extend(redirects::site_checks(inputs));
     out.extend(resources::site_checks(inputs));

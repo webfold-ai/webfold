@@ -12,7 +12,11 @@ Behaviour is configured per site directory:
   _headers.json  {"default": {"Header-Name": "value"}, "/path.html": {"Set-Cookie": ["a=b"]}}
 Any unknown path is a 404 unless _fallback is set. Files whose names start with "_" are never served
 directly. Text files have the token __BASE__ replaced by the live origin, so canonical, sitemap and
-hreflang URLs point at the port the server actually bound.
+hreflang URLs point at the port the server actually bound. Route locations take the same tokens. Two
+more tokens (Orca item 782): __HTTP_BASE__ is the plain-http base of the companion server run_bench.py
+starts for the same directory (so an https-to-http redirect has a target that answers), and
+__FRESH_DATE__ is the serve time minus two hours as a W3C datetime, so a news sitemap fixture can sit
+inside the 48-hour window at any run date.
 
 The server is HTTPS on 127.0.0.1 with a self-signed certificate created with openssl. Tools trust that
 certificate through NODE_EXTRA_CA_CERTS; no tool is run with certificate verification disabled.
@@ -32,6 +36,7 @@ import subprocess
 import sys
 import threading
 import urllib.parse
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -39,6 +44,8 @@ HERE = Path(__file__).resolve().parent
 CERT_DIR = HERE / ".certs"
 BASE_TOKEN = b"__BASE__"
 ORIGIN2_TOKEN = b"__ORIGIN2__"
+HTTP_BASE_TOKEN = b"__HTTP_BASE__"
+FRESH_DATE_TOKEN = b"__FRESH_DATE__"
 TEXT_TYPES = ("text/", "application/json", "application/xml", "application/javascript",
               "application/manifest+json", "image/svg+xml")
 
@@ -114,16 +121,23 @@ def _content_type(path: Path) -> str:
     return mimetypes.guess_type(str(path))[0] or "application/octet-stream"
 
 
+def fresh_date() -> str:
+    """The serve time minus two hours, as the W3C datetime a news sitemap's publication_date uses."""
+    return (datetime.now(timezone.utc) - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 class FixtureServer:
     """Serve one fixture directory on 127.0.0.1. Use start()/stop() or as a context manager."""
 
     def __init__(self, site_dir, port: int = 0, tls: bool = True, log_path=None, host: str = "127.0.0.1",
-                 alt_base: str | None = None):
-        """alt_base: the base URL of the second origin; every __ORIGIN2__ token in text responses is replaced by it."""
+                 alt_base: str | None = None, http_base: str | None = None):
+        """alt_base: the base URL of the second origin; every __ORIGIN2__ token in text responses is replaced by it.
+        http_base: the plain-http base for __HTTP_BASE__; unset, the token is left as written."""
         if host not in LOOPBACK_HOSTS:
             raise ValueError(f"fixtures bind loopback addresses only: {host!r}")
         self.host = host
         self.alt_base = alt_base
+        self.http_base = http_base
         self.site_dir = Path(site_dir).resolve()
         if not self.site_dir.is_dir():
             raise FileNotFoundError(f"fixture directory not found: {self.site_dir}")
@@ -259,6 +273,10 @@ class FixtureServer:
         s = s.replace("__BASE__", self.base)
         if self.alt_base is not None:
             s = s.replace("__ORIGIN2__", self.alt_base)
+        if self.http_base is not None:
+            s = s.replace("__HTTP_BASE__", self.http_base)
+        if "__FRESH_DATE__" in s:
+            s = s.replace("__FRESH_DATE__", fresh_date())
         return s
 
     def _substitute(self, f: Path, data: bytes, ctype: str) -> bytes:
@@ -267,6 +285,10 @@ class FixtureServer:
                 data = data.replace(BASE_TOKEN, self.base.encode("utf-8"))
             if self.alt_base is not None and ORIGIN2_TOKEN in data:
                 data = data.replace(ORIGIN2_TOKEN, self.alt_base.encode("utf-8"))
+            if self.http_base is not None and HTTP_BASE_TOKEN in data:
+                data = data.replace(HTTP_BASE_TOKEN, self.http_base.encode("utf-8"))
+            if FRESH_DATE_TOKEN in data:
+                data = data.replace(FRESH_DATE_TOKEN, fresh_date().encode("utf-8"))
         return data
 
     @staticmethod

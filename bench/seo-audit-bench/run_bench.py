@@ -105,46 +105,95 @@ def html_page_count(site_dir: Path) -> int:
 def run_tool_on_site(tool: str, site_name: str, site_dir: Path, runs: int, max_pages: int, raw_root: Path,
                      tls: bool = True, alt_base: str | None = None) -> list[dict]:
     adapter = importlib.import_module(TOOL_MODULES[tool])
+    # Over https, a companion server answers plain http from the same directory, so an
+    # https-to-http redirect planted in a fixture has a target that resolves (the __HTTP_BASE__
+    # token, Orca item 782). A tool already served over http is its own companion.
+    if tls:
+        with FixtureServer(site_dir, port=0, tls=False, alt_base=alt_base).start() as companion, \
+                FixtureServer(site_dir, port=0, tls=True, alt_base=alt_base,
+                              http_base=companion.base).start() as server:
+            return measured_runs(adapter, tool, site_name, runs, max_pages, raw_root, server, companion)
+    with FixtureServer(site_dir, port=0, tls=False, alt_base=alt_base).start() as server:
+        server.http_base = server.base
+        return measured_runs(adapter, tool, site_name, runs, max_pages, raw_root, server)
+
+
+def request_count(*servers: FixtureServer) -> int:
+    """Requests received by every server of a (tool, site) pair: the fixture server and, over https,
+    the plain-http companion an https-to-http redirect reaches (Orca item 782 review)."""
+    return sum(s.stats()["requests"] for s in servers if s is not None)
+
+
+def measured_runs(adapter, tool: str, site_name: str, runs: int, max_pages: int, raw_root: Path,
+                  server: FixtureServer, companion: FixtureServer | None = None) -> list[dict]:
     records: list[dict] = []
-    with FixtureServer(site_dir, port=0, tls=tls, alt_base=alt_base).start() as server:
-        for r in range(1, runs + 1):
-            run_dir = raw_root / tool / site_name / f"run{r}"
-            if run_dir.exists():
-                shutil.rmtree(run_dir)
-            before = server.stats()["requests"]
-            res = adapter.run(server.base + "/", max_pages, run_dir)
-            requests = server.stats()["requests"] - before
-            catalogue: list[str] = []
-            if res.get("ok") and tool in ("seomator", "squirrel") and res.get("raw_path"):
-                raw = json.loads(Path(res["raw_path"]).read_text(encoding="utf-8"))
-                catalogue = sorted(mapping.catalogue_from_raw(tool, raw))
-            rec = {
-                "tool": tool,
-                "site": site_name,
-                "run": r,
-                "ok": bool(res.get("ok")),
-                "exit_code": res.get("exit_code"),
-                "wall_s": res.get("wall_s"),
-                "cpu_s": res.get("cpu_s"),
-                "peak_rss_mb": res.get("peak_rss_mb"),
-                "tree_peak_rss_mb": res.get("tree_peak_rss_mb"),
-                "tree_max_procs": res.get("tree_max_procs"),
-                "timed_out": res.get("timed_out"),
-                "pages_audited": res.get("pages_audited"),
-                "requests": requests,
-                "error": res.get("error"),
-                "raw_path": res.get("raw_path"),
-                "findings": res.get("findings", []),
-                "finding_count": len(res.get("findings", [])),
-                "catalogue": catalogue,
-            }
-            records.append(rec)
-            status = "ok" if rec["ok"] else "FAILED"
-            print(f"  {tool:9s} {site_name:34s} run {r}: {status} wall={rec['wall_s']}s "
-                  f"findings={rec['finding_count']} requests={requests}", flush=True)
-            if rec["error"]:
-                print(f"      error: {str(rec['error'])[:300]}", flush=True)
+    for r in range(1, runs + 1):
+        run_dir = raw_root / tool / site_name / f"run{r}"
+        if run_dir.exists():
+            shutil.rmtree(run_dir)
+        before = request_count(server, companion)
+        res = adapter.run(server.base + "/", max_pages, run_dir)
+        requests = request_count(server, companion) - before
+        catalogue: list[str] = []
+        if res.get("ok") and tool in ("seomator", "squirrel", "isagentready") and res.get("raw_path"):
+            catalogue = sorted(mapping.catalogue_from_raw(tool, *raw_documents(tool, res["raw_path"])))
+        rec = {
+            "tool": tool,
+            "site": site_name,
+            "run": r,
+            "ok": bool(res.get("ok")),
+            "exit_code": res.get("exit_code"),
+            "wall_s": res.get("wall_s"),
+            "cpu_s": res.get("cpu_s"),
+            "peak_rss_mb": res.get("peak_rss_mb"),
+            "tree_peak_rss_mb": res.get("tree_peak_rss_mb"),
+            "tree_max_procs": res.get("tree_max_procs"),
+            "timed_out": res.get("timed_out"),
+            "pages_audited": res.get("pages_audited"),
+            "requests": requests,
+            "error": res.get("error"),
+            "raw_path": res.get("raw_path"),
+            "findings": res.get("findings", []),
+            "finding_count": len(res.get("findings", [])),
+            "catalogue": catalogue,
+        }
+        records.append(rec)
+        status = "ok" if rec["ok"] else "FAILED"
+        print(f"  {tool:9s} {site_name:34s} run {r}: {status} wall={rec['wall_s']}s "
+              f"findings={rec['finding_count']} requests={requests}", flush=True)
+        if rec["error"]:
+            print(f"      error: {str(rec['error'])[:300]}", flush=True)
     return records
+
+
+def raw_documents(tool: str, raw_path: str) -> tuple[dict, dict | None]:
+    """(the default raw document, the second document a two-invocation tool writes beside it).
+
+    is-agent-ready's categories audit (--seo --aeo --geo) lands at <raw>.categories.json; its rule
+    catalogue is read from both documents together.
+    """
+    raw = json.loads(Path(raw_path).read_text(encoding="utf-8"))
+    second = None
+    if tool == "isagentready":
+        second_path = Path(raw_path).with_name("isagentready-raw.categories.json")
+        if second_path.is_file():
+            second = json.loads(second_path.read_text(encoding="utf-8"))
+    return raw, second
+
+
+def record_catalogue(tool: str, rec: dict) -> set[str]:
+    """The tool's rule catalogue for one record: as stored at run time, else re-read from its raw output.
+
+    Records scored before is-agent-ready had a catalogue (Orca item 782 review) carry an empty list;
+    a re-score derives it from the raw documents the run left beside the record.
+    """
+    stored = set(rec.get("catalogue") or [])
+    if stored or not rec.get("raw_path") or not Path(rec["raw_path"]).is_file():
+        return stored
+    try:
+        return set(mapping.catalogue_from_raw(tool, *raw_documents(tool, rec["raw_path"])))
+    except (OSError, ValueError):
+        return stored
 
 
 def fmt(v, digits=3, pct=False):
@@ -198,7 +247,10 @@ def build_report(meta: dict, aggregates: dict, tools: list[str], truth_sites: di
 
     row("Success rate (runs ok / runs)", "success_rate", pct=True)
     row("recall_all (all planted defects)", "recall_all", pct=True)
+    row("Planted pairs the tool claims (recall_claimed is over these)", "claimed_pairs_per_run", digits=0)
     row("recall_claimed (defects the tool has a rule for)", "recall_claimed", pct=True)
+    row("Clean-page visits scored (clean pages the tool reported on)", "clean_pages_scored", digits=0)
+    row("Clean pages not visited by the tool (out of the scored rates)", "clean_pages_unvisited", digits=0)
     row("Clean pages with any error or warning", "clean_page_fp_rate", pct=True)
     row("Clean pages with an error or warning outside the baseline", "clean_page_fp_rate_outside_baseline", pct=True)
     row("Precision on defect pages", "precision", pct=True)
@@ -211,6 +263,10 @@ def build_report(meta: dict, aggregates: dict, tools: list[str], truth_sites: di
     w("")
     w("Definitions are in README.md. Clean-page FP counts error and warning findings only; info findings are")
     w("reported separately below. Precision excludes baseline noise, which is reported in the next table.")
+    w("A detection of the site's own planted site-scope defect that lands on the root page is the detection,")
+    w("not a clean-page false positive. A run whose tool audited fewer pages than the site has clean pages is")
+    w("scored over the clean pages the tool reported on only; the rest are counted as not visited. Fixture")
+    w("pages/s is given only for a full crawl of the fixture; audited pages/s is the tool's own pages over wall time.")
     w("")
     w("### Secondary numbers")
     w("")
@@ -270,8 +326,8 @@ def build_report(meta: dict, aggregates: dict, tools: list[str], truth_sites: di
         w("")
     w("## Per-site speed, requests and tool-reported pages")
     w("")
-    w("| Site | Tool | Runs ok | Wall median s | Wall min-max s | Pages | Pages/s | Server requests (median) | Tool pages audited | Peak RSS MB (median, largest process) | Tree peak RSS MB (median) | CPU s (median) |")
-    w("|---|---|---|---|---|---|---|---|---|---|---|---|")
+    w("| Site | Tool | Runs ok | Wall median s | Wall min-max s | Pages | Fixture pages/s (a full crawl) | Audited pages/s | Server requests (median, every server) | Tool pages audited | Peak RSS MB (median, largest process) | Tree peak RSS MB (median) | CPU s (median) |")
+    w("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     site_names = sorted({s for t in tools for s in aggregates.get(t, {}).get("per_site", {})})
     for site in site_names:
         for t in tools:
@@ -280,6 +336,7 @@ def build_report(meta: dict, aggregates: dict, tools: list[str], truth_sites: di
                 continue
             w(f"| {site} | {TOOL_LABEL[t]} | {ps['runs_ok']} | {fmt(ps['wall_median_s'], 2)} | "
               f"{fmt(ps['wall_min_s'], 2)}-{fmt(ps['wall_max_s'], 2)} | {ps['pages']} | {fmt(ps['pages_per_s'], 2)} | "
+              f"{fmt(ps.get('pages_per_s_audited'), 2)} | "
               f"{fmt(ps['requests_median'], 0)} | {fmt(ps['tool_pages_audited_median'], 0)} | "
               f"{fmt(ps['peak_rss_mb_median'], 1)} | {fmt(ps.get('tree_peak_rss_mb_median'), 1)} | "
               f"{fmt(ps['cpu_s_median'], 2)} |")
@@ -331,7 +388,8 @@ def build_report(meta: dict, aggregates: dict, tools: list[str], truth_sites: di
     w("- The fixtures are synthetic and local. Every site is generated from one template, so the pages are more uniform than real sites, and the defects are planted by string edits to that template.")
     w("- The defect catalogue was written from the incumbents' rule id lists (bench/docs/seo/incumbents). Choosing defects that the incumbents define is a bias toward their rule vocabulary, and it can hide defects that no incumbent names.")
     w("- Results are for 127.0.0.1 with a self-signed certificate that the tools trust through NODE_EXTRA_CA_CERTS. They say nothing about behaviour on real networks, real CDNs, rate limits, WAFs, or real sites with real latency.")
-    w("- is-agent-ready reads 0.0 on every accuracy row by construction of the bench shape, and the number is not 'their tool finds nothing': no defect in defects.json carries an is-agent-ready incumbent id, so mapping.mapped_keys gives it an empty mapped set for all planted entries, and its audit reads only the page it is given (the start page) plus the origin's discovery paths - it never fetches a planted /d/ page. On answer-bot-shaped input the tool does emit its own rule; the mapping, not the tool, makes the 0.0. Its per-page detection route is the comparison lane's capability probe, not this bench.")
+    w("- is-agent-ready audits the page it is given plus the origin's discovery paths and never crawls, so it visits one page of every fixture: its clean-page rates cover the clean pages it reported on (the start page), its other clean pages are counted as not visited, its fixture pages/s is undefined, and its precision on the /d/ defect pages is not applicable. The five defects it claims (robots-missing, sitemap-missing, llms-txt-missing, robots-disallow-all, answer-bots-blocked) are the checks its own output proved on their fixtures with a quiet clean-site control (Orca item 782 review); recall_claimed is over those, and recall_all over every planted pair, which it cannot reach. Its per-page detection route is the comparison lane's capability probe, not this bench.")
+    w("- Six item-782 classes (the four news-sitemap classes and the two redirect-chain classes) carry no incumbent id: the generic incumbent rules first named for them fired on none of their fixtures, so they count as unclaimed for every incumbent and as detected only by webfold.")
     w("- Tools were run with their documented default settings plus the page limit. Squirrelscan ran with --offline (no cloud checks, no publishing), so its external-link rules were not run (the flag combination is refused by the tool), and its pass runs over plain http: it verifies the served certificate chain itself and refuses a self-signed CA chain regardless of NODE_EXTRA_CA_CERTS, so it cannot fetch the https fixtures. SEOmator ran without --render, so its browser-based rules were not run.")
     w("- Clean pages are minimal stubs: no real analytics, no real legal copy, no real product catalogue. A tool that flags a missing or thin legal or about page is reporting something true about the fixture, and it is counted as a false positive on a clean page.")
     w("- Speed and memory are single-machine numbers for a small number of runs (see the run count). Two memory figures are given: the peak of the largest single process the tool's child tree reaped (wait4 rusage), and the largest sum of resident memory over the tool's whole process tree, sampled from /proc every 100 ms. The sum counts shared pages once per process, so it is an upper bound, and a run shorter than one sample has no tree figure.")
@@ -423,9 +481,10 @@ def main(argv=None) -> int:
             if not rec["ok"]:
                 continue
             site_truth = truth["sites"][rec["site"]]
-            cat = set(rec["catalogue"])
+            cat = record_catalogue(tool, rec)
             scored.append(scoring.score_run(tool, rec["findings"], site_truth, defects_by_id, coverage, extra,
-                                            cat, rec["site"], baseline=set(baseline_all.get(tool, {}))))
+                                            cat, rec["site"], baseline=set(baseline_all.get(tool, {})),
+                                            pages_audited=rec.get("pages_audited")))
         scored_by_tool[tool] = scored
         aggregates[tool] = scoring.aggregate_tool(tool, tool_records, scored, defects_by_id, site_pages)
 

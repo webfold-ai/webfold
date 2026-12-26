@@ -423,6 +423,101 @@ pub fn rating_scope(doc: &Doc, page: &CrawledPage, vis: &Visible, out: &mut Vec<
     }
 }
 
+/// `ratingValue` outside `worstRating..bestRating`, which Google reads as 1..5 when neither
+/// bound is written. A behavioral port of the source suite's `schema_lint.py` rating rule
+/// (see ATTRIBUTION.md).
+pub fn rating_range(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
+    let mut outside = Vec::new();
+    for m in &doc.nodes {
+        if !(is_type(m, &["Rating", "AggregateRating"]) || m.contains_key("ratingValue")) {
+            continue;
+        }
+        let Some(value) = m.get("ratingValue").and_then(number) else {
+            continue;
+        };
+        let best = m.get("bestRating").and_then(number);
+        let worst = m.get("worstRating").and_then(number);
+        let bounds_written = best.is_some() || worst.is_some();
+        let (best, worst) = (best.unwrap_or(5.0), worst.unwrap_or(1.0));
+        if value > best || value < worst {
+            let bounds = if bounds_written {
+                String::new()
+            } else {
+                " (Google reads 1..5 when the bounds are not written)".to_string()
+            };
+            outside.push(format!(
+                "ratingValue {value} is outside {worst}..{best}{bounds}"
+            ));
+        }
+    }
+    if !outside.is_empty() {
+        let msg = format!(
+            "Structured data rates outside its own scale: {}",
+            outside.join("; ")
+        );
+        out.push(warn("SCHEMA_RATING_OUT_OF_RANGE", &page.url, msg, true));
+    }
+}
+
+/// A number as JSON-LD writes it: a JSON number, or a string that parses as one.
+fn number(v: &Value) -> Option<f64> {
+    match v {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+/// Template text the source suite's `schema_lint.py` refuses in structured data: unfilled
+/// template brackets, a leftover `TODO`, and the IANA reserved example domains a template ships
+/// with. A page that is itself served on an example domain is not judged for that domain.
+const PLACEHOLDERS: &[&str] = &[
+    "[Business Name]",
+    "[City]",
+    "[INSERT",
+    "[REPLACE_",
+    "[要追加",
+    "[INVULLEN",
+    "example.com",
+    "example.org",
+    "example.net",
+];
+
+/// Template residue in the string values of the page's JSON-LD blocks.
+pub fn placeholders(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
+    let own_host = crate::crawl_plan::host_of(&page.url).to_ascii_lowercase();
+    let mut found: Vec<String> = Vec::new();
+    for text in &doc.strings {
+        placeholder_tokens(text, &own_host, &mut found);
+    }
+    if !found.is_empty() {
+        let msg = format!(
+            "Structured data still carries template text: {}",
+            found.join(", ")
+        );
+        out.push(warn("SCHEMA_PLACEHOLDER_VALUE", &page.url, msg, true));
+    }
+}
+
+/// The placeholder tokens one string value carries, each named once.
+fn placeholder_tokens(s: &str, own_host: &str, found: &mut Vec<String>) {
+    for token in PLACEHOLDERS {
+        let reserved = token.starts_with("example.");
+        let own = reserved && (own_host == *token || own_host.ends_with(&format!(".{token}")));
+        if s.contains(token) && !own && !found.iter().any(|f| f == token) {
+            found.push(token.to_string());
+        }
+    }
+    let standalone = s.match_indices("TODO").any(|(i, _)| {
+        let before = s[..i].chars().next_back();
+        let after = s[i + 4..].chars().next();
+        !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+    });
+    if standalone && !found.iter().any(|f| f == "TODO") {
+        found.push("TODO".to_string());
+    }
+}
+
 pub fn expected_type(doc: &Doc, page: &CrawledPage, out: &mut Vec<Finding>) {
     let kind = page
         .analysis

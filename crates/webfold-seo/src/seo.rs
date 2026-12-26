@@ -838,64 +838,76 @@ fn extract_social_handles(markdown: &str, html: &str) -> SocialHandles {
 fn build_signals(a: &SeoAnalysis) -> Vec<SeoSignal> {
     let mut s = Vec::new();
 
-    // Title
+    // Title and description, measured in the page language's market unit (see `market`).
+    let market = market(a.lang.as_deref());
     if a.title.is_empty() {
         s.push(signal(
             SignalSeverity::Fail,
             "MISSING_TITLE",
             "Page has no <title> tag".into(),
         ));
-    } else if a.title.len() < 30 {
-        s.push(signal(
-            SignalSeverity::Warn,
-            "TITLE_TOO_SHORT",
-            format!("<title> is only {} chars (best: 30–60)", a.title.len()),
-        ));
-    } else if a.title.len() > 60 {
-        s.push(signal(
-            SignalSeverity::Warn,
-            "TITLE_TOO_LONG",
-            format!("<title> is {} chars (best: 30–60)", a.title.len()),
-        ));
     } else {
-        s.push(signal(
-            SignalSeverity::Pass,
-            "TITLE_OK",
-            "Title length is optimal".into(),
-        ));
+        let (title_len, unit) = market.unit.measure(&a.title);
+        if title_len < market.title_min {
+            s.push(signal(
+                SignalSeverity::Warn,
+                "TITLE_TOO_SHORT",
+                format!(
+                    "<title> is only {title_len} {unit} (best: {}–{})",
+                    market.title_min, market.title_max
+                ),
+            ));
+        } else if title_len > market.title_max {
+            s.push(signal(
+                SignalSeverity::Warn,
+                "TITLE_TOO_LONG",
+                format!(
+                    "<title> is {title_len} {unit} (best: {}–{})",
+                    market.title_min, market.title_max
+                ),
+            ));
+        } else {
+            s.push(signal(
+                SignalSeverity::Pass,
+                "TITLE_OK",
+                "Title length is optimal".into(),
+            ));
+        }
     }
 
-    // Description
     if a.meta_description.is_empty() {
         s.push(signal(
             SignalSeverity::Fail,
             "MISSING_DESC",
             "Page has no meta description".into(),
         ));
-    } else if a.meta_description.len() < 120 {
-        s.push(signal(
-            SignalSeverity::Warn,
-            "DESC_TOO_SHORT",
-            format!(
-                "Meta description is {} chars (best: 120–160)",
-                a.meta_description.len()
-            ),
-        ));
-    } else if a.meta_description.len() > 160 {
-        s.push(signal(
-            SignalSeverity::Warn,
-            "DESC_TOO_LONG",
-            format!(
-                "Meta description is {} chars (best: 120–160)",
-                a.meta_description.len()
-            ),
-        ));
     } else {
-        s.push(signal(
-            SignalSeverity::Pass,
-            "DESC_OK",
-            "Meta description length is optimal".into(),
-        ));
+        let (desc_len, unit) = market.unit.measure(&a.meta_description);
+        if desc_len < market.desc_min {
+            s.push(signal(
+                SignalSeverity::Warn,
+                "DESC_TOO_SHORT",
+                format!(
+                    "Meta description is {desc_len} {unit} (best: {}–{})",
+                    market.desc_min, market.desc_max
+                ),
+            ));
+        } else if desc_len > market.desc_max {
+            s.push(signal(
+                SignalSeverity::Warn,
+                "DESC_TOO_LONG",
+                format!(
+                    "Meta description is {desc_len} {unit} (best: {}–{})",
+                    market.desc_min, market.desc_max
+                ),
+            ));
+        } else {
+            s.push(signal(
+                SignalSeverity::Pass,
+                "DESC_OK",
+                "Meta description length is optimal".into(),
+            ));
+        }
     }
 
     // H1 count
@@ -1086,12 +1098,23 @@ fn build_page_signals(a: &SeoAnalysis) -> Vec<SeoSignal> {
         duplicates.sort();
 
         if !bad_code.is_empty() {
+            let listed: Vec<String> = bad_code
+                .iter()
+                .map(|code| {
+                    let problems = hreflang_problems(code);
+                    if problems.is_empty() {
+                        code.clone()
+                    } else {
+                        format!("{code} ({})", problems.join("; "))
+                    }
+                })
+                .collect();
             s.push(signal(
                 SignalSeverity::Warn,
                 "HREFLANG_INVALID_CODE",
                 format!(
                     "hreflang codes are not valid language tags: {}",
-                    bad_code.join(", ")
+                    listed.join(", ")
                 ),
             ));
         }
@@ -1144,19 +1167,285 @@ fn build_page_signals(a: &SeoAnalysis) -> Vec<SeoSignal> {
     s
 }
 
-/// A BCP 47 tag of the form `xx`, `xxx`, `xx-YY` or `xx-Yyyy-ZZ`, or the literal `x-default`.
-fn is_valid_hreflang(code: &str) -> bool {
-    if code.eq_ignore_ascii_case("x-default") {
-        return true;
+/// Whether an hreflang value is one Google supports (a behavioral port of the source suite's
+/// `hreflang_cluster.check_lang`; see ATTRIBUTION.md): `x-default`, or an ISO 639-1 two-letter
+/// language, an optional ISO 15924 script (`zh-Hans`, `sr-Latn`) and an optional ISO 3166-1
+/// alpha-2 region (`en-GB`), in any letter case. A three-letter language (`eng`), a language that
+/// is not an ISO 639-1 code (`jp`, `cn`), a UN M.49 numeric region (`es-419`), a reserved region
+/// Google ignores (`en-UK`, `en-EU`, `de-UN`), an underscore (`en_GB`) or a subtag after the region
+/// is not supported (developers.google.com/search/docs/specialty/international/localized-versions).
+pub fn is_valid_hreflang(code: &str) -> bool {
+    hreflang_problems(code).is_empty()
+}
+
+/// What is wrong with an hreflang value, as short phrases; empty when it is supported.
+pub fn hreflang_problems(code: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    let c = code.trim();
+    if c.is_empty() {
+        return vec!["the code is empty".to_string()];
     }
-    let mut parts = code.split('-');
-    let Some(lang) = parts.next() else {
-        return false;
+    if c.eq_ignore_ascii_case("x-default") {
+        return problems;
+    }
+    let c = if c.contains('_') {
+        problems.push(format!(
+            "use a hyphen, not an underscore ({c} -> {})",
+            c.replace('_', "-")
+        ));
+        c.replace('_', "-")
+    } else {
+        c.to_string()
     };
-    if !(2..=3).contains(&lang.len()) || !lang.bytes().all(|b| b.is_ascii_alphabetic()) {
-        return false;
+    let mut parts = c.split('-');
+    let lang = parts.next().unwrap_or("");
+    if lang.len() != 2 || !lang.bytes().all(|b| b.is_ascii_alphabetic()) {
+        problems.push(format!("'{lang}' is not a two-letter ISO 639-1 language"));
+    } else if !ISO_639_1.contains(&lang.to_ascii_lowercase().as_str()) {
+        let hint = LANG_FIX
+            .iter()
+            .find(|(wrong, _)| *wrong == lang)
+            .map(|(_, right)| format!(" (use {right})"))
+            .unwrap_or_default();
+        problems.push(format!("'{lang}' is not an ISO 639-1 code{hint}"));
     }
-    parts.all(|p| (2..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
+    let mut rest: Vec<&str> = parts.collect();
+    if rest
+        .first()
+        .is_some_and(|s| s.len() == 4 && s.bytes().all(|b| b.is_ascii_alphabetic()))
+    {
+        rest.remove(0);
+    }
+    if let Some(region) = rest.first() {
+        if region.len() == 3 && region.bytes().all(|b| b.is_ascii_digit()) {
+            problems.push(format!(
+                "region '{region}' is a UN M.49 numeric code, which Google does not support"
+            ));
+        } else if region.len() != 2 || !region.bytes().all(|b| b.is_ascii_alphabetic()) {
+            problems.push(format!(
+                "region '{region}' is not a two-letter ISO 3166-1 code"
+            ));
+        } else if RESERVED_REGIONS.contains(&region.to_ascii_uppercase().as_str()) {
+            problems.push(format!(
+                "region '{region}' is a reserved code Google ignores{}",
+                if region.eq_ignore_ascii_case("UK") {
+                    " (use GB)"
+                } else {
+                    ""
+                }
+            ));
+        }
+    }
+    if rest.len() > 1 {
+        problems.push(format!(
+            "unexpected subtag(s) after the region: {}",
+            rest[1..].join("-")
+        ));
+    }
+    problems
+}
+
+/// The ISO 639-1 two-letter language codes.
+const ISO_639_1: &[&str] = &[
+    "aa", "ab", "ae", "af", "ak", "am", "an", "ar", "as", "av", "ay", "az", "ba", "be", "bg", "bh",
+    "bi", "bm", "bn", "bo", "br", "bs", "ca", "ce", "ch", "co", "cr", "cs", "cu", "cv", "cy", "da",
+    "de", "dv", "dz", "ee", "el", "en", "eo", "es", "et", "eu", "fa", "ff", "fi", "fj", "fo", "fr",
+    "fy", "ga", "gd", "gl", "gn", "gu", "gv", "ha", "he", "hi", "ho", "hr", "ht", "hu", "hy", "hz",
+    "ia", "id", "ie", "ig", "ii", "ik", "io", "is", "it", "iu", "ja", "jv", "ka", "kg", "ki", "kj",
+    "kk", "kl", "km", "kn", "ko", "kr", "ks", "ku", "kv", "kw", "ky", "la", "lb", "lg", "li", "ln",
+    "lo", "lt", "lu", "lv", "mg", "mh", "mi", "mk", "ml", "mn", "mr", "ms", "mt", "my", "na", "nb",
+    "nd", "ne", "ng", "nl", "nn", "no", "nr", "nv", "ny", "oc", "oj", "om", "or", "os", "pa", "pi",
+    "pl", "ps", "pt", "qu", "rm", "rn", "ro", "ru", "rw", "sa", "sc", "sd", "se", "sg", "si", "sk",
+    "sl", "sm", "sn", "so", "sq", "sr", "ss", "st", "su", "sv", "sw", "ta", "te", "tg", "th", "ti",
+    "tk", "tl", "tn", "to", "tr", "ts", "tt", "tw", "ty", "ug", "uk", "ur", "uz", "ve", "vi", "vo",
+    "wa", "wo", "xh", "yi", "yo", "za", "zh", "zu",
+];
+
+/// Region codes that are not countries and have no effect in Google Search.
+const RESERVED_REGIONS: &[&str] = &["EU", "UN", "UK", "EZ"];
+
+/// Common mistakes and the code they mean, for the finding's message.
+const LANG_FIX: &[(&str, &str)] = &[
+    ("jp", "ja"),
+    ("kr", "ko"),
+    ("cn", "zh"),
+    ("sc", "es"),
+    ("ge", "de"),
+    ("in", "id"),
+    ("ch", "zh"),
+];
+
+/// How a market measures the length of a title or a description (a behavioral port of the
+/// source suite's `markets.json` units and `unit_len`; see ATTRIBUTION.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LengthUnit {
+    /// Code points.
+    Chars,
+    /// Display columns: a fullwidth or wide character is 2, any other 1.
+    Columns,
+    /// An approximation of the grapheme count: combining marks and format characters are not
+    /// counted, so a Thai vowel or tone mark above a consonant does not count on its own.
+    Graphemes,
+}
+
+impl LengthUnit {
+    /// The unit's name as a finding's message spells it.
+    fn name(self) -> &'static str {
+        match self {
+            LengthUnit::Chars => "chars",
+            LengthUnit::Columns => "display columns",
+            LengthUnit::Graphemes => "graphemes",
+        }
+    }
+
+    /// `(length, unit name)` of a text in this unit.
+    fn measure(self, text: &str) -> (usize, &'static str) {
+        let n = match self {
+            LengthUnit::Chars => text.chars().count(),
+            LengthUnit::Columns => display_columns(text),
+            LengthUnit::Graphemes => graphemes_approx(text),
+        };
+        (n, self.name())
+    }
+}
+
+/// Whether a character is fullwidth or wide as the East Asian Width property defines it.
+fn is_wide(c: char) -> bool {
+    matches!(c as u32,
+        0x1100..=0x115F
+            | 0x2E80..=0x303E
+            | 0x3041..=0x33FF
+            | 0x3400..=0x4DBF
+            | 0x4E00..=0x9FFF
+            | 0xA000..=0xA4CF
+            | 0xAC00..=0xD7A3
+            | 0xF900..=0xFAFF
+            | 0xFE30..=0xFE4F
+            | 0xFF00..=0xFF60
+            | 0xFFE0..=0xFFE6
+            | 0x1F300..=0x1F64F
+            | 0x1F900..=0x1F9FF
+            | 0x20000..=0x3FFFD)
+}
+
+/// Display columns: 2 per fullwidth or wide character, 1 per other character.
+pub fn display_columns(text: &str) -> usize {
+    text.chars().map(|c| if is_wide(c) { 2 } else { 1 }).sum()
+}
+
+/// A combining mark or a format character: not a grapheme of its own. Covers the Thai and Lao
+/// vowel and tone marks, the Devanagari matras and virama, the combining diacriticals and the
+/// zero-width format characters.
+fn is_combining(c: char) -> bool {
+    matches!(c as u32,
+        0x0300..=0x036F
+            | 0x0E31
+            | 0x0E34..=0x0E3A
+            | 0x0E47..=0x0E4E
+            | 0x0EB1
+            | 0x0EB4..=0x0EBC
+            | 0x0EC8..=0x0ECD
+            | 0x0900..=0x0903
+            | 0x093A..=0x094F
+            | 0x0951..=0x0957
+            | 0x0962..=0x0963
+            | 0x200B..=0x200F
+            | 0xFE00..=0xFE0F
+            | 0xFEFF)
+}
+
+/// Graphemes, approximately: every character that is not a combining mark or a format
+/// character, with the Thai and Lao spacing marks (SARA AM) folded into the character before.
+pub fn graphemes_approx(text: &str) -> usize {
+    text.chars()
+        .filter(|c| !is_combining(*c) && !matches!(*c, '\u{0E33}' | '\u{0EB3}'))
+        .count()
+}
+
+/// The title and description bounds of one market, in the market's unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Market {
+    pub unit: LengthUnit,
+    pub title_min: usize,
+    pub title_max: usize,
+    pub desc_min: usize,
+    pub desc_max: usize,
+}
+
+/// The bounds of the page's language, as the source suite's `markets.json` records them (its own
+/// working thresholds: Google sets no limit and truncates by display width). The CJK markets
+/// measure in display columns (the source's "fullwidth" unit doubled), Thai in graphemes, the
+/// rest in characters. A language the table does not name takes the Latin defaults.
+pub fn market(lang: Option<&str>) -> Market {
+    let code = lang
+        .map(|l| l.trim().to_ascii_lowercase())
+        .filter(|l| !l.is_empty());
+    let code = code.as_deref().and_then(|l| l.split(['-', '_']).next());
+    let columns = LengthUnit::Columns;
+    let chars = LengthUnit::Chars;
+    match code {
+        // zh: title 20–30 fullwidth, description 39–78 fullwidth
+        Some("zh") => Market {
+            unit: columns,
+            title_min: 40,
+            title_max: 60,
+            desc_min: 78,
+            desc_max: 156,
+        },
+        // ko: title 20–30 fullwidth, description 40–120 fullwidth
+        Some("ko") => Market {
+            unit: columns,
+            title_min: 40,
+            title_max: 60,
+            desc_min: 80,
+            desc_max: 240,
+        },
+        // ja: title 20–32 fullwidth, description 60–120 fullwidth
+        Some("ja") => Market {
+            unit: columns,
+            title_min: 40,
+            title_max: 64,
+            desc_min: 120,
+            desc_max: 240,
+        },
+        // th: title 20–60 graphemes, description 77–155 graphemes
+        Some("th") => Market {
+            unit: LengthUnit::Graphemes,
+            title_min: 20,
+            title_max: 60,
+            desc_min: 77,
+            desc_max: 155,
+        },
+        Some("ru") => Market {
+            unit: chars,
+            title_min: 20,
+            title_max: 55,
+            desc_min: 80,
+            desc_max: 160,
+        },
+        Some("de") => Market {
+            unit: chars,
+            title_min: 20,
+            title_max: 65,
+            desc_min: 75,
+            desc_max: 150,
+        },
+        Some("vi") => Market {
+            unit: chars,
+            title_min: 20,
+            title_max: 65,
+            desc_min: 77,
+            desc_max: 155,
+        },
+        // en, es, pt, ar, fr, id, hi, it, tr, pl, nl and every other language
+        _ => Market {
+            unit: chars,
+            title_min: 20,
+            title_max: 60,
+            desc_min: 77,
+            desc_max: 155,
+        },
+    }
 }
 
 /// Two URLs name the same page when they differ only by fragment or a trailing slash.
@@ -1282,6 +1571,103 @@ mod page_signal_tests {
         assert!(c.contains(&"TWITTER_CARD_MISSING"));
         assert!(c.contains(&"LANG_MISSING"));
         assert!(c.contains(&"FAVICON_MISSING"));
+    }
+
+    // ── Market thresholds (the source suite's test_s2a_site_audit_rules: B12/B13) ──────────
+
+    fn page_codes(lang: &str, title: &str, desc: &str) -> Vec<&'static str> {
+        codes(&format!(
+            "<html lang=\"{lang}\"><head><title>{title}</title><meta name=\"description\" content=\"{desc}\"></head><body><p>text</p></body></html>"
+        ))
+    }
+
+    #[test]
+    fn every_market_has_its_minimum_below_its_limit() {
+        for lang in ["zh", "ko", "ja", "th", "ru", "de", "vi", "en", "fr", "xx"] {
+            let m = market(Some(lang));
+            assert!(
+                m.title_min > 0 && m.title_min < m.title_max,
+                "{lang}: {m:?}"
+            );
+            assert!(m.desc_min > 0 && m.desc_min < m.desc_max, "{lang}: {m:?}");
+        }
+        assert_eq!(market(None).title_max, 60);
+        assert_eq!(market(Some("zh-CN")).title_max, 60);
+        assert_eq!(market(Some("ZH")).unit, LengthUnit::Columns);
+    }
+
+    #[test]
+    fn a_mixed_latin_and_cjk_title_is_judged_by_display_width() {
+        // 29 Latin characters (29 columns) and 8 han characters (16 columns): 45 columns, within
+        // the zh limit of 60, though 37 characters would have been over a 30-character limit
+        let title = "ExampleCloud Social Data API 社交数据接口文档";
+        assert_eq!(display_columns(title), 45);
+        let c = page_codes(
+            "zh",
+            title,
+            "示例云社交数据接口返回结构化记录。示例云社交数据接口返回结构化记录。",
+        );
+        assert!(
+            !c.contains(&"TITLE_TOO_LONG") && !c.contains(&"TITLE_TOO_SHORT"),
+            "{c:?}"
+        );
+        // 31 han characters are 62 columns: over the limit
+        let c = page_codes(
+            "zh",
+            &"数".repeat(31),
+            "示例云社交数据接口返回结构化记录。示例云社交数据接口返回结构化记录。",
+        );
+        assert!(c.contains(&"TITLE_TOO_LONG"));
+    }
+
+    #[test]
+    fn cjk_descriptions_of_mid_length_pass_in_their_market() {
+        // 60 han characters: 120 columns, inside zh's 78–156 and ko's 80–240
+        let desc = "数".repeat(60);
+        assert!(!page_codes("zh", "示例数据接口价格与文档指南", &desc).contains(&"DESC_TOO_SHORT"));
+        let desc = "가".repeat(60);
+        assert!(!page_codes("ko", "예시 데이터 API 가격과 문서 안내", &desc)
+            .contains(&"DESC_TOO_SHORT"));
+        // in the Latin market the same 60 characters are under the 77 minimum
+        let c = page_codes(
+            "en",
+            "A title of a reasonable length for a page",
+            &"a".repeat(60),
+        );
+        let short = c.iter().find(|c| **c == "DESC_TOO_SHORT");
+        // the message names the market's minimum
+        let analysis = analyze("https://ex.test/", "https://ex.test/", "", &format!("<html lang=\"en\"><head><title>A title of a reasonable length for a page</title><meta name=\"description\" content=\"{}\"></head></html>", "a".repeat(60)));
+        let finding = analysis
+            .signals
+            .iter()
+            .find(|s| s.code == "DESC_TOO_SHORT")
+            .unwrap();
+        assert!(
+            finding.message.contains("77") && finding.message.contains("155"),
+            "{}",
+            finding.message
+        );
+        let _ = short;
+    }
+
+    #[test]
+    fn length_is_counted_in_characters_not_bytes() {
+        // a title with umlauts: 38 characters, 40 bytes
+        let title = "Gemüseanbau für kleine Gärten: Ü";
+        assert_eq!(title.chars().count(), 32);
+        assert!(title.len() > title.chars().count(), "{} bytes", title.len());
+        let c = page_codes("de", title, "Gemüseanbau für kleine Gärten erklärt Schritt für Schritt mit Tipps zu Boden, Aussaat und Pflege.");
+        assert!(
+            !c.contains(&"TITLE_TOO_LONG") && !c.contains(&"TITLE_TOO_SHORT"),
+            "{c:?}"
+        );
+        // Thai vowel and tone marks do not count as graphemes of their own
+        let thai = "ก\u{0E31}";
+        assert_eq!(graphemes_approx(thai), 1);
+        // a spacing vowel is a base of its own
+        assert_eq!(graphemes_approx("ก\u{0E32}"), 2);
+        assert_eq!(graphemes_approx("x\u{200B}y"), 2);
+        assert_eq!(display_columns("ab一"), 4);
     }
 
     #[test]

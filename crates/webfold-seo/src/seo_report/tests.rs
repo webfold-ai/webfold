@@ -444,6 +444,7 @@ fn extractor_returns_first_matches_and_search_hits() {
             css: ".price".into(),
         }],
         search: vec!["hello world".into(), "missing text".into()],
+        ..Default::default()
     };
     let results = extract::run(&inp, &opts.extract, &opts.search);
     assert_eq!(results.len(), 1);

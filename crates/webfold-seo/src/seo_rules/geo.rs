@@ -1,15 +1,17 @@
 //! geo rules: E-E-A-T trust pages and attribution, local-business markup, and AI-agent readiness
 //! (robots policy for agents, llms.txt, AGENTS.md, Markdown, text weight, WebMCP, commerce
-//! markup). Submodules: `scan` (shared reads), `eeat`, `local`, `agent`. Heuristics are labelled as
-//! such where they are judged. See `seo_rules/mod.rs` for the contract.
+//! markup). Submodules: `scan` (shared reads), `eeat`, `trust` (the trust-signal score of a page
+//! that sells), `local`, `agent`. Heuristics are labelled as such where they are judged. See
+//! `seo_rules/mod.rs` for the contract.
 
 mod agent;
 mod ansvisor;
 mod discovery;
 mod eeat;
 mod local;
-mod scan;
+pub(crate) mod scan;
 mod structure;
+mod trust;
 
 use crate::seo_audit::{CrawledPage, Finding, SiteInputs};
 use crate::seo_rules::is_ok;
@@ -276,6 +278,7 @@ pub fn page_checks(inputs: &SiteInputs, page: &CrawledPage, _is_start: bool) -> 
     agent::page(inputs, &facts, &mut out);
     structure::page(&facts, &mut out);
     ansvisor::page(&facts, &mut out);
+    trust::page(&facts, &mut out);
     out
 }
 

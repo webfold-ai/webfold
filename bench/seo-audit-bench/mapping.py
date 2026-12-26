@@ -78,7 +78,9 @@ def load_incumbent_ids(incumbents_dir: Path = DEFAULT_INCUMBENTS) -> set[str]:
     for path in sorted(incumbents_dir.glob("*.txt")):
         for line in path.read_text(encoding="utf-8").splitlines():
             line = line.strip()
-            if line.startswith("seomator:") or line.startswith("squirrelscan:"):
+            # is-agent-ready's ids are the bench adapter's rule ids (tools/isagentready.py), listed
+            # here per family like the incumbents' own rule ids (Orca item 782).
+            if line.startswith(("seomator:", "squirrelscan:", "isagentready:")):
                 ids.add(line)
     return ids
 
@@ -136,10 +138,20 @@ def claimed(defect: dict, tool: str, catalogue: set[str], coverage: dict[str, se
     return bool(mapped_keys(defect, tool, coverage, extra) & catalogue)
 
 
-def catalogue_from_raw(tool: str, raw: dict) -> set[str]:
-    """Every rule id the tool's own output lists as part of its rule set, in normalised form."""
+def catalogue_from_raw(tool: str, raw: dict, categories_raw: dict | None = None) -> set[str]:
+    """Every rule id the tool's own output shows it evaluated, in normalised form.
+
+    SEOmator and squirrelscan list their rule ids in their output. is-agent-ready lists none, so
+    its catalogue is the set of rules the bench adapter evaluated on this run's two documents
+    (the default audit and the --seo --aeo --geo audit), derived field by field from what the tool
+    returned; a rule counts as evaluated exactly when the field it judges was present.
+    """
     keys: set[str] = set()
-    if tool == "seomator":
+    if tool == "isagentready":
+        from tools.isagentready import evaluated_rules  # noqa: PLC0415 - avoids a cycle at import
+        for rule in evaluated_rules(raw, categories_raw):
+            keys.add(normalize_rule(tool, rule))
+    elif tool == "seomator":
         for category in raw.get("categoryResults", []):
             for result in category.get("results", []):
                 if result.get("ruleId"):

@@ -137,6 +137,11 @@
         "rule": "GEO_EXTERNAL_DOMAINS",
         "class": "model",
         "reason": "The enumeration signal reports the external domains every content page cites; the observation itself is the finding and no defect is implied."
+      },
+      {
+        "rule": "SCHEMA_PLACEHOLDER_VALUE",
+        "class": "judgment",
+        "reason": "The organisation's contact address in the structured data is the fictional reserved example.org address (as CONTENT_PLACEHOLDER_CONTACT reads it), which the template-text rule for structured data also reads as a placeholder left in place; a real site's address is on its own domain."
       }
     ],
     "seomator": [

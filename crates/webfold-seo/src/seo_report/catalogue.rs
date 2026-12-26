@@ -12,7 +12,7 @@
 //! `seo_report::tests` fail when a code in `coverage()` or one emitted by an audit is missing here.
 
 /// Version of this table. Bump it when a code is added, removed, or changes severity or scoring.
-pub const CATALOGUE_VERSION: &str = "1.5.0";
+pub const CATALOGUE_VERSION: &str = "1.6.0";
 
 /// One catalogue row as stored in the table, with the incumbents resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -205,6 +205,7 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("CONTENT_COLOR_SPRAWL", "content", "warn", false, "CONTENT_COLOR_SPRAWL"),
     ("CONTENT_COMMON_MISSPELLING", "content", "warn", true, "CONTENT_COMMON_MISSPELLING"),
     ("CONTENT_CONVERSION_PATH", "content", "warn", true, "CONTENT_CONVERSION_PATH"),
+    ("CONTENT_CORE_EEAT_SCORE", "content", "info", false, "CORE-EEAT subset: … of 100 (band …). GEO …, SEO …; … of … checks passed (failed: …)"),
     ("CONTENT_DATE_AGREEMENT", "content", "warn", true, "CONTENT_DATE_AGREEMENT"),
     ("CONTENT_DESCRIPTION_PIXEL_WIDTH", "content", "warn", false, "CONTENT_DESCRIPTION_PIXEL_WIDTH"),
     ("CONTENT_DEV_LEAKAGE", "content", "warn", true, "CONTENT_DEV_LEAKAGE"),
@@ -213,6 +214,8 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("CONTENT_DUPLICATE_H1", "content", "warn", true, "CONTENT_DUPLICATE_H1"),
     ("CONTENT_DUPLICATE_NEAR", "content", "warn", true, "CONTENT_DUPLICATE_NEAR"),
     ("CONTENT_DUPLICATE_SNIPPET", "content", "warn", false, "CONTENT_DUPLICATE_SNIPPET"),
+    ("CONTENT_EEAT_BLOCKED", "content", "warn", false, "CORE-EEAT subset: … vetoes, so no score is shown and a person reviews the page (the raw score was …): …"),
+    ("CONTENT_EEAT_CAPPED", "content", "warn", false, "CORE-EEAT subset: … of 100 (band …), capped at 60 by a veto (the raw score was …): …"),
     ("CONTENT_FONT_SPRAWL", "core", "warn", true, "CONTENT_FONT_SPRAWL"),
     ("CONTENT_FRESHNESS", "content", "warn", false, "CONTENT_FRESHNESS"),
     ("CONTENT_H1_QUALITY", "content", "fail", false, "CONTENT_H1_QUALITY"),
@@ -370,6 +373,8 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("EEAT_PRIVACY_UNLINKED", "eeat", "warn", true, "The privacy policy is not linked from the page"),
     ("EEAT_TERMS_MISSING", "eeat", "warn", false, "No Terms of Service page found: no crawled or linked page at …"),
     ("EEAT_TRUST_SIGNALS_MISSING", "eeat", "warn", false, "The page shows no trust signals such as reviews, policies or security notices"),
+    ("EEAT_TRUST_SIGNALS_PARTIAL", "eeat", "warn", false, "Trust signals on this page score … of 100 (medium): testimonials … of 35 (…), social proof … of 30 (…), risk reversal … of 25 (…), authority … of 10 (…)"),
+    ("EEAT_TRUST_SIGNALS_WEAK", "eeat", "fail", true, "Trust signals on this page score … of 100 (weak): …; …"),
     ("EEAT_YMYL_DETECTED", "eeat", "warn", false, "The page covers a your-money-or-your-life topic that needs stronger trust signals"),
     ("EXTERNAL_LINK_OBSERVED", "links", "info", false, "… external link(s) on this page"),
     ("EXTERNAL_TARGET_OBSERVED", "links", "info", false, "… distinct external link target(s) observed"),
@@ -548,6 +553,17 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("MOBILE_VIEWPORT_MULTIPLE", "mobile", "warn", true, "More than one viewport meta tag is present"),
     ("MOBILE_VIEWPORT_ZOOM_DISABLED", "mobile", "warn", true, "The viewport disables user zoom"),
     ("MULTIPLE_H1", "core", "warn", true, "Page has … H1 headings (best: 1)"),
+    ("NEWS_SITEMAP_DATE_PRECISION", "crawlability", "warn", false, "… publication_date value(s) give a date without a time or a timezone; prefer ISO 8601 with seconds and a timezone"),
+    ("NEWS_SITEMAP_MISSING_TRIO", "crawlability", "fail", true, "… of … news entries miss required elements (publication name+language, publication_date, title): …"),
+    ("NEWS_SITEMAP_MIXED_ENTRIES", "crawlability", "warn", true, "News sitemap … mixes non-news URLs into its entries: … of … carry <news:news>, … do not (…)"),
+    ("NEWS_SITEMAP_NOINDEX", "crawlability", "fail", true, "… news article URL(s) answer 200 but carry noindex, so Google News cannot index them: …"),
+    ("NEWS_SITEMAP_NOT_DECLARED", "crawlability", "warn", false, "robots.txt does not declare … (directly or through its sitemap index); a news sitemap is discovered later without it"),
+    ("NEWS_SITEMAP_NOT_NEWS", "crawlability", "fail", true, "News sitemap … has no <news:news> element on any of its … entries; it is a plain urlset, not a news sitemap"),
+    ("NEWS_SITEMAP_PUBNAME_INCONSISTENT", "crawlability", "warn", false, "The publication name differs across … values: …"),
+    ("NEWS_SITEMAP_REDIRECT", "crawlability", "fail", true, "News sitemap … answers HTTP … with a redirect to …; serve it directly at 200, a redirected news sitemap cannot be read"),
+    ("NEWS_SITEMAP_SOFT_LIMIT", "crawlability", "warn", true, "News sitemap … lists … URLs, far above the 1,000 a 48-hour window keeps; the rolling window logic is likely broken"),
+    ("NEWS_SITEMAP_STALE", "crawlability", "fail", true, "… of … news entries are older than the 48-hour window or carry an unreadable date; Google News drops them: …"),
+    ("NEWS_SITEMAP_TITLE_FORMAT", "crawlability", "warn", false, "… news:title value(s) repeat the publication name before or after the headline; use the bare article title: …"),
     ("NOFOLLOW", "crawlability", "warn", true, "robots meta is '…': links on the page are not followed"),
     ("NOINDEX", "crawlability", "fail", true, "robots meta is '…': the page is excluded from search"),
     ("NO_CANONICAL", "core", "warn", true, "No canonical URL declared"),
@@ -617,6 +633,9 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("PERF_UNUSED_CSS", "performance", "warn", true, "A stylesheet has many rules the page does not use"),
     ("PERF_UNUSED_JS", "performance", "fail", true, "… of JavaScript loaded but never run during page load (fix hint); or … JavaScript file(s) mostly unused during load"),
     ("REDIRECT_CASE_NORMALIZATION", "redirects", "warn", false, "… answers HTTP … without redirecting to its lowercase form, so the page exists at two addresses"),
+    ("REDIRECT_CHAIN_DOWNGRADE", "redirects", "warn", false, "Redirect chain from … sends an https address to http: …"),
+    ("REDIRECT_CHAIN_PARAM_LOST", "redirects", "warn", false, "Redirect chain from … drops query parameters across a hop: …"),
+    ("REDIRECT_CHAIN_TEMPORARY", "redirects", "warn", false, "Redirect chain from … has a hop that moves the page for good but answers with a temporary status: …"),
     ("REDIRECT_HTTP_REFRESH", "redirects", "warn", true, "Redirect http refresh (seo_rules/crawl/page.rs:426)"),
     ("REDIRECT_JAVASCRIPT", "redirects", "warn", true, "Redirect javascript (seo_rules/crawl/page.rs:468)"),
     ("REDIRECT_META_REFRESH", "redirects", "warn", true, "Redirect meta refresh (seo_rules/crawl/page.rs:413)"),
@@ -668,11 +687,13 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("SCHEMA_ORGANIZATION_SAMEAS_MISSING", "structured_data", "warn", false, "An Organization has no sameAs links"),
     ("SCHEMA_ORGANIZATION_SAMEAS_SOCIAL_MISSING", "structured_data", "warn", false, "An Organization has no sameAs links to its social profiles"),
     ("SCHEMA_PERSON_SPLIT", "structured_data", "fail", true, "person `…` is published under … @ids: …"),
+    ("SCHEMA_PLACEHOLDER_VALUE", "structured_data", "warn", true, "Structured data still carries template text: …"),
     ("SCHEMA_PRODUCT_FIELD_MISSING", "structured_data", "warn", true, "A Product is missing a required or recommended field"),
     ("SCHEMA_PRODUCT_RATING_MISSING", "structured_data", "warn", true, "A Product has no rating"),
     ("SCHEMA_PUBLISHER_MISMATCH", "structured_data", "warn", true, "The article publisher differs from the site organization"),
     ("SCHEMA_RATING_NOT_VISIBLE", "structured_data", "warn", false, "A rating in structured data is not visible on the page"),
     ("SCHEMA_RATING_OFF_TOPIC", "structured_data", "warn", false, "A rating is marked up on a page that is not about the rated item"),
+    ("SCHEMA_RATING_OUT_OF_RANGE", "structured_data", "warn", true, "Structured data rates outside its own scale: ratingValue … is outside …..…"),
     ("SCHEMA_RATING_SITEWIDE", "structured_data", "warn", true, "A rating is marked up sitewide"),
     ("SCHEMA_REQUIRED_FIELD_MISSING", "structured_data", "warn", true, "A structured data type is missing a required field"),
     ("SCHEMA_REVIEW_FIELD_MISSING", "structured_data", "warn", true, "A Review is missing a required field"),
@@ -820,6 +841,15 @@ pub fn entries() -> Vec<Entry> {
 /// The static table's codes, in table order.
 pub fn table_codes() -> impl Iterator<Item = &'static str> {
     RULES.iter().map(|r| r.0)
+}
+
+/// The default severity of one code as the static table records it: `fail`, `warn` or
+/// `info`. `None` for a code the table does not list.
+pub fn severity_of(code: &str) -> Option<&'static str> {
+    RULES
+        .iter()
+        .find(|r| r.0 == code)
+        .map(|(_, _, severity, _, _)| *severity)
 }
 
 /// Entries whose category and code match the filters (both optional; codes compare exactly).

@@ -56,6 +56,8 @@ pub struct Doc {
     pub top: Vec<Obj>,
     /// `{"@id": ...}`-only references, as (property name, id).
     pub refs: Vec<(String, String)>,
+    /// Every string value of the JSON-LD blocks, in document order, at most `MAX_ITEMS`.
+    pub strings: Vec<String>,
 }
 
 impl Doc {
@@ -111,7 +113,10 @@ impl Doc {
             known.raw.push(b.raw.clone());
             self.blocks += 1;
             match b.parsed {
-                Ok(v) => self.add_block(&v),
+                Ok(v) => {
+                    collect_strings(&v, &mut self.strings);
+                    self.add_block(&v)
+                }
                 Err(e) => self.bad_json.push(e),
             }
         }
@@ -231,6 +236,19 @@ fn local(t: &str) -> &str {
 }
 
 /// The `@type` values of an object, local names only.
+/// Every string value in a parsed JSON-LD block, in document order, bounded by `MAX_ITEMS`.
+fn collect_strings(v: &Value, out: &mut Vec<String>) {
+    if out.len() >= MAX_ITEMS {
+        return;
+    }
+    match v {
+        Value::String(s) => out.push(s.clone()),
+        Value::Array(items) => items.iter().for_each(|item| collect_strings(item, out)),
+        Value::Object(map) => map.values().for_each(|item| collect_strings(item, out)),
+        _ => {}
+    }
+}
+
 pub fn types(m: &Obj) -> Vec<&str> {
     match m.get("@type") {
         Some(Value::String(s)) => vec![local(s)],

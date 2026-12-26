@@ -248,34 +248,11 @@ fn valid_lang(lang: &str) -> bool {
     }
 }
 
-/// A language code as hreflang takes it: a language, an optional script, an optional region, or
-/// `x-default`. Structure only; the region is not checked against the ISO list.
+/// An hreflang value as Google supports it: a language, an optional script, an optional region,
+/// or `x-default`, judged by `crate::seo::is_valid_hreflang` (the ISO 639-1 set, no UN M.49
+/// regions, no reserved regions).
 fn valid_hreflang(code: &str) -> bool {
-    if code == "x-default" {
-        return true;
-    }
-    let mut parts = code.split('-');
-    let Some(lang) = parts.next() else {
-        return false;
-    };
-    if !(2..=3).contains(&lang.len()) || !lang.bytes().all(|c| c.is_ascii_lowercase()) {
-        return false;
-    }
-    let mut rest: Vec<&str> = parts.collect();
-    if rest
-        .first()
-        .is_some_and(|s| s.len() == 4 && s.bytes().all(|c| c.is_ascii_alphabetic()))
-    {
-        rest.remove(0);
-    }
-    match rest.as_slice() {
-        [] => true,
-        [region] => {
-            (region.len() == 2 && region.bytes().all(|c| c.is_ascii_alphabetic()))
-                || (region.len() == 3 && region.bytes().all(|c| c.is_ascii_digit()))
-        }
-        _ => false,
-    }
+    crate::seo::is_valid_hreflang(code)
 }
 
 #[cfg(test)]
@@ -411,10 +388,26 @@ mod tests {
         assert!(valid_lang("pt-BR"));
         assert!(!valid_lang("en_US"));
         assert!(valid_hreflang("zh-hant-tw"));
-        assert!(valid_hreflang("es-419"));
+        // the source suite's LangCodeTests: what Google supports, and what it ignores
         assert!(valid_hreflang("x-default"));
-        assert!(!valid_hreflang("english"));
-        assert!(!valid_hreflang("en-usa-x"));
+        for code in [
+            "zh-Hans",
+            "zh-Hant",
+            "zh-Hans-US",
+            "sr-Latn",
+            "en",
+            "de-CH",
+            "zh-CN",
+            "zh-TW",
+        ] {
+            assert!(valid_hreflang(code), "{code}");
+        }
+        for code in [
+            "es-419", "en-UK", "en-EU", "de-UN", "jp", "eng", "en_GB", "english", "en-usa-x",
+        ] {
+            assert!(!valid_hreflang(code), "{code}");
+        }
+        assert!(valid_hreflang("en-gb"), "letter case is not an error");
     }
 
     #[test]

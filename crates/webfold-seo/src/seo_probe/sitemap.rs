@@ -5,7 +5,9 @@
 //!
 //! Discovery: the `Sitemap:` lines of robots.txt, or, when robots.txt names none, the first of
 //! `/sitemap.xml`, `/sitemap_index.xml`, `/sitemap-index.xml` that answers 2xx. Sitemap indexes
-//! are followed breadth-first. Every request goes through `cx.backend`.
+//! are followed breadth-first. When no news sitemap is among the declared or fallback documents,
+//! `/news-sitemap.xml` and `/sitemap-news.xml` are tried, and kept only when one is a news
+//! sitemap. Every request goes through `cx.backend`.
 //!
 //! Parsing lives in `sitemap/xml.rs` (well-formedness and structure) and `sitemap/dates.rs`
 //! (W3C and RFC 1123 dates). This file gathers the facts; it does not judge them.
@@ -33,6 +35,12 @@ pub const MAX_ENTRIES_PER_DOCUMENT: usize = 50_000;
 pub const MAX_ENTRIES_TOTAL: usize = 100_000;
 /// Fallback sitemap locations, tried in order when robots.txt names none.
 const FALLBACK_PATHS: [&str; 3] = ["/sitemap.xml", "/sitemap_index.xml", "/sitemap-index.xml"];
+/// Conventional news sitemap locations, tried in order when the declared and fallback
+/// documents hold no news sitemap. A news sitemap found only here is undeclared.
+const NEWS_FALLBACK_PATHS: [&str; 2] = ["/news-sitemap.xml", "/sitemap-news.xml"];
+/// The Google News sitemap extension's namespace. A document that declares it presents itself
+/// as a news sitemap, whether or not its entries carry the extension (Orca item 782 review).
+pub(crate) const NEWS_NAMESPACE: &str = "http://www.google.com/schemas/sitemap-news/0.9";
 /// Bytes of a probed page read for analysis. Title, meta and JSON-LD sit near the top.
 const PROBE_BODY_CAP: usize = 2 * 1024 * 1024;
 const MAX_REDIRECTS: u32 = 5;
@@ -83,6 +91,9 @@ pub struct SitemapFacts {
     pub requests_made: usize,
     /// Wall-clock time of `collect` in milliseconds.
     pub elapsed_ms: u64,
+    /// The instant (Unix seconds) date comparisons were made against: `lastmod_in_future`
+    /// and the news 48-hour window.
+    pub collected_at: i64,
 }
 
 /// One sitemap document: a `urlset` or a `sitemapindex`, as fetched and checked.
@@ -127,6 +138,33 @@ pub struct SitemapDoc {
     /// True when there are at least 5 entries, every one has a valid `lastmod`, and all those
     /// instants (to the second) are equal. False otherwise.
     pub lastmod_all_identical: bool,
+    /// True when the document is a news sitemap: the Google News namespace is declared, or
+    /// any entry carries a `news:news` element.
+    pub is_news: bool,
+    /// For a news document: the status of a second request to the document URL that does not
+    /// follow redirects. Google News reads the sitemap at its declared address, so a 3xx here
+    /// is a defect even when the redirected fetch parsed. `None` when not probed.
+    pub direct_status: Option<u16>,
+    /// The absolute redirect target of that second request, when it answered 3xx.
+    pub direct_location: Option<String>,
+    /// True when robots.txt named the sitemap index that led here (one level, no recursion).
+    /// A document is discoverable when robots.txt names it directly (`declared_in_robots`)
+    /// or through such an index.
+    pub declared_via_index: bool,
+}
+
+/// The `news:news` extension fields of one entry, when the entry carries the element (the
+/// Google News sitemap namespace).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NewsEntryFact {
+    /// `news:publication/news:name` text, when present.
+    pub publication_name: Option<String>,
+    /// `news:publication/news:language` text, when present.
+    pub publication_language: Option<String>,
+    /// `news:publication_date` text, when present.
+    pub publication_date: Option<String>,
+    /// `news:title` text, when present.
+    pub title: Option<String>,
 }
 
 /// One `url` entry of a sitemap.
@@ -151,6 +189,13 @@ pub struct SitemapEntryFact {
     pub lastmod_valid: bool,
     /// True when `lastmod_valid` and the instant is later than the time of the audit.
     pub lastmod_in_future: bool,
+    /// The entry's `news:news` extension fields, when the entry carries the element.
+    pub news: Option<NewsEntryFact>,
+    /// The instant the news 48-hour window is judged on, `None` when there is no news element.
+    /// `publication_date` when it is written, else `lastmod`: a `publication_date` that is
+    /// written but unreadable stays `None` and does not fall back (lenient: a missing timezone
+    /// reads as UTC).
+    pub news_date_instant: Option<i64>,
 }
 
 /// The status of one listed URL, from a crawled page or from a probe request.
@@ -211,6 +256,8 @@ struct Pending {
     origin: Origin,
     /// A response already fetched while probing the fallback paths.
     prefetched: Option<Got>,
+    /// True when robots.txt named the index this document was reached through.
+    parent_declared: bool,
 }
 
 /// A response, or the reason there was none.
@@ -266,6 +313,7 @@ pub fn collect(cx: &ProbeCx<'_>, robots_txt: Option<&str>, pages: &[CrawledPage]
     let mut net = Net { cx, requests: 0 };
     let mut facts = SitemapFacts::default();
     let now = dates::now_secs();
+    facts.collected_at = now;
     let origin_host = host_of(cx.origin);
 
     let declared = robots_txt
@@ -285,6 +333,7 @@ pub fn collect(cx: &ProbeCx<'_>, robots_txt: Option<&str>, pages: &[CrawledPage]
                     url,
                     origin: Origin::Fallback,
                     prefetched: Some(got),
+                    parent_declared: false,
                 });
                 break;
             }
@@ -296,6 +345,7 @@ pub fn collect(cx: &ProbeCx<'_>, robots_txt: Option<&str>, pages: &[CrawledPage]
                     url,
                     origin: Origin::Robots,
                     prefetched: None,
+                    parent_declared: false,
                 });
             }
         }
@@ -318,7 +368,7 @@ pub fn collect(cx: &ProbeCx<'_>, robots_txt: Option<&str>, pages: &[CrawledPage]
             None => net.get(&pending.url, true),
         };
         let budget = MAX_ENTRIES_TOTAL.saturating_sub(entries_total);
-        let doc = build_doc(
+        let mut doc = build_doc(
             &pending.url,
             &got,
             pending.origin == Origin::Robots,
@@ -329,16 +379,63 @@ pub fn collect(cx: &ProbeCx<'_>, robots_txt: Option<&str>, pages: &[CrawledPage]
         if doc.truncated {
             facts.truncated = true;
         }
+        doc.declared_via_index = pending.parent_declared;
+        // A news sitemap must answer 200 at its declared address: ask again without
+        // following redirects, so a redirect that the traversal followed is still seen.
+        if doc.parse_ok && doc.is_news {
+            let direct = net.get(&doc.url, false);
+            doc.direct_status = Some(direct.status);
+            if (300..400).contains(&direct.status) {
+                doc.direct_location = header(&direct.headers, "location")
+                    .map(|value| resolve(&doc.url, &value).unwrap_or(value));
+            }
+        }
         for child in &doc.child_sitemaps {
             if let Some(url) = resolve(&pending.url, child) {
                 queue.push_back(Pending {
                     url,
                     origin: Origin::Index,
                     prefetched: None,
+                    parent_declared: pending.origin == Origin::Robots,
                 });
             }
         }
         docs.push(doc);
+    }
+
+    // A news sitemap nobody declares is found late, if at all: look at the conventional
+    // paths when no news document was declared or reached.
+    if !docs.iter().any(|d| d.is_news) {
+        for path in NEWS_FALLBACK_PATHS {
+            let url = format!("{}{path}", cx.origin);
+            let key = normalize(&url).unwrap_or_else(|| url.clone());
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.insert(key);
+            let got = net.get(&url, true);
+            if got.error.is_some() || !(200..300).contains(&got.status) {
+                continue;
+            }
+            let budget = MAX_ENTRIES_TOTAL.saturating_sub(entries_total);
+            let mut doc = build_doc(&url, &got, false, now, budget);
+            // Only a news sitemap counts here: a soft 404 or a plain urlset at one of these
+            // paths is not a sitemap finding, so it is dropped rather than recorded.
+            if !doc.parse_ok || !doc.is_news {
+                continue;
+            }
+            if doc.truncated {
+                facts.truncated = true;
+            }
+            let direct = net.get(&doc.url, false);
+            doc.direct_status = Some(direct.status);
+            if (300..400).contains(&direct.status) {
+                doc.direct_location = header(&direct.headers, "location")
+                    .map(|value| resolve(&doc.url, &value).unwrap_or(value));
+            }
+            docs.push(doc);
+            break;
+        }
     }
     facts.documents = docs;
 
@@ -573,6 +670,11 @@ fn build_doc(url: &str, got: &Got, declared: bool, now: i64, budget: usize) -> S
     doc.has_xml_declaration = parsed.has_xml_declaration;
     doc.namespace = parsed.namespace.clone();
     doc.url_count = parsed.urls.len() + parsed.children.len();
+    doc.is_news = parsed
+        .namespaces
+        .iter()
+        .any(|(_, uri)| uri == NEWS_NAMESPACE)
+        || parsed.urls.iter().any(|u| u.news.is_some());
 
     let instants: Vec<Option<i64>> = parsed
         .urls
@@ -591,6 +693,23 @@ fn build_doc(url: &str, got: &Got, declared: bool, now: i64, budget: usize) -> S
         doc.truncated = true;
     }
     for (url_entry, instant) in parsed.urls.iter().zip(instants.iter()).take(room) {
+        let news = url_entry.news.as_ref().map(|n| NewsEntryFact {
+            publication_name: n.publication_name.clone(),
+            publication_language: n.publication_language.clone(),
+            publication_date: n.publication_date.clone(),
+            title: n.title.clone(),
+        });
+        // The window is judged on publication_date when it is written (unreadable stays
+        // None), else on lastmod.
+        let news_date_instant = news
+            .as_ref()
+            .and_then(|n| match n.publication_date.as_deref() {
+                Some(text) => dates::parse_w3c(text, false),
+                None => url_entry
+                    .lastmod
+                    .as_deref()
+                    .and_then(|t| dates::parse_w3c(t, false)),
+            });
         doc.entries.push(SitemapEntryFact {
             loc: url_entry.loc.clone(),
             lastmod: url_entry.lastmod.clone(),
@@ -601,6 +720,8 @@ fn build_doc(url: &str, got: &Got, declared: bool, now: i64, budget: usize) -> S
             image_count: url_entry.image_count,
             lastmod_valid: instant.is_some(),
             lastmod_in_future: instant.is_some_and(|secs| secs > now),
+            news,
+            news_date_instant,
         });
     }
     doc.child_sitemaps = parsed.children;
@@ -852,9 +973,13 @@ mod tests {
         assert_eq!(child.entries.len(), 2);
         assert_eq!(child.entries[0].source_sitemap, "https://ex.test/a.xml");
         assert_eq!(facts.url_status.len(), 3);
-        // one index, two children, and three probes of the listed URLs (all 404)
-        assert_eq!(facts.requests_made, 6);
-        assert_eq!(mock.requests.load(Ordering::SeqCst), 6);
+        // one index, two children, three probes of the listed URLs (all 404), and the two
+        // conventional news paths (no news document was declared)
+        assert_eq!(facts.requests_made, 6 + NEWS_FALLBACK_PATHS.len());
+        assert_eq!(
+            mock.requests.load(Ordering::SeqCst),
+            6 + NEWS_FALLBACK_PATHS.len()
+        );
     }
 
     #[test]
@@ -1060,8 +1185,9 @@ mod tests {
             facts.listed_but_disallowed,
             vec!["https://ex.test/private/x".to_string()]
         );
-        // the sitemap, plus probes of gone, moved, isolated and private/x (the rest are crawled)
-        assert_eq!(facts.requests_made, 5);
+        // the sitemap, probes of gone, moved, isolated and private/x (the rest are crawled),
+        // and the two conventional news paths
+        assert_eq!(facts.requests_made, 5 + NEWS_FALLBACK_PATHS.len());
     }
 
     #[test]
@@ -1163,7 +1289,7 @@ mod tests {
         );
         assert_eq!(facts.url_status.len(), 2);
         assert!(facts.truncated);
-        assert_eq!(facts.requests_made, 3);
+        assert_eq!(facts.requests_made, 3 + NEWS_FALLBACK_PATHS.len());
     }
 
     #[test]
@@ -1283,7 +1409,11 @@ mod tests {
         assert!(facts.url_status.is_empty());
         assert!(facts.indexable_not_in_sitemap.is_empty());
         assert!(!facts.robots_declares_sitemap);
-        assert_eq!(facts.requests_made, FALLBACK_PATHS.len());
+        // the general fallbacks, then the news ones
+        assert_eq!(
+            facts.requests_made,
+            FALLBACK_PATHS.len() + NEWS_FALLBACK_PATHS.len()
+        );
     }
 
     #[test]
@@ -1306,5 +1436,241 @@ mod tests {
         assert_eq!(path_and_query("https://ex.test/a?x=1"), "/a?x=1");
         assert_eq!(path_and_query("https://ex.test"), "/");
         assert_eq!(path_and_query("https://ex.test?x=1"), "/?x=1");
+    }
+
+    // ── News sitemap facts, shaped after the source suite's test_news_sitemap_check.py ────
+
+    fn news_xml(entries: &str) -> String {
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+             <urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" \
+             xmlns:news=\"http://www.google.com/schemas/sitemap-news/0.9\">{entries}</urlset>"
+        )
+    }
+
+    /// One entry as the source's `entry()` helper writes it: the same timestamp in `lastmod`
+    /// and `news:publication_date`.
+    fn news_entry(loc: &str, date: &str) -> String {
+        format!(
+            "<url><loc>{loc}</loc><lastmod>{date}</lastmod>\
+             <news:news><news:publication><news:name>Example News</news:name>\
+             <news:language>en</news:language></news:publication>\
+             <news:publication_date>{date}</news:publication_date>\
+             <news:title>Something happened today</news:title></news:news></url>"
+        )
+    }
+
+    #[test]
+    fn news_sitemap_is_detected_and_news_facts_are_kept() {
+        let entries = [
+            news_entry("https://ex.test/news/a", "2024-05-01T09:30:00Z"),
+            news_entry("https://ex.test/news/b", "2024-05-01"),
+            "<url><loc>https://ex.test/plain</loc></url>".to_string(),
+        ]
+        .join("");
+        let mock = Mock::default().route("https://ex.test/news.xml", 200, &[], news_xml(&entries));
+        let facts = run(
+            &mock,
+            opts(),
+            Some("Sitemap: https://ex.test/news.xml\n"),
+            &[],
+        );
+        assert_eq!(facts.documents.len(), 1);
+        let doc = &facts.documents[0];
+        assert!(doc.parse_ok && doc.is_news && doc.declared_in_robots);
+        assert!(!doc.declared_via_index);
+        // the document fetch plus the no-follow re-check; the three listed URLs the crawl
+        // did not reach are probed too; no news fallback is tried once a news document exists
+        assert_eq!(facts.requests_made, 5);
+        assert_eq!(doc.direct_status, Some(200));
+        assert_eq!(doc.direct_location, None);
+        let a = &doc.entries[0];
+        let news = a.news.as_ref().expect("news on entry a");
+        assert_eq!(news.publication_name.as_deref(), Some("Example News"));
+        assert_eq!(news.publication_language.as_deref(), Some("en"));
+        assert_eq!(news.title.as_deref(), Some("Something happened today"));
+        assert_eq!(a.news_date_instant, Some(1_714_555_800)); // 2024-05-01T09:30:00Z
+                                                              // date-only publication date: midnight UTC
+        assert_eq!(doc.entries[1].news_date_instant, Some(1_714_521_600));
+        assert!(doc.entries[2].news.is_none());
+        assert_eq!(doc.entries[2].news_date_instant, None);
+        assert!(facts.collected_at > 0);
+    }
+
+    #[test]
+    fn news_window_reads_publication_date_before_lastmod() {
+        // lastmod is fresh and publication_date is 50 hours old: the protocol field decides.
+        let fresh = "2026-12-22T12:00:00Z";
+        let old = "2026-12-20T10:00:00Z";
+        let entry = format!(
+            "<url><loc>https://ex.test/news/y</loc><lastmod>{fresh}</lastmod>\
+             <news:news><news:publication_date>{old}</news:publication_date></news:news></url>\
+             <url><loc>https://ex.test/news/z</loc><lastmod>{fresh}</lastmod>\
+             <news:news><news:publication_date>not-a-date</news:publication_date></news:news></url>\
+             <url><loc>https://ex.test/news/w</loc><lastmod>{fresh}</lastmod>\
+             <news:news><news:title>No date</news:title></news:news></url>"
+        );
+        let mock = Mock::default().route("https://ex.test/news.xml", 200, &[], news_xml(&entry));
+        let facts = run(
+            &mock,
+            opts(),
+            Some("Sitemap: https://ex.test/news.xml\n"),
+            &[],
+        );
+        let doc = &facts.documents[0];
+        // 2026-12-20T10:00:00Z
+        assert_eq!(doc.entries[0].news_date_instant, Some(1_797_760_800));
+        // an unreadable publication_date does not fall back to a readable lastmod
+        assert_eq!(doc.entries[1].news_date_instant, None);
+        // no publication_date: lastmod is the window's date
+        assert_eq!(doc.entries[2].news_date_instant, Some(1_797_940_800));
+    }
+
+    #[test]
+    fn redirected_news_sitemap_records_the_direct_status() {
+        let body = news_xml(&news_entry(
+            "https://ex.test/news/a",
+            "2024-05-01T09:30:00Z",
+        ));
+        let mock = Mock::default()
+            .route(
+                "https://ex.test/news.xml",
+                301,
+                &[("Location", "/news-final")],
+                "<html>moved</html>",
+            )
+            .route("https://ex.test/news-final", 200, &[], body);
+        let facts = run(
+            &mock,
+            opts(),
+            Some("Sitemap: https://ex.test/news.xml\n"),
+            &[],
+        );
+        let doc = &facts.documents[0];
+        // the traversal followed the redirect and parsed the final document
+        assert!(doc.parse_ok && doc.is_news);
+        assert_eq!(doc.status, 200);
+        // the no-follow re-check saw the redirect
+        assert_eq!(doc.direct_status, Some(301));
+        assert_eq!(
+            doc.direct_location.as_deref(),
+            Some("https://ex.test/news-final")
+        );
+    }
+
+    #[test]
+    fn news_sitemap_reached_through_a_declared_index_is_declared_via_index() {
+        let news = news_xml(&news_entry(
+            "https://ex.test/news/a",
+            "2024-05-01T09:30:00Z",
+        ));
+        let index =
+            "<sitemapindex><sitemap><loc>https://ex.test/news.xml</loc></sitemap></sitemapindex>";
+        let mock = Mock::default()
+            .route("https://ex.test/sitemap_index.xml", 200, &[], index)
+            .route("https://ex.test/news.xml", 200, &[], news);
+        let facts = run(
+            &mock,
+            opts(),
+            Some("Sitemap: https://ex.test/sitemap_index.xml\n"),
+            &[],
+        );
+        assert_eq!(facts.documents.len(), 2);
+        let doc = &facts.documents[1];
+        assert!(!doc.declared_in_robots);
+        assert!(doc.declared_via_index);
+    }
+
+    #[test]
+    fn undeclared_news_sitemap_is_found_at_the_conventional_path() {
+        let news = news_xml(&news_entry(
+            "https://ex.test/news/a",
+            "2024-05-01T09:30:00Z",
+        ));
+        let plain = urlset(&["https://ex.test/"]);
+        let mock = Mock::default()
+            .route("https://ex.test/sitemap.xml", 200, &[], plain)
+            .route("https://ex.test/news-sitemap.xml", 200, &[], news);
+        let facts = run(&mock, opts(), Some("User-agent: *\nAllow: /\n"), &[]);
+        assert_eq!(facts.documents.len(), 2);
+        let doc = &facts.documents[1];
+        assert_eq!(doc.url, "https://ex.test/news-sitemap.xml");
+        assert!(doc.is_news && doc.parse_ok);
+        assert!(!doc.declared_in_robots && !doc.declared_via_index);
+        assert_eq!(doc.direct_status, Some(200));
+    }
+
+    /// A document that declares the news namespace and carries no news element is a news document
+    /// (its declaration is its claim), so the rules see it and report the missing elements: the
+    /// collector's classification, not a hand-built fact (Orca item 782 review).
+    #[test]
+    fn a_declared_news_namespace_without_news_entries_is_a_news_document() {
+        let declared_only = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+            <urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" \
+            xmlns:news=\"http://www.google.com/schemas/sitemap-news/0.9\">\
+            <url><loc>https://ex.test/about</loc><lastmod>2024-05-01</lastmod></url>\
+            <url><loc>https://ex.test/contact</loc><lastmod>2024-05-01</lastmod></url></urlset>";
+        let mock =
+            Mock::default().route("https://ex.test/news-sitemap.xml", 200, &[], declared_only);
+        let facts = run(
+            &mock,
+            opts(),
+            Some("Sitemap: https://ex.test/news-sitemap.xml\n"),
+            &[],
+        );
+        let doc = &facts.documents[0];
+        assert!(
+            doc.parse_ok && doc.is_news,
+            "the declaration makes it a news document"
+        );
+        assert!(doc.entries.iter().all(|e| e.news.is_none()));
+        // and the rule over the collector's facts reports it
+        let inputs = crate::seo_audit::SiteInputs {
+            probes: crate::seo_rules::Probes {
+                sitemaps: facts,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let findings = crate::seo_rules::crawl::news_site_checks_for_test(&inputs);
+        assert!(
+            findings.iter().any(|f| f.code == "NEWS_SITEMAP_NOT_NEWS"),
+            "{:?}",
+            findings.iter().map(|f| f.code).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_non_news_answer_at_the_news_path_is_dropped() {
+        // a soft 404 (200 HTML) and a plain urlset are not sitemap findings
+        let soft = Mock::default().route(
+            "https://ex.test/news-sitemap.xml",
+            200,
+            &[("Content-Type", "text/html")],
+            "<html><body>Welcome</body></html>",
+        );
+        let facts = run(&soft, opts(), None, &[]);
+        assert!(facts.documents.is_empty());
+        let plain = Mock::default().route(
+            "https://ex.test/news-sitemap.xml",
+            200,
+            &[],
+            urlset(&["https://ex.test/"]),
+        );
+        let facts = run(&plain, opts(), None, &[]);
+        assert!(facts.documents.is_empty());
+        // the second conventional path is tried when the first answers nothing
+        let second = Mock::default().route(
+            "https://ex.test/sitemap-news.xml",
+            200,
+            &[],
+            news_xml(&news_entry(
+                "https://ex.test/news/a",
+                "2024-05-01T09:30:00Z",
+            )),
+        );
+        let facts = run(&second, opts(), None, &[]);
+        assert_eq!(facts.documents.len(), 1);
+        assert_eq!(facts.documents[0].url, "https://ex.test/sitemap-news.xml");
     }
 }

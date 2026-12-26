@@ -237,6 +237,72 @@ def parse_categories(doc: dict) -> tuple[list[dict], int | None]:
     return findings, seen
 
 
+def evaluated_rules(default_doc: dict | None, categories_doc: dict | None) -> set[str]:
+    """The rule ids the two parse functions judged on this run, whether or not they fired.
+
+    This is the tool's rule catalogue for the bench's claim test (mapping.claimed): a defect is
+    claimed by is-agent-ready when one of its ``isagentready:`` ids is among the rules the tool
+    evaluated here. The function mirrors ``parse_default`` and ``parse_categories`` field by field,
+    so a rule counts as evaluated exactly when its field was present in the tool's output; a test
+    keeps the two in step.
+    """
+    rules: set[str] = set()
+    doc = default_doc or {}
+    discovery = doc.get("discovery", {})
+    for path, rule in DISCOVERY_RULES.items():
+        if path in discovery:
+            rules.add(rule[0])
+    robots = discovery.get("/robots.txt")
+    if isinstance(robots, dict):
+        if "rules" in robots:
+            rules.add("isagentready:robots-unparseable")
+        if "aiBotRules" in robots:
+            rules.add("isagentready:robots-no-ai-rules")
+    for page in doc.get("pages", []):
+        if "markdown" in page:
+            rules.add("isagentready:markdown-twin-absent")
+            rules.add("isagentready:markdown-twin-mismatch")
+        if "htmlVaries" in page:
+            rules.add("isagentready:markdown-html-varies")
+        if "varies" in page:
+            rules.add("isagentready:html-varies-by-agent")
+        if "searchAdvertised" in page:
+            rules.add("isagentready:search-not-advertised")
+    for key, rule in (("a2a", "isagentready:a2a-card-absent"), ("auth", "isagentready:auth-md-absent"),
+                      ("poppy", "isagentready:poppy-absent")):
+        if "found" in (doc.get(key) or {}):
+            rules.add(rule)
+    cat = categories_doc or {}
+    for entry in cat.get("seo", []):
+        for key, rule in (("title", "isagentready:seo-title-missing"),
+                          ("description", "isagentready:seo-description-missing"),
+                          ("h1", "isagentready:seo-h1-missing"),
+                          ("canonical", "isagentready:seo-canonical-missing"),
+                          ("googlebotAllowed", "isagentready:seo-googlebot-blocked"),
+                          ("noindex", "isagentready:seo-noindex"),
+                          ("sitemapListed", "isagentready:seo-not-in-sitemap"),
+                          ("imagesMissingAlt", "isagentready:seo-images-missing-alt"),
+                          ("review", "isagentready:seo-review")):
+            if key in entry:
+                rules.add(rule)
+    for entry in cat.get("aeo", []):
+        for key, rule in (("robotsAllowed", "isagentready:aeo-searchbot-blocked"),
+                          ("googleSnippetRestricted", "isagentready:aeo-snippet-restricted"),
+                          ("invalidJsonLd", "isagentready:aeo-json-ld-invalid"),
+                          ("review", "isagentready:aeo-review")):
+            if key in entry:
+                rules.add(rule)
+        if "paragraphs" in entry or "lead" in entry:
+            rules.add("isagentready:aeo-no-lead-passage")
+    for entry in cat.get("geo", []):
+        for key, rule in (("structuredFields", "isagentready:geo-no-attribution"),
+                          ("timeElements", "isagentready:geo-no-time-elements"),
+                          ("review", "isagentready:geo-review")):
+            if key in entry:
+                rules.add(rule)
+    return rules
+
+
 def run(url: str, max_pages: int, out_dir: Path, timeout: int = 600) -> dict:
     """Two measured invocations of is-agent-ready against one URL, folded into the common shape."""
     out_dir = Path(out_dir).resolve()
@@ -351,6 +417,40 @@ CANNED_CATEGORIES = {
 
 
 class ParseTests(unittest.TestCase):
+    def test_every_emitted_rule_is_an_evaluated_rule(self) -> None:
+        """The catalogue mirrors the parsers: nothing the parsers emit may be outside it."""
+        for default_doc, categories_doc in ((CANNED_DEFAULT, CANNED_CATEGORIES),
+                                             (CANNED_DEFAULT, {}), ({}, CANNED_CATEGORIES)):
+            emitted = ({f["rule"] for f in parse_default(default_doc)[0]}
+                       | {f["rule"] for f in parse_categories(categories_doc)[0]})
+            evaluated = evaluated_rules(default_doc, categories_doc)
+            self.assertTrue(emitted <= evaluated, sorted(emitted - evaluated))
+        # the five checks the bench maps for is-agent-ready are all evaluated on the canned clean output
+        self.assertTrue({"isagentready:robots-txt-missing", "isagentready:sitemap-missing",
+                         "isagentready:llms-txt-absent", "isagentready:seo-googlebot-blocked",
+                         "isagentready:aeo-searchbot-blocked"} <= evaluated_rules(CANNED_DEFAULT, CANNED_CATEGORIES))
+        # a run whose categories audit is absent evaluated none of its rules
+        self.assertNotIn("isagentready:seo-googlebot-blocked", evaluated_rules(CANNED_DEFAULT, None))
+
+    def test_supported_positive_and_clean_controls(self) -> None:
+        """The five checks the bench claims for is-agent-ready: a positive shape each, quiet on the clean shape."""
+        def shapes(default_over, categories_over, aeo_over=None):
+            d = json.loads(json.dumps(CANNED_DEFAULT)); c = json.loads(json.dumps(CANNED_CATEGORIES))
+            d["discovery"].update(default_over); c["seo"][0].update(categories_over)
+            if aeo_over is not None:
+                c["aeo"][0].update(aeo_over)
+            return {f["rule"] for f in parse_default(d)[0]} | {f["rule"] for f in parse_categories(c)[0]}
+        clean = shapes({"/robots.txt": {"status": 200}, "/sitemap.xml": {"status": 200}, "/llms.txt": {"status": 200}},
+                       {"googlebotAllowed": True}, {"robotsAllowed": {"OAI-SearchBot": True, "PerplexityBot": True}})
+        for rule in ("isagentready:robots-txt-missing", "isagentready:sitemap-missing", "isagentready:llms-txt-absent",
+                     "isagentready:seo-googlebot-blocked", "isagentready:aeo-searchbot-blocked"):
+            self.assertNotIn(rule, clean, rule)
+        self.assertIn("isagentready:robots-txt-missing", shapes({"/robots.txt": {"status": 404}}, {}))
+        self.assertIn("isagentready:sitemap-missing", shapes({"/sitemap.xml": {"status": 404}}, {}))
+        self.assertIn("isagentready:llms-txt-absent", shapes({"/llms.txt": {"status": 404}}, {}))
+        self.assertIn("isagentready:seo-googlebot-blocked", shapes({}, {"googlebotAllowed": False}))
+        self.assertIn("isagentready:aeo-searchbot-blocked", shapes({}, {}))
+
     def test_default_parse_rules_and_severities(self) -> None:
         findings, pages = parse_default(CANNED_DEFAULT)
         rules = {f["rule"]: f for f in findings}

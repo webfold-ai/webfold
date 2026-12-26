@@ -209,6 +209,7 @@ pub fn rescore(inputs: &SiteInputs, findings: Vec<Finding>) -> SiteReport {
         .map(|p| page_card(&p.url, p.status, &findings))
         .collect();
     let (score, category_scores) = site_card(&inputs.start_url, &cards, &findings);
+    let bucket_scores = crate::seo_score::site_buckets(&cards, &findings);
     let pages: Vec<PageScore> = inputs
         .pages
         .iter()
@@ -241,6 +242,7 @@ pub fn rescore(inputs: &SiteInputs, findings: Vec<Finding>) -> SiteReport {
     SiteReport {
         score,
         category_scores,
+        bucket_scores,
         pages,
         findings,
         categories,

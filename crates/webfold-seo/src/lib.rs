@@ -24,6 +24,7 @@ pub mod mcp;
 pub mod scanner;
 pub mod seo;
 pub mod seo_audit;
+pub mod seo_field;
 pub mod seo_gsc;
 pub mod seo_logs;
 pub mod seo_probe;

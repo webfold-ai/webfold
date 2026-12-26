@@ -36,7 +36,14 @@ agent-browser (https://github.com/vercel-labs/agent-browser, commit 372ac5c)
 
 everyinfra/seo-skills (https://github.com/everyinfra/seo-skills, commit c8395223017149886d3af1f6855005745abe1882)
   Licensed under Apache-2.0; Copyright 2026 EveryInfra.
-  Used in: skills/seo-suite/ (the seo-suite skills package, lifted as item 782)
+  Used in: skills/seo-suite/ (the seo-suite skills package, lifted as item 782);
+    crates/webfold-seo/ (item 782, slice S2: behavioral ports of the method and test
+    expectations of news_sitemap_check.py, redirect_chain.py, orphan_fix.py,
+    health_score.py, envelope.py, fix_plan.py, trust_signals.py, core_eeat.py,
+    hreflang_cluster.py, site_audit.py with markets.json, schema_lint.py, field_data.py
+    launch_check.py with launch-checklist.json, and the fix generator, the per-category
+    persistence and the field-data client (the same scripts' methods); no source text is
+    copied, and ATTRIBUTION.md names the modules)
     - the workflow scripts and their library layer, the data files, the 25 templates, the
       161 reference notes, the agents, commands, SessionStart hook, eval suites and the
       packaging surfaces: carried with per-file attribution headers, adapted to webfold's

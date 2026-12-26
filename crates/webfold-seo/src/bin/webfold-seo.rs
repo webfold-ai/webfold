@@ -10,6 +10,7 @@ fn main() {
     let code = match args.get(1).map(String::as_str) {
         Some("seo-audit") => cli::seo_audit::run_seo_audit(&args),
         Some("seo-diff") => cli::seo_diff::run_seo_diff(&args),
+        Some("seo-field") => cli::seo_field::run(&args),
         Some("seo-gsc") => cli::seo_gsc::run(&args),
         Some("seo-logs") => cli::seo_logs::run(&args),
         Some("seo-rules") => cli::seo_rules::run_seo_rules(&args),
@@ -18,7 +19,7 @@ fn main() {
         Some("-h") | Some("--help") | None => {
             println!(
                 "webfold-seo <command> [options]\n\n\
-                 commands: seo-audit, seo-diff, seo-gsc, seo-logs, seo-rules, seo-urls, lighthouse\n\
+                 commands: seo-audit, seo-diff, seo-field, seo-gsc, seo-logs, seo-rules, seo-urls, lighthouse\n\
                  run `webfold-seo <command> --help` for a command's options"
             );
             0

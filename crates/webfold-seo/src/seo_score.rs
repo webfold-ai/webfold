@@ -115,7 +115,7 @@ pub fn canonical_category(raw: &str) -> &'static str {
 }
 
 /// The weighting bucket a canonical id counts toward. Ids with no weight fold into a bucket.
-fn weight_bucket(id: &'static str) -> &'static str {
+pub fn weight_bucket(id: &'static str) -> &'static str {
     match id {
         "local" => "eeat",
         "analytics" => "technical",
@@ -212,6 +212,32 @@ pub fn page_card(url: &str, status: u16, findings: &[Finding]) -> PageCard {
     }
 }
 
+/// Site score of each weighting bucket: the mean of the pages' bucket scores, less the
+/// site-level findings folded into the bucket. This is the arithmetic behind the overall score,
+/// exposed so an estimate of fixing a bucket can use the same numbers the audit used
+/// (Orca item 782 review).
+pub fn site_buckets(cards: &[PageCard], findings: &[Finding]) -> Scores {
+    let site: Vec<&Finding> = findings.iter().filter(|f| f.url.is_none()).collect();
+    let n = cards.len();
+    CATEGORY_WEIGHTS
+        .iter()
+        .map(|&(id, _)| {
+            let sum: u64 = cards
+                .iter()
+                .map(|c| u64::from(c.buckets.get(id).copied().unwrap_or(0)))
+                .sum();
+            let base = mean(sum, n);
+            let score = deduct(
+                base,
+                site.iter()
+                    .copied()
+                    .filter(|f| weight_bucket(f.category) == id),
+            );
+            (id, score)
+        })
+        .collect()
+}
+
 /// Scores the site from its page cards and its site-level findings (those with no URL).
 /// Returns the overall score and the site score of each canonical category.
 pub fn site_card(start_url: &str, cards: &[PageCard], findings: &[Finding]) -> (u32, Scores) {
@@ -229,23 +255,7 @@ pub fn site_card(start_url: &str, cards: &[PageCard], findings: &[Finding]) -> (
             (id, score)
         })
         .collect();
-    let buckets: Scores = CATEGORY_WEIGHTS
-        .iter()
-        .map(|&(id, _)| {
-            let sum: u64 = cards
-                .iter()
-                .map(|c| u64::from(c.buckets.get(id).copied().unwrap_or(0)))
-                .sum();
-            let base = mean(sum, n);
-            let score = deduct(
-                base,
-                site.iter()
-                    .copied()
-                    .filter(|f| weight_bucket(f.category) == id),
-            );
-            (id, score)
-        })
-        .collect();
+    let buckets = site_buckets(cards, findings);
 
     let mut score = weighted(&buckets);
     let start_noindex = findings

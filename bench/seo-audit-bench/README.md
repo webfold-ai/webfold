@@ -155,6 +155,40 @@ rendering runs in the cloud and needs a login, so this benchmark does not use it
 scripts. The JS defects therefore measure each tool's configured mode, and the report says which of them
 rendered.
 
+## News-sitemap and redirect-chain classes (Orca item 782)
+
+Six site-scope defects plant the checks the `webfold-seo` crate gained from the everyinfra/seo-skills
+core-audit port (the golden unit tests of each module are in the crate; the bench measures them end to end
+against the incumbent tools on the same fixtures):
+
+| Defect | What is planted | webfold code | Incumbent ids named |
+|---|---|---|---|
+| `news-sitemap-stale` | a declared news sitemap whose `news:publication_date` values are months outside the 48-hour window | `NEWS_SITEMAP_STALE` | none (unclaimed by the incumbents) |
+| `news-sitemap-missing-required` | entries with a `publication_date` only: no `news:publication` (name, language), no `news:title` | `NEWS_SITEMAP_MISSING_TRIO` | none (unclaimed by the incumbents) |
+| `news-sitemap-redirects` | the declared `/news-sitemap.xml` answers 301 to `/news-final.xml` | `NEWS_SITEMAP_REDIRECT` | none (unclaimed by the incumbents) |
+| `news-sitemap-undeclared` | `/news-sitemap.xml` is a well-formed news sitemap that robots.txt does not declare | `NEWS_SITEMAP_NOT_DECLARED` | none (unclaimed by the incumbents) |
+| `redirect-drops-query` | the home page links to `/offer?utm_source=newsletter&code=7`, which 301s to `/about.html` | `REDIRECT_CHAIN_PARAM_LOST` | `seomator:links-redirect-chains` (it fired on the fixture in every run; squirrelscan's rule never did) |
+| `redirect-https-to-http` | the home page links to `/insecure-hop.html`, which 301s from the https site to the http address of `/about.html` | `REDIRECT_CHAIN_DOWNGRADE` | `seomator:security-https-redirect` (it fired on the fixture in every run) |
+
+The four news classes carry no incumbent id. Generic neighbours were named at first (the incumbents'
+sitemap-valid and sitemap-in-robots.txt rules), but none fired on these fixtures in any run of the item-782
+wave, so the claims were removed at review: for SEOmator and squirrelscan the news classes are unclaimed (a
+miss counts in `recall_all`, not in `recall_claimed`), and `defects.json` records the reason in each class's
+`mapping_notes`. The two redirect classes keep the one SEOmator rule each that fired on their fixture in
+every run (`links-redirect-chains`, `security-https-redirect`); squirrelscan's redirect-chain rule never fired
+on the param-dropping hop and is removed. A claimed class the claiming rule never detects distorts
+`recall_claimed`, which is why the rule is evidence, not naming. The webfold codes are outside the COVERAGE tables and live in
+`webfold_extra_map.json`.
+
+Two serve-time tokens make the fixtures deterministic in shape but correct at any run date:
+
+- `__FRESH_DATE__` is the serve time minus two hours as a W3C datetime, so a news sitemap can sit inside
+  the 48-hour window (the stale fixture uses a fixed 2026 date instead).
+- `__HTTP_BASE__` is the plain-http base of a companion server that `run_bench.py` starts for the same
+  directory whenever a tool is served over https, so an https-to-http redirect has a target that answers.
+  A tool already served over http (squirrelscan) is its own companion, and the class cannot occur in its
+  run; the report scores it as not detected there.
+
 ## Rule mapping
 
 - SEOmator: `ruleId` from `seomator audit --format json` (for example `core-title-present`) gets the
@@ -170,26 +204,42 @@ rendered.
 
 A defect is **claimed** by a tool when the tool has a rule for it: for SEOmator and squirrelscan, one of
 the defect's incumbent ids appears in that tool's own rule catalogue (taken from the tool's output);
-for webfold, a COVERAGE row or extra-map code exists.
+for webfold, a COVERAGE row or extra-map code exists; for is-agent-ready, one of the defect's `isagentready:`
+ids is among the rules the adapter evaluated on the run (`tools/isagentready.py::evaluated_rules`, derived
+field by field from the tool's two documents, since the tool lists no rule ids of its own). Is-agent-ready's
+ids are the adapter's rule ids, registered per family in `docs/seo/incumbents`. It claims the five checks its
+own output proved on their fixtures with a quiet clean-site control in the item-782 wave: `robots-missing`,
+`sitemap-missing`, `llms-txt-missing`, `robots-disallow-all` and `answer-bots-blocked`. A class may carry no
+incumbent id when its `mapping_notes` record that no incumbent rule detected it on its fixture; such a class
+is webfold-only through `webfold_extra_map.json`.
 
 ## Metrics
 
 - **Detection.** A planted (page, defect) pair is detected when the tool reports a mapped rule on that page
   (page scope), or anywhere on the site (site scope).
 - **recall_all.** Detections divided by planted pairs, pooled over successful runs.
-- **recall_claimed.** The same, over claimed defects only.
+- **recall_claimed.** The same, over claimed defects only: the tool's applicable recall. The report gives the
+  claimed pairs per run beside it, and a metric the tool's run cannot define reads `n/a` (is-agent-ready's
+  precision on the `/d/` defect pages it never visits; a partial visit's fixture pages per second).
 - **Clean-page false-positive rate.** A clean page (every `clean_pages` entry, see "Clean pages" above) is a
   false positive when it has at least one error or warning finding attributed to its URL. Info findings are
   counted separately. Findings with no URL are site-level and reported separately. The home page is scored
-  as `/`, the same form the scorer uses for `/index.html`. A site-scope defect shows on every page of its
-  own site, so those visits count as false positives too; they are defect-driven and not in the baseline.
+  as `/`, the same form the scorer uses for `/index.html`. A finding that detects the site's own planted
+  site-scope defect and is attributed to the root is the detection, not a false positive: it is left out of the
+  clean-page counts (an earlier version counted it twice). A run whose tool audited fewer pages than the site
+  has clean pages (a non-crawling tool, or a crawl that stops at robots.txt) is scored over the clean pages the
+  tool reported on only; the other clean pages are counted as not visited (`clean_pages_unvisited`) and the
+  report states the count.
 - **Precision on defect pages.** For each defect page: the distinct rule keys the tool reports on it (all
   severities), counted as relevant if they are the defect's mapped rules or are also reported on the
   control page. Precision is the mean of relevant/reported over defect pages where the tool reported
   something. The share of reported rules that are baseline noise is shown separately.
-- **Speed.** Wall-clock seconds for each successful run. Pages per second is the fixture's HTML page count
-  divided by the median wall time for that site.
-- **Requests.** Requests received by the fixture server during the run, counted by `serve.py`.
+- **Speed.** Wall-clock seconds for each successful run. Fixture pages per second is the fixture's HTML page
+  count divided by the median wall time for that site, given only when the tool audited every page of the
+  fixture (a full crawl); audited pages per second is the tool's own page count over the same time and is given
+  for every tool.
+- **Requests.** Requests received by every server of the (tool, site) pair during the run, counted by
+  `serve.py`: the fixture server and, over https, the plain-http companion an https-to-http redirect reaches.
 - **Resources.** Peak RSS is `ru_maxrss` from `wait4` on the tool's child process, which is the largest
   process the child reaped. CPU is user plus system time from the same rusage. Both are per run.
   Tree peak RSS is the largest sum of resident memory over the child and its descendants at any 100 ms
@@ -238,6 +288,11 @@ These also appear in the generated report.
   default (quick, passive) probe level, so probe-only rules such as `crawl/custom-404` were skipped.
 - squirrelscan's JSON lists at most 10 URLs for each info check (`pagesHasMore`), so its info-level findings per page are undercounted. Failing-check page lists are complete.
 - SEOmator ran without `--render`, so browser-based rules did not run, and without a cloud login.
+- is-agent-ready audits the page it is given plus the origin's discovery paths and never crawls, so it visits one page of
+  every fixture. Its clean-page rates cover the start page only, and the report counts its other clean pages as not visited; its
+  fixture pages per second is undefined; its precision on the `/d/` defect pages is not applicable; and `recall_all` is over every
+  planted pair, most of which it cannot reach. The five defects it claims are the checks its own output proved on their fixtures with
+  a quiet clean-site control; `recall_claimed`, its applicable recall, is over those.
 - Mixed content is planted on an https origin, so it is testable. Form posting to http and password
   fields on http forms are planted with explicit http action URLs.
 - Speed and memory are single-machine figures for a small number of runs. Medians are over successful
