@@ -37,6 +37,9 @@ OPTIONS:
     --policy FILE       apply a rule policy (JSON: disable, severity, unscored, categories)
     --extract 'NAME=CSS'  extract the text of matching elements on each page (repeatable)
     --search 'TEXT'     check whether TEXT occurs in each page's visible text (repeatable)
+    --persist-dir DIR   write the run's per-category files under DIR (findings/<category>.md, envelope.json)
+    --resume            with --persist-dir, read each category back from its file instead of rebuilding it
+    --apply-fixes DIR   write the fix plan's artefacts under DIR (the report carries previews without it)
     --threat-list FILE  hosts or URLs, one per line, checked against the page's outbound references
     --llm-quality       ask the configured model to judge up to 10 pages' main text (OPENAI_API_KEY)
     --allow-script-post let the audited site's own scripts send POST requests while rendering; off, such requests
@@ -74,6 +77,12 @@ pub struct SeoAuditArgs {
     pub policy: Option<String>,
     pub extract: Vec<String>,
     pub search: Vec<String>,
+    /// `--persist-dir DIR`: write the run's per-category files under DIR.
+    pub persist_dir: Option<String>,
+    /// `--resume`: with `--persist-dir`, read each category back from its file.
+    pub resume: bool,
+    /// `--apply-fixes DIR`: write the fix plan's artefacts under DIR (a dry run without it).
+    pub apply_fixes: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -106,6 +115,9 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
         policy: None,
         extract: Vec::new(),
         search: Vec::new(),
+        persist_dir: None,
+        resume: false,
+        apply_fixes: None,
     };
     let mut i = 0;
     while i < args.len() {
@@ -137,6 +149,9 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, String> {
             "--policy" => parsed.policy = Some(flag_value(args, &mut i, arg)?),
             "--extract" => parsed.extract.push(flag_value(args, &mut i, arg)?),
             "--search" => parsed.search.push(flag_value(args, &mut i, arg)?),
+            "--persist-dir" => parsed.persist_dir = Some(flag_value(args, &mut i, arg)?),
+            "--resume" => parsed.resume = true,
+            "--apply-fixes" => parsed.apply_fixes = Some(flag_value(args, &mut i, arg)?),
             flag if flag.starts_with('-') => return Err(format!("unknown option: {flag}")),
             positional => {
                 if url.is_some() {
@@ -312,10 +327,16 @@ fn build_report_options(args: &SeoAuditArgs) -> Result<crate::seo_report::Report
         .iter()
         .map(|raw| extract::parse_search(raw))
         .collect::<Result<Vec<_>, _>>()?;
+    if args.resume && args.persist_dir.is_none() {
+        return Err("--resume needs --persist-dir".to_string());
+    }
     Ok(crate::seo_report::ReportOptions {
         policy,
         extract,
         search,
+        run_dir: args.persist_dir.clone().map(std::path::PathBuf::from),
+        resume: args.resume,
+        fixes_dir: args.apply_fixes.clone().map(std::path::PathBuf::from),
     })
 }
 
