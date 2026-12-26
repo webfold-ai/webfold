@@ -28,6 +28,8 @@ use std::fmt;
 
 use serde_json::{Map, Value};
 
+pub mod client;
+
 
 /// The metrics both sources report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -559,6 +561,14 @@ pub enum Strategy {
     Mobile,
     Desktop,
 }
+
+impl Strategy {
+    /// The name the PSI API and the source's output use.
+    pub fn name(self) -> &'static str {
+        match self {
+            Strategy::Mobile => "mobile",
+            Strategy::Desktop => "desktop",
+        }
 
     }
 }
