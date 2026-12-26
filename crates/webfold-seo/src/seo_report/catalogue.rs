@@ -836,6 +836,15 @@ pub fn table_codes() -> impl Iterator<Item = &'static str> {
     RULES.iter().map(|r| r.0)
 }
 
+/// The default severity of one code as the static table records it: `fail`, `warn` or
+/// `info`. `None` for a code the table does not list.
+pub fn severity_of(code: &str) -> Option<&'static str> {
+    RULES
+        .iter()
+        .find(|r| r.0 == code)
+        .map(|(_, _, severity, _, _)| *severity)
+}
+
 /// Entries whose category and code match the filters (both optional; codes compare exactly).
 pub fn filter(entries: Vec<Entry>, category: Option<&str>, code: Option<&str>) -> Vec<Entry> {
     entries

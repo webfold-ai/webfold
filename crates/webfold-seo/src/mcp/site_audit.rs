@@ -471,6 +471,10 @@ fn report_json(
         .collect();
 
     let findings: Vec<JsonValue> = report.findings.iter().map(finding_json).collect();
+    let health = crate::seo_report::health::health_report(report);
+    let action_plan = crate::seo_report::health::action_plan(&health);
+    let fix_estimate = crate::seo_report::health::fix_estimate(report);
+    let launch = crate::seo_report::launch::launch_check(report);
 
     let categories = JsonValue::Object(
         report
@@ -499,6 +503,15 @@ fn report_json(
         ("findings".into(), JsonValue::Array(findings)),
         ("categories".into(), categories),
         ("category_scores".into(), score_map(&report.category_scores)),
+        ("health".into(), health_json(&health)),
+        ("action_plan".into(), action_plan_json(&action_plan)),
+        (
+            "fix_estimate".into(),
+            fix_estimate
+                .as_ref()
+                .map_or(JsonValue::Null, fix_estimate_json),
+        ),
+        ("launch_check".into(), launch_json(&launch)),
         ("robots_txt".into(), JsonValue::Bool(facts.robots_present)),
         (
             "sitemap_urls".into(),
@@ -522,6 +535,184 @@ fn score_map(scores: &crate::seo_score::Scores) -> JsonValue {
             .map(|(id, s)| (id.to_string(), JsonValue::Number(f64::from(*s))))
             .collect(),
     )
+}
+
+/// The action plan as JSON, in the shape of the source suite's envelope contract: three phases
+/// by name, each listing the checks (`code`, `severity`, `hits`, `impact`), and the quick wins.
+fn action_plan_json(plan: &crate::seo_report::health::ActionPlan) -> JsonValue {
+    use crate::seo_report::health::PlanItem;
+    let items = |list: &[PlanItem]| {
+        JsonValue::Array(
+            list.iter()
+                .map(|i| {
+                    JsonValue::Object(vec![
+                        ("rule_id".into(), JsonValue::String(i.code.clone())),
+                        ("severity".into(), JsonValue::String(i.severity.to_string())),
+                        ("affected".into(), JsonValue::Number(i.hits as f64)),
+                        ("impact".into(), JsonValue::Number(i.impact)),
+                    ])
+                })
+                .collect(),
+        )
+    };
+    JsonValue::Object(vec![
+        (
+            "phases".into(),
+            JsonValue::Array(vec![
+                JsonValue::Object(vec![
+                    ("name".into(), JsonValue::String("this_week".into())),
+                    ("items".into(), items(&plan.this_week)),
+                ]),
+                JsonValue::Object(vec![
+                    ("name".into(), JsonValue::String("this_month".into())),
+                    ("items".into(), items(&plan.this_month)),
+                ]),
+                JsonValue::Object(vec![
+                    ("name".into(), JsonValue::String("ongoing".into())),
+                    ("items".into(), items(&plan.ongoing)),
+                ]),
+            ]),
+        ),
+        ("quick_wins".into(), items(&plan.quick_wins)),
+    ])
+}
+
+/// The fix estimate as JSON: the score before, the estimated score after fixing every scored
+/// category, and the gain per category. Null when nothing scored was found.
+fn fix_estimate_json(e: &crate::seo_report::health::FixEstimate) -> JsonValue {
+    JsonValue::Object(vec![
+        ("before".into(), JsonValue::Number(f64::from(e.before))),
+        ("after".into(), JsonValue::Number(f64::from(e.after))),
+        (
+            "breakdown".into(),
+            JsonValue::Array(
+                e.breakdown
+                    .iter()
+                    .map(|(category, gain)| {
+                        JsonValue::Object(vec![
+                            ("category".into(), JsonValue::String(category.to_string())),
+                            ("gain".into(), JsonValue::Number(*gain)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+    ])
+}
+
+/// The pre-launch checklist as JSON: the automatic items with the audit's verdict and the codes
+/// that failed each, the manual items with their owner, and the blocking items that are open.
+fn launch_json(l: &crate::seo_report::launch::LaunchReport) -> JsonValue {
+    use crate::seo_report::launch::{AutoItem, ManualItem};
+    let text = |s: &str| JsonValue::String(s.to_string());
+    let item = |i: &AutoItem| {
+        JsonValue::Object(vec![
+            ("id".into(), text(i.id)),
+            ("title".into(), text(i.title)),
+            ("owner".into(), text(i.owner)),
+            ("weight".into(), text(i.weight.name())),
+            ("verdict".into(), text(i.verdict.name())),
+            (
+                "codes".into(),
+                JsonValue::Array(i.verdict.codes().iter().map(|c| text(c)).collect()),
+            ),
+        ])
+    };
+    let manual = |i: &ManualItem| {
+        JsonValue::Object(vec![
+            ("id".into(), text(i.id)),
+            ("title".into(), text(i.title)),
+            ("owner".into(), text(i.owner)),
+            ("weight".into(), text(i.weight.name())),
+        ])
+    };
+    JsonValue::Object(vec![
+        (
+            "auto".into(),
+            JsonValue::Array(l.auto.iter().map(item).collect()),
+        ),
+        (
+            "manual".into(),
+            JsonValue::Array(l.manual.iter().map(manual).collect()),
+        ),
+        (
+            "blocking_open".into(),
+            JsonValue::Array(l.blocking.iter().map(|id| text(id)).collect()),
+        ),
+    ])
+}
+
+/// The health view as JSON, keyed as the source suite's `health_score.py --json` contract
+/// where the two agree (`main_score`, `band`, `warn_score`, `info_score`, `composite_score`,
+/// `category_scores`, `urls_total`, `urls_clean`, `urls_refused`, `unmapped`,
+/// `coverage_note`). A pillar lists only the checks that hit; `opportunities` is a count of
+/// the mapped checks that did not, which with some 750 codes is the useful size.
+fn health_json(h: &crate::seo_report::health::HealthReport) -> JsonValue {
+    use crate::seo_report::health::{CheckHit, Pillar};
+    let number = |n: f64| JsonValue::Number(n);
+    let count = |n: usize| JsonValue::Number(n as f64);
+    let text = |s: &str| JsonValue::String(s.to_string());
+    let check = |c: &CheckHit| {
+        JsonValue::Object(vec![
+            ("code".into(), text(&c.code)),
+            ("hits".into(), count(c.hits)),
+            ("severity".into(), text(c.severity)),
+            ("impact".into(), number(c.impact)),
+        ])
+    };
+    let option = |v: Option<f64>| v.map(number).unwrap_or(JsonValue::Null);
+    let pillar = |p: &Pillar| {
+        JsonValue::Object(vec![
+            ("score".into(), option(p.score)),
+            ("weight".into(), number(p.weight)),
+            (
+                "subgroups".into(),
+                JsonValue::Object(
+                    p.subgroups
+                        .iter()
+                        .filter(|s| s.checks.iter().any(|c| c.hits > 0))
+                        .map(|s| {
+                            (
+                                s.id.to_string(),
+                                JsonValue::Array(
+                                    s.checks.iter().filter(|c| c.hits > 0).map(check).collect(),
+                                ),
+                            )
+                        })
+                        .collect(),
+                ),
+            ),
+        ])
+    };
+    JsonValue::Object(vec![
+        ("main_score".into(), number(h.main_score)),
+        ("band".into(), text(h.band)),
+        ("warn_score".into(), number(h.warn_score)),
+        ("info_score".into(), number(h.info_score)),
+        ("composite_score".into(), option(h.composite)),
+        ("urls_total".into(), count(h.urls_total)),
+        ("urls_clean".into(), count(h.urls_clean)),
+        ("urls_refused".into(), count(h.urls_refused)),
+        (
+            "category_scores".into(),
+            JsonValue::Object(
+                h.pillars
+                    .iter()
+                    .map(|p| (p.id.to_string(), pillar(p)))
+                    .collect(),
+            ),
+        ),
+        (
+            "act_now".into(),
+            JsonValue::Array(h.act_now.iter().map(check).collect()),
+        ),
+        ("opportunities".into(), count(h.opportunities.len())),
+        (
+            "unmapped".into(),
+            JsonValue::Array(h.unmapped_codes.iter().map(|c| text(c)).collect()),
+        ),
+        ("coverage_note".into(), text(h.coverage_note)),
+    ])
 }
 
 fn finding_json(f: &Finding) -> JsonValue {

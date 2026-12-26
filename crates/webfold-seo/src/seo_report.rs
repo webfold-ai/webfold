@@ -17,7 +17,9 @@
 pub mod catalogue;
 pub mod extract;
 pub mod graph;
+pub mod health;
 pub mod html;
+pub mod launch;
 pub mod pages;
 pub mod policy;
 
