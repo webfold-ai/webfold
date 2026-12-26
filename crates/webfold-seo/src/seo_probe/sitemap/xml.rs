@@ -16,6 +16,10 @@ pub(super) struct ParsedSitemap {
     pub is_index: bool,
     /// The `xmlns` value of the root element, when present.
     pub namespace: Option<String>,
+    /// Every namespace the root element declares: (prefix, URI); the default namespace has an
+    /// empty prefix. A prefixed declaration (`xmlns:news="..."`) is the document's claim to carry
+    /// that extension, read apart from the entries (Orca item 782 review).
+    pub namespaces: Vec<(String, String)>,
     /// True when the document starts with an `<?xml ... ?>` declaration.
     pub has_xml_declaration: bool,
     /// One entry per `url` of a `urlset`. Empty for an index.
@@ -308,9 +312,22 @@ impl<'s> Parser<'s> {
                 ))
             }
         };
+        let namespaces: Vec<(String, String)> = root_el
+            .attrs
+            .iter()
+            .filter_map(|(name, value)| {
+                if name == "xmlns" {
+                    Some((String::new(), value.clone()))
+                } else {
+                    name.strip_prefix("xmlns:")
+                        .map(|p| (p.to_string(), value.clone()))
+                }
+            })
+            .collect();
         let mut out = ParsedSitemap {
             is_index,
             namespace: attr_value(&root_el.attrs, "xmlns").map(str::to_string),
+            namespaces,
             has_xml_declaration: self.has_decl,
             ..Default::default()
         };
@@ -570,6 +587,47 @@ mod tests {
         assert_eq!(partial.publication_name, None);
         assert_eq!(partial.title, None);
         assert!(p.urls[2].news.is_none());
+    }
+
+    /// The news namespace declaration is the document's claim to be a news sitemap and is kept
+    /// apart from the entries: a document that declares it and carries no `news:news` element
+    /// reads as news here, so the rules can report the missing elements (Orca item 782 review).
+    #[test]
+    fn the_news_namespace_declaration_is_kept_apart_from_the_entries() {
+        let p = parse(NEWS_URLSET).expect("well formed");
+        assert!(p.namespaces.contains(&(
+            String::new(),
+            "http://www.sitemaps.org/schemas/sitemap/0.9".to_string()
+        )));
+        assert!(p
+            .namespaces
+            .contains(&("news".to_string(), super::super::NEWS_NAMESPACE.to_string())));
+        let declared_only = "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" \
+            xmlns:news=\"http://www.google.com/schemas/sitemap-news/0.9\">\
+            <url><loc>https://ex.test/a</loc><lastmod>2024-05-01</lastmod></url>\
+            <url><loc>https://ex.test/b</loc></url></urlset>";
+        let p = parse(declared_only).expect("well formed");
+        assert_eq!(
+            p.namespaces
+                .iter()
+                .map(|(prefix, _)| prefix.as_str())
+                .collect::<Vec<_>>(),
+            ["", "news"]
+        );
+        assert!(
+            p.urls.iter().all(|u| u.news.is_none()),
+            "no entry carries the extension"
+        );
+        let plain = parse("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>https://ex.test/</loc></url></urlset>")
+            .expect("well formed");
+        assert_eq!(plain.namespaces.len(), 1);
+        // a different spelling of the namespace is not the Google News extension
+        let other = parse("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:n=\"http://example.com/sitemap-news/0.9\"><url><loc>https://ex.test/</loc></url></urlset>")
+            .expect("well formed");
+        assert!(!other
+            .namespaces
+            .iter()
+            .any(|(_, uri)| uri == super::super::NEWS_NAMESPACE));
     }
 
     #[test]

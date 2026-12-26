@@ -33,6 +33,13 @@ pub mod aliases;
 mod defect_tests;
 mod graph;
 mod news_sitemap;
+
+/// The news-sitemap checks alone, so a test of the sitemap collector can prove that its
+/// classification of a document reaches the rules (Orca item 782 review).
+#[cfg(test)]
+pub(crate) fn news_site_checks_for_test(inputs: &SiteInputs) -> Vec<Finding> {
+    news_sitemap::site_checks(inputs)
+}
 mod no_js;
 mod page;
 #[cfg(test)]

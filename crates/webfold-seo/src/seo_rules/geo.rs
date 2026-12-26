@@ -9,7 +9,7 @@ mod ansvisor;
 mod discovery;
 mod eeat;
 mod local;
-mod scan;
+pub(crate) mod scan;
 mod structure;
 mod trust;
 

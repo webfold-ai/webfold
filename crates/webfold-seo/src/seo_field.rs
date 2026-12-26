@@ -28,6 +28,7 @@ use std::fmt;
 
 use serde_json::{Map, Value};
 
+
 /// The metrics both sources report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Metric {
@@ -524,6 +525,18 @@ pub fn outcome(field: &Field, lab: &Lab) -> Outcome {
 /// One row of the CSV the traffic funnel reads: `URL,LCP,CLS,DCL` with LCP and CLS from the
 /// field p75 and DCL approximated by the lab FCP, each a seconds-or-decimal value to three
 /// places (the source's `%.3f`: 2.500, 0.100, 1.500); an empty cell where there is no value.
+/// One CSV field, escaped as a CSV writer escapes it: a value with a comma, a double quote or a
+/// line break is wrapped in double quotes, and a double quote inside is doubled. A URL may legally
+/// contain a comma (`https://example.test/catalog/a,b`), which would otherwise split the cell
+/// (Orca item 782 review).
+pub fn csv_field(value: &str) -> String {
+    if value.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_string()
+    }
+}
+
 pub fn csv_row(url: &str, field: &Field, lab: &Lab) -> String {
     let lcp = field
         .get(&Metric::Lcp)
@@ -537,7 +550,7 @@ pub fn csv_row(url: &str, field: &Field, lab: &Lab) -> String {
         .get(&Metric::Fcp)
         .map(|v| format!("{:.3}", v.canonical / 1000.0))
         .unwrap_or_default();
-    format!("{url},{lcp},{cls},{dcl}")
+    format!("{},{lcp},{cls},{dcl}", csv_field(url))
 }
 
 /// One URL's data under one strategy (`mobile` or `desktop`), as `cwv_csv` receives it.
@@ -545,6 +558,9 @@ pub fn csv_row(url: &str, field: &Field, lab: &Lab) -> String {
 pub enum Strategy {
     Mobile,
     Desktop,
+}
+
+    }
 }
 
 /// One collected row: a URL, its strategy and its field and lab data.
@@ -823,6 +839,26 @@ mod tests {
             },
         );
         assert_eq!(core_poor(&field), vec![Metric::Inp, Metric::Cls]);
+    }
+
+    /// A URL with a comma stays one cell (Orca item 782 review).
+    #[test]
+    fn a_url_with_a_comma_stays_one_cell() {
+        assert_eq!(
+            csv_field("https://example.test/a"),
+            "https://example.test/a"
+        );
+        assert_eq!(
+            csv_field("https://example.test/catalog/a,b"),
+            "\"https://example.test/catalog/a,b\""
+        );
+        assert_eq!(csv_field("say \"hi\""), "\"say \"\"hi\"\"\"");
+        let empty = Field::new();
+        let none = Lab::new();
+        assert_eq!(
+            csv_row("https://example.test/catalog/a,b", &empty, &none),
+            "\"https://example.test/catalog/a,b\",,,"
+        );
     }
 
     // ── `test_both_sources_merged`, `test_csv_mobile_preference_when_both` ─────────────

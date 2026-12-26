@@ -12,10 +12,14 @@
 //! applicable (the subject is not on the site: hreflang on a monolingual site, the source's
 //! `skip`). Only a failed blocking item is open at launch.
 //!
-//! The automatic items are answered by the codes the audit emits. The manual items (the domain
-//! verification, the conversion event, the redirect map of the old site, the brand profiles, the
-//! legal pages, the field CWV after 28 days) are listed for a person, each with the role the
-//! checklist names as its default owner.
+//! The automatic items are answered by the codes the audit emits, with one exception: the
+//! structured-data item is answered by the entities the home page's JSON-LD actually declares
+//! (`launch_check` takes their `@type` values), because the absence code for Organization is
+//! emitted only on a site that has about or contact pages, so the absence of that code does not
+//! mean the entity is present (Orca item 782 review). The manual items (the domain verification,
+//! the conversion event, the redirect map of the old site, the brand profiles, the legal pages,
+//! the field CWV after 28 days) are listed for a person, each with the role the checklist names as
+//! its default owner.
 //!
 //! One divergence is recorded: the source's `ai_crawlers` item asks a person to confirm when
 //! robots.txt names no AI crawler at all. The audit has a code only for a crawler that is
@@ -116,8 +120,14 @@ pub struct LaunchReport {
 pub enum Rule {
     /// Fails when any of the codes was found.
     Any(&'static [&'static str]),
-    /// Fails when all of the codes were found (the item needs one of several things).
-    All(&'static [&'static str]),
+    /// Fails when the home page's JSON-LD declares none of the entity types the item needs; the
+    /// verdict then names the absence code of each entity that is not there.
+    HomeEntities {
+        /// The `@type` values that satisfy the item, any one of them.
+        any_of: &'static [&'static str],
+        /// (the `@type` values of one entity, its absence code), one per entity the item names.
+        entities: &'static [(&'static [&'static str], &'static str)],
+    },
     /// Fails when any of `fail` was found; falls short of the weight when any of `warn` was.
     AnyOrWarn {
         fail: &'static [&'static str],
@@ -238,7 +248,13 @@ const AUTO: &[Item] = &[
         title: "Homepage has Organization or WebSite structured data",
         owner: "engineering",
         weight: Weight::Warn,
-        rule: Rule::All(&["SCHEMA_ORGANIZATION_MISSING", "SCHEMA_WEBSITE_MISSING"]),
+        rule: Rule::HomeEntities {
+            any_of: HOME_ENTITY_TYPES,
+            entities: &[
+                (ORGANIZATION_TYPES, "SCHEMA_ORGANIZATION_MISSING"),
+                (WEBSITE_TYPES, "SCHEMA_WEBSITE_MISSING"),
+            ],
+        },
         present: None,
     },
     Item {
@@ -299,6 +315,30 @@ const AUTO: &[Item] = &[
     },
 ];
 
+/// The entity types the structured-data item accepts, as the source's `run_checks` reads them from
+/// the home page (`Organization`, `WebSite`, `Corporation`, `OnlineBusiness`), with our own names
+/// for the same entities (NewsMediaOrganization, the LocalBusiness family).
+const ORGANIZATION_TYPES: &[&str] = &[
+    "Organization",
+    "Corporation",
+    "NewsMediaOrganization",
+    "OnlineBusiness",
+    "LocalBusiness",
+    "OnlineStore",
+    "ProfessionalService",
+];
+const WEBSITE_TYPES: &[&str] = &["WebSite"];
+const HOME_ENTITY_TYPES: &[&str] = &[
+    "Organization",
+    "Corporation",
+    "NewsMediaOrganization",
+    "OnlineBusiness",
+    "LocalBusiness",
+    "OnlineStore",
+    "ProfessionalService",
+    "WebSite",
+];
+
 /// The manual items in the checklist's order: id, title, owner, weight.
 const MANUAL: &[(&str, &str, &str, Weight)] = &[
     (
@@ -346,7 +386,7 @@ const MANUAL: &[(&str, &str, &str, Weight)] = &[
 ];
 
 /// The codes of `rule`'s fail and warn sets that the audit found.
-fn judge(rule: &Rule, found: &BTreeSet<&str>) -> Verdict {
+fn judge(rule: &Rule, found: &BTreeSet<&str>, home_types: &[String]) -> Verdict {
     let hits = |codes: &'static [&'static str]| -> Vec<&'static str> {
         codes
             .iter()
@@ -363,12 +403,20 @@ fn judge(rule: &Rule, found: &BTreeSet<&str>) -> Verdict {
                 Verdict::Fail(failed)
             }
         }
-        Rule::All(codes) => {
-            let failed = hits(codes);
-            if failed.len() == codes.len() {
-                Verdict::Fail(failed)
-            } else {
+        Rule::HomeEntities { any_of, entities } => {
+            // Presence is read from the home page's own JSON-LD, not from the audit's absence codes.
+            if home_types.iter().any(|t| any_of.contains(&t.as_str())) {
                 Verdict::Pass
+            } else {
+                Verdict::Fail(
+                    entities
+                        .iter()
+                        .filter(|(types, _)| {
+                            !home_types.iter().any(|t| types.contains(&t.as_str()))
+                        })
+                        .map(|(_, code)| *code)
+                        .collect(),
+                )
             }
         }
         Rule::AnyOrWarn { fail, warn } => {
@@ -387,14 +435,15 @@ fn judge(rule: &Rule, found: &BTreeSet<&str>) -> Verdict {
     }
 }
 
-/// The checklist over one audit report.
-pub fn launch_check(report: &SiteReport) -> LaunchReport {
+/// The checklist over one audit report. `home_types` are the JSON-LD `@type` values of the home
+/// page, for the one item that reads presence rather than absence codes.
+pub fn launch_check(report: &SiteReport, home_types: &[String]) -> LaunchReport {
     let found: BTreeSet<&str> = report.findings.iter().map(|f| f.code).collect();
     let mut out = LaunchReport::default();
     for item in AUTO {
         let verdict = match item.present {
             Some(present) if !found.contains(present) => Verdict::NotApplicable,
-            _ => match judge(&item.rule, &found) {
+            _ => match judge(&item.rule, &found, home_types) {
                 // An information item never fails: what the audit noticed is the person's call.
                 Verdict::Fail(codes) if item.weight == Weight::Info => Verdict::Info(codes),
                 v => v,
@@ -434,6 +483,7 @@ mod tests {
         SiteReport {
             score: 100,
             category_scores: Scores::default(),
+            bucket_scores: Scores::default(),
             pages: Vec::new(),
             findings: codes
                 .iter()
@@ -455,12 +505,21 @@ mod tests {
         r.auto.iter().find(|i| i.id == id).expect("item")
     }
 
+    /// The checklist over a report from a home page with no structured data.
+    fn check(codes: &[&'static str]) -> LaunchReport {
+        launch_check(&report(codes), &[])
+    }
+
+    fn types(values: &[&str]) -> Vec<String> {
+        values.iter().map(|s| s.to_string()).collect()
+    }
+
     /// The one automatic item that is not applicable on a monolingual site.
     const NOT_APPLICABLE: &str = "hreflang";
 
     #[test]
     fn a_clean_audit_passes_every_automatic_item_and_lists_the_manual_ones() {
-        let r = launch_check(&report(&[]));
+        let r = launch_check(&report(&[]), &types(&["WebSite"]));
         assert_eq!(r.auto.len(), 18);
         assert!(r.blocking.is_empty());
         for i in &r.auto {
@@ -476,20 +535,20 @@ mod tests {
         assert_eq!(r.manual[0].owner, "site owner");
         assert_eq!(r.manual[0].weight, Weight::Block);
         // a multilingual site with every hreflang in order: pass
-        let r = launch_check(&report(&["HREFLANG_ALTERNATES_OBSERVED"]));
+        let r = check(&["HREFLANG_ALTERNATES_OBSERVED"]);
         assert_eq!(item(&r, "hreflang").verdict, Verdict::Pass);
     }
 
     #[test]
     fn each_code_fails_its_item_and_blockers_are_collected() {
-        let r = launch_check(&report(&[
+        let r = check(&[
             "NOINDEX",
             "SITEMAP_MISSING",
             "HREFLANG_ALTERNATES_OBSERVED",
             "HREFLANG_RELATIVE_URL",
             "MISSING_TITLE",
             "AI_LLMS_TXT_MISSING",
-        ]));
+        ]);
         assert_eq!(item(&r, "noindex").verdict, Verdict::Fail(vec!["NOINDEX"]));
         assert_eq!(
             item(&r, "sitemap").verdict,
@@ -517,24 +576,21 @@ mod tests {
     /// `block`, and an hreflang set without x-default `warn` (a recommendation).
     #[test]
     fn an_undeclared_sitemap_or_a_missing_x_default_fall_short_without_blocking() {
-        let r = launch_check(&report(&["ROBOTS_NO_SITEMAP"]));
+        let r = check(&["ROBOTS_NO_SITEMAP"]);
         assert_eq!(
             item(&r, "sitemap").verdict,
             Verdict::Warn(vec!["ROBOTS_NO_SITEMAP"])
         );
         assert_eq!(item(&r, "sitemap").weight, Weight::Block);
         assert!(r.blocking.is_empty());
-        let r = launch_check(&report(&[
-            "HREFLANG_ALTERNATES_OBSERVED",
-            "HREFLANG_X_DEFAULT_MISSING",
-        ]));
+        let r = check(&["HREFLANG_ALTERNATES_OBSERVED", "HREFLANG_X_DEFAULT_MISSING"]);
         assert_eq!(
             item(&r, "hreflang").verdict,
             Verdict::Warn(vec!["HREFLANG_X_DEFAULT_MISSING"])
         );
         assert!(r.blocking.is_empty());
         // a failing code outranks the warning beside it
-        let r = launch_check(&report(&["SITEMAP_EMPTY", "ROBOTS_NO_SITEMAP"]));
+        let r = check(&["SITEMAP_EMPTY", "ROBOTS_NO_SITEMAP"]);
         assert_eq!(
             item(&r, "sitemap").verdict,
             Verdict::Fail(vec!["SITEMAP_EMPTY"])
@@ -542,14 +598,47 @@ mod tests {
         assert_eq!(r.blocking, vec!["sitemap"]);
     }
 
+    /// The structured-data item is answered by what the home page declares, not by the audit's
+    /// absence codes: on a site without about or contact pages the Organization absence code is
+    /// never emitted, so a pass read from the codes alone was wrong (Orca item 782 review).
     #[test]
-    fn the_structured_data_item_needs_either_organization_or_website() {
-        let r = launch_check(&report(&["SCHEMA_ORGANIZATION_MISSING"]));
-        assert_eq!(item(&r, "jsonld").verdict, Verdict::Pass);
-        let r = launch_check(&report(&[
-            "SCHEMA_ORGANIZATION_MISSING",
-            "SCHEMA_WEBSITE_MISSING",
-        ]));
+    fn the_structured_data_item_reads_presence_from_the_home_page() {
+        // no entity on the home page, and only the unconditional WebSite absence code in the report
+        let r = launch_check(&report(&["SCHEMA_WEBSITE_MISSING"]), &types(&[]));
+        assert_eq!(
+            item(&r, "jsonld").verdict,
+            Verdict::Fail(vec![
+                "SCHEMA_ORGANIZATION_MISSING",
+                "SCHEMA_WEBSITE_MISSING"
+            ]),
+            "neither entity is present, whatever the codes say"
+        );
+        // no code at all and no entity: still a failure
+        let r = launch_check(&report(&[]), &types(&[]));
+        assert_eq!(
+            item(&r, "jsonld").verdict,
+            Verdict::Fail(vec![
+                "SCHEMA_ORGANIZATION_MISSING",
+                "SCHEMA_WEBSITE_MISSING"
+            ])
+        );
+        // either entity satisfies the item, as the source's set does
+        for present in [
+            &["WebSite"][..],
+            &["Organization"][..],
+            &["Corporation", "Thing"][..],
+            &["OnlineBusiness"][..],
+            &["LocalBusiness"][..],
+            &["NewsMediaOrganization"][..],
+        ] {
+            let r = launch_check(
+                &report(&["SCHEMA_ORGANIZATION_MISSING", "SCHEMA_WEBSITE_MISSING"]),
+                &types(present),
+            );
+            assert_eq!(item(&r, "jsonld").verdict, Verdict::Pass, "{present:?}");
+        }
+        // an entity the item does not name does not satisfy it
+        let r = launch_check(&report(&[]), &types(&["Article", "BreadcrumbList"]));
         assert_eq!(
             item(&r, "jsonld").verdict,
             Verdict::Fail(vec![
@@ -561,7 +650,7 @@ mod tests {
 
     #[test]
     fn information_items_carry_the_observation_and_never_block() {
-        let r = launch_check(&report(&["FAVICON_MISSING", "AI_CRAWLER_BLOCKED"]));
+        let r = check(&["FAVICON_MISSING", "AI_CRAWLER_BLOCKED"]);
         assert_eq!(
             item(&r, "favicon").verdict,
             Verdict::Info(vec!["FAVICON_MISSING"])
@@ -614,7 +703,10 @@ mod tests {
                 every_code(present);
             }
             match item.rule {
-                Rule::Any(c) | Rule::All(c) => c.iter().for_each(|c| every_code(c)),
+                Rule::Any(c) => c.iter().for_each(|c| every_code(c)),
+                Rule::HomeEntities { entities, .. } => {
+                    entities.iter().for_each(|(_, code)| every_code(code))
+                }
                 Rule::AnyOrWarn { fail, warn } => {
                     fail.iter().chain(warn).for_each(|c| every_code(c))
                 }

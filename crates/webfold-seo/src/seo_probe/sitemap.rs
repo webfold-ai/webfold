@@ -38,6 +38,9 @@ const FALLBACK_PATHS: [&str; 3] = ["/sitemap.xml", "/sitemap_index.xml", "/sitem
 /// Conventional news sitemap locations, tried in order when the declared and fallback
 /// documents hold no news sitemap. A news sitemap found only here is undeclared.
 const NEWS_FALLBACK_PATHS: [&str; 2] = ["/news-sitemap.xml", "/sitemap-news.xml"];
+/// The Google News sitemap extension's namespace. A document that declares it presents itself
+/// as a news sitemap, whether or not its entries carry the extension (Orca item 782 review).
+pub(crate) const NEWS_NAMESPACE: &str = "http://www.google.com/schemas/sitemap-news/0.9";
 /// Bytes of a probed page read for analysis. Title, meta and JSON-LD sit near the top.
 const PROBE_BODY_CAP: usize = 2 * 1024 * 1024;
 const MAX_REDIRECTS: u32 = 5;
@@ -668,9 +671,9 @@ fn build_doc(url: &str, got: &Got, declared: bool, now: i64, budget: usize) -> S
     doc.namespace = parsed.namespace.clone();
     doc.url_count = parsed.urls.len() + parsed.children.len();
     doc.is_news = parsed
-        .namespace
-        .as_deref()
-        .is_some_and(|ns| ns.contains("sitemap-news"))
+        .namespaces
+        .iter()
+        .any(|(_, uri)| uri == NEWS_NAMESPACE)
         || parsed.urls.iter().any(|u| u.news.is_some());
 
     let instants: Vec<Option<i64>> = parsed
@@ -1595,6 +1598,46 @@ mod tests {
         assert!(doc.is_news && doc.parse_ok);
         assert!(!doc.declared_in_robots && !doc.declared_via_index);
         assert_eq!(doc.direct_status, Some(200));
+    }
+
+    /// A document that declares the news namespace and carries no news element is a news document
+    /// (its declaration is its claim), so the rules see it and report the missing elements: the
+    /// collector's classification, not a hand-built fact (Orca item 782 review).
+    #[test]
+    fn a_declared_news_namespace_without_news_entries_is_a_news_document() {
+        let declared_only = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+            <urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" \
+            xmlns:news=\"http://www.google.com/schemas/sitemap-news/0.9\">\
+            <url><loc>https://ex.test/about</loc><lastmod>2024-05-01</lastmod></url>\
+            <url><loc>https://ex.test/contact</loc><lastmod>2024-05-01</lastmod></url></urlset>";
+        let mock =
+            Mock::default().route("https://ex.test/news-sitemap.xml", 200, &[], declared_only);
+        let facts = run(
+            &mock,
+            opts(),
+            Some("Sitemap: https://ex.test/news-sitemap.xml\n"),
+            &[],
+        );
+        let doc = &facts.documents[0];
+        assert!(
+            doc.parse_ok && doc.is_news,
+            "the declaration makes it a news document"
+        );
+        assert!(doc.entries.iter().all(|e| e.news.is_none()));
+        // and the rule over the collector's facts reports it
+        let inputs = crate::seo_audit::SiteInputs {
+            probes: crate::seo_rules::Probes {
+                sitemaps: facts,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let findings = crate::seo_rules::crawl::news_site_checks_for_test(&inputs);
+        assert!(
+            findings.iter().any(|f| f.code == "NEWS_SITEMAP_NOT_NEWS"),
+            "{:?}",
+            findings.iter().map(|f| f.code).collect::<Vec<_>>()
+        );
     }
 
     #[test]

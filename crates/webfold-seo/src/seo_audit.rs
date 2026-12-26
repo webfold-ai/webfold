@@ -117,6 +117,8 @@ pub struct SiteReport {
     pub score: u32,
     /// Site score of each canonical category.
     pub category_scores: Scores,
+    /// Site score of each weighting bucket, the numbers behind `score` (`seo_score::site_buckets`).
+    pub bucket_scores: Scores,
     pub pages: Vec<PageScore>,
     pub findings: Vec<Finding>,
     /// Penalised (fails, warns) instance counts per canonical category.
@@ -145,6 +147,7 @@ pub fn audit(inputs: &SiteInputs) -> SiteReport {
         .map(|p| page_card(&p.url, p.status, &findings))
         .collect();
     let (score, category_scores) = site_card(&inputs.start_url, &cards, &findings);
+    let bucket_scores = crate::seo_score::site_buckets(&cards, &findings);
     let pages: Vec<PageScore> = inputs
         .pages
         .iter()
@@ -164,6 +167,7 @@ pub fn audit(inputs: &SiteInputs) -> SiteReport {
     SiteReport {
         score,
         category_scores,
+        bucket_scores,
         pages,
         findings,
         categories,

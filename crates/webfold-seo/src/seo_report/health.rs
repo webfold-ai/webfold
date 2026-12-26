@@ -296,7 +296,7 @@ fn round3(value: f64) -> f64 {
     (value * 1000.0).round() / 1000.0
 }
 
-fn severity_name(severity: SignalSeverity) -> &'static str {
+pub(crate) fn severity_name(severity: SignalSeverity) -> &'static str {
     match severity {
         SignalSeverity::Fail => "fail",
         SignalSeverity::Warn => "warn",
@@ -410,11 +410,14 @@ pub struct FixEstimate {
 /// weights (`CATEGORY_WEIGHTS`). `None` when nothing scored was found, so there is nothing to
 /// estimate (the source returns no estimate without its AI-health input).
 pub fn fix_estimate(report: &SiteReport) -> Option<FixEstimate> {
+    // The audit scores weighting buckets, and a category without a weight of its own (local,
+    // analytics, integrity) folds into one: the estimate reads the bucket a finding counts toward
+    // and the bucket's own score, the same numbers the site score is made of (Orca item 782 review).
     let touched: HashSet<&str> = report
         .findings
         .iter()
         .filter(|f| f.penalized)
-        .map(|f| f.category)
+        .map(|f| crate::seo_score::weight_bucket(f.category))
         .collect();
     let mut gain = 0.0;
     let mut breakdown = Vec::new();
@@ -422,7 +425,7 @@ pub fn fix_estimate(report: &SiteReport) -> Option<FixEstimate> {
         if !touched.contains(id) {
             continue;
         }
-        let score = report.category_scores.get(id).copied().unwrap_or(100);
+        let score = report.bucket_scores.get(id).copied().unwrap_or(100);
         let points = f64::from(*weight) * f64::from(100 - score.min(100)) / 100.0;
         if points > 0.0 {
             breakdown.push((*id, round3(points)));
@@ -708,6 +711,7 @@ mod tests {
         SiteReport {
             score: 100,
             category_scores: Scores::default(),
+            bucket_scores: Scores::default(),
             pages,
             findings,
             categories: Default::default(),
@@ -1224,7 +1228,7 @@ mod tests {
             )],
         );
         r.score = 84;
-        r.category_scores.insert("core", 40);
+        r.bucket_scores.insert("core", 40);
         let e = fix_estimate(&r).expect("estimate");
         assert_eq!(e.before, 84);
         // core weighs 11 and sits at 40: fixing it gains 6.6, and the score caps at 100
@@ -1244,5 +1248,46 @@ mod tests {
         );
         r.category_scores.insert("core", 100);
         assert!(fix_estimate(&r).is_none());
+    }
+
+    /// A category that folds into a weighting bucket (local into eeat, analytics into technical,
+    /// integrity into security) is estimated on the bucket it counts toward, with the bucket's own
+    /// score: the audit's arithmetic, not the unfolded category's (Orca item 782 review).
+    #[test]
+    fn a_folded_category_is_estimated_on_its_bucket() {
+        let mut r = report(
+            pages(2),
+            vec![finding(
+                "LOCAL_NAP_MISSING",
+                SignalSeverity::Warn,
+                Some("https://s.com/0"),
+                true,
+            )],
+        );
+        r.findings[0].category = "local";
+        r.score = 90;
+        r.bucket_scores.insert("eeat", 50);
+        let e = fix_estimate(&r).expect("a folded scored finding is something to estimate");
+        // eeat weighs 3 and sits at 50: fixing it gains 1.5
+        assert_eq!(e.breakdown, vec![("eeat", 1.5)]);
+        assert_eq!(e.after, 92);
+        // an integrity finding is estimated on security
+        let mut r = report(
+            pages(2),
+            vec![finding(
+                "INTEGRITY_SRI_MISSING",
+                SignalSeverity::Fail,
+                None,
+                true,
+            )],
+        );
+        r.findings[0].category = "integrity";
+        r.bucket_scores.insert("security", 70);
+        let e = fix_estimate(&r).expect("estimate");
+        assert_eq!(
+            e.breakdown,
+            vec![("security", 2.4)],
+            "security weighs 8 and sits at 70"
+        );
     }
 }

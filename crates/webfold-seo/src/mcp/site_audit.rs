@@ -31,7 +31,9 @@ pub(crate) fn run_with(
     let report =
         crate::seo_report::policy::apply(&inputs, seo_audit::audit(&inputs), &reporting.policy);
     let audit_ms = audit_started.elapsed().as_millis() as u64;
-    let mut json = report_json(start, &report, &facts, js_status, audit_ms, options);
+    let mut json = report_json(
+        start, &inputs, &report, &facts, js_status, audit_ms, options,
+    );
     if let JsonValue::Object(fields) = &mut json {
         fields.extend(crate::seo_report::report_fields(
             &inputs, &report, reporting,
@@ -421,6 +423,7 @@ fn site_origin(url: &str) -> Option<String> {
 
 fn report_json(
     start: &str,
+    inputs: &SiteInputs,
     report: &SiteReport,
     facts: &Facts,
     js: JsonValue,
@@ -474,7 +477,11 @@ fn report_json(
     let health = crate::seo_report::health::health_report(report);
     let action_plan = crate::seo_report::health::action_plan(&health);
     let fix_estimate = crate::seo_report::health::fix_estimate(report);
-    let launch = crate::seo_report::launch::launch_check(report);
+    // The one checklist item that reads presence: the JSON-LD @type values of the home page.
+    let home_types = home_page(inputs, start).map_or_else(Vec::new, |page| {
+        crate::seo_rules::geo::scan::PageFacts::new(page).types
+    });
+    let launch = crate::seo_report::launch::launch_check(report, &home_types);
 
     let categories = JsonValue::Object(
         report
@@ -598,6 +605,17 @@ fn fix_estimate_json(e: &crate::seo_report::health::FixEstimate) -> JsonValue {
             ),
         ),
     ])
+}
+
+/// The page the audit started from: the one whose address is the start address, or failing that
+/// the first page the crawl recorded.
+fn home_page<'a>(inputs: &'a SiteInputs, start: &str) -> Option<&'a crate::seo_audit::CrawledPage> {
+    let key = |url: &str| crate::crawl_plan::normalize(url);
+    inputs
+        .pages
+        .iter()
+        .find(|p| p.final_url.is_none() && key(&p.url) == key(start))
+        .or_else(|| inputs.pages.first())
 }
 
 /// The pre-launch checklist as JSON: the automatic items with the audit's verdict and the codes

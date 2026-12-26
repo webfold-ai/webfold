@@ -210,19 +210,31 @@ impl TrustScore {
 
 /// Score a page from its visible text and its `<blockquote>` elements.
 pub fn score(text: &str, blockquotes: &[String]) -> TrustScore {
-    // Testimonials: blockquotes and quoted spans of the visible text, 40 characters or more.
-    let mut candidates: Vec<String> = blockquotes
-        .iter()
-        .map(|q| collapse(q))
-        .filter(|q| q.chars().count() >= QUOTE_MIN_CHARS)
-        .collect();
+    // Testimonials: blockquotes and quoted spans of the visible text, 40 characters or more. One
+    // testimonial counts once: a quotation marked up inside a blockquote is the blockquote's, not
+    // a second one found again in the visible text, and the same text repeated is one testimonial
+    // (the source counts both again; Orca item 782 review).
+    let mut candidates: Vec<String> = Vec::new();
+    for quote in blockquotes {
+        let quote = collapse(quote);
+        if quote.chars().count() >= QUOTE_MIN_CHARS && !candidates.contains(&quote) {
+            candidates.push(quote);
+        }
+    }
+    let blockquote_count = candidates.len();
     for caps in quote_span_pattern().captures_iter(text) {
         let span = caps
             .get(1)
             .or_else(|| caps.get(2))
             .map_or("", |m| m.as_str());
         let span = collapse(span);
-        if span.chars().count() >= QUOTE_MIN_CHARS {
+        if span.chars().count() < QUOTE_MIN_CHARS {
+            continue;
+        }
+        let inside_a_blockquote = candidates[..blockquote_count]
+            .iter()
+            .any(|quote| quote.contains(&span));
+        if !inside_a_blockquote && !candidates.contains(&span) {
             candidates.push(span);
         }
     }
@@ -447,6 +459,34 @@ mod tests {
             landed("https://ex.test/go", "https://ex.test/pricing", plain),
             vec!["EEAT_TRUST_SIGNALS_WEAK"]
         );
+    }
+
+    /// A quotation inside a blockquote is one testimonial, not two: the source's score counts the
+    /// blockquote and then the same words again as a quoted span of the visible text, so two
+    /// testimonials reached the three-quote minimum and earned 25 or 35 (Orca item 782 review).
+    #[test]
+    fn a_quotation_inside_a_blockquote_counts_once() {
+        let one =
+            "Reliable service and honest pricing; the team answered every question the same day.";
+        let two =
+            "The rollout took an afternoon and the support line knew our account; nothing broke.";
+        let html = format!(
+            "<blockquote>\"{one}\"</blockquote><blockquote>{two}</blockquote><p>Customers say \"{one}\" often.</p>"
+        );
+        let found = blockquotes(&html);
+        assert_eq!(found.len(), 2);
+        let s = score(&strip_tags(&html), &found);
+        assert_eq!(s.quotes, 2, "{:?}", s.quotes);
+        assert_eq!(s.testimonials, 0, "two testimonials do not reach three");
+        // the same quotation repeated in the prose is still one testimonial
+        let text = format!("\"{one}\" and again \"{one}\"");
+        assert_eq!(score(&text, &[]).quotes, 1);
+        // three distinct quotations still count as three
+        let three = "After a year the numbers held: 40 percent fewer failed calls than before.";
+        let text = format!("\"{one}\" \"{two}\" \"{three}\"");
+        let s = score(&text, &[]);
+        assert_eq!(s.quotes, 3);
+        assert_eq!(s.testimonials, 25);
     }
 
     // ── The source's B32 vocabulary tests ──────────────────────────────────────────────
