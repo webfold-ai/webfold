@@ -4,8 +4,26 @@ webfold does not launch a browser and does not need one. Fetching, extraction, l
 its own CDP server are all native. The one place a real browser still helps is a page whose content
 only exists after its own JavaScript runs; `scrape --render` serves that, and only on request.
 
-`--render` **connects to a Chromium that someone else runs**, over the Chrome DevTools Protocol.
+`scrape --render` **connects to a Chromium that someone else runs**, over the Chrome DevTools Protocol.
 Without an endpoint it fails at once with `browser tier unavailable: no CDP endpoint configured`.
+
+## Native initial-DOM Markdown
+
+`webfold headless run <url> --render` (also `browser run`) is the explicit
+standalone native path for initial inline-script content. It fetches a complete
+HTTP 200 HTML document using the bounded, destination-guarded native acquisition,
+preserves its response CSP and terminal URL, and returns Markdown from the
+committed document after the supported initial inline scripts run.
+
+No external scripts, styles, images or script-origin network requests are
+fetched in this mode, nor are timers awaited or document-requested navigation
+followed. It is not a settled interactive browser snapshot. For pages depending
+on external bundles or interactions, use the existing configured-CDP
+`scrape --render` path. The native mode accepts neither proxy nor stealth
+options, and the existing destination policy remains in force.
+
+`webfold headless run <url>` and `md <file>` retain their fast static extraction
+semantics. They need not execute scripts.
 
 ## Choosing a browser, in order
 

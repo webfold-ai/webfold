@@ -27,6 +27,8 @@ mod cli_document;
 mod cli_epub_walk;
 #[path = "cli/gain.rs"]
 mod cli_gain;
+#[path = "cli/headless_render.rs"]
+mod cli_headless_render;
 #[path = "cli/replay.rs"]
 mod cli_replay;
 #[path = "cli/report.rs"]
@@ -106,6 +108,7 @@ Jobs & workflows:
 
 Browser & network:
   headless|browser run <url> [--stealth] [--proxy host:port]
+  headless|browser run <url> --render   initial inline-script DOM to Markdown (direct, bounded)
   headless|browser serve [port] [--stealth] [--js-trace[=throw,calls,all]]
   headless|browser capabilities     (JSON: CDP methods implemented / no-op / unsupported)
   proxy [port]
@@ -1124,6 +1127,16 @@ fn main() {
                 "run" => {
                     // One-shot: fetch a URL and print clean markdown
                     let url = args.get(3).expect("usage: webfold headless run <url>");
+                    if arg_present(&args, "--render") {
+                        match cli_headless_render::run(url, &args[4..]) {
+                            Ok(md) => println!("{md}"),
+                            Err(e) => {
+                                eprintln!("native render error: {e}");
+                                std::process::exit(1);
+                            }
+                        }
+                        return;
+                    }
                     let mut config = webfold::headless::Browser::config()
                         .stealth(arg_present(&args, "--stealth"));
                     if let Some(proxy) = arg_val(&args, "--proxy") {
