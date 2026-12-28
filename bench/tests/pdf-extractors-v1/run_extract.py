@@ -10,7 +10,7 @@ usage: run_extract.py --work WORK_DIR --out OUT_DIR [--tools a,b,...] [--timeout
 Env: WEBFOLD_BIN (path to the webfold binary), LIT_BIN (path to `lit`), PY (python of the venv),
      LIT_CONFIG (json with tessdataPath for liteparse OCR).
 """
-import argparse, json, os, pathlib, resource, subprocess, sys, time
+import argparse, hashlib, json, os, pathlib, resource, subprocess, sys, time
 
 here = pathlib.Path(__file__).parent
 WEBFOLD = os.environ.get("WEBFOLD_BIN", "webfold")
@@ -21,6 +21,7 @@ LIT_CONFIG = os.environ.get("LIT_CONFIG", "")
 # and the production fallback without the webfold CLI wrapper
 SD_NATIVE_BIN = os.environ.get("SD_NATIVE_BIN", "pdf_markdown")
 SD_OCR_BIN = os.environ.get("SD_OCR_BIN", "ocr_file")
+SD_CLI_BIN = os.environ.get("SD_CLI_BIN")
 
 
 def tools():
@@ -38,6 +39,8 @@ def tools():
         **{t: (lambda f, t=t: [PY, "-I", w, t, f]) for t in
            ["pymupdf", "pymupdf4llm", "pdfminer", "pdfplumber", "pdfplumber-stitch", "pypdf", "pypdfium2", "markitdown"]},
         "tesseract-only": lambda f: ["bash", str(here / "tesseract_only.sh"), f],
+        **({"sd-cli-native": lambda f: [SD_CLI_BIN, "convert", f, "--output", "markdown"],
+            "sd-cli-ocr": lambda f: [SD_CLI_BIN, "convert", f, "--output", "markdown", "--ocr", "--ocr-languages", "eng", "--ocr-max-pages", "1", "--ocr-workers", "1", "--ocr-timeout-secs", "60"]} if SD_CLI_BIN else {}),
     }
 
 
@@ -80,6 +83,9 @@ def main():
     ap.add_argument("--work", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--tools")
+    ap.add_argument("--manifest", type=pathlib.Path, default=here / "corpus-manifest.json")
+    ap.add_argument("--sd-cli-sha256", help="required exact binary SHA256 for SD CLI arms")
+    ap.add_argument("--sd-source-revision", help="required exact built source revision for SD CLI arms")
     ap.add_argument("--timeout", type=float, default=120)
     ap.add_argument("--rounds", type=int, default=1)
     ap.add_argument("--limit", type=int)
@@ -91,7 +97,28 @@ def main():
     work, out = pathlib.Path(a.work), pathlib.Path(a.out)
     all_tools = tools()
     names = a.tools.split(",") if a.tools else list(all_tools)
-    man = json.load(open(here / "corpus-manifest.json"))
+    if any(name not in all_tools for name in names):
+        ap.error("unknown tool or missing required executable configuration")
+    sd_cli = any(name in {"sd-cli-native", "sd-cli-ocr"} for name in names)
+    if sd_cli:
+        if not a.sd_cli_sha256 or not a.sd_source_revision or len(a.sd_source_revision) != 40 or any(c not in "0123456789abcdef" for c in a.sd_source_revision):
+            ap.error("SD CLI arms require --sd-cli-sha256 and --sd-source-revision")
+        if hashlib.sha256(pathlib.Path(SD_CLI_BIN).read_bytes()).hexdigest() != a.sd_cli_sha256:
+            ap.error("SD CLI binary digest mismatch")
+    man = json.load(open(a.manifest))
+    if man.get("immutable_full_group"):
+        if a.rounds < 1 or len(set(names)) != len(names):
+            ap.error("immutable full-group replay requires >=1 round and distinct tools")
+        if a.limit is not None or a.categories or a.no_corpus or a.fixtures:
+            ap.error("immutable full-group replay forbids filters and additional fixtures")
+        for g in man["annotation_groups"]:
+            annotation = work / "bench_data" / f"{g}.jsonl"
+            if not annotation.is_file() or hashlib.sha256(annotation.read_bytes()).hexdigest() != man["annotation_sha256"][g]:
+                ap.error(f"unverified full-group annotations {g}")
+        for e in man["pdfs"]:
+            p = work / e["path"]
+            if not p.is_file() or p.stat().st_size != e["size"] or hashlib.sha256(p.read_bytes()).hexdigest() != e["sha256"]:
+                ap.error(f"unverified full-group input {e['path']}")
     pdfs = [] if a.no_corpus else [(e["path"].split("bench_data/pdfs/")[1], work / e["path"]) for e in man["pdfs"]]
     if a.categories:
         keep = set(a.categories.split(","))
@@ -100,6 +127,8 @@ def main():
         pdfs += [("fixtures/" + p.name, p) for p in sorted(pathlib.Path(a.fixtures).glob("*.pdf"))]
     if a.limit:
         pdfs = pdfs[: a.limit]
+    if man.get("immutable_full_group") and (a.resume or (out / "runs.jsonl").exists()):
+        ap.error("immutable full-group replay requires a fresh output receipt")
     out.mkdir(parents=True, exist_ok=True)
     done = set()
     if a.resume and (out / "runs.jsonl").exists():
@@ -119,6 +148,9 @@ def main():
                 row = {"tool": name, "pdf": rel, "round": rnd, "status": status, "rc": rc, "wall_s": round(wall, 4),
                        "user_s": round(ut, 4), "sys_s": round(st, 4), "peak_rss_mb": round(rss, 1),
                        "out_bytes": len(o)}
+                if name in {"sd-cli-native", "sd-cli-ocr"}:
+                    row["binary_sha256"] = a.sd_cli_sha256
+                    row["source_revision"] = a.sd_source_revision
                 if status != "ok":
                     row["stderr_tail"] = e.decode("utf8", "replace")[-300:]
                 last = e.decode("utf8", "replace").strip().splitlines()[-1:] 
@@ -130,6 +162,8 @@ def main():
                 log.write(json.dumps(row) + "\n")
                 log.flush()
         print(f"round {rnd} done", file=sys.stderr)
+    if sd_cli and hashlib.sha256(pathlib.Path(SD_CLI_BIN).read_bytes()).hexdigest() != a.sd_cli_sha256:
+        sys.exit("SD CLI binary changed during replay; results not qualified")
 
 
 if __name__ == "__main__":
