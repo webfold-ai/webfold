@@ -36,6 +36,118 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     result
 }
 
+/** Manifest paths are slash-separated, relative, and canonical; backslashes never mean paths. */
+pub(crate) fn validate_relative_path(path: &str) -> std::io::Result<()> {
+    if path.is_empty()
+        || path.contains('\\')
+        || path.chars().any(char::is_control)
+        || path
+            .split('/')
+            .any(|p| p.is_empty() || p == "." || p == ".." || p.contains(':'))
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "non-canonical evidence path",
+        ));
+    }
+    Ok(())
+}
+
+/// On Unix, open each relative path component without following symlinks. A non-regular
+/// final entry (including a FIFO) is rejected; the descriptor itself is checked before reading.
+#[cfg(unix)]
+pub(crate) fn open_regular_inside(dir: &Path, relative: &str) -> std::io::Result<std::fs::File> {
+    use rustix::fs::{open, openat, Mode, OFlags};
+    validate_relative_path(relative)?;
+    let directory_flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let mut parent = open(dir, directory_flags, Mode::empty())?;
+    let mut parts = relative.split('/').peekable();
+    while let Some(part) = parts.next() {
+        if parts.peek().is_some() {
+            parent = openat(&parent, part, directory_flags, Mode::empty())?;
+        } else {
+            let f = openat(
+                &parent,
+                part,
+                OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+                Mode::empty(),
+            )?;
+            let file = std::fs::File::from(f);
+            if !file.metadata()?.is_file() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "not a regular evidence file",
+                ));
+            }
+            return Ok(file);
+        }
+    }
+    unreachable!("validated non-empty path")
+}
+
+/// Portable fallback validates each component, including the root. Linux/Unix uses openat
+/// above to prevent component substitution between path checks and opening.
+#[cfg(not(unix))]
+pub(crate) fn open_regular_inside(dir: &Path, relative: &str) -> std::io::Result<std::fs::File> {
+    validate_relative_path(relative)?;
+    let mut path = dir.to_path_buf();
+    let root = std::fs::symlink_metadata(&path)?;
+    if root.file_type().is_symlink() || !root.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "not an evidence directory",
+        ));
+    }
+    let mut parts = relative.split('/').peekable();
+    while let Some(part) = parts.next() {
+        path.push(part);
+        let meta = std::fs::symlink_metadata(&path)?;
+        let expected = if parts.peek().is_some() {
+            meta.is_dir()
+        } else {
+            meta.is_file()
+        };
+        if !expected || meta.file_type().is_symlink() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "unsafe evidence path",
+            ));
+        }
+    }
+    let file = std::fs::File::open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "not a regular evidence file",
+        ));
+    }
+    Ok(file)
+}
+
+pub(crate) fn read_bounded_inside(
+    dir: &Path,
+    relative: &str,
+    limit: u64,
+) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let file = open_regular_inside(dir, relative)?;
+    if file.metadata()?.len() > limit {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "evidence file exceeds limit",
+        ));
+    }
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "evidence file exceeds limit",
+        ));
+    }
+    Ok(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
