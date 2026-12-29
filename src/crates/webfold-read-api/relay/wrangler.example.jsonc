@@ -1,0 +1,10 @@
+{
+  "name": "webfold-native-read-private-relay",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "WEBFOLD_READ_RELAY_MODE": "disabled" }
+  // No routes. Configure distinct secret tokens and either a private NATIVE_READ_SERVICE
+  // or an operator-reviewed fixed HTTPS READ_NATIVE_ORIGIN. Never public by default.
+}

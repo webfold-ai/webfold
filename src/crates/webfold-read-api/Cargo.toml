@@ -1,0 +1,19 @@
+[package]
+name = "webfold-read-api"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.97"
+license = "Apache-2.0"
+publish = false
+[workspace]
+resolver = "2"
+[dependencies]
+webfold-core = { git = "https://github.com/webfold-ai/webfold", rev = "986a2159075e1221196e589be979919063ecd6dd", default-features = false, features = ["native"] }
+servelet-core = { git = "https://github.com/webfold-ai/servelet", rev = "014381cab2ebe932e3d8fedc909d86e7615998e3" }
+servelet-router = { git = "https://github.com/webfold-ai/servelet", rev = "014381cab2ebe932e3d8fedc909d86e7615998e3" }
+servelet-h1 = { git = "https://github.com/webfold-ai/servelet", rev = "014381cab2ebe932e3d8fedc909d86e7615998e3" }
+serde = { version = "1", features=["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+url = "2"
+tokio = { version="1", features=["rt-multi-thread","macros","time","net","sync","io-util","process"] }
