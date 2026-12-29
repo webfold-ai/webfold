@@ -166,6 +166,26 @@ fn attr<'a>(attrs: &'a [(String, String)], name: &str) -> Option<&'a str> {
         .map(|(_, v)| v.as_str())
 }
 
+/// First matching real start tag's attribute. The predicate and returned value
+/// must be on the same token; comments and script/style bodies are not tags.
+pub fn matching_tag_attr(
+    html: &str,
+    tag: &str,
+    key: &str,
+    value: &str,
+    requested: &str,
+) -> Option<String> {
+    tokenize(html).into_iter().find_map(|tok| match tok {
+        Tok::Start(t, attrs)
+            if t == tag
+                && attr(&attrs, key).is_some_and(|v| v.trim().eq_ignore_ascii_case(value)) =>
+        {
+            attr(&attrs, requested).map(str::to_owned)
+        }
+        _ => None,
+    })
+}
+
 /// Every `<meta>` tag's key and `content`, in page order: the key is the `property` attribute (OpenGraph,
 /// `product:price:amount`, ...) or else `name` (`description`, `twitter:*`), lowercased; tags without a key or a
 /// content are skipped. Attribute order and quoting do not matter (it uses the same tokenizer as JSON-LD and

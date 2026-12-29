@@ -407,22 +407,7 @@ fn tag_content(html: &str, tag: &str) -> Option<String> {
 }
 
 fn meta_content(html: &str, name_or_prop: &str, attr: &str) -> Option<String> {
-    let search = if attr == "property" {
-        format!(r#"property="{name_or_prop}""#)
-    } else {
-        format!(r#"name="{name_or_prop}""#)
-    };
-    let pos = html.find(&search)?;
-    let rest = &html[pos..];
-    let content_start = rest.find("content=\"")? + 9;
-    let rest2 = &rest[content_start..];
-    let _end = rest2.find('"')? + content_start;
-    // correct: end is relative to rest, not rest2... let's redo carefully
-    let raw = &html[pos..];
-    let cs = raw.find("content=\"")? + 9;
-    let raw2 = &raw[cs..];
-    let en = raw2.find('"')? + cs;
-    Some(html[pos + cs..pos + en].to_string())
+    crate::dataset::markup::matching_tag_attr(html, "meta", attr, name_or_prop, "content")
 }
 
 fn tag_attr_value(
@@ -432,28 +417,7 @@ fn tag_attr_value(
     attr_val: &str,
     target_attr: &str,
 ) -> Option<String> {
-    let open_pat = format!("<{tag}");
-    let mut pos = 0usize;
-    while let Some(idx) = html[pos..].find(&open_pat) {
-        let start = pos + idx;
-        let after_open = start + open_pat.len();
-        let rest = &html[after_open..];
-        let end_of_open = after_open + rest.find('>')?;
-        let elem = &html[start..end_of_open + 1];
-
-        // check if it has attr_name="attr_val"
-        let av_pat = format!(r#"{attr_name}="{attr_val}""#);
-        if elem.contains(&av_pat) {
-            // extract target_attr
-            let ta_pat = format!(r#"{target_attr}=""#);
-            let ta_start = elem.find(&ta_pat)? + ta_pat.len() - 1; // include the opening "
-            let ta_content = &elem[ta_start..];
-            let ta_end = ta_content[1..].find('"')? + 1;
-            return Some(ta_content[1..ta_end].to_string());
-        }
-        pos = start + 1;
-    }
-    None
+    crate::dataset::markup::matching_tag_attr(html, tag, attr_name, attr_val, target_attr)
 }
 
 fn extract_json_ld(html: &str) -> Vec<JsonLdBlock> {
@@ -1766,5 +1730,28 @@ mod page_signal_tests {
             json_type(r#"{"name":"x", "@type": "Article"}"#).as_deref(),
             Some("Article")
         );
+    }
+}
+
+#[cfg(test)]
+mod passive_token_regression {
+    use super::*;
+    #[test]
+    fn meta_values_same_real_tag_and_quote_order() {
+        let a = analyze(
+            "https://example.org/",
+            "https://example.org/",
+            "",
+            r#"<html><head><!-- <meta name="robots" content="nofollow"> -->
+            <script>const x='<meta name="robots" content="nofollow">'</script>
+            <meta name="description"><meta content="unrelated" name="author">
+            <META CONTENT='noindex' NAME='robots'>
+            <LINK HREF='/canonical' REL='canonical'></head></html>"#,
+        );
+        assert_eq!(a.robots.as_deref(), Some("noindex"));
+        assert_eq!(a.canonical.as_deref(), Some("/canonical"));
+        assert!(a.meta_description.is_empty());
+        assert!(a.signals.iter().any(|s| s.code == "NOINDEX"));
+        assert!(!a.signals.iter().any(|s| s.code == "NOFOLLOW"));
     }
 }

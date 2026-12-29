@@ -2,8 +2,12 @@ use std::{sync::Arc, time::Duration};
 use tokio::{net::TcpListener, sync::Semaphore};
 async fn run() -> Result<(), String> {
     let a = std::env::args().collect::<Vec<_>>();
-    if a.get(1).map(String::as_str) == Some("--child-read") && a.len() == 3 {
-        let r = webfold_read_api::read_public(&a[2])
+    if matches!(
+        a.get(1).map(String::as_str),
+        Some("--child-read" | "--child-audit")
+    ) && a.len() == 3
+    {
+        let r = webfold_read_api::read_public(&a[2], a[1] == "--child-audit")
             .await
             .map_err(str::to_owned)?;
         println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);

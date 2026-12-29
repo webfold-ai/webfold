@@ -21,6 +21,27 @@ use webfold_core::{
     render, to_blocks,
 };
 
+// Compile the existing public owner sources directly rather than linking the full
+// search/scanner/browser stack or copying a second rules implementation.
+#[path = "../../../../crates/webfold-seo/src/seo_rules/a11y/aria.rs"]
+#[allow(dead_code)]
+mod aria;
+#[allow(dead_code)]
+mod dataset;
+#[path = "../../../../crates/webfold-seo/src/seo_rules/a11y/html.rs"]
+#[allow(dead_code)]
+mod html;
+#[path = "../../../../crates/webfold-seo/src/seo_rules/a11y/names.rs"]
+#[allow(dead_code)]
+mod names;
+pub mod passive;
+#[path = "../../../../crates/webfold-seo/src/seo_rules/a11y/rules.rs"]
+#[allow(dead_code)]
+mod rules;
+#[path = "../../../../crates/webfold-seo/src/seo.rs"]
+#[allow(dead_code)]
+mod seo;
+
 pub const PROFILE: &str = "homepage-native-read-v1";
 pub const BODY_CAP: usize = 512 * 1024;
 pub const MARKDOWN_CAP: usize = 256 * 1024;
@@ -29,6 +50,7 @@ pub const REQUEST_CAP: usize = 2048;
 const TIMEOUT: Duration = Duration::from_secs(16);
 const ACQUIRE_MS: u64 = 12_000;
 const PATH: &str = "/v1/web/scrape";
+const AUDIT_PATH: &str = "/v1/web/audit";
 
 type Error = &'static str;
 type ReadResult = Result<Receipt, Error>;
@@ -118,9 +140,11 @@ pub struct Receipt {
     pub browser_render: String,
     pub full_audit: String,
     pub billing_status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub static_audit: Option<passive::StaticAudit>,
 }
 impl Receipt {
-    fn verify(&self, target: &str) -> bool {
+    fn verify(&self, target: &str, audit: bool) -> bool {
         self.status == "complete"
             && self.profile == PROFILE
             && self.url == target
@@ -143,6 +167,11 @@ impl Receipt {
             && self.browser_render == "not_executed"
             && self.full_audit == "not_executed"
             && self.billing_status == "not_committed"
+            && match (&self.static_audit, audit) {
+                (Some(a), true) => a.verify(),
+                (None, false) => true,
+                _ => false,
+            }
     }
 }
 fn hex(b: &[u8]) -> String {
@@ -150,7 +179,7 @@ fn hex(b: &[u8]) -> String {
 }
 /// Only the private child entrypoint invokes this with a caller URL; it re-validates syntax,
 /// disables every redirect/proxy/credential and uses the existing strict destination policy.
-pub async fn read_public(target: &str) -> ReadResult {
+pub async fn read_public(target: &str, audit: bool) -> ReadResult {
     // Independently reject an accidentally widened embedding policy. The private
     // production child never changes it; fixture-only reads use the internal seam.
     if webfold_core::hop_guard::destination_policy()
@@ -161,9 +190,9 @@ pub async fn read_public(target: &str) -> ReadResult {
     if canonical_homepage(target)? != target {
         return Err("invalid_url");
     }
-    read_exact(target).await
+    read_exact(target, audit).await
 }
-async fn read_exact(target: &str) -> ReadResult {
+async fn read_exact(target: &str, audit: bool) -> ReadResult {
     let options = FetchOptions {
         follow_redirects: false,
         max_redirects: 0,
@@ -230,6 +259,7 @@ async fn read_exact(target: &str) -> ReadResult {
     if markdown.len() > MARKDOWN_CAP {
         return Err("output_refused");
     }
+    let static_audit = audit.then(|| passive::analyze(target, &markdown, html));
     let r = Receipt {
         status: "complete".into(),
         profile: PROFILE.into(),
@@ -249,8 +279,9 @@ async fn read_exact(target: &str) -> ReadResult {
         browser_render: "not_executed".into(),
         full_audit: "not_executed".into(),
         billing_status: "not_committed".into(),
+        static_audit,
     };
-    if !r.verify(target)
+    if !r.verify(target, audit)
         || serde_json::to_vec(&r).map_err(|_| "output_refused")?.len() > RESPONSE_CAP
     {
         return Err("output_refused");
@@ -259,9 +290,13 @@ async fn read_exact(target: &str) -> ReadResult {
 }
 /// Outer process deadline also bounds a synchronous resolver that doesn't honor an async timeout.
 /// The child gets no API secret, arbitrary environment or caller headers.
-async fn run_child(target: String) -> ReadResult {
+async fn run_child(target: String, audit: bool) -> ReadResult {
     let mut child = Command::new(std::env::current_exe().map_err(|_| "runner_unavailable")?)
-        .arg("--child-read")
+        .arg(if audit {
+            "--child-audit"
+        } else {
+            "--child-read"
+        })
         .arg(&target)
         .env_clear()
         .env("LANG", "C.UTF-8")
@@ -291,7 +326,7 @@ async fn run_child(target: String) -> ReadResult {
             return Err("acquisition_refused");
         }
         let r: Receipt = serde_json::from_slice(&bytes).map_err(|_| "receipt_refused")?;
-        if !r.verify(&target) {
+        if !r.verify(&target, audit) {
             return Err("receipt_refused");
         }
         Ok(r)
@@ -390,27 +425,90 @@ fn json(status: u16, value: serde_json::Value) -> Response {
 fn fail(status: u16, code: &str) -> Response {
     json(status, serde_json::json!({"status":"error","error":code}))
 }
-type Runner = Arc<dyn Fn(String) -> Pin<Box<dyn Future<Output = ReadResult> + Send>> + Send + Sync>;
+type Runner =
+    Arc<dyn Fn(String, bool) -> Pin<Box<dyn Future<Output = ReadResult> + Send>> + Send + Sync>;
 fn router(config: Config, runner: Runner, parse: fn(&str) -> Result<String, Error>) -> Router {
     let config = Arc::new(config);
     let ready = config.clone();
     let permits = Arc::new(Semaphore::new(1));
     let history = Arc::new(Mutex::new(VecDeque::<Instant>::new()));
-    Router::new().get("/ready",move|req|{let c=ready.clone();async move{if req.uri().path_and_query()!="/ready"{return fail(404,"not_found")}if !c.authorized(&req){return fail(401,"unauthorized")}json(200,serde_json::json!({"status":"configured","profile":PROFILE,"mode":"operator-exact-homepage","network_live_verified":false}))}}).post(PATH,move|req|{let c=config.clone();let run=runner.clone();let permits=permits.clone();let history=history.clone();async move{
-  if req.uri().path_and_query()!=PATH{return fail(404,"not_found")}if !c.authorized(&req){return fail(401,"unauthorized")}
-  if !req.headers().get("content-type").and_then(|v|v.to_str().ok()).is_some_and(|v|v.split(';').next().is_some_and(|s|s.trim().eq_ignore_ascii_case("application/json"))){return fail(400,"invalid_request")}
-  if req.body().len()>REQUEST_CAP{return fail(413,"request_too_large")}let Ok(input)=serde_json::from_slice::<Input>(req.body())else{return fail(400,"invalid_request")};
-  let Ok(target)=parse(&input.url)else{return fail(400,"invalid_url")};if !c.targets.contains(&target){return fail(403,"target_not_enabled")}
-  let Ok(_permit)=permits.try_acquire_owned()else{return fail(429,"rate_limited")};{
-   let Ok(mut h)=history.try_lock()else{return fail(429,"rate_limited")};let now=Instant::now();while h.front().is_some_and(|t|now.duration_since(*t)>=Duration::from_secs(3600)){h.pop_front();}if h.len()>=40||h.iter().filter(|t|now.duration_since(**t)<Duration::from_secs(60)).count()>=6{return fail(429,"rate_limited")}h.push_back(now);
-  }
-  match run(target.clone()).await{Ok(r) if r.verify(&target)=>match serde_json::to_value(r){Ok(v)=>json(200,v),Err(_)=>fail(502,"receipt_refused")},_=>fail(502,"acquisition_refused")}
- }})
+    let handler = move |req: Request| {
+        let c = config.clone();
+        let run = runner.clone();
+        let permits = permits.clone();
+        let history = history.clone();
+        async move {
+            let audit = match req.uri().path_and_query() {
+                PATH => false,
+                AUDIT_PATH => true,
+                _ => return fail(404, "not_found"),
+            };
+            if !c.authorized(&req) {
+                return fail(401, "unauthorized");
+            }
+            if !req
+                .headers()
+                .get("content-type")
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|v| {
+                    v.split(';')
+                        .next()
+                        .is_some_and(|s| s.trim().eq_ignore_ascii_case("application/json"))
+                })
+            {
+                return fail(400, "invalid_request");
+            }
+            if req.body().len() > REQUEST_CAP {
+                return fail(413, "request_too_large");
+            }
+            let Ok(input) = serde_json::from_slice::<Input>(req.body()) else {
+                return fail(400, "invalid_request");
+            };
+            let Ok(target) = parse(&input.url) else {
+                return fail(400, "invalid_url");
+            };
+            if !c.targets.contains(&target) {
+                return fail(403, "target_not_enabled");
+            }
+            let Ok(_permit) = permits.try_acquire_owned() else {
+                return fail(429, "rate_limited");
+            };
+            {
+                let Ok(mut h) = history.try_lock() else {
+                    return fail(429, "rate_limited");
+                };
+                let now = Instant::now();
+                while h
+                    .front()
+                    .is_some_and(|t| now.duration_since(*t) >= Duration::from_secs(3600))
+                {
+                    h.pop_front();
+                }
+                if h.len() >= 40
+                    || h.iter()
+                        .filter(|t| now.duration_since(**t) < Duration::from_secs(60))
+                        .count()
+                        >= 6
+                {
+                    return fail(429, "rate_limited");
+                }
+                h.push_back(now);
+            }
+            match run(target.clone(), audit).await {
+                Ok(r) if r.verify(&target, audit) => match serde_json::to_value(r) {
+                    Ok(v) => json(200, v),
+                    Err(_) => fail(502, "receipt_refused"),
+                },
+                _ => fail(502, "acquisition_refused"),
+            }
+        }
+    };
+    Router::new().get("/ready",move|req|{let c=ready.clone();async move{if req.uri().path_and_query()!="/ready"{return fail(404,"not_found")}if !c.authorized(&req){return fail(401,"unauthorized")}json(200,serde_json::json!({"status":"configured","profile":PROFILE,"mode":"operator-exact-homepage","network_live_verified":false}))}}).post(PATH,handler.clone()).post(AUDIT_PATH,handler)
 }
 pub fn production_router(config: Config) -> Router {
     router(
         config,
-        Arc::new(|target| Box::pin(run_child(target))),
+        Arc::new(|target, audit| Box::pin(run_child(target, audit))),
         canonical_homepage,
     )
 }
@@ -531,15 +629,17 @@ mod tests {
     #[tokio::test]
     async fn actual_fixture_and_wire_boundary() {
         set_destination_policy(DestinationPolicy::default());
-        assert!(read_exact("http://127.0.0.1:1/").await.is_err());
+        assert!(read_exact("http://127.0.0.1:1/", false).await.is_err());
         let hits = Arc::new(AtomicUsize::new(0));
         let target=fixture(http("200 OK",b"<html><head><title>Fixture</title></head><body><main><h1>Actual homepage</h1><p>Read this text.</p><script>do_not_run()</script></main></body></html>"),hits.clone());
         // Real test-only HTTP fixture admitted by operator Rust setup; production canonical URL rejects it.
-        assert!(read_public(&target).await.is_err());
+        assert!(read_public(&target, false).await.is_err());
         assert_eq!(hits.load(Ordering::SeqCst), 0);
         set_destination_policy(DestinationPolicy { loopback: true });
         assert_eq!(
-            read_public("https://example.com/").await.unwrap_err(),
+            read_public("https://example.com/", false)
+                .await
+                .unwrap_err(),
             "destination_policy_refused"
         ); // no DNS or socket with widened policy
         let conf = Config {
@@ -548,7 +648,7 @@ mod tests {
         };
         let r = router(
             conf,
-            Arc::new(|u| Box::pin(async move { read_exact(&u).await })),
+            Arc::new(|u, audit| Box::pin(async move { read_exact(&u, audit).await })),
             fixture_parse,
         );
         let body = serde_json::json!({"url":target}).to_string();
@@ -586,15 +686,69 @@ mod tests {
                 && !out.contains("do_not_run")
         );
         assert_eq!(hits.load(Ordering::SeqCst), 1);
+        let audit_hits = Arc::new(AtomicUsize::new(0));
+        let page=b"<!doctype html><html lang='en'><head><title>Homepage audit fixture</title><meta name='robots' content='noindex'><script type='application/ld+json'>{\"@type\":\"Organization\"}</script></head><body><main><h1>Readable source</h1><img src='/secret.png'><button></button><input type='text'><a href='/linked'></a><h3>Skipped heading</h3></main></body></html>";
+        let audit_target = fixture(http("200 OK", page), audit_hits.clone());
+        let audit_router = router(
+            Config {
+                token_hash: Sha256::digest(b"Bearer synthetic-private-token-32-bytes-only").into(),
+                targets: vec![audit_target.clone()],
+            },
+            Arc::new(|u, audit| Box::pin(async move { read_exact(&u, audit).await })),
+            fixture_parse,
+        );
+        let audit_body = serde_json::json!({"url":audit_target}).to_string();
+        assert_eq!(
+            request(audit_router.clone(), "POST", AUDIT_PATH, false, &audit_body)
+                .await
+                .0,
+            401
+        );
+        assert_eq!(audit_hits.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            request(
+                audit_router.clone(),
+                "POST",
+                "/v1/web/audit?q=bad",
+                true,
+                &audit_body
+            )
+            .await
+            .0,
+            404
+        );
+        let (status, out) = request(audit_router, "POST", AUDIT_PATH, true, &audit_body).await;
+        assert_eq!(status, 200, "{out}");
+        let receipt: Receipt = serde_json::from_str(out.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert_eq!(receipt.source_sha256, hex(&Sha256::digest(page)));
+        assert!(receipt.verify(&audit_target, true));
+        assert!(!receipt.verify(&audit_target, false));
+        let a = receipt.static_audit.unwrap();
+        assert_eq!(a.detected_json_ld_blocks, 1);
+        assert!(a
+            .seo_signals
+            .iter()
+            .any(|s| s.code == "NOINDEX" && s.severity == "fail"));
+        assert!(a.seo_signals.iter().any(|s| s.code == "MISSING_DESC"));
+        for name in ["image_alt", "button_name", "form_label", "heading_order"] {
+            assert!(
+                a.accessibility_markup
+                    .iter()
+                    .any(|c| c.concept == name && c.observed_issue_count > 0),
+                "{name}: {a:?}"
+            );
+        }
+        assert!(a.not_executed.contains(&"wcag_conformance".into()));
+        assert_eq!(audit_hits.load(Ordering::SeqCst), 1);
         // Same-origin redirect and overlong declared response both refused without second-hop requests.
         let skipped = Arc::new(AtomicUsize::new(0));
         let next = fixture(http("200 OK", b"never fetched"), skipped.clone());
         let redirected=fixture(format!("HTTP/1.1 302 Found\r\nLocation: {next}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").into_bytes(),hits.clone());
-        assert!(read_exact(&redirected).await.is_err());
+        assert!(read_exact(&redirected, false).await.is_err());
         assert_eq!(skipped.load(Ordering::SeqCst), 0);
         let too_big=fixture(format!("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",BODY_CAP+1).into_bytes(),hits.clone());
-        assert!(read_exact(&too_big).await.is_err());
-        assert!(read_exact("http://169.254.169.254/").await.is_err()); // policy rejection before any connection
+        assert!(read_exact(&too_big, false).await.is_err());
+        assert!(read_exact("http://169.254.169.254/", false).await.is_err()); // policy rejection before any connection
         set_destination_policy(DestinationPolicy::default());
     }
 }
