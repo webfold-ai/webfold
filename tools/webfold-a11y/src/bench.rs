@@ -148,13 +148,27 @@ pub fn act(path: &Path, pin: &str, limit: usize, bin: Option<&Path>) -> Result<V
     if map.values().flatten().any(|id| !catalogue.contains(*id)) {
         return Err("candidate map contains unknown native rule".into());
     }
+    // Count approved rules and examples independently from benchmark decisions.
+    // A mapped rule is only a candidate correspondence, not a conformance claim.
+    let mut approved_rule_cases = BTreeMap::<&str, usize>::new();
+    let mut unmapped_approved_rules = BTreeMap::<&str, usize>::new();
+    for c in m.testcases.iter().filter(|c| c.approved) {
+        *approved_rule_cases.entry(c.rule_id.as_str()).or_default() += 1;
+        if !map.contains_key(c.rule_id.as_str()) {
+            *unmapped_approved_rules
+                .entry(c.rule_id.as_str())
+                .or_default() += 1;
+        }
+    }
     let selected = select(&m.testcases, &map, limit);
+    let mut selected_expected = BTreeMap::<&str, usize>::new();
     let mut results = vec![];
     let mut counts = BTreeMap::<String, usize>::new();
     let mut matches = 0;
     let mut decisions = 0;
     let fingerprint = bin.map(binary_hash).transpose()?;
     for c in selected {
+        *selected_expected.entry(c.expected.as_str()).or_default() += 1;
         let start = Instant::now();
         let began = Utc::now();
         let actual = if let Some(bin) = bin {
@@ -212,7 +226,7 @@ pub fn act(path: &Path, pin: &str, limit: usize, bin: Option<&Path>) -> Result<V
     }
     let total = results.len();
     Ok(
-        json!({"source":ACT_URL,"manifest_sha256":pin,"manifest_cases":m.count,"manifest_rules":m.testcases.iter().map(|c|&c.rule_id).collect::<BTreeSet<_>>().len(),"approved_cases":m.testcases.iter().filter(|c|c.approved).count(),"mapped_approved_cases":m.testcases.iter().filter(|c|c.approved&&map.contains_key(c.rule_id.as_str())).count(),"candidate_mapping":map,"selected":total,"decided":decisions,"matched":matches,"disagreed":decisions-matches,"outcomes":counts,"agreement_among_decided":(decisions>0).then(||matches as f64/decisions as f64),"agreement_all_selected":(decisions>0 && total>0).then(||matches as f64/total as f64),"mode":if bin.is_some(){"native"}else{"inventory_only"},"native_binary_sha256":fingerprint,"form_factor":"desktop","results":results}),
+        json!({"source":ACT_URL,"manifest_sha256":pin,"manifest_cases":m.count,"manifest_rules":m.testcases.iter().map(|c|&c.rule_id).collect::<BTreeSet<_>>().len(),"approved_cases":m.testcases.iter().filter(|c|c.approved).count(),"mapped_approved_cases":m.testcases.iter().filter(|c|c.approved&&map.contains_key(c.rule_id.as_str())).count(),"candidate_mapping":map,"approved_rule_count":approved_rule_cases.len(),"mapped_approved_rule_count":approved_rule_cases.len()-unmapped_approved_rules.len(),"unmapped_approved_cases":unmapped_approved_rules.values().sum::<usize>(),"unmapped_approved_rules":unmapped_approved_rules,"selected_expected":selected_expected,"selected":total,"decided":decisions,"matched":matches,"disagreed":decisions-matches,"outcomes":counts,"agreement_among_decided":(decisions>0).then(||matches as f64/decisions as f64),"agreement_all_selected":(decisions>0 && total>0).then(||matches as f64/total as f64),"mode":if bin.is_some(){"native"}else{"inventory_only"},"native_binary_sha256":fingerprint,"form_factor":"desktop","results":results}),
     )
 }
 #[derive(Deserialize, Clone)]
@@ -375,7 +389,9 @@ mod tests {
     fn inventory_only_has_no_agreement_score() {
         let case = json!({"ruleId":"97a4e1","testcaseId":"a".repeat(40),"expected":"passed",
             "url":format!("{BASE}97a4e1/{}.html","a".repeat(40)),"approved":true});
-        let data = encode(&json!({"count":1,"testcases":[case]})).unwrap();
+        let unmapped = json!({"ruleId":"0va7u6","testcaseId":"b".repeat(40),"expected":"failed",
+            "url":format!("{BASE}0va7u6/{}.html","b".repeat(40)),"approved":true});
+        let data = encode(&json!({"count":2,"testcases":[case,unmapped]})).unwrap();
         let dir = std::env::temp_dir().join(format!("a11y-act-test-{}", id().unwrap()));
         private_dir(&dir).unwrap();
         let path = dir.join("manifest.json");
@@ -384,6 +400,11 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
         let result = result.unwrap();
         assert_eq!(result["selected"], 1);
+        assert_eq!(result["approved_rule_count"], 2);
+        assert_eq!(result["mapped_approved_rule_count"], 1);
+        assert_eq!(result["unmapped_approved_cases"], 1);
+        assert_eq!(result["unmapped_approved_rules"]["0va7u6"], 1);
+        assert_eq!(result["selected_expected"]["passed"], 1);
         assert_eq!(result["decided"], 0);
         assert_eq!(result["outcomes"]["not_measured"], 1);
         assert!(result["agreement_among_decided"].is_null());

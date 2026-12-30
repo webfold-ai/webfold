@@ -83,3 +83,33 @@ CARGO_BUILD_JOBS=1 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 \\
 **12 passed, 0 failed, 0 ignored**; the test suite included the existing native HMAC and storage key tests as well as simulated publication ordering, retry and tampering. This does not demonstrate a real S3 or iotaDB network request. The execution host later restarted, so the binary and raw build log are no longer retained. The results are an observed local test run at the named commit, not a signed Caretaker receipt.
 
 The exact PR source was fetched and checked out successfully via the configured Git CA. Its Cargo package version was 0.3.0, not the separate 0.4.0 release reconciliation branch. The existing Rust CDP harness dependency cache contained tokio-tungstenite 0.24.0; the linked harness build progressed past it, then the host killed rustc during tokio code generation. No new browser journey result or native ACT/HTMLCS timing was obtained. Do not substitute a release binary from another branch or compare cold-process timings with the reference in-page timings.
+
+### Live reference and ACT coverage follow-up
+
+The linked Rust `a11y-live` harness was built using the existing pinned
+`bench/Cargo.lock`. Chromium for Testing 159.0.8154.112 initially produced
+six passes, two false dialog-activation failures and two unmeasured dependent
+checks. Correct Enter character dispatch and a bounded state wait yielded
+10/10 on two executions at both viewports. A deliberately absent Webfold
+binary produced ten `engine_spawn_failed` unmeasured rows while the Chromium
+lane still passed. See `local-journey-verification-20261231.json` for both
+runs, exact artifact hashes and the limitations. The native Webfold engine was
+not executed; these numbers are not performance H2H or WCAG certification.
+
+The Rust ACT inventory now emits null agreement when no decision exists and
+explicit approved-rule and unmapped-case counts. The pinned W3C manifest has
+558 approved cases over 37 approved rule IDs; 496 cases over 31 candidate
+mapped rules are selected (160 expected failures, 167 inapplicable, 169
+passes). The six unmapped rules and 62 examples are kept visible, rather than
+silently mapping presence checks to descriptive/semantic tests. See
+`local-act-inventory-20261231.json`. All 496 selected cases are unmeasured;
+11/11 storage-disabled tests passed with the new coverage regression.
+
+Native engine build was attempted from the exact PR base and locked
+dependencies, including the pinned iotaDB checkout. The execution host
+terminated rustc during dependency compilation (SIGKILL); no native
+`webfold-seo` or `axe_dump` result was produced. Explorer's pinned Rust
+hospitality WASM build likewise reached Apeiron but was killed during
+compilation; the reduced-optimization diagnostic retry was also killed. The
+10 accessibility-projection / MCP fixture tests passed on verified website
+PR #101 source. Full Worker tests and live native storage remain gated.
