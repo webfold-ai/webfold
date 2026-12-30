@@ -1,0 +1,19 @@
+name: CAS native tests
+on:
+  pull_request:
+    paths:
+      - 'tools/webfold-cas/**'
+      - '.github/workflows/cas-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
+      - run: cargo test --manifest-path tools/webfold-cas/Cargo.toml
