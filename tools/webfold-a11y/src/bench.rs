@@ -156,6 +156,7 @@ pub fn act(path: &Path, pin: &str, limit: usize, bin: Option<&Path>) -> Result<V
     let fingerprint = bin.map(binary_hash).transpose()?;
     for c in selected {
         let start = Instant::now();
+        let began = Utc::now();
         let actual = if let Some(bin) = bin {
             match run(
                 bin,
@@ -176,7 +177,14 @@ pub fn act(path: &Path, pin: &str, limit: usize, bin: Option<&Path>) -> Result<V
                     Ok(v)
                         if v["requestedUrl"] == c.url
                             && v["finalDisplayedUrl"] == c.url
-                            && v["configSettings"]["formFactor"] == "desktop" =>
+                            && v["configSettings"]["formFactor"] == "desktop"
+                            && v["fetchTime"]
+                                .as_str()
+                                .and_then(|s| date(s).ok())
+                                .is_some_and(|t| {
+                                    t >= began - chrono::Duration::seconds(5)
+                                        && t <= Utc::now() + chrono::Duration::seconds(5)
+                                }) =>
                     {
                         verdict(&v, &map[c.rule_id.as_str()])
                     }
@@ -348,6 +356,21 @@ pub fn htmlcs(reference: &Path, bin: Option<&Path>) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn manifest_is_pinned_and_rejects_unsafe_or_duplicate_fixtures() {
+        let case = json!({"ruleId":"97a4e1","testcaseId":"a".repeat(40),"expected":"passed",
+            "url":format!("{BASE}97a4e1/{}.html","a".repeat(40)),"approved":true});
+        let mut m = json!({"count":1,"testcases":[case.clone()]});
+        let data = encode(&m).unwrap();
+        assert!(manifest(&data, &sha(&data)).is_ok());
+        assert!(manifest(&data, &"b".repeat(64)).is_err());
+        m["testcases"][0]["url"] = json!("https://www.w3.org.evil.example/97a4e1/test.html");
+        let data = encode(&m).unwrap();
+        assert!(manifest(&data, &sha(&data)).is_err());
+        m = json!({"count":2,"testcases":[case.clone(),case]});
+        let data = encode(&m).unwrap();
+        assert!(manifest(&data, &sha(&data)).is_err());
+    }
     #[test]
     fn map_in_catalogue() {
         let ids = catalogue().unwrap();
