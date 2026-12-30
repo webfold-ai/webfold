@@ -739,6 +739,29 @@ fn is_ancestor_or_self(doc: &Document, ancestor: usize, of: usize) -> bool {
 }
 
 /// Element children of `el`'s parent, in order (just `[el]` for a parentless element).
+/// Borrow the parent child arena; do not allocate a sibling vector for every
+/// selector candidate. The parentless fallback remains the element itself.
+fn element_sibling_iter(doc: &Document, el: usize) -> impl DoubleEndedIterator<Item = usize> + '_ {
+    let parent = parent_of(doc, el).and_then(|p| doc.elements.get(p));
+    parent.into_iter().flat_map(|p| p.node.children.iter()).filter_map(|c| match c {
+        ChildRef::Element(i) => Some(*i),
+        ChildRef::Text(_) => None,
+    }).chain(parent.is_none().then_some(el))
+}
+
+fn same_tag(doc: &Document, a: usize, b: usize) -> bool {
+    let a = doc.elements.get(a).map_or("", |e| e.tag_name.as_str());
+    let b = doc.elements.get(b).map_or("", |e| e.tag_name.as_str());
+    a.eq_ignore_ascii_case(b)
+}
+
+/// First position (front order, as before) and remaining count when needed.
+/// This preserves the result even if a malformed DOM repeats the same edge.
+fn sibling_position(mut sibs: impl Iterator<Item=usize>, el: usize, from_end: bool) -> Option<i64> {
+    let pos = sibs.position(|s| s == el)?;
+    Some(if from_end { (sibs.count() + 1) as i64 } else { (pos + 1) as i64 })
+}
+
 fn element_siblings(doc: &Document, el: usize) -> Vec<usize> {
     match parent_of(doc, el).and_then(|p| doc.elements.get(p)) {
         Some(p) => p
@@ -860,48 +883,25 @@ fn pseudo_matches(doc: &Document, el: usize, p: &PseudoClass, ms: &MatchState) -
                 && doc.elements[el].attr("href").is_some()
         }
         PseudoClass::Visited => false,
-        PseudoClass::FirstChild => element_siblings(doc, el).first() == Some(&el),
-        PseudoClass::LastChild => element_siblings(doc, el).last() == Some(&el),
-        PseudoClass::OnlyChild => element_siblings(doc, el).len() == 1,
+        PseudoClass::FirstChild => element_sibling_iter(doc, el).next() == Some(el),
+        PseudoClass::LastChild => element_sibling_iter(doc, el).next_back() == Some(el),
+        PseudoClass::OnlyChild => element_sibling_iter(doc, el).take(2).count() == 1,
         PseudoClass::FirstOfType | PseudoClass::LastOfType | PseudoClass::OnlyOfType => {
-            let tag = tag_of(doc, el);
-            let same: Vec<usize> = element_siblings(doc, el)
-                .into_iter()
-                .filter(|s| tag_of(doc, *s) == tag)
-                .collect();
+            let mut same = element_sibling_iter(doc, el).filter(|s| same_tag(doc, el, *s));
             match p {
-                PseudoClass::FirstOfType => same.first() == Some(&el),
-                PseudoClass::LastOfType => same.last() == Some(&el),
-                _ => same.len() == 1,
+                PseudoClass::FirstOfType => same.next() == Some(el),
+                PseudoClass::LastOfType => same.next_back() == Some(el),
+                _ => same.take(2).count() == 1,
             }
         }
         PseudoClass::NthChild(nth) | PseudoClass::NthLastChild(nth) => {
-            let sibs = element_siblings(doc, el);
-            let Some(pos) = sibs.iter().position(|s| *s == el) else {
-                return false;
-            };
-            let p1 = if matches!(p, PseudoClass::NthChild(_)) {
-                pos + 1
-            } else {
-                sibs.len() - pos
-            };
-            nth.matches(p1 as i64)
+            sibling_position(element_sibling_iter(doc, el), el, matches!(p, PseudoClass::NthLastChild(_)))
+                .is_some_and(|pos| nth.matches(pos))
         }
         PseudoClass::NthOfType(nth) | PseudoClass::NthLastOfType(nth) => {
-            let tag = tag_of(doc, el);
-            let same: Vec<usize> = element_siblings(doc, el)
-                .into_iter()
-                .filter(|s| tag_of(doc, *s) == tag)
-                .collect();
-            let Some(pos) = same.iter().position(|s| *s == el) else {
-                return false;
-            };
-            let p1 = if matches!(p, PseudoClass::NthOfType(_)) {
-                pos + 1
-            } else {
-                same.len() - pos
-            };
-            nth.matches(p1 as i64)
+            let same = element_sibling_iter(doc, el).filter(|s| same_tag(doc, el, *s));
+            sibling_position(same, el, matches!(p, PseudoClass::NthLastOfType(_)))
+                .is_some_and(|pos| nth.matches(pos))
         }
         PseudoClass::Empty => doc
             .elements
@@ -973,18 +973,10 @@ fn pseudo_matches(doc: &Document, el: usize, p: &PseudoClass, ms: &MatchState) -
             if !list.iter().any(|s| selector_matches_with(doc, el, s, ms)) {
                 return false;
             }
-            let sibs: Vec<usize> = element_siblings(doc, el)
-                .into_iter()
-                .filter(|s| {
-                    list.iter()
-                        .any(|sel| selector_matches_with(doc, *s, sel, ms))
-                })
-                .collect();
-            let Some(pos) = sibs.iter().position(|s| *s == el) else {
-                return false;
-            };
-            let p1 = if *from_end { sibs.len() - pos } else { pos + 1 };
-            nth.matches(p1 as i64)
+            let sibs = element_sibling_iter(doc, el).filter(|s| {
+                list.iter().any(|sel| selector_matches_with(doc, *s, sel, ms))
+            });
+            sibling_position(sibs, el, *from_end).is_some_and(|pos| nth.matches(pos))
         }
         PseudoClass::Has(rels) => rels
             .iter()
@@ -1212,13 +1204,22 @@ pub fn select_first(doc: &Document, selector: &str) -> Option<usize> {
         return None;
     }
     let root = doc.document_element?;
-    let mut found = None;
-    doc.walk_children(root, &mut |idx, _el| {
-        if found.is_none() && selectors.iter().any(|sel| selector_matches(doc, idx, sel)) {
-            found = Some(idx);
+    fn find(doc: &Document, parent: usize, selectors: &[Selector]) -> Option<usize> {
+        for child in &doc.elements.get(parent)?.node.children {
+            if let ChildRef::Element(idx) = *child {
+                if doc.elements.get(idx).is_some()
+                    && selectors.iter().any(|sel| selector_matches(doc, idx, sel))
+                {
+                    return Some(idx);
+                }
+                if let Some(found) = find(doc, idx, selectors) {
+                    return Some(found);
+                }
+            }
         }
-    });
-    found
+        None
+    }
+    find(doc, root, &selectors)
 }
 
 /// `document.querySelectorAll` semantics: every document-order match.
