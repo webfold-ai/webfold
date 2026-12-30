@@ -51,3 +51,10 @@ install -m 0755 tools/webfold-a11y/target/release/webfold-a11y /usr/local/bin/we
 webfold-a11y monitor --host webfold.ai --binary /usr/local/bin/webfold-seo --state-dir /var/lib/webfold-a11y/webfold.ai
 ```
 The default storage feature uses native Rust HTTPS and S3 SigV4; no Python, AWS CLI or Node runtime is needed on the monitor path. A `--no-default-features` build may run comparisons locally but refuses publication. The systemd unit and fleet activity reference the same executable. Chromium/HTMLCS reference scripts are independent comparator lanes, not production dependencies. Apply the existing public-target egress policy (including DNS rebinding and subresources) at the enrolled harness; the runner's hostname syntax checks alone are not an SSRF boundary. Do not deploy until the native build, ACT corpus, existing fleet activity execution, and actual R2/iotaDB readbacks are verified.
+
+The existing Rust `bench/tests/harness/a11y-live` CDP driver now has a `--journey-json` mode, exercising the same local synthetic fixture without Playwright as the driver. Set WEBFOLD_BIN to the built native browser executable and CHROME_BIN to the reference browser executable (either or both):
+```sh
+WEBFOLD_BIN=/usr/local/bin/webfold CHROME_BIN=/usr/bin/chromium \
+  cargo run --manifest-path bench/tests/harness/a11y-live/Cargo.toml -- --journey-json journey.json
+```
+The driver reports five observations per 320/1350 CSS px viewport, including focus restoration and live-status text. Unsupported protocol operations or failed viewport verification are `not_measured`, never a pass; status text is not evidence that a particular screen reader announced it. The previous CJS comparator remains only as independent reference evidence. The Rust journey module was type-checked against the existing CDP method signatures; the full harness build could not resolve its existing tokio-tungstenite dependency offline. Native browser execution remains unverified.

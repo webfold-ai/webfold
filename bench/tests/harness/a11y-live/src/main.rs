@@ -9,6 +9,7 @@
 //!
 //!   CHROME_BIN=... WEBFOLD_BIN=... a11y-live [--json out.json] [--caretaker out.json] [--fixtures DIR]
 mod cdp;
+mod journey;
 
 use cdp::*;
 use serde_json::{json, Map, Value};
@@ -266,6 +267,10 @@ async fn main() -> Res<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     let fixtures_dir = opt("--fixtures").map(PathBuf::from).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures"));
+    if let Some(p) = opt("--journey-json") {
+        let base = format!("http://127.0.0.1:{}", serve(fixtures_dir.clone()).await);
+        return journey::execute(&base, Path::new(&p)).await;
+    }
     let expected: Value = serde_json::from_slice(&std::fs::read(fixtures_dir.join("expected.json"))?)?;
     let fixtures: Vec<String> = expected.as_object().unwrap().keys().cloned().collect();
     let base = format!("http://127.0.0.1:{}", serve(fixtures_dir.clone()).await);
@@ -330,3 +335,4 @@ async fn main() -> Res<()> {
     }
     Ok(())
 }
+
