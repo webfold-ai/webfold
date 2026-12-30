@@ -45,7 +45,14 @@ async fn eval(c: &mut Cdp, s: &str, expr: &str) -> Res<Value> {
 }
 async fn key(c: &mut Cdp, s: &str, key: &str, code: &str, n: u32) -> Res<()> {
     for t in ["keyDown", "keyUp"] {
-        call(c,s,"Input.dispatchKeyEvent",json!({"type":t,"key":key,"code":code,"windowsVirtualKeyCode":n,"nativeVirtualKeyCode":n})).await?;
+        let mut params = json!({"type":t,"key":key,"code":code,"windowsVirtualKeyCode":n,"nativeVirtualKeyCode":n});
+        if t == "keyDown" && key == "Enter" {
+            // Enter produces a character event in Chromium; a key code alone is
+            // insufficient to activate a focused button. Match Webfold CDP login.
+            params["text"] = json!("\r");
+            params["unmodifiedText"] = json!("\r");
+        }
+        call(c, s, "Input.dispatchKeyEvent", params).await?;
     }
     Ok(())
 }
@@ -132,13 +139,12 @@ async fn checks(c: &mut Cdp, s: &str, base: &str, width: u32) -> Res<Vec<Value>>
     let r = async {
         eval(c, s, "(document.getElementById('open').focus(), true)").await?;
         key(c, s, "Enter", "Enter", 13).await?;
-        Ok(eval(
+        wait_true(
             c,
             s,
             "document.activeElement.id === 'name' && document.getElementById('modal').open",
         )
-        .await?
-            == true)
+        .await
     }
     .await;
     let opened = matches!(r, Ok(true));

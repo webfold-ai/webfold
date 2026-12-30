@@ -1,0 +1,136 @@
+{
+  "agreement_all_selected": null,
+  "agreement_among_decided": null,
+  "approved_cases": 558,
+  "candidate_mapping": {
+    "09o5cg": [
+      "color-contrast-enhanced"
+    ],
+    "0ssw9k": [
+      "scrollable-region-focusable"
+    ],
+    "23a2a8": [
+      "image-alt",
+      "role-img-alt"
+    ],
+    "24afc2": [
+      "avoid-inline-spacing"
+    ],
+    "2779a5": [
+      "document-title"
+    ],
+    "2t702h": [
+      "summary-name"
+    ],
+    "4e8ab6": [
+      "aria-required-attr"
+    ],
+    "59796f": [
+      "input-image-alt"
+    ],
+    "5f99a7": [
+      "aria-valid-attr"
+    ],
+    "674b10": [
+      "aria-roles"
+    ],
+    "6a7281": [
+      "aria-valid-attr-value"
+    ],
+    "6cfa84": [
+      "aria-hidden-focus"
+    ],
+    "73f2c2": [
+      "autocomplete-valid"
+    ],
+    "78fd32": [
+      "avoid-inline-spacing"
+    ],
+    "7d6734": [
+      "svg-img-alt"
+    ],
+    "8fc3b6": [
+      "object-alt"
+    ],
+    "97a4e1": [
+      "button-name"
+    ],
+    "9e45ec": [
+      "avoid-inline-spacing"
+    ],
+    "a25f45": [
+      "td-headers-attr"
+    ],
+    "afw4f7": [
+      "color-contrast"
+    ],
+    "akn7bn": [
+      "frame-focusable-content"
+    ],
+    "b33eff": [
+      "css-orientation-lock"
+    ],
+    "b4f0c3": [
+      "meta-viewport"
+    ],
+    "b5c3f8": [
+      "html-has-lang"
+    ],
+    "bc659a": [
+      "meta-refresh"
+    ],
+    "bf051a": [
+      "html-lang-valid"
+    ],
+    "bisz58": [
+      "meta-refresh-no-exceptions"
+    ],
+    "c487ae": [
+      "link-name",
+      "area-alt"
+    ],
+    "de46e4": [
+      "valid-lang"
+    ],
+    "e086e5": [
+      "label",
+      "select-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name"
+    ],
+    "m6b1q3": [
+      "aria-command-name"
+    ]
+  },
+  "decided": 0,
+  "disagreed": 0,
+  "form_factor": "desktop",
+  "manifest_cases": 1211,
+  "manifest_rules": 87,
+  "manifest_sha256": "1f9310fad58e424486d87e8a256d0405291c6d2757682c9ca800cbe6851b325e",
+  "mapped_approved_cases": 496,
+  "matched": 0,
+  "mode": "inventory_only",
+  "native_binary_sha256": null,
+  "outcomes": {
+    "not_measured": 496
+  },
+  "selected": 496,
+  "source": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases.json",
+  "schema": "webfold.local-act-inventory.v1",
+  "source_commit": "95b8db7a19b89be40e0a8598565cb58eb210f7d2",
+  "bench_source_sha256": "82ff0da54e8c23d9c33097a4d3e569865eee445a79b632294a920da4384a74bf",
+  "full_result_sha256": "adc0791e75ddf01edf0aba3bfefe0dfb8b19ca1f1aff1647b7140e3b579defb8",
+  "inventory_runner_sha256": "ed467b1758537558ea1344c68810db2c57de480bdb72ca377b3eb2031191e255",
+  "tests": {
+    "passed": 11,
+    "failed": 0,
+    "features": "no-default-features"
+  },
+  "command": "webfold-a11y act --manifest testcases.json --sha256 1f9310fad58e424486d87e8a256d0405291c6d2757682c9ca800cbe6851b325e --limit 500 --inventory-only",
+  "limitations": [
+    "No engine execution. All selected cases not measured.",
+    "Candidate mappings are not proven ACT rule equivalence.",
+    "Prior inventory incorrectly emitted 0 agreement; regression test now requires null."
+  ]
+}
