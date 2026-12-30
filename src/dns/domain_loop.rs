@@ -139,6 +139,36 @@ pub fn run_one(
     else {Ok(Step::Stale)}
 }
 
+/// Existing executable and argv contract for the fleet activity adapter. The
+/// worker supplies an independently resolved hostname and private attempt output
+/// path; it must validate the lease's domain binding, enforce a subprocess
+/// deadline/resource limits, and verify the artifact before acknowledging.
+/// No shell interpolation or directory selection is driven by remote input.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NativeActivity {
+    pub executable: &'static str,
+    pub args: Vec<String>,
+}
+
+pub fn native_scan_command(stage:Stage,host:&str,artifact_path:&str)->Result<NativeActivity,LoopError>{
+    let host=super::discovery::canonical_host(host).map_err(|_|LoopError::InvalidEvidence)?;
+    if artifact_path.is_empty() || artifact_path.starts_with('-') || artifact_path.contains('\0') {
+        return Err(LoopError::InvalidEvidence);
+    }
+    let url=format!("https://{host}/");
+    let (executable,args)=match stage {
+        Stage::Dns=>("webfold",vec!["dns".into(),host,"--format".into(),"json".into(),
+            "--concurrency".into(),"1".into(),"--no-smtp".into(),"--no-mta-sts-policy".into(),
+            "--out".into(),artifact_path.into()]),
+        Stage::Website=>("webfold",vec!["capture".into(),url,"-o".into(),artifact_path.into(),
+            "--backend".into(),"native".into()]),
+        Stage::Readiness=>("webfold-seo",vec!["seo-audit".into(),url,"--max-pages".into(),"1".into(),
+            "--max-render-pages".into(),"1".into(),"--json".into(),"--out".into(),artifact_path.into()]),
+        _=>return Err(LoopError::InvalidStageResult),
+    };
+    Ok(NativeActivity{executable,args})
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
@@ -174,6 +204,17 @@ mod tests{
         let e=evidence(&l,ResultKind::Published);
         assert_eq!(continuation(&l,&e,100),Err(LoopError::InvalidStageResult));
         assert_eq!(continuation(&l,&e,200),Err(LoopError::StaleLease));
+    }
+    #[test]
+    fn commands_reuse_existing_tools_without_smtp_or_script_post(){
+        let dns=native_scan_command(Stage::Dns,"sample.com.au","/private/attempt.json").unwrap();
+        assert_eq!(dns.executable,"webfold");
+        assert!(dns.args.contains(&"--no-smtp".to_string()));
+        let seo=native_scan_command(Stage::Readiness,"sample.com.au","/private/audit.json").unwrap();
+        assert_eq!(seo.executable,"webfold-seo");
+        assert!(!seo.args.contains(&"--allow-script-post".to_string()));
+        assert!(native_scan_command(Stage::Dns,"https://sample.com.au","/private/attempt.json").is_err());
+        assert!(native_scan_command(Stage::Publish,"sample.com.au","/private/attempt.json").is_err());
     }
     struct Store { lease:Option<Lease>, commits:u32, stale:bool }
     impl DurableDomainWorkflow for Store{
