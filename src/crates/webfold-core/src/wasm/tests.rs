@@ -1191,7 +1191,7 @@ fn control_flow_fixture_agrees_with_the_reference_engine() {
     // V8's result for the same bytes.
     let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../tests/fixtures/wasm_cf_cases.json"
+        "/tests/fixtures/wasm_cf_cases.json"
     )))
     .expect("fixture parses");
     let cases = fixture["cases"].as_array().expect("cases array");
