@@ -128,6 +128,115 @@ pub async fn serve(engine: Engine, addr: &str) -> Result<(), String> {
     serve_with_profile(engine, addr, None).await
 }
 
+/// A one-shot view of the committed, script-mutated document, using the same
+/// CDP navigation and deferred-script dispatcher as an attached browser client.
+/// `status` is the observed HTTP status, not a synthetic success code.
+pub struct RenderedPage {
+    pub markdown: String,
+    pub title: String,
+    pub final_url: String,
+    pub status: u16,
+}
+
+/// Render one public HTTP(S) page in a fresh in-process browser context.
+/// Give deferred scripts a bounded observation window; this is not a claim
+/// that an arbitrary web application has finished loading. Do not fall back
+/// to the unexecuted HTML or bypass an explicitly requested proxy.
+pub async fn render_once(
+    url: &str,
+    stealth: bool,
+    proxy: Option<&str>,
+    wait_ms: u64,
+    timeout_ms: u64,
+) -> Result<RenderedPage, String> {
+    if proxy.is_some_and(|p| !p.is_empty()) {
+        return Err("native CDP proxyServer is unsupported; refusing direct navigation".into());
+    }
+    if wait_ms > 10_000 || timeout_ms == 0 || timeout_ms > 600_000 || wait_ms >= timeout_ms {
+        return Err("invalid headless observation window or timeout".into());
+    }
+    let parsed = url::Url::parse(url).map_err(|_| "invalid navigation URL")?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return Err("headless navigation requires an HTTP(S) URL".into());
+    }
+    timeout(Duration::from_millis(timeout_ms), async {
+        let mut engine = Engine::new();
+        if stealth {
+            let mut config = crate::stealth::StealthConfig::new();
+            config.enable_all();
+            engine = engine.with_stealth(config);
+        }
+        engine.set_capture_downloads(true);
+        engine.set_markdown_on_load(false);
+        engine.set_defer_callbacks(true);
+        let engine = Arc::new(Mutex::new(engine));
+        let (tx, rx) = mpsc::unbounded_channel();
+        // No external client consumes events; discard them rather than buffering.
+        drop(rx);
+        let mut session = Session::with_gate(engine.clone(), tx, Arc::new(Semaphore::new(1)));
+        let target = dispatch(
+            &mut session,
+            "Target.createTarget",
+            json!({"url":"about:blank"}),
+        )
+        .await
+        .map_err(|(_, m)| m)?;
+        let id = target["targetId"]
+            .as_str()
+            .and_then(|s| s.parse::<u64>().ok())
+            .ok_or("native CDP target creation failed")?;
+        let navigation = dispatch(&mut session, "Page.navigate", json!({"url":url}))
+            .await
+            .map_err(|(_, m)| m)?;
+        if let Some(error) = navigation["errorText"].as_str() {
+            return Err(error.to_string());
+        }
+        if navigation["responseCode"].as_u64().is_none()
+            || navigation["isDownload"].as_bool() == Some(true)
+        {
+            return Err("navigation did not commit an HTTP document".into());
+        }
+        // Drive the very same deferred script/timer/microtask path used on the
+        // next CDP call, including the network context and pending navigations.
+        let until = tokio::time::Instant::now() + Duration::from_millis(wait_ms);
+        loop {
+            pw::glue::run_deferred(&mut session, id).await;
+            let remaining = until.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                break;
+            }
+            tokio::time::sleep(remaining.min(Duration::from_millis(50))).await;
+        }
+        let rendered = dispatch(&mut session, "DOM.getOuterHTML", json!({}))
+            .await
+            .map_err(|(_, m)| m)?;
+        let html = rendered["outerHTML"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or("native CDP returned no committed DOM")?;
+        let engine = engine.lock().await;
+        let final_url = engine
+            .page_url(id)
+            .ok_or("missing committed URL")?
+            .to_string();
+        let status = engine
+            .page_status(id)
+            .filter(|s| *s > 0)
+            .ok_or("missing HTTP status")?;
+        let title = engine.query(id, "title").unwrap_or_default();
+        let blocks = crate::html_extract::to_blocks(html, &final_url);
+        let (markdown, _, _) = crate::html_extract::render(&blocks, None, 1);
+        Ok(RenderedPage {
+            markdown,
+            title,
+            final_url,
+            status,
+        })
+    })
+    .await
+    .map_err(|_| "native headless navigation timed out".to_string())?
+}
+
 /// [`serve`] with the default browser context of every connection backed by `profile`: cookies
 /// from earlier runs are there when a client connects, and what a login sets survives the process.
 pub async fn serve_with_profile(
