@@ -69,3 +69,17 @@ Production binding verified read-only 2026-12-31: Webfold account Worker `webfol
 - Storage-disabled debug CLI built: a synthetic fixture binary produced a complete receipt, an absent binary produced an unmeasured receipt, and --publish was refused. The existing Explorer module accepted both real Rust-produced fixture receipts via an in-memory R2 adapter and preserved their state/score semantics. Neither fixture is a native audit or a production receipt.
 - Rust HTML_CodeSniffer reference-only CLI re-read the committed reference: 5/7 matched, 0 native cases measured.
 - Explorer accessibility validator + MCP fixture tests rerun: 10/10 passed; the complete Worker test suite could not load the unrelated hospitality WASM from the sparse local checkout.
+
+### Execution follow-up (2026-12-31)
+
+The full default-feature, storage-enabled Rust test binary was successfully linked and executed at the exact PR revision `691e8f0c0f5df4ebad656d77356232b6b2f9e646` after limiting rustls code generation:
+
+```sh
+CARGO_BUILD_JOBS=1 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 \\
+  cargo test --locked --offline --manifest-path tools/webfold-a11y/Cargo.toml \\
+  --config 'profile.test.package.rustls.codegen-units=16'
+```
+
+**12 passed, 0 failed, 0 ignored**; the test suite included the existing native HMAC and storage key tests as well as simulated publication ordering, retry and tampering. This does not demonstrate a real S3 or iotaDB network request. The execution host later restarted, so the binary and raw build log are no longer retained. The results are an observed local test run at the named commit, not a signed Caretaker receipt.
+
+The exact PR source was fetched and checked out successfully via the configured Git CA. Its Cargo package version was 0.3.0, not the separate 0.4.0 release reconciliation branch. The existing Rust CDP harness dependency cache contained tokio-tungstenite 0.24.0; the linked harness build progressed past it, then the host killed rustc during tokio code generation. No new browser journey result or native ACT/HTMLCS timing was obtained. Do not substitute a release binary from another branch or compare cold-process timings with the reference in-page timings.
