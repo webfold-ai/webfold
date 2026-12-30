@@ -1,6 +1,6 @@
 use anyhow::{Result, ensure};
 use std::{fs::File, io::{Read, Write}};
-use webfold_cas::{MAX_ARCHIVE, pack, unpack, verify};
+use webfold_cas::{MAX_ARCHIVE, masl, pack, unpack, verify};
 
 fn bounded(path: &str) -> Result<Vec<u8>> {
     let mut data = Vec::new();
@@ -33,7 +33,23 @@ async fn main() -> Result<()> {
             f.sync_all()?;
             println!("verified payload bytes={}", data.len());
         }
-        _ => anyhow::bail!("usage: webfold-cas pack SOURCE_KEY SCOPE INPUT OUTPUT | verify SOURCE_KEY SCOPE EXPECTED_ROOT INPUT | unpack SOURCE_KEY SCOPE EXPECTED_ROOT INPUT OUTPUT"),
+        [_, cmd, catalog_key, catalog, locator, root, out] if cmd == "masl-build" => {
+            let (cid, data) = masl::build(catalog_key, &bounded(catalog)?, &bounded(locator)?, None)?;
+            ensure!(cid.to_string()==*root,"authenticated root mismatch");
+            let mut f=File::options().write(true).create_new(true).open(out)?;
+            f.write_all(&data)?;
+            f.sync_all()?;
+            println!("verified MASL root={cid} bytes={}", data.len());
+        }
+        [_, cmd, scope, catalog_key, catalog, locator, root, inventory] if cmd == "masl-plan" => {
+            let l=bounded(locator)?;
+            let (cid, _) = masl::build(catalog_key, &bounded(catalog)?, &l, None)?;
+            ensure!(cid.to_string()==*root,"authenticated root mismatch");
+            let have: Vec<String>=serde_json::from_slice(&bounded(inventory)?)?;
+            let missing=masl::missing(scope,&have,&l)?;
+            println!("{}",serde_json::to_string_pretty(&missing)?);
+        }
+        _ => anyhow::bail!("usage: webfold-cas pack SOURCE_KEY SCOPE INPUT OUTPUT | verify SOURCE_KEY SCOPE EXPECTED_ROOT INPUT | unpack SOURCE_KEY SCOPE EXPECTED_ROOT INPUT OUTPUT | masl-build CATALOG_KEY CATALOG_JSON LOCATORS_JSON EXPECTED_ROOT OUT | masl-plan SCOPE CATALOG_KEY CATALOG_JSON LOCATORS_JSON EXPECTED_ROOT VERIFIED_INVENTORY_JSON"),
     }
     Ok(())
 }
