@@ -557,11 +557,11 @@ impl Document {
         let text = self
             .nodes
             .get(text_idx)
-            .map(|node| node.node_value.clone())
+            .map(|node| node.node_value.as_str())
             .unwrap_or_default();
         if let Some(p) = self.elements.get_mut(parent_el) {
             p.node.children.push(ChildRef::Text(text_idx));
-            p.inner_html.push_str(&text);
+            p.inner_html.push_str(text);
         }
         if let Some(node) = self.nodes.get_mut(text_idx) {
             node.parent = Some(parent_el);
@@ -608,8 +608,7 @@ impl Document {
         F: FnMut(usize, &Element),
     {
         if let Some(el) = self.elements.get(el_idx) {
-            let kids = el.node.children.clone();
-            for child_ref in kids {
+            for &child_ref in &el.node.children {
                 if let ChildRef::Element(child_idx) = child_ref {
                     if let Some(child) = self.elements.get(child_idx) {
                         f(child_idx, child);
