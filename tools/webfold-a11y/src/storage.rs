@@ -208,6 +208,7 @@ impl Iota {
         if !safe_key(key) {
             return Err("invalid key".into());
         }
+        let create = m == Method::PUT;
         let mut r = self
             .client
             .request(
@@ -217,6 +218,11 @@ impl Iota {
             )
             .bearer_auth(&self.token)
             .header("content-type", "application/json");
+        if create {
+            // iotaDB's S3 gateway supports atomic create (If-None-Match: *).
+            // A separate GET then unconditional PUT permits concurrent overwrites.
+            r = r.header("if-none-match", "*");
+        }
         if !data.is_empty() {
             r = r.body(data.to_vec());
         }
@@ -235,15 +241,11 @@ impl Blob for Iota {
         Ok(Some(body(r)?))
     }
     fn put_once(&self, key: &str, data: &[u8]) -> Result<()> {
-        match self.get(key)? {
-            None => {
-                if !self.request(Method::PUT, key, data)?.status().is_success() {
-                    return Err("Iota write failed".into());
-                }
-            }
-            Some(b) if b == data => {}
-            _ => return Err("Iota conflict".into()),
+        let response = self.request(Method::PUT, key, data)?;
+        if !response.status().is_success() && response.status() != StatusCode::PRECONDITION_FAILED {
+            return Err("Iota write failed".into());
         }
+        // A 412 is only an idempotent retry if the existing bytes match exactly.
         if self.get(key)?.as_deref() != Some(data) {
             return Err("Iota readback conflict".into());
         }
@@ -259,6 +261,96 @@ mod tests {
             hex::encode(hmac(&[0x0b; 20], b"Hi There")),
             "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
         );
+    }
+    #[test]
+    fn iota_conditional_create_and_readback() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+        use std::thread;
+        use std::time::{Duration, Instant};
+
+        for (status, stored, expected) in [
+            ("201 Created", b"receipt".as_slice(), true),
+            ("412 Precondition Failed", b"receipt".as_slice(), true),
+            ("412 Precondition Failed", b"different".as_slice(), false),
+        ] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let base = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+            let server = thread::spawn(move || {
+                for method in ["PUT", "GET"] {
+                    let until = Instant::now() + Duration::from_secs(5);
+                    let mut stream = loop {
+                        match listener.accept() {
+                            Ok((stream, _)) => break stream,
+                            Err(e)
+                                if e.kind() == std::io::ErrorKind::WouldBlock
+                                    && Instant::now() < until =>
+                            {
+                                thread::sleep(Duration::from_millis(5));
+                            }
+                            Err(e) => panic!("mock accept: {e}"),
+                        }
+                    };
+                    stream
+                        .set_read_timeout(Some(Duration::from_secs(3)))
+                        .unwrap();
+                    stream
+                        .set_write_timeout(Some(Duration::from_secs(3)))
+                        .unwrap();
+                    let mut reader = BufReader::new(&mut stream);
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    assert!(line
+                        .starts_with(&format!("{method} /s3/webfold-accessibility/receipt.json ")));
+                    let mut headers = BTreeMap::new();
+                    loop {
+                        line.clear();
+                        assert!(reader.read_line(&mut line).unwrap() > 0);
+                        if line == "\r\n" {
+                            break;
+                        }
+                        let (k, v) = line.split_once(':').unwrap();
+                        headers.insert(k.to_ascii_lowercase(), v.trim().to_string());
+                    }
+                    assert_eq!(headers["authorization"], "Bearer fixture-only");
+                    let size = headers
+                        .get("content-length")
+                        .and_then(|v| v.parse::<usize>().ok())
+                        .unwrap_or(0);
+                    assert!(size <= 32);
+                    let mut data = vec![0; size];
+                    reader.read_exact(&mut data).unwrap();
+                    let (code, body): (&str, &[u8]) = if method == "PUT" {
+                        assert_eq!(headers["if-none-match"], "*");
+                        assert_eq!(data, b"receipt");
+                        (status, b"")
+                    } else {
+                        assert!(!headers.contains_key("if-none-match"));
+                        ("200 OK", stored)
+                    };
+                    write!(
+                        stream,
+                        "HTTP/1.1 {code}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    )
+                    .unwrap();
+                    stream.write_all(body).unwrap();
+                }
+            });
+            let iota = Iota {
+                client: Client::builder()
+                    .no_proxy()
+                    .timeout(Duration::from_secs(3))
+                    .build()
+                    .unwrap(),
+                base,
+                token: "fixture-only".into(),
+            };
+            let result = iota.put_once("receipt.json", b"receipt");
+            server.join().unwrap();
+            assert_eq!(result.is_ok(), expected);
+        }
     }
     #[test]
     fn key_validation() {

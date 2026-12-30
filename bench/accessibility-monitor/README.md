@@ -113,3 +113,13 @@ hospitality WASM build likewise reached Apeiron but was killed during
 compilation; the reduced-optimization diagnostic retry was also killed. The
 10 accessibility-projection / MCP fixture tests passed on verified website
 PR #101 source. Full Worker tests and live native storage remain gated.
+
+The locked iotaDB gateway at `c6813d716f24557fb320775e2380622d335ab74d`,
+`src/s3.rs`, already implements atomic `If-None-Match: *` create and durable
+ACKs. The Rust publisher now uses that contract rather than a read-then-write
+race. A 412 is accepted only with byte-identical readback. **14/14 full
+storage-enabled Rust tests passed**, including the actual loopback HTTP
+conditional create/identical retry/conflicting retry regression and the ACT
+coverage regression. See `local-storage-verification-20261231.json` for the
+exact test binary, source and lock digests. Production IotaDB and R2 have not
+been written or tested; the HTTP test uses a local fixture server.

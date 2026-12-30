@@ -1,0 +1,47 @@
+{
+  "schema": "webfold.local-storage-verification.v1",
+  "source_parent": "d9b43bfbb3ce63bbc329c56d726d6f84c9248ccc",
+  "storage_source_sha256": "ffbc06fa7f58aed5e6ce0f8911614a27ccff5d498d67ac87e0e26844cf8c09b4",
+  "bench_source_sha256": "1a63c6d7f9869113011e9d773ccd8f22af64a55da5dfde0408ed57222e136e57",
+  "test_binary_sha256": "d17ddfaef003c057249b339db6b7d589e1c37a6c1ea6cf5ccb42659912046b4e",
+  "lock_sha256": "36481b3d87402eab1a1af3b420cf96a3f8d748f648f7473a72514a30fc488e87",
+  "build_log_sha256": "ba3dd738f6a3fd4cb6b1e71c0107a42213c892e91ea213a9ff825ac67cef26ec",
+  "rust_toolchain": "1.97.0",
+  "source_gateway": {
+    "revision": "c6813d716f24557fb320775e2380622d335ab74d",
+    "path": "src/s3.rs",
+    "contract": "atomic If-None-Match: *; 412 if already exists"
+  },
+  "command": "CARGO_BUILD_JOBS=1 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 cargo test --locked --offline --manifest-path tools/webfold-a11y/Cargo.toml --config profile.test.package.rustls.codegen-units=16 --config profile.test.package.tokio.codegen-units=16 --config profile.test.package.reqwest.codegen-units=16",
+  "passed": 14,
+  "failed": 0,
+  "ignored": 0,
+  "test_names": [
+    "bench::tests::manifest_is_pinned_and_rejects_unsafe_or_duplicate_fixtures",
+    "monitor::tests::no_runner_is_not_zero",
+    "storage::tests::hmac_vector",
+    "storage::tests::key_validation",
+    "bench::tests::selection_stratified",
+    "tests::hosts",
+    "bench::tests::map_in_catalogue",
+    "tests::exact_denominator",
+    "bench::tests::inventory_only_has_no_agreement_score",
+    "monitor::tests::projection_guard",
+    "tests::timeout",
+    "bench::tests::verdict_fail_incomplete",
+    "monitor::publication_tests::private_first_iota_then_public_and_retry",
+    "storage::tests::iota_conditional_create_and_readback"
+  ],
+  "local_http_contract": {
+    "first_create": "201 then byte-identical GET accepted",
+    "identical_retry": "412 then byte-identical GET accepted",
+    "conflicting_retry": "412 then mismatched GET rejected",
+    "authorization": "synthetic fixture token only",
+    "conditional_header": "If-None-Match: * asserted on PUT"
+  },
+  "limitations": [
+    "Loopback HTTP server checks real Rust client requests and responses; not production IotaDB or R2.",
+    "Actual pinned IotaDB source inspected, gateway itself not built or executed.",
+    "Not a signed fleet receipt."
+  ]
+}
