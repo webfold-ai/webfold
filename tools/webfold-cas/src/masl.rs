@@ -157,4 +157,16 @@ mod tests {
         assert!(!safe_key("scope/../dataset.gz"));
         assert!(!safe_key("/scope"));
     }
+
+    #[test]
+    fn independent_masl_fixture_and_delta() {
+        let catalog = br#"{"schema":"webfold.car-catalog.v1","scope":"test","source_manifest":"source/manifest.json","archive_count":1,"archives":[{"source_key":"source/item.gz","scope":"test","source_bytes":3,"source_cid":"bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy","root_cid":"bafyreihnckcpc2naw5skd3anfs3sgdqyoewm5yd3otcr2azibb72ahmnau","archive_key":"cas/test/149a82b040e17cf7e21927fe265f4f24a05587c0401a446f0f5dc98becc39db1.car","archive_sha256":"149a82b040e17cf7e21927fe265f4f24a05587c0401a446f0f5dc98becc39db1","archive_bytes":264,"verified":true}]}"#;
+        let locators = br#"{"schema":"webfold.masl-locators.v1","scope":"test","manifest_cid":"bafyreibq46tst25phnkq3zml6piah3cffmm2rv5f5h4jyxa7bfkznyqjnq","manifest_key":"cas/test/bafyreibq46tst25phnkq3zml6piah3cffmm2rv5f5h4jyxa7bfkznyqjnq.cbor","locators":[{"path":"/data/item.gz","cid":"bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy","car_cid":"bafkreiautkblaqhbpt36egjh7ytf6tzeubkypqcadjcg6d25zgf6zq45we","archive_key":"cas/test/149a82b040e17cf7e21927fe265f4f24a05587c0401a446f0f5dc98becc39db1.car","offset":261,"length":3,"source_key":"source/item.gz","root_cid":"bafyreihnckcpc2naw5skd3anfs3sgdqyoewm5yd3otcr2azibb72ahmnau"}]}"#;
+        let (root, body) = build("cas/test/catalog-b9a013e38f5da6ea50fb4a050b508cf937b96b4a3560b1278d13ef8172ee934c.json", catalog, locators, None).unwrap();
+        assert_eq!(root.to_string(), "bafyreibq46tst25phnkq3zml6piah3cffmm2rv5f5h4jyxa7bfkznyqjnq");
+        assert_eq!(body.len(), 812);
+        assert_eq!(missing("test", &[], locators).unwrap().len(), 1);
+        assert!(missing("test", &["bafkreiautkblaqhbpt36egjh7ytf6tzeubkypqcadjcg6d25zgf6zq45we".to_owned()], locators).unwrap().is_empty());
+        assert!(missing("other", &[], locators).is_err());
+    }
 }
