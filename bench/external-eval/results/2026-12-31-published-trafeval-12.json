@@ -1,0 +1,336 @@
+{
+  "date": "2026-12-31",
+  "scope": "12 accessible UTF-8 HTML fixtures from first 24 eligible adbar/trafilatura tests/evaldata.json entries; not full-split, not random. Official count_item and existing md_to_text. Published Webfold v0.2.0 vs trafilatura 2.4.0, CLI process vs in-process Python; do not compare timing to prior native.",
+  "items": [
+    {
+      "filename": "die-partei.net.luebeck.html",
+      "blob_sha": "1d3dfb596e5d3e1cb5ef9c15fc5bf26c80dd6161",
+      "url": "https://die-partei.net/luebeck/2012/05/31/das-ministerium-fur-club-kultur-informiert/"
+    },
+    {
+      "filename": "bmjv.de.konsum.html",
+      "blob_sha": "5b03f6e211c2045485fdac01ce44235a370973b4",
+      "url": "https://www.bmjv.de/DE/Verbraucherportal/KonsumImAlltag/TransparenzPreisanpassung/TransparenzPreisanpassung_node.html"
+    },
+    {
+      "filename": "denkanstoos.com.2012.html",
+      "blob_sha": "5afc3fdc36ab9cf83135a7800e48f3df17222d82",
+      "url": "https://denkanstoos.wordpress.com/2012/04/11/denkanstoos-april-2012/"
+    },
+    {
+      "filename": "demokratiewebstatt.at.luft.html",
+      "blob_sha": "f4e37a836921d1fb9d1320a56aa9cbdf5ad6d7a9",
+      "url": "https://www.demokratiewebstatt.at/thema/thema-umwelt-und-klima/woher-kommt-die-dicke-luft"
+    },
+    {
+      "filename": "toralin.de.schmierfett.html",
+      "blob_sha": "2ebe1887d38390ac804b92e3461e578e15a763db",
+      "url": "http://www.toralin.de/schmierfett-reparierend-verschlei-y-910.html"
+    },
+    {
+      "filename": "ebrosia.de.zinfandel.html",
+      "blob_sha": "1eb26ec710c5afb5ea6fcd2f9e6cb6da4a80e929",
+      "url": "https://www.ebrosia.de/beringer-zinfandel-rose-stone-cellars-lieblich-suess"
+    },
+    {
+      "filename": "landwirt.com.sensortechnik.html",
+      "blob_sha": "0c9ba7e6db3948d0c92d89df17143aa5983fbcb8",
+      "url": "https://www.landwirt.com/Precision-Farming-Moderne-Sensortechnik-im-Kuhstall,,4229,,Bericht.html"
+    },
+    {
+      "filename": "schleifen.ucoz.de.briefe.html",
+      "blob_sha": "40c21168cc4f6365da0db99c1b5558004620ef4f",
+      "url": "http://schleifen.ucoz.de/blog/briefe/2010-10-26-18"
+    },
+    {
+      "filename": "rs-ingenieure.de.tragwerksplanung.html",
+      "blob_sha": "82d4d6f38a0262c0d930dc647a2b7dd9ce58bb79",
+      "url": "http://www.rs-ingenieure.de/de/hochbau/leistungen/tragwerksplanung"
+    },
+    {
+      "filename": "simplyscience.ch.erdoel.html",
+      "blob_sha": "407c5c4f31c14ca7d13126b3c385a97fc0edb554",
+      "url": "http://www.simplyscience.ch/teens-liesnach-archiv/articles/wie-entsteht-erdoel.html"
+    },
+    {
+      "filename": "shingon-reiki.de.schamanismus.html",
+      "blob_sha": "ef25e45ebf54c79a7054a6d6daf30419f136e772",
+      "url": "http://www.shingon-reiki.de/reiki-und-schamanismus/"
+    },
+    {
+      "filename": "love-hina.ch.0409.html",
+      "blob_sha": "37146e0cf03006e028198608c592904cb27326fb",
+      "url": "http://love-hina.ch/news/0409.html"
+    }
+  ],
+  "results": {
+    "webfold-release": [
+      {
+        "file": "die-partei.net.luebeck.html",
+        "counts": [
+          2,
+          3,
+          0,
+          0
+        ],
+        "ms": 960.7170559975202,
+        "error": null
+      },
+      {
+        "file": "bmjv.de.konsum.html",
+        "counts": [
+          3,
+          1,
+          0,
+          2
+        ],
+        "ms": 1374.0418330016837,
+        "error": null
+      },
+      {
+        "file": "denkanstoos.com.2012.html",
+        "counts": [
+          3,
+          1,
+          0,
+          1
+        ],
+        "ms": 5091.460120998818,
+        "error": null
+      },
+      {
+        "file": "demokratiewebstatt.at.luft.html",
+        "counts": [
+          3,
+          0,
+          0,
+          3
+        ],
+        "ms": 138.12471199707943,
+        "error": null
+      },
+      {
+        "file": "toralin.de.schmierfett.html",
+        "counts": [
+          1,
+          2,
+          2,
+          1
+        ],
+        "ms": 148.9344389992766,
+        "error": null
+      },
+      {
+        "file": "ebrosia.de.zinfandel.html",
+        "counts": [
+          3,
+          1,
+          0,
+          2
+        ],
+        "ms": 180.1475100000971,
+        "error": null
+      },
+      {
+        "file": "landwirt.com.sensortechnik.html",
+        "counts": [
+          3,
+          1,
+          0,
+          2
+        ],
+        "ms": 112.48617700039176,
+        "error": null
+      },
+      {
+        "file": "schleifen.ucoz.de.briefe.html",
+        "counts": [
+          3,
+          2,
+          0,
+          1
+        ],
+        "ms": 43.2895619996998,
+        "error": null
+      },
+      {
+        "file": "rs-ingenieure.de.tragwerksplanung.html",
+        "counts": [
+          1,
+          0,
+          0,
+          1
+        ],
+        "ms": 81.78502100054175,
+        "error": null
+      },
+      {
+        "file": "simplyscience.ch.erdoel.html",
+        "counts": [
+          3,
+          2,
+          0,
+          1
+        ],
+        "ms": 38.64358099963283,
+        "error": null
+      },
+      {
+        "file": "shingon-reiki.de.schamanismus.html",
+        "counts": [
+          3,
+          1,
+          0,
+          2
+        ],
+        "ms": 88.57261600132915,
+        "error": null
+      },
+      {
+        "file": "love-hina.ch.0409.html",
+        "counts": [
+          1,
+          1,
+          0,
+          2
+        ],
+        "ms": 59.36682100218604,
+        "error": null
+      }
+    ],
+    "trafilatura": [
+      {
+        "file": "die-partei.net.luebeck.html",
+        "counts": [
+          2,
+          0,
+          0,
+          3
+        ],
+        "ms": 34.82810000059544,
+        "error": null
+      },
+      {
+        "file": "bmjv.de.konsum.html",
+        "counts": [
+          3,
+          1,
+          0,
+          2
+        ],
+        "ms": 158.11118599958718,
+        "error": null
+      },
+      {
+        "file": "denkanstoos.com.2012.html",
+        "counts": [
+          3,
+          0,
+          0,
+          2
+        ],
+        "ms": 141.96962299683946,
+        "error": null
+      },
+      {
+        "file": "demokratiewebstatt.at.luft.html",
+        "counts": [
+          3,
+          0,
+          0,
+          3
+        ],
+        "ms": 297.68219999823486,
+        "error": null
+      },
+      {
+        "file": "toralin.de.schmierfett.html",
+        "counts": [
+          3,
+          0,
+          0,
+          3
+        ],
+        "ms": 164.45314600059646,
+        "error": null
+      },
+      {
+        "file": "ebrosia.de.zinfandel.html",
+        "counts": [
+          3,
+          0,
+          0,
+          3
+        ],
+        "ms": 178.7256960014929,
+        "error": null
+      },
+      {
+        "file": "landwirt.com.sensortechnik.html",
+        "counts": [
+          3,
+          0,
+          0,
+          3
+        ],
+        "ms": 94.6512629998324,
+        "error": null
+      },
+      {
+        "file": "schleifen.ucoz.de.briefe.html",
+        "counts": [
+          3,
+          2,
+          0,
+          1
+        ],
+        "ms": 65.77445900256862,
+        "error": null
+      },
+      {
+        "file": "rs-ingenieure.de.tragwerksplanung.html",
+        "counts": [
+          1,
+          0,
+          0,
+          1
+        ],
+        "ms": 17.84447300087777,
+        "error": null
+      },
+      {
+        "file": "simplyscience.ch.erdoel.html",
+        "counts": [
+          3,
+          0,
+          0,
+          3
+        ],
+        "ms": 65.32035999771324,
+        "error": null
+      },
+      {
+        "file": "shingon-reiki.de.schamanismus.html",
+        "counts": [
+          3,
+          0,
+          0,
+          3
+        ],
+        "ms": 46.72691299856524,
+        "error": null
+      },
+      {
+        "file": "love-hina.ch.0409.html",
+        "counts": [
+          1,
+          1,
+          0,
+          2
+        ],
+        "ms": 37.40458600077545,
+        "error": null
+      }
+    ]
+  }
+}
