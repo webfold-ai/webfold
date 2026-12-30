@@ -89,7 +89,9 @@ pub fn continuation(lease: &Lease, e: &Evidence, now: u64) -> Result<Next, LoopE
         (_,ResultKind::PolicyDenied)=>Ok(Next::Review),
         (_,ResultKind::Retryable)=>retry(),
         (Stage::Dns,ResultKind::Dns(DnsOutcome::Answer))=>next_stage(Stage::Website),
-        (Stage::Dns,ResultKind::Dns(DnsOutcome::NxDomain))=>next_stage(Stage::Publish),
+        // DNS absence is a network observation, not a business-identity decision.
+        // Preserve existing registry/organisation candidates before publication.
+        (Stage::Dns,ResultKind::Dns(DnsOutcome::NxDomain))=>next_stage(Stage::Reconcile),
         (Stage::Dns,ResultKind::Dns(DnsOutcome::NoData|DnsOutcome::NoRecordsUnclassified))=>next_stage(Stage::Website),
         (Stage::Dns,ResultKind::Dns(_))=>retry(),
         (Stage::Website,ResultKind::WebsiteCaptured)=>next_stage(Stage::Readiness),
@@ -195,6 +197,18 @@ mod tests{
         assert_eq!(continuation(&l,&evidence(&l,ResultKind::Dns(DnsOutcome::NoRecordsUnclassified)),100),Ok(Next::Stage{stage:Stage::Website,at:100}));
         l.attempt=MAX_RETRIES;
         assert_eq!(continuation(&l,&evidence(&l,ResultKind::Dns(DnsOutcome::Timeout)),100),Ok(Next::Review));
+    }
+    #[test]
+    fn dns_absence_does_not_bypass_registry_reconciliation(){
+        let mut l=lease(Stage::Dns);
+        assert_eq!(continuation(&l,&evidence(&l,ResultKind::Dns(DnsOutcome::NxDomain)),100),
+            Ok(Next::Stage{stage:Stage::Reconcile,at:100}));
+        l.stage=Stage::Reconcile;
+        assert_eq!(continuation(&l,&evidence(&l,ResultKind::Reconciled),100),
+            Ok(Next::Stage{stage:Stage::Publish,at:100}));
+        l.stage=Stage::Website;
+        assert_eq!(continuation(&l,&evidence(&l,ResultKind::WebsiteAbsent),100),
+            Ok(Next::Stage{stage:Stage::Reconcile,at:100}));
     }
     #[test]
     fn stale_or_wrong_stage_never_acknowledges(){
