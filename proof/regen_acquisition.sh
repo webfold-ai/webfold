@@ -2,8 +2,9 @@
 set -euo pipefail
 PROOF_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 cd "$PROOF_DIR/.."
-CHARON="${WEBFOLD_CHARON:-/home/socol/Workspace/aeneas/charon/bin/charon}"
-AENEAS="${WEBFOLD_AENEAS:-/home/socol/Workspace/aeneas/bin/aeneas}"
+CHARON="${WEBFOLD_CHARON:-charon}"
+AENEAS="${WEBFOLD_AENEAS:-aeneas}"
+source "$PROOF_DIR/lean-header.sh"
 MODE="${1:-write}"
 if [[ "$MODE" != write && "$MODE" != --check ]]; then
     echo "usage: proof/regen_acquisition.sh [--check]" >&2
@@ -54,6 +55,7 @@ PY
     "$PROOF_DIR/extract_acquisition.rs"
 "$AENEAS" -backend lean -namespace webfold_acquisition -dest "$TMP" \
     -warnings-as-errors -no-progress-bar "$TMP/webfold_acquisition.llbc"
+lean_module_header "$TMP/WebfoldAcquisition.lean"
 python3 - "$TMP/WebfoldAcquisition.lean" <<'PY'
 import pathlib
 import re
