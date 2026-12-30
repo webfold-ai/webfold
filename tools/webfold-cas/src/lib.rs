@@ -108,6 +108,7 @@ mod tests {
         let a = pack("test/object", "test", b"foo").await.unwrap();
         assert_eq!(a.content.to_string(), "bafkreibme22gw2h7y2h7tg2fhqotaqjucnbc24deqo72b6mkl2egezxhvy");
         let root = a.root.to_string();
+        assert_eq!(root, "bafyreicaro7bc4fqwuscxymxq2vhu4ifw5xy3jjn4rbazbt5a7scxc5jn4");
         verify("test/object", "test", &root, &a.bytes).await.unwrap();
         assert_eq!(unpack("test/object", "test", &root, &a.bytes).await.unwrap(), b"foo");
         assert!(verify("test/object", "other", &root, &a.bytes).await.is_err());
