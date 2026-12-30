@@ -136,17 +136,24 @@ def main():
                     help="resume: skip a tool whose output file already exists (outputs are written per tool)")
     a = ap.parse_args()
 
+    tools = a.tools.split(",")
+    provenance = extractors.require_current_webfold() if any(t in ("webfold", "webfold_raw") for t in tools) else None
     items = datasets.BENCHES[a.bench]()
     if a.limit:
         items = items[: a.limit]
-    tools = a.tools.split(",")
     outdir = OUT / (a.bench + (f"-{a.out_tag}" if a.out_tag else ""))
     outdir.mkdir(parents=True, exist_ok=True)
     meta_base = {"bench": a.bench, "n_items": len(items), "versions": extractors.package_versions(),
                  "webfold_bin": extractors.WEBFOLD_BIN, "config": extractors.cfg(a.bench)}
     for tool in tools:
         t0 = time.perf_counter()
-        if a.skip_existing and (outdir / f"{tool}.json.gz").exists():
+        target = outdir / f"{tool}.json.gz"
+        if a.skip_existing and target.exists():
+            if tool in ("webfold", "webfold_raw"):
+                with gzip.open(target, "rt", encoding="utf-8") as f:
+                    historical = json.load(f)["meta"].get("webfold_provenance")
+                if historical != provenance:
+                    raise RuntimeError(f"{target}: stale or unbound Webfold receipt; use a new --out-tag")
             print(f"{a.bench} {tool}: exists, skipped (resume)", flush=True)
             continue
         if tool in extractors.ISOLATED_TOOLS:
@@ -163,7 +170,9 @@ def main():
         meta = dict(meta_base, tool=tool, workers=a.workers, wall_s=round(wall, 2), errors=errs,
                     process_model="one process per page" if tool in extractors.ISOLATED_TOOLS
                     else f"{a.workers} pool workers")
-        with gzip.open(outdir / f"{tool}.json.gz", "wt", encoding="utf-8") as f:
+        if tool in ("webfold", "webfold_raw"):
+            meta["webfold_provenance"] = provenance
+        with gzip.open(target, "wt", encoding="utf-8") as f:
             json.dump({"meta": meta, "results": res}, f, ensure_ascii=False)
         print(f"{a.bench} {tool}: {len(res)} items, {errs} errors, wall {wall:.1f}s", flush=True)
 
