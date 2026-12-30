@@ -37,6 +37,8 @@ Status words: `tested`, `measured`, `asserted` (typed by hand, no evidence), `un
 | C19 | Speed ratios versus Hercules, Unleash, Keploy, Postgres-backed stacks, LiteLLM, Portkey, Bifrost | measured (incumbent run on the same machine) | none | **asserted and withdrawn**: those tools could not be run; their figures are labelled ASSERTED and carry no ratio |
 | C20 | Memory footprint, allocation counts, dollar savings, uptime | measured | none | **asserted**: figures that sat in table cells with ratios were withdrawn; the rest of the dollar and footprint prose in `docs/` is covered by each file's ASSERTED banner, not individually removed. `webfold-qa gate` now records the real VmRSS instead of constants |
 | C21 | Native AXIS arithmetic (composite, goal, category, repeat aggregate, baseline band) matches fixtures derived from `netlify/axis` at `04d79d72` | tested | `cargo test -p webfold-qa --lib axis::tests` | tested: 19 tests; per-capability truth table in `AXIS.md` |
+| C22 | Explicit local Cubicle receipt import verifies exact media SHA-256 and PNG decode / WebM header, preserves original bytes, rejects mismatched region on comparison, and produces a private manifest without choosing a baseline | tested | `evidence::cubicle::tests`, `tests/review_cli_tests.rs` | native isolated exact module and review handler tested; full crate execution tracked separately. Unsigned receipt, no actor/PR/build attestation or playback certification |
+| C23 | Local manifest verifies canonical unique relative regular-file paths, refuses symlinks and streams file hashes | tested | `evidence::cert::tests::rejects_*` | tested on Unix; non-Unix fallback has no race-free openat proof |
 
 ## 2. Measured results
 

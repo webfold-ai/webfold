@@ -243,9 +243,65 @@ fn visual_diff(a: DiffArgs) -> anyhow::Result<i32> {
 }
 
 #[derive(Subcommand)]
+enum ReviewAction {
+    /// Verify a local Cubicle capture's receipt and bytes; no upload.
+    Verify {
+        #[arg(long)]
+        capture: PathBuf,
+    },
+    /// Import reviewed screenshot/video evidence into a new private directory.
+    Import {
+        #[arg(long)]
+        capture: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Compare two reviewed PNG captures from the same known region; no baseline promotion.
+    Compare {
+        #[arg(long)]
+        before: PathBuf,
+        #[arg(long)]
+        after: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
+}
+
+fn review(action: ReviewAction) -> anyhow::Result<()> {
+    use webfold_qa::evidence::cubicle;
+    match action {
+        ReviewAction::Verify { capture } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&cubicle::verify(&capture)?)?
+            );
+        }
+        ReviewAction::Import { capture, out } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&cubicle::import(&capture, &out)?)?
+            );
+        }
+        ReviewAction::Compare { before, after, out } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&cubicle::compare(&before, &after, &out)?)?
+            );
+        }
+    }
+    Ok(())
+}
+
+#[derive(Subcommand)]
 enum Commands {
     /// Visual regression: diff two images, or capture and compare a whole site (`visual run`)
     Visual(VisualArgs),
+
+    /// Explicit local QA evidence review from Cubicle; no network or baseline changes.
+    Review {
+        #[command(subcommand)]
+        action: ReviewAction,
+    },
 
     /// Audit HTML for accessibility (a WCAG subset), ARIA, headings, and security invariants
     Audit {
@@ -326,6 +382,7 @@ async fn real_main() -> anyhow::Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
+        Commands::Review { action } => review(action)?,
         Commands::Visual(v) => {
             let code = match v.action {
                 None => visual_diff(v.diff)?,

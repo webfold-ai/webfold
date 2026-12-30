@@ -195,22 +195,40 @@ fn root_hash(entries: &[ManifestEntry]) -> String {
 }
 
 fn list_files(dir: &Path) -> Result<Vec<String>> {
+    let root = std::fs::symlink_metadata(dir)?;
+    anyhow::ensure!(
+        root.is_dir() && !root.file_type().is_symlink(),
+        "unsafe evidence directory"
+    );
     let mut out = Vec::new();
     for entry in walkdir::WalkDir::new(dir)
         .follow_links(false)
         .sort_by_file_name()
     {
         let entry = entry?;
+        anyhow::ensure!(
+            !entry.file_type().is_symlink(),
+            "symlink in evidence bundle"
+        );
         if !entry.file_type().is_file() {
+            anyhow::ensure!(
+                entry.file_type().is_dir(),
+                "non-regular entry in evidence bundle"
+            );
             continue;
         }
         let rel = entry
             .path()
             .strip_prefix(dir)?
             .components()
-            .map(|c| c.as_os_str().to_string_lossy().into_owned())
-            .collect::<Vec<_>>()
+            .map(|c| {
+                c.as_os_str()
+                    .to_str()
+                    .ok_or_else(|| anyhow::anyhow!("non-UTF-8 evidence path"))
+            })
+            .collect::<Result<Vec<_>>>()?
             .join("/");
+        crate::fsutil::validate_relative_path(&rel)?;
         // Atomic-write temp files are never evidence.
         if rel == MANIFEST_FILE || rel.contains(".tmp.") {
             continue;
@@ -221,16 +239,35 @@ fn list_files(dir: &Path) -> Result<Vec<String>> {
     Ok(out)
 }
 
+fn hash_file(dir: &Path, relative: &str) -> Result<(u64, String)> {
+    use std::io::Read;
+    let mut file = crate::fsutil::open_regular_inside(dir, relative)?;
+    let mut hasher = blake3::Hasher::new();
+    let mut total = 0u64;
+    let mut chunk = [0; 64 * 1024];
+    loop {
+        let n = file.read(&mut chunk)?;
+        if n == 0 {
+            break;
+        }
+        total = total
+            .checked_add(n as u64)
+            .ok_or_else(|| anyhow::anyhow!("evidence size overflow"))?;
+        hasher.update(&chunk[..n]);
+    }
+    Ok((total, hasher.finalize().to_hex().to_string()))
+}
+
 impl EvidenceManifest {
     /// Hashes every file under `dir` (except the manifest itself).
     pub fn build(dir: &Path) -> Result<Self> {
         let mut entries = Vec::new();
         for rel in list_files(dir)? {
-            let bytes = std::fs::read(dir.join(&rel))?;
+            let (bytes, blake3) = hash_file(dir, &rel)?;
             entries.push(ManifestEntry {
-                bytes: bytes.len() as u64,
-                blake3: blake3::hash(&bytes).to_hex().to_string(),
                 path: rel,
+                bytes,
+                blake3,
             });
         }
         Ok(Self {
@@ -249,36 +286,42 @@ impl EvidenceManifest {
     }
 
     pub fn load(dir: &Path) -> Result<Self> {
-        Ok(serde_json::from_str(&std::fs::read_to_string(
-            dir.join(MANIFEST_FILE),
-        )?)?)
+        Ok(serde_json::from_slice(
+            &crate::fsutil::read_bounded_inside(dir, MANIFEST_FILE, 16 * 1024 * 1024)?,
+        )?)
     }
 
     /// Re-hashes `dir` against this manifest.
     pub fn verify(&self, dir: &Path) -> Result<VerifyReport> {
+        anyhow::ensure!(self.version == 1, "unsupported evidence manifest version");
+        let mut listed = std::collections::HashSet::new();
+        // Validate every path/identity before opening any file from an untrusted manifest.
+        for e in &self.entries {
+            crate::fsutil::validate_relative_path(&e.path)?;
+            anyhow::ensure!(
+                e.path != MANIFEST_FILE && !e.path.contains(".tmp."),
+                "reserved evidence path"
+            );
+            anyhow::ensure!(listed.insert(e.path.as_str()), "duplicate evidence path");
+        }
+        let available = list_files(dir)?;
+        let present: std::collections::HashSet<_> = available.iter().map(String::as_str).collect();
         let mut report = VerifyReport {
             root_mismatch: root_hash(&self.entries) != self.root_blake3,
             ..VerifyReport::default()
         };
-        let mut listed = std::collections::HashSet::new();
         for e in &self.entries {
-            listed.insert(e.path.clone());
-            match std::fs::read(dir.join(&e.path)) {
-                Ok(bytes) => {
-                    if blake3::hash(&bytes).to_hex().to_string() != e.blake3
-                        || bytes.len() as u64 != e.bytes
-                    {
-                        report.mismatched.push(e.path.clone());
-                    }
-                }
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                    report.missing.push(e.path.clone());
-                }
-                Err(err) => return Err(err.into()),
+            if !present.contains(e.path.as_str()) {
+                report.missing.push(e.path.clone());
+                continue;
+            }
+            let (bytes, hash) = hash_file(dir, &e.path)?;
+            if hash != e.blake3 || bytes != e.bytes {
+                report.mismatched.push(e.path.clone());
             }
         }
-        for rel in list_files(dir)? {
-            if !listed.contains(&rel) {
+        for rel in available {
+            if !listed.contains(rel.as_str()) {
                 report.unlisted.push(rel);
             }
         }
@@ -393,5 +436,52 @@ mod tests {
             blake3: "h".into(),
         }];
         assert_ne!(root_hash(&a), root_hash(&b));
+    }
+
+    #[test]
+    fn rejects_traversal_absolute_and_duplicate_entries_before_reading() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.txt"), "alpha").unwrap();
+        let original = EvidenceManifest::build(dir.path()).unwrap();
+        for bad in [
+            "../outside",
+            "/etc/passwd",
+            "sub/../a.txt",
+            "a\\b",
+            "sub//a.txt",
+            "manifest.json",
+        ] {
+            let mut forged = original.clone();
+            forged.entries[0].path = bad.into();
+            forged.root_blake3 = root_hash(&forged.entries);
+            assert!(forged.verify(dir.path()).is_err(), "{bad}");
+        }
+        let mut duplicate = original.clone();
+        duplicate.entries.push(duplicate.entries[0].clone());
+        duplicate.root_blake3 = root_hash(&duplicate.entries);
+        assert!(duplicate.verify(dir.path()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlink_file_and_directory_and_manifest() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("target"), "private").unwrap();
+        std::fs::write(dir.path().join("a"), "a").unwrap();
+        let m = EvidenceManifest::build(dir.path()).unwrap();
+        symlink(outside.path().join("target"), dir.path().join("alias")).unwrap();
+        assert!(m.verify(dir.path()).is_err());
+        std::fs::remove_file(dir.path().join("alias")).unwrap();
+        symlink(outside.path(), dir.path().join("alias")).unwrap();
+        assert!(EvidenceManifest::build(dir.path()).is_err());
+        std::fs::remove_file(dir.path().join("alias")).unwrap();
+        symlink(
+            outside.path().join("target"),
+            dir.path().join(MANIFEST_FILE),
+        )
+        .unwrap();
+        assert!(EvidenceManifest::load(dir.path()).is_err());
     }
 }
