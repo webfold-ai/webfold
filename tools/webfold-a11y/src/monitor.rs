@@ -1,6 +1,28 @@
 use crate::*;
+fn version(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 80
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_.-+".contains(&b))
+}
+fn instant(s: &str) -> Result<DateTime<Utc>> {
+    let dt = date(s)?;
+    if dt.to_rfc3339_opts(chrono::SecondsFormat::Millis, true) != s {
+        return Err("noncanonical receipt time".into());
+    }
+    Ok(dt)
+}
+fn only_keys(v: &Value, allowed: &[&str]) -> bool {
+    v.as_object()
+        .is_some_and(|obj| obj.keys().all(|k| allowed.contains(&k.as_str())))
+}
 pub fn projection(v: &Value, host: &str, device: &str, begin: &str, end: &str) -> Result<Value> {
     let states = rules(v)?;
+    let engine = v["lighthouseVersion"].as_str().ok_or("no engine version")?;
+    let webfold = v["webfoldVersion"].as_str().unwrap_or("unknown");
+    if !version(engine) || !version(webfold) {
+        return Err("invalid engine identity".into());
+    }
     let url = format!("https://{host}/");
     if v["requestedUrl"] != url || v["configSettings"]["formFactor"] != device {
         return Err("target/profile mismatch".into());
@@ -36,7 +58,7 @@ pub fn projection(v: &Value, host: &str, device: &str, begin: &str, end: &str) -
             .collect::<Vec<_>>()
     };
     Ok(
-        json!({"state":"complete","score_bps":(score*10000.0).round() as u32,"rule_counts":counts,"failed_rule_ids":ids("failed"),"incomplete_rule_ids":ids("incomplete"),"engine":v["lighthouseVersion"],"webfold_version":v["webfoldVersion"].as_str().unwrap_or("unknown").chars().take(80).collect::<String>(),"observed_at":observed.to_rfc3339_opts(chrono::SecondsFormat::Millis,true),"manual_wcag":"not_assessed"}),
+        json!({"state":"complete","score_bps":(score*10000.0).round() as u32,"rule_counts":counts,"failed_rule_ids":ids("failed"),"incomplete_rule_ids":ids("incomplete"),"engine":engine,"webfold_version":webfold,"observed_at":observed.to_rfc3339_opts(chrono::SecondsFormat::Millis,true),"manual_wcag":"not_assessed"}),
     )
 }
 fn state(steps: &[Value]) -> &str {
@@ -123,13 +145,14 @@ pub fn collect(host: &str, bin: &str, root: &Path) -> Result<(Value, PathBuf)> {
         }
     }
     let row = json!({"schema":PROFILE,"host":host,"slot":slot,"run_id":run_id,"profile":PROFILE,"started_at":began,"finished_at":time(),"state":state(&steps),"steps":steps,"binary_sha256":fingerprint,"wcag_conformance":"not_assessed"});
+    validate(&row, host, None)?;
     write_new(&dir.join("receipt.json"), &encode(&row)?)?;
     Ok((row, dir))
 }
 pub fn validate(row: &Value, host: &str, slot: Option<&str>) -> Result<()> {
     let s = |key: &str| row[key].as_str().ok_or("missing receipt identity");
-    let start = date(s("started_at")?)?;
-    let end = date(s("finished_at")?)?;
+    let start = instant(s("started_at")?)?;
+    let end = instant(s("finished_at")?)?;
     if !valid_host(host)
         || row["host"] != host
         || row["schema"] != PROFILE
@@ -138,6 +161,27 @@ pub fn validate(row: &Value, host: &str, slot: Option<&str>) -> Result<()> {
         || s("slot")? != start.date_naive().to_string()
         || slot.is_some_and(|x| row["slot"] != x)
         || end < start
+        || end > Utc::now() + chrono::Duration::seconds(5)
+        || end - start > chrono::Duration::seconds(300)
+        || !only_keys(
+            row,
+            &[
+                "schema",
+                "host",
+                "slot",
+                "run_id",
+                "profile",
+                "started_at",
+                "finished_at",
+                "state",
+                "steps",
+                "binary_sha256",
+                "wcag_conformance",
+            ],
+        )
+        || encode(row)?.len() > 65536
+        || !(row["binary_sha256"].is_null()
+            || is_hex(row["binary_sha256"].as_str().unwrap_or(""), 64))
         || row["wcag_conformance"] != "not_assessed"
     {
         return Err("receipt identity mismatch".into());
@@ -152,22 +196,52 @@ pub fn validate(row: &Value, host: &str, slot: Option<&str>) -> Result<()> {
     }
     let catalogue = catalogue()?;
     for step in steps {
-        let a = date(
+        let a = instant(
             step["started_at"]
                 .as_str()
                 .ok_or("missing step timestamp")?,
         )?;
-        let b = date(
+        let b = instant(
             step["finished_at"]
                 .as_str()
                 .ok_or("missing step timestamp")?,
         )?;
-        if a < start || b < a || b > end || step["elapsed_ms"].as_u64().is_none() {
+        if a < start || b < a || b > end || step["elapsed_ms"].as_u64().is_none_or(|n| n > 180000) {
             return Err("invalid step timing".into());
         }
         match step["state"].as_str() {
             Some("complete") => {
                 let counts = &step["rule_counts"];
+                let obs = instant(step["observed_at"].as_str().ok_or("no observed time")?)?;
+                if !only_keys(
+                    step,
+                    &[
+                        "device",
+                        "state",
+                        "started_at",
+                        "finished_at",
+                        "elapsed_ms",
+                        "score_bps",
+                        "rule_counts",
+                        "failed_rule_ids",
+                        "incomplete_rule_ids",
+                        "engine",
+                        "webfold_version",
+                        "observed_at",
+                        "report_sha256",
+                        "report_bytes",
+                        "manual_wcag",
+                    ],
+                ) || !only_keys(counts, &STATES)
+                    || !step["engine"]
+                        .as_str()
+                        .is_some_and(|v| version(v) && v.ends_with("-webfold"))
+                    || !step["webfold_version"].as_str().is_some_and(version)
+                    || obs < a - chrono::Duration::seconds(5)
+                    || obs > b + chrono::Duration::seconds(5)
+                {
+                    return Err("invalid public projection".into());
+                }
                 let mut total = 0u64;
                 for k in STATES {
                     total += counts[k]
@@ -203,7 +277,24 @@ pub fn validate(row: &Value, host: &str, slot: Option<&str>) -> Result<()> {
                     }
                 }
             }
-            Some("not_measured" | "timeout" | "failed") => {}
+            Some("not_measured" | "timeout" | "failed") => {
+                if !only_keys(
+                    step,
+                    &[
+                        "device",
+                        "state",
+                        "started_at",
+                        "finished_at",
+                        "elapsed_ms",
+                        "reason",
+                    ],
+                ) || !matches!(
+                    step["reason"].as_str(),
+                    Some("runner_missing" | "timeout" | "invalid_or_failed_report")
+                ) {
+                    return Err("invalid unmeasured projection".into());
+                }
+            }
             _ => return Err("unknown step state".into()),
         }
     }
@@ -285,5 +376,91 @@ mod tests {
         assert!(retry(&p, "other.ai", row["run_id"].as_str().unwrap()).is_err());
         assert!(d.exists());
         fs::remove_dir_all(p).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod publication_tests {
+    use super::*;
+    use std::cell::RefCell;
+    struct Fake<'a> {
+        name: &'a str,
+        trace: &'a RefCell<Vec<String>>,
+        fail: bool,
+        data: RefCell<BTreeMap<String, Vec<u8>>>,
+    }
+    impl Blob for Fake<'_> {
+        fn get(&self, key: &str) -> Result<Option<Vec<u8>>> {
+            Ok(self.data.borrow().get(key).cloned())
+        }
+        fn put_once(&self, key: &str, data: &[u8]) -> Result<()> {
+            self.trace.borrow_mut().push(format!("{}:{key}", self.name));
+            if self.fail {
+                return Err("simulated failure".into());
+            }
+            let mut cache = self.data.borrow_mut();
+            if cache.get(key).is_some_and(|b| b != data) {
+                return Err("immutable conflict".into());
+            }
+            cache.insert(key.to_owned(), data.to_vec());
+            Ok(())
+        }
+    }
+    #[test]
+    fn private_first_iota_then_public_and_retry() {
+        let root = std::env::temp_dir().join(id().unwrap());
+        private_dir(&root).unwrap();
+        let run_id = id().unwrap();
+        let dir = root.join(&run_id);
+        private_dir(&dir).unwrap();
+        let start = time();
+        let mut steps = vec![];
+        for device in ["mobile", "desktop"] {
+            let v = synthetic_report("webfold.ai", device);
+            let raw = encode(&v).unwrap();
+            let end = time();
+            let mut s = projection(&v, "webfold.ai", device, &start, &end).unwrap();
+            s["device"] = json!(device);
+            s["started_at"] = json!(start);
+            s["finished_at"] = json!(end);
+            s["elapsed_ms"] = json!(0);
+            s["report_sha256"] = json!(sha(&raw));
+            s["report_bytes"] = json!(raw.len());
+            write_new(&dir.join(format!("{device}.json")), &raw).unwrap();
+            steps.push(s);
+        }
+        let row = json!({"schema":PROFILE,"host":"webfold.ai","slot":date(&start).unwrap().date_naive().to_string(),"run_id":run_id,"profile":PROFILE,"started_at":start,"finished_at":time(),"state":"complete","steps":steps,"binary_sha256":"a".repeat(64),"wcag_conformance":"not_assessed"});
+        write_new(&dir.join("receipt.json"), &encode(&row).unwrap()).unwrap();
+        let trace = RefCell::new(Vec::new());
+        let r2 = Fake {
+            name: "r2",
+            trace: &trace,
+            fail: false,
+            data: RefCell::new(BTreeMap::new()),
+        };
+        let mut iota = Fake {
+            name: "iota",
+            trace: &trace,
+            fail: true,
+            data: RefCell::new(BTreeMap::new()),
+        };
+        assert!(publish(&row, &dir, &r2, &iota).is_err());
+        assert_eq!(trace.borrow().len(), 3);
+        assert!(trace.borrow()[0].starts_with("r2:receipts/private/"));
+        assert!(trace.borrow()[1].starts_with("r2:receipts/private/"));
+        assert!(trace.borrow()[2].starts_with("iota:"));
+        let public = key("webfold.ai", row["slot"].as_str().unwrap());
+        assert!(r2.get(&public).unwrap().is_none());
+        iota.fail = false;
+        let (retry_row, retry_dir) = retry(&root, "webfold.ai", &run_id).unwrap();
+        publish(&retry_row, &retry_dir, &r2, &iota).unwrap();
+        assert_eq!(trace.borrow().last().unwrap(), &format!("r2:{public}"));
+        assert_eq!(r2.get(&public).unwrap().unwrap(), encode(&row).unwrap());
+        fs::write(dir.join("mobile.json"), b"tampered").unwrap();
+        assert!(publish(&row, &dir, &r2, &iota).is_err());
+        let mut modified = row.clone();
+        modified["steps"][0]["private_contact"] = json!("not for publication");
+        assert!(validate(&modified, "webfold.ai", None).is_err());
+        fs::remove_dir_all(root).unwrap();
     }
 }
