@@ -17,6 +17,8 @@
 //! server; `webfold dns --resolver` exposes the same choice on the command line.
 
 pub mod analysis;
+pub mod discovery;
+pub mod domain_loop;
 pub mod audit;
 #[cfg(all(test, feature = "native"))]
 mod fake;
