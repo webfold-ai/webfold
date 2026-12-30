@@ -6,6 +6,8 @@ use iroh_car::{CarHeader, CarReader, CarWriter};
 use serde::Serialize;
 use std::io::Cursor;
 
+pub mod masl;
+
 pub const MAX_ARCHIVE: usize = 4_000_000;
 const MAX_LABEL: usize = 1024;
 
