@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Webfold native accessibility monitor (%I)
+
+[Timer]
+OnCalendar=*-*-* 02:15:00 UTC
+RandomizedDelaySec=15min
+Persistent=true
+Unit=a11y-monitor@%i.service
+
+[Install]
+WantedBy=timers.target

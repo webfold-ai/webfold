@@ -1,0 +1,22 @@
+[Unit]
+Description=Webfold native public accessibility monitor (%I)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=webfold-audit
+Group=webfold-audit
+UMask=0077
+StateDirectory=webfold-a11y
+StateDirectoryMode=0700
+EnvironmentFile=/etc/webfold/a11y-monitor.env
+# Installed from the same released commit as the Webfold native CLI and its rule catalogue.
+ExecStart=/usr/bin/python3 /opt/webfold/tools/webfold/a11y_monitor.py --host %I --binary /usr/local/bin/webfold --state-dir /var/lib/webfold-a11y/%I --publish
+TimeoutStartSec=6min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes

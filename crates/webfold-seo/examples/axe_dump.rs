@@ -113,6 +113,9 @@ fn main() {
         "incomplete": acc.incomplete.iter().map(rule_json).collect::<Vec<Value>>(),
         "passes": &acc.passes,
         "not_applicable": &acc.not_applicable,
+        "technique_catalogue": webfold_seo::lighthouse::axe::techniques::IDS,
+        "technique_observations": acc.technique_observations.iter().map(|x| json!({"id": x.id, "criterion": x.criterion, "state": "needs_review"})).collect::<Vec<_>>(),
+        "technique_state": if acc.version.is_empty() {"not_measured"} else {"observed"},
     });
     let text = serde_json::to_string(&out).unwrap_or_else(|e| {
         eprintln!("axe_dump: the result did not serialize: {e}");

@@ -1,0 +1,240 @@
+{
+  "source": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases.json",
+  "manifest_cases": 1211,
+  "manifest_rules": 87,
+  "approved_cases": 558,
+  "mapped_approved_cases": 110,
+  "candidate_mapping": {
+    "97a4e1": [
+      "button-name"
+    ],
+    "23a2a8": [
+      "image-alt",
+      "role-img-alt"
+    ],
+    "c487ae": [
+      "link-name",
+      "area-alt"
+    ],
+    "59796f": [
+      "input-image-alt"
+    ],
+    "b5c3f8": [
+      "html-has-lang"
+    ],
+    "bf051a": [
+      "html-lang-valid"
+    ],
+    "2779a5": [
+      "document-title"
+    ],
+    "674b10": [
+      "aria-roles"
+    ]
+  },
+  "selected": 24,
+  "decided": 0,
+  "matched": 0,
+  "disagreed": 0,
+  "outcomes": {
+    "not_measured": 24
+  },
+  "agreement_among_decided": null,
+  "agreement_all_selected": 0.0,
+  "results": [
+    {
+      "rule_id": "23a2a8",
+      "case_id": "496963cfd35d4873c010469c47c84d4358fba035",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/23a2a8/496963cfd35d4873c010469c47c84d4358fba035.html",
+      "expected": "failed",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "23a2a8",
+      "case_id": "25e5364c0a1320a08e2742fa59a0f8627591bc61",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/23a2a8/25e5364c0a1320a08e2742fa59a0f8627591bc61.html",
+      "expected": "inapplicable",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "23a2a8",
+      "case_id": "13b8678881fba03e7465f82b5550abc5093f7968",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/23a2a8/13b8678881fba03e7465f82b5550abc5093f7968.html",
+      "expected": "passed",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "2779a5",
+      "case_id": "314d991fa5328e41f8a806bfbac84d748b41f7ed",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2779a5/314d991fa5328e41f8a806bfbac84d748b41f7ed.html",
+      "expected": "failed",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "2779a5",
+      "case_id": "ecc29b73e37b6a125b3fd9767068dcaa368d467a",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2779a5/ecc29b73e37b6a125b3fd9767068dcaa368d467a.svg",
+      "expected": "inapplicable",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "2779a5",
+      "case_id": "0ad882dffaf6edd16058119e1c513b4746b0ac27",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/2779a5/0ad882dffaf6edd16058119e1c513b4746b0ac27.html",
+      "expected": "passed",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "59796f",
+      "case_id": "04342a3834e0003f3057807937d617e432e83d33",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/59796f/04342a3834e0003f3057807937d617e432e83d33.html",
+      "expected": "failed",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "59796f",
+      "case_id": "37cce377c874eec22d1137977d2b8f00ebc42ea8",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/59796f/37cce377c874eec22d1137977d2b8f00ebc42ea8.html",
+      "expected": "inapplicable",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "59796f",
+      "case_id": "7d97d6b2f3fa16760bf66026691281a8179f3260",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/59796f/7d97d6b2f3fa16760bf66026691281a8179f3260.html",
+      "expected": "passed",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "674b10",
+      "case_id": "4b0aaf07c6e9fb6ea3495dd9cecf55d47b9539b8",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/674b10/4b0aaf07c6e9fb6ea3495dd9cecf55d47b9539b8.html",
+      "expected": "failed",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "674b10",
+      "case_id": "0b8e3a6fb2bfd495683f686cf99ea1e46f2074ed",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/674b10/0b8e3a6fb2bfd495683f686cf99ea1e46f2074ed.html",
+      "expected": "inapplicable",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "674b10",
+      "case_id": "8ee31c22ec3fa0bccf46e3f44e9a5d8e752bc776",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/674b10/8ee31c22ec3fa0bccf46e3f44e9a5d8e752bc776.html",
+      "expected": "passed",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "97a4e1",
+      "case_id": "1a6035f4f09b339ac53bc547fc727a51ab05a3c6",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/97a4e1/1a6035f4f09b339ac53bc547fc727a51ab05a3c6.html",
+      "expected": "failed",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "97a4e1",
+      "case_id": "0666607827b30150ed0a5be439f58623b3222131",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/97a4e1/0666607827b30150ed0a5be439f58623b3222131.html",
+      "expected": "inapplicable",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "97a4e1",
+      "case_id": "00fe207175e40ddc81a86fb09504e5fa33b7dd0f",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/97a4e1/00fe207175e40ddc81a86fb09504e5fa33b7dd0f.html",
+      "expected": "passed",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "b5c3f8",
+      "case_id": "473352935acf2463b14dbd8e38073e913eeb5c08",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b5c3f8/473352935acf2463b14dbd8e38073e913eeb5c08.html",
+      "expected": "failed",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "b5c3f8",
+      "case_id": "58847c387d3b2cfa7e57c6ed613a8f31569cfd30",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b5c3f8/58847c387d3b2cfa7e57c6ed613a8f31569cfd30.xml",
+      "expected": "inapplicable",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "b5c3f8",
+      "case_id": "0fac26928e2bf6b7db6c7f46a1e0ab50aaa8a7c1",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/b5c3f8/0fac26928e2bf6b7db6c7f46a1e0ab50aaa8a7c1.html",
+      "expected": "passed",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "bf051a",
+      "case_id": "0f73e7179e17f050380f0ea350d2551611820fd5",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bf051a/0f73e7179e17f050380f0ea350d2551611820fd5.html",
+      "expected": "failed",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "bf051a",
+      "case_id": "1b73557d29073ecd327790ca1a6e343b4395b2ab",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bf051a/1b73557d29073ecd327790ca1a6e343b4395b2ab.svg",
+      "expected": "inapplicable",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "bf051a",
+      "case_id": "7d8c4fd028c504d10c4e5e9bd7183c139549e1a1",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/bf051a/7d8c4fd028c504d10c4e5e9bd7183c139549e1a1.html",
+      "expected": "passed",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "c487ae",
+      "case_id": "3f34996d204260b1b0b50fc8f77b10ab640ba303",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c487ae/3f34996d204260b1b0b50fc8f77b10ab640ba303.html",
+      "expected": "failed",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "c487ae",
+      "case_id": "322c1a6d65f31fd534b1ddac680e3c6ea69e3207",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c487ae/322c1a6d65f31fd534b1ddac680e3c6ea69e3207.html",
+      "expected": "inapplicable",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    },
+    {
+      "rule_id": "c487ae",
+      "case_id": "4493c4b542c8e059e8423c77945ce5895428ab88",
+      "url": "https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases/c487ae/4493c4b542c8e059e8423c77945ce5895428ab88.html",
+      "expected": "passed",
+      "actual": "not_measured",
+      "elapsed_ms": 0.0
+    }
+  ],
+  "manifest_sha256": "1f9310fad58e424486d87e8a256d0405291c6d2757682c9ca800cbe6851b325e",
+  "mode": "inventory_only"
+}

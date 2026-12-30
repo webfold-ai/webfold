@@ -1,0 +1,87 @@
+{
+  "reference": "html_codesniffer@2.5.1",
+  "source_sha256": "bc9501382a35bff6acfc255945b1ed732fcec544cfcaeec17b5ac8d79a6c7967",
+  "browser": "158.0.8127.0",
+  "fixture_count": 7,
+  "repeats": 3,
+  "scope": "in-page reference audit only; excludes browser launch and fixture setup",
+  "results": [
+    {
+      "id": "h67-bad",
+      "technique": "H67.1",
+      "expected": true,
+      "observed": true,
+      "stable": true,
+      "matching": [
+        {
+          "code": "WCAG2AA.Principle1.Guideline1_1.1_1_1.H67.1",
+          "type": 1
+        }
+      ],
+      "median_audit_ms": 107.49552099999983
+    },
+    {
+      "id": "h67-good",
+      "technique": "H67.1",
+      "expected": false,
+      "observed": false,
+      "stable": true,
+      "matching": [],
+      "median_audit_ms": 88.04204699999991
+    },
+    {
+      "id": "h71-bad",
+      "technique": "H71.3",
+      "expected": true,
+      "observed": false,
+      "stable": true,
+      "matching": [],
+      "median_audit_ms": 104.65849799999978
+    },
+    {
+      "id": "h71-group-bad",
+      "technique": "H71.3",
+      "expected": true,
+      "observed": false,
+      "stable": true,
+      "matching": [],
+      "median_audit_ms": 93.81521600000087
+    },
+    {
+      "id": "h71-good",
+      "technique": "H71.3",
+      "expected": false,
+      "observed": false,
+      "stable": true,
+      "matching": [],
+      "median_audit_ms": 121.05283200000122
+    },
+    {
+      "id": "h85-bad",
+      "technique": "H85.2",
+      "expected": true,
+      "observed": true,
+      "stable": true,
+      "matching": [
+        {
+          "code": "WCAG2AA.Principle1.Guideline1_3.1_3_1.H85.2",
+          "type": 2
+        }
+      ],
+      "median_audit_ms": 131.71297099999902
+    },
+    {
+      "id": "h85-good",
+      "technique": "H85.2",
+      "expected": false,
+      "observed": false,
+      "stable": true,
+      "matching": [],
+      "median_audit_ms": 95.05865899999844
+    }
+  ],
+  "native": {
+    "state": "not_measured"
+  },
+  "matches": 5
+}

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "h67-bad",
+    "code": "H67.1",
+    "expected": true,
+    "body": "<img alt=\"\" title=\"Photo\" src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7\">"
+  },
+  {
+    "id": "h67-good",
+    "code": "H67.1",
+    "expected": false,
+    "body": "<img alt=\"\" title=\"\" src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7\">"
+  },
+  {
+    "id": "h71-bad",
+    "code": "H71.3",
+    "expected": true,
+    "body": "<fieldset><label>Name<input></label></fieldset>"
+  },
+  {
+    "id": "h71-group-bad",
+    "code": "H71.3",
+    "expected": true,
+    "body": "<fieldset><label><input type=\"radio\" name=\"choice\">One</label><label><input type=\"radio\" name=\"choice\">Two</label></fieldset>"
+  },
+  {
+    "id": "h71-good",
+    "code": "H71.3",
+    "expected": false,
+    "body": "<fieldset><legend>Contact</legend><label>Name<input></label></fieldset>"
+  },
+  {
+    "id": "h85-bad",
+    "code": "H85.2",
+    "expected": true,
+    "body": "<label>Choice<select><option>A</option><option>B</option></select></label>"
+  },
+  {
+    "id": "h85-good",
+    "code": "H85.2",
+    "expected": false,
+    "body": "<label>Choice<select><optgroup label=\"Group\"><option>A</option><option>B</option></optgroup></select></label>"
+  }
+]

@@ -1,0 +1,65 @@
+{
+  "fixtures": 7,
+  "reference_matched": 5,
+  "native_measured": 0,
+  "native_matched": 0,
+  "results": [
+    {
+      "id": "h67-bad",
+      "expected": true,
+      "reference": true,
+      "native": null,
+      "native_state": "not_measured",
+      "native_cold_wall_ms": null
+    },
+    {
+      "id": "h67-good",
+      "expected": false,
+      "reference": false,
+      "native": null,
+      "native_state": "not_measured",
+      "native_cold_wall_ms": null
+    },
+    {
+      "id": "h71-bad",
+      "expected": true,
+      "reference": false,
+      "native": null,
+      "native_state": "not_measured",
+      "native_cold_wall_ms": null
+    },
+    {
+      "id": "h71-group-bad",
+      "expected": true,
+      "reference": false,
+      "native": null,
+      "native_state": "not_measured",
+      "native_cold_wall_ms": null
+    },
+    {
+      "id": "h71-good",
+      "expected": false,
+      "reference": false,
+      "native": null,
+      "native_state": "not_measured",
+      "native_cold_wall_ms": null
+    },
+    {
+      "id": "h85-bad",
+      "expected": true,
+      "reference": true,
+      "native": null,
+      "native_state": "not_measured",
+      "native_cold_wall_ms": null
+    },
+    {
+      "id": "h85-good",
+      "expected": false,
+      "reference": false,
+      "native": null,
+      "native_state": "not_measured",
+      "native_cold_wall_ms": null
+    }
+  ],
+  "timing_notice": "Reference in-page audit times and native cold-process times are not equivalent; no speedup inferred."
+}

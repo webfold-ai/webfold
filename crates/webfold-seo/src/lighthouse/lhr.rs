@@ -25,6 +25,8 @@ pub struct Lhr {
     pub settings: Settings,
     pub audits: Vec<AuditResult>,
     pub categories: Vec<CategoryResult>,
+    /// Native full rule artifact, separate from Lighthouse category scoring.
+    pub accessibility: super::artifacts::Accessibility,
     /// Problems with the run as a whole.
     pub run_warnings: Vec<String>,
     pub runtime_error: Option<String>,
@@ -210,6 +212,14 @@ pub fn to_json(lhr: &Lhr) -> Value {
         "categoryGroups": category_groups,
         "timing": { "total": lhr.total_ms as f64 },
     });
+    if settings.only_categories.is_empty()
+        || settings
+            .only_categories
+            .iter()
+            .any(|x| x == "accessibility")
+    {
+        root["webfoldAccessibility"] = accessibility_json(&lhr.accessibility);
+    }
     if let (Some(msg), Value::Object(m)) = (&lhr.runtime_error, &mut root) {
         m.insert(
             "runtimeError".into(),
@@ -217,6 +227,55 @@ pub fn to_json(lhr: &Lhr) -> Value {
         );
     }
     root
+}
+
+/// Machine-readable rule coverage; missing, duplicate or unknown rules cannot masquerade as a
+/// complete audit. Raw DOM snippets are intentionally not exported in this extension.
+fn accessibility_json(a: &super::artifacts::Accessibility) -> Value {
+    use std::collections::BTreeMap;
+    let expected = super::axe::rules();
+    let mut states = BTreeMap::new();
+    let mut invalid = false;
+    for (ids, state) in [
+        (
+            a.passes.iter().map(String::as_str).collect::<Vec<_>>(),
+            "passed",
+        ),
+        (
+            a.not_applicable.iter().map(String::as_str).collect(),
+            "inapplicable",
+        ),
+        (
+            a.violations.iter().map(|r| r.id.as_str()).collect(),
+            "failed",
+        ),
+        (
+            a.incomplete.iter().map(|r| r.id.as_str()).collect(),
+            "incomplete",
+        ),
+    ] {
+        for id in ids {
+            if states.insert(id, state).is_some() || !expected.iter().any(|r| r.id == id) {
+                invalid = true;
+            }
+        }
+    }
+    let complete = !a.version.is_empty() && !invalid && states.len() == expected.len();
+    let rules: Vec<_> = expected.iter().map(|r| {
+        let nodes = a.violations.iter().chain(&a.incomplete).find(|x| x.id == r.id).map(|x| x.nodes.len()).unwrap_or(0);
+        json!({"id": r.id, "state": states.get(r.id).copied().unwrap_or("not_measured"), "reportedNodes": nodes, "tags": r.tags})
+    }).collect();
+    json!({
+        "schema": "webfold-accessibility-v1",
+        "engine": a.version,
+        "catalogue": "axe-core-4.14.0",
+        "state": if complete {"complete"} else if a.version.is_empty() {"not_measured"} else {"partial"},
+        "expectedRules": expected.len(),
+        "rules": rules,
+        "techniqueObservations": a.technique_observations.iter().map(|x| json!({"id": x.id, "criterion": x.criterion, "state": "needs_review", "selector": x.node.selector, "message": x.node.explanation})).collect::<Vec<_>>(),
+        "techniqueCatalogue": super::axe::techniques::IDS,
+        "wcagConformance": "not_assessed",
+    })
 }
 
 /// The score as a whole number from 0 to 100, or `n/a`.
@@ -390,6 +449,7 @@ mod tests {
                     score: None,
                 },
             ],
+            accessibility: Default::default(),
             run_warnings: vec!["robots.txt missing".into()],
             runtime_error: None,
             total_ms: 1234,
@@ -411,6 +471,31 @@ mod tests {
         assert_eq!(v["timing"]["total"], 1234.0);
         assert!(v["categoryGroups"]["metrics"]["title"].is_string());
         assert!(v["categoryGroups"].get("hidden").is_none());
+    }
+
+    #[test]
+    fn accessibility_extension_requires_complete_distinct_catalogue() {
+        let mut lhr = sample_lhr();
+        let a = &mut lhr.accessibility;
+        a.version = "webfold-axe/1".into();
+        a.passes = super::super::axe::rules()
+            .iter()
+            .map(|r| r.id.to_string())
+            .collect();
+        let v = to_json(&lhr);
+        assert_eq!(v["webfoldAccessibility"]["state"], "complete");
+        assert_eq!(v["webfoldAccessibility"]["expectedRules"], 105);
+        assert_eq!(v["webfoldAccessibility"]["wcagConformance"], "not_assessed");
+        lhr.accessibility.passes.pop();
+        assert_eq!(to_json(&lhr)["webfoldAccessibility"]["state"], "partial");
+        lhr.accessibility
+            .passes
+            .push(lhr.accessibility.passes[0].clone());
+        assert_eq!(to_json(&lhr)["webfoldAccessibility"]["state"], "partial");
+        assert_eq!(
+            to_json(&sample_lhr())["webfoldAccessibility"]["state"],
+            "not_measured"
+        );
     }
 
     #[test]
