@@ -1,11 +1,13 @@
 //! Reduce trusted, independently adjudicated observations. No fetching or code execution.
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{collections::HashSet, io::Read};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Batch {
+    protocol: Option<String>,
     url: String,
     revision: String,
     audit_id: String,
@@ -18,7 +20,7 @@ struct Receipt {
     evidence_ref: String,
     observation: Observation,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum Observation {
     Fact {
@@ -100,7 +102,26 @@ fn reduce(b: Batch) -> Option<Value> {
     {
         return None;
     }
+    // Bind a comparison to the grading protocol and exact cases, independently
+    // of arrival order, revision, receipt addresses and measured outcomes.
+    let mut cases = Vec::new();
+    if let Some(protocol) = &b.protocol {
+        if protocol.is_empty()
+            || protocol.len() > 96
+            || !protocol
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        {
+            return None;
+        }
+    }
     for r in b.receipts {
+        if b.protocol.is_some() {
+            let tag = serde_json::to_value(&r.observation).ok()?["kind"]
+                .as_str()?
+                .to_owned();
+            cases.push((tag, r.id.clone()));
+        }
         if r.id.trim().is_empty() || !seen.insert(r.id) || r.evidence_ref.trim().is_empty() {
             return None;
         }
@@ -172,9 +193,13 @@ fn reduce(b: Batch) -> Option<Value> {
     for (k, (n, d, count)) in KEYS.into_iter().zip(totals) {
         metrics[k] = json!({"numerator":n,"denominator":d,"observations":count,"value":(d>0).then(||n as f64/d as f64)});
     }
-    Some(
-        json!({"schema":"webfold.knowledge.v1","url":b.url,"revision":b.revision,"audit_id":b.audit_id,"metrics":metrics}),
-    )
+    let mut report = json!({"schema":"webfold.knowledge.v1","url":b.url,"revision":b.revision,"audit_id":b.audit_id,"metrics":metrics});
+    if let Some(protocol) = b.protocol {
+        cases.sort_unstable();
+        let digest = Sha256::digest(serde_json::to_vec(&(&protocol, cases)).ok()?);
+        report["cohort"] = json!({"protocol":protocol,"sha256":format!("{digest:x}")});
+    }
+    Some(report)
 }
 pub fn run() -> i32 {
     let mut buf = Vec::new();
