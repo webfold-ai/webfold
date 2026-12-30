@@ -12,11 +12,12 @@ StateDirectory=webfold-a11y
 StateDirectoryMode=0700
 EnvironmentFile=/etc/webfold/a11y-monitor.env
 # Installed from the same released commit as the Webfold native CLI and its rule catalogue.
-ExecStart=/usr/bin/python3 /opt/webfold/tools/webfold/a11y_monitor.py --host %I --binary /usr/local/bin/webfold --state-dir /var/lib/webfold-a11y/%I --publish
-TimeoutStartSec=6min
+ExecStart=/usr/local/bin/webfold-a11y monitor --host %I --binary /usr/local/bin/webfold-seo --state-dir /var/lib/webfold-a11y/%I --publish
+TimeoutStartSec=10min
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 RestrictSUIDSGID=yes
+

@@ -182,8 +182,8 @@ pub fn native_accessibility_command(
         || attempt_dir.split('/').any(|p| matches!(p, "." | "..")) || attempt_dir == "/" {
         return Err(LoopError::InvalidEvidence);
     }
-    let mut args = vec!["/opt/webfold/tools/webfold/a11y_monitor.py".into(),
-        "--host".into(), exact, "--binary".into(), "/usr/local/bin/webfold".into(),
+    let mut args = vec!["monitor".into(),
+        "--host".into(), exact, "--binary".into(), "/usr/local/bin/webfold-seo".into(),
         "--state-dir".into(), attempt_dir.into()];
     match (lease.stage, retry_run) {
         (Stage::Readiness, None) => {},
@@ -194,7 +194,7 @@ pub fn native_accessibility_command(
         },
         _ => return Err(LoopError::InvalidStageResult),
     }
-    Ok(NativeActivity{executable:"python3",args})
+    Ok(NativeActivity{executable:"/usr/local/bin/webfold-a11y",args})
 }
 
 #[cfg(test)]
@@ -250,7 +250,9 @@ mod tests{
         let run="11111111-2222-3333-4444-555555555555";
         let path="/private/attempt-1";
         let scan=native_accessibility_command(&l,"sample.com.au",path,None).unwrap();
-        assert_eq!(scan.executable,"python3");
+        assert_eq!(scan.executable,"/usr/local/bin/webfold-a11y");
+        assert_eq!(scan.args.first().map(String::as_str),Some("monitor"));
+        assert!(scan.args.contains(&"/usr/local/bin/webfold-seo".to_string()));
         assert!(scan.args.contains(&path.to_string()));
         assert!(!scan.args.contains(&"--publish".to_string()));
         assert!(native_accessibility_command(&l,"sample.com.au",path,Some(run)).is_err());
@@ -282,4 +284,5 @@ mod tests{
         assert_eq!(run_one(&mut s,&mut Executor,||100),Ok(Step::Idle));
     }
 }
+
 

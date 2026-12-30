@@ -11,27 +11,27 @@ Reference: html_codesniffer 2.5.1 npm tarball integrity sha512-vcz0yAaX/OaV6sdNH
 # Extract the pinned trusted npm package build/HTMLCS.js outside the repository.
 node bench/accessibility-monitor/htmlcs_reference.cjs /path/to/HTMLCS.js reference.json
 # Build the existing example with the repo's native feature set on fleet, then:
-python bench/accessibility-monitor/htmlcs_h2h.py --binary /path/to/axe_dump --reference reference.json --output comparison.json
+webfold-a11y htmlcs --binary /path/to/axe_dump --reference reference.json --output comparison.json
 ```
 
 Use the same cold-process and warm-loop profiles (including requests, RSS, CPU and throughput) for both before claiming a performance win. Existing axe bench recorded 11,140 page requests vs 213 for 210 pages; reducing fetch/probe amplification is a priority independent of the score. Existing Lighthouse discrepancy table docs/seo/LIGHTHOUSE-DIFFERENCES.md records unresolved font-block timing, cap-related missing layout and model/semantic differences. This patch does not change their performance algorithms or claim those differences fixed.
 
 ## W3C ACT
-Manifest downloaded from https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases.json on 2026-12-31; SHA256 1f9310fad58e424486d87e8a256d0405291c6d2757682c9ca800cbe6851b325e; 1211 cases / 87 rule IDs, 558 approved cases, 110 approved cases candidate-mapped to 8 Webfold/axe rule sets. Snapshot is evidence, not certified equivalences. Pin manifest digest; no arbitrary URLs or private endpoint. Missing, incomplete, timeout, disagreement and candidate mapping are separate. The inventory-only run intentionally did not execute any case. 
+Manifest downloaded from https://www.w3.org/WAI/content-assets/wcag-act-rules/testcases.json on 2026-12-31; SHA256 1f9310fad58e424486d87e8a256d0405291c6d2757682c9ca800cbe6851b325e; 1211 cases / 87 rule IDs, 558 approved cases, the original eight candidate mappings covered 110 approved cases; the Rust mapping expands to 31 candidate rule IDs (496 approved cases in the pinned snapshot). Snapshot is evidence, not certified equivalences. Pin manifest digest; no arbitrary URLs or private endpoint. Missing, incomplete, timeout, disagreement and candidate mapping are separate. The inventory-only run intentionally did not execute any case. 
 ```sh
-python bench/accessibility-monitor/act_bench.py --manifest /path/to/testcases.json --sha256 <pinned-digest> --binary /path/to/new-webfold --limit 24 --output result.json
+webfold-a11y act --manifest /path/to/testcases.json --sha256 <pinned-digest> --binary /path/to/new-webfold-seo --limit 24 --output result.json
 ```
-Run all mapped approved cases after reviewing mappings, then expand mapping per W3C applicability. Rule and expected-outcome stratification avoids all-pass bias. Do not claim WCAG conformance from ACT agreement. 4 synthetic evaluator tests passed.
+Run all mapped approved cases after reviewing mappings, then expand mapping per W3C applicability. Rule and expected-outcome stratification avoids all-pass bias. Do not claim WCAG conformance from ACT agreement. The Rust evaluator includes exact-catalogue, verdict and stratified-selection tests.
 
 ## User journeys
 `journey_checks.cjs` runs a synthetic keyboard/skip navigation/modal/Escape/focus restoration/status and reflow fixture at 320 and 1350 CSS px. Default Chromium is comparison only; set WEBFOLD_CDP to an explicitly started native Webfold CDP server to drive the same scenario. This is not a complete Webfold CDP/assistive technology conformance suite. Do not connect to accounts or third-party sites. Record observed failures and replay them on the existing Scenarios ledger with real receipt IDs after the native run.
 
 ## Scheduler and evidence
-`tools/webfold/a11y_monitor.py` calls the existing native CLI twice per approved host/day, with explicit mobile/desktop profiles and no script POST permission. It validates source, freshness, engine, rule set, exact host, and report hash; retains raw artifacts locally with executable SHA256. Full JSON uploaded to the existing private R2 prefix, content-addressed; public-only projection persisted to the authenticated iotaDB /s3 face and checked by read-back; R2 daily receipt published last with conditional PutObject and read-back. No raw snippets, contact data or private URLs in the public summary. Failed/unmeasured runs remain explicit, not zero. Keep host allowlist and Fleet/Nexus project binding outside public data. `--retry-run` resumes publication of a locally retained run without re-auditing. Do not enable on multiple competing machines: use one fleet owner per host or Telos deduplication key `native-accessibility-v1:<host>:<UTC-day>` before dispatch. UTC day identity is independent of UI time zone. The state directory must be 0700.
-- Use existing scoped AWS CLI R2 credentials and authenticated durable iotaDB lake (IOTADB_LAKE_DIR); do not expose private raw prefix or issue new credentials.
+`webfold-a11y monitor` calls the existing native `webfold-seo` CLI twice per approved host/day, with explicit mobile/desktop profiles and no script POST permission. It validates source, freshness, engine, rule set, exact host, and report hash; retains raw artifacts locally with executable SHA256. Full JSON uploaded to the existing private R2 prefix, content-addressed; public-only projection persisted to the authenticated iotaDB /s3 face and checked by read-back; R2 daily receipt published last with conditional PutObject and read-back. No raw snippets, contact data or private URLs in the public summary. Failed/unmeasured runs remain explicit, not zero. Keep host allowlist and Fleet/Nexus project binding outside public data. `--retry-run` resumes publication of a locally retained run without re-auditing. Do not enable on multiple competing machines: use one fleet owner per host or Telos deduplication key `native-accessibility-v1:<host>:<UTC-day>` before dispatch. UTC day identity is independent of UI time zone. The state directory must be 0700.
+- Use existing scoped R2 S3 credentials and authenticated durable iotaDB lake (IOTADB_LAKE_DIR); do not expose private raw prefix or issue new credentials.
 - The systemd template files are installable by Caretaker-managed fleet release. First run locally without `--publish`; then publish on one existing enrolled harness for webfold.ai after verifying storage bindings. Schedule 02:15 UTC daily with 15-minute jitter, or invoke the same command from approved Telos scheduling; do not enable both. No GitHub Actions required.
 - Start with owned public domain; only add explicitly approved corpus hosts after checking fetch/robots/traffic budgets. Public report reading does not trigger a scan.
-- Four local Python tests passed: exact rule denominator, source/target mismatch, missing binary/timeout, and storage ordering/tampering. Tests simulate adapters; actual IotaDB/R2 writes and fleet enrollment not executed. Unit/calendar syntax checked, not installed. Full native crate build cannot be inferred from Rustfmt parsing; native integration tests unexecuted.
+- The Rust runner includes projection, runner timeout, missing binary and signing tests. Actual IotaDB/R2 writes and fleet enrollment are not executed. Unit/calendar syntax checked, not installed. Full native crate build cannot be inferred from Rustfmt parsing; native integration tests unexecuted.
 
 
 ## Existing durable fleet integration boundary
@@ -39,3 +39,15 @@ Run all mapped approved cases after reviewing mappings, then expand mapping per 
 The domain acquisition reducer's `src/dns/domain_loop.rs::native_accessibility_command` adds a stage-specific companion to the existing Readiness scan: run locally within the generation-fenced private attempt directory during Readiness, verify the resulting artifact and lease with the existing executor, then call the same runner with `--publish --retry-run <run-id>` only in Publish, after the durable acknowledgement/fencing check. The existing SEO command is unchanged. A fleet executor must wire these two argv calls, keep the private attempt alive until publication, validate the current lease, limit egress to public permitted addresses including subresources, and deduplicate by host and UTC day. This is a source-level activity contract, not a deployed fleet scheduler or a completed live lease. Do not activate the optional systemd timer for hosts already scheduled through the durable workflow.
 
 Executed isolated Rust regression on actual `discovery.rs` + `domain_loop.rs`: 11/11 pass. Reproduce from root with `rustc --edition 2021 --test bench/accessibility-monitor/test_fleet_contract.rs -o /tmp/webfold-fleet-contract && /tmp/webfold-fleet-contract`. This deliberately does not verify the browser/SEO crate, fleet process deployment, or remote storage.
+
+
+## Rust installation and release gate
+
+Build with the pinned standalone lockfile on a Linux harness:
+```sh
+cargo test --locked --manifest-path tools/webfold-a11y/Cargo.toml
+cargo build --release --locked --manifest-path tools/webfold-a11y/Cargo.toml
+install -m 0755 tools/webfold-a11y/target/release/webfold-a11y /usr/local/bin/webfold-a11y
+webfold-a11y monitor --host webfold.ai --binary /usr/local/bin/webfold-seo --state-dir /var/lib/webfold-a11y/webfold.ai
+```
+The default storage feature uses native Rust HTTPS and S3 SigV4; no Python, AWS CLI or Node runtime is needed on the monitor path. A `--no-default-features` build may run comparisons locally but refuses publication. The systemd unit and fleet activity reference the same executable. Chromium/HTMLCS reference scripts are independent comparator lanes, not production dependencies. Apply the existing public-target egress policy (including DNS rebinding and subresources) at the enrolled harness; the runner's hostname syntax checks alone are not an SSRF boundary. Do not deploy until the native build, ACT corpus, existing fleet activity execution, and actual R2/iotaDB readbacks are verified.
