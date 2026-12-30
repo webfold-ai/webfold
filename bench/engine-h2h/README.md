@@ -6,13 +6,27 @@ Model-free engine head-to-head: webfold, Chrome, Moli and Lightpanda serving CDP
 WEBFOLD_BIN=… CHROME_BIN=… MOLI_BIN=… LIGHTPANDA_BIN=… cargo run --release -p webfold-engine-h2h -- [--repeats 3] [--warm 40] [--workers 8] [--per-worker 10] [--engines webfold,chrome,moli,lightpanda] [--json out.json]
 ```
 
-An engine whose variable is unset is skipped. The harness is the Rust crate `bench/tests/harness/engine-h2h` (the earlier Python `run.py` was removed after the port reproduced its result; see that crate's README). The table under Result was measured with the Python client; the Rust client measures lower absolute times for every engine except webfold, so compare engines within one client.
+Use `BLOOD_BIN=/absolute/path/to/blood-browser --engines webfold,chrome,moli,lightpanda,blood` to include Blood Browser (CDP launcher per https://bloodbrowser.context.dev/docs/cdp). An engine whose variable is unset is explicitly unavailable in JSON, not a successful zero-task run. The strict six-probe check refuses missing properties, and worker connection failures count all scheduled tasks. Old measurements are historical under their earlier harness revision. The harness is the Rust crate `bench/tests/harness/engine-h2h` (the earlier Python `run.py` was removed after the port reproduced its result; see that crate's README). The table under Result was measured with the Python client; the Rust client measures lower absolute times for every engine except webfold, so compare engines within one client.
 
 **Task.** New target, navigate to `/app`, poll until the page's script has built 200 rows, fetched `/api/data`, run six small feature probes (timer, `localStorage`, `querySelectorAll` with `:nth-child`, `DOMParser`, JSON, regex) and set the title; read the result back; close the target. Each task asserts the rows, the fetched value and every probe, so an engine that is fast because it did less shows up as a failure.
 
 **Measured per engine, on a fresh process, repeated and reported as medians.** Cold start (spawn to `/json/version` answering), first task, warm task median and p95 over sequential tasks, concurrent throughput (each worker has its own connection), resident memory and CPU time summed over the whole process tree after the run, and the number of failed tasks with the reason for each.
 
 **Limits.** One shared VM, one fixture server, one page; ratios are meaningful, digits are not. The page contains a 60 ms timer, so no engine's task can finish faster than about 60 ms. Chrome is `chromium-1194` headless-new with `--no-sandbox`. Moli is run as `moli serve` (no layout); Lightpanda is the nightly build named below. Nothing here says anything about real sites, JavaScript-heavy pages, rendering fidelity or Lexbench scores; see `bench/docs/LEXBENCH-RESULTS.md` for correctness.
+
+## Hosted and crawler H2H (separate lanes, not run by this local fixture harness)
+
+| Lane | Candidates | Comparable outputs |
+|---|---|---|
+| Local CDP | Webfold, Chromium, Blood Browser, Lightpanda, Moli; add Firefox/Servo where a protocol adapter supports the same task | six exact probes, Lexbench, cold/first/p50/p95, successful throughput, RSS/CPU, binary size |
+| Hosted CDP | Cloudflare Browser Run Chromium and Kitesurf, Browserbase, Kernel, Steel, Browserless, Bright Data | same owned public fixture, acquire/attach/task/close wall, correctness, limits, billed cost; remote RSS/CPU unknown unless supplied |
+| Crawler | Cloudflare /crawl render=false and render=true, Crawl4AI, Firecrawl, Scrapling, Scrapy, Crawlee, Colly, Nutch, StormCrawler, Heritrix | same owned public frozen corpus, depth/limit/robots, cold and warm separately, completed page count, extraction fidelity, wall incl polling, network/bill |
+| Extraction/search | Trafilatura, Readability, Mozilla, selectolax, Exa, Tavily, OpenSERP, Xerj | shared held-out data, accuracy/ranking, time-to-result, cost |
+| Documents | AnyDoc, Docling, MarkItDown, Pandoc, Unstructured, PyMuPDF, pdfplumber, Poppler, Tesseract, MinerU, PaddleOCR | fidelity/format coverage, time, memory, failure count; separate OCR and native |
+| Database and memory | DuckDB, ClickHouse, SQLite, PostgreSQL, Redis, Valkey, RocksDB, Quickwit, Meilisearch, Tantivy, Mem0, Graphiti, Supermemory | workload-matched query correctness, build/update/recovery, retrieval/answer quality separate |
+| Wire/media/privacy/diff | serde_json, bincode, postcard, rkyv, zstd, Brotli; imgproxy, libvips, ImageMagick; Presidio, scrubadub; GumTree, OmniDiff, APTED, Git xdiff, imara-diff | equivalent output and operating mode, quality/correctness, cost, failures |
+
+Cloudflare's local-loopback fixture cannot be reached by the hosted service. Use an expressly authorized public fixture copy, verify hashes, restrict origin and crawl scope; do not use third-party pages or secrets. See https://developers.cloudflare.com/browser-run/cdp/ and https://developers.cloudflare.com/browser-run/quick-actions/crawl-endpoint/ and https://developers.cloudflare.com/browser-run/pricing/. Cloudflare vendor benchmarks are references, not our results. Hosted calls require an authorized scoped token and usage budget; no call or deployment was made by this change.
 
 ## Result
 
