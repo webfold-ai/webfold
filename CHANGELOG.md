@@ -2,6 +2,22 @@
 
 All notable changes are documented in this file.
 
+## [0.4.0] - Unreleased
+
+### Features
+
+- Add disclosure-lookup, the standalone registered-domain reporting-route CLI.
+- Add the twelve-outcome documentation knowledge audit and expanded SEO rules and reporting.
+- Add a Blood Browser CDP benchmark arm and Cloudflare Crawl comparison harness.
+
+### Performance and release fixes
+
+- Borrow DOM child and text storage, avoid per-candidate sibling vectors, and stop first-match selectors as soon as a match is found.
+- Require current source revision and release profile for Scrapling and browser-engine benchmark receipts; old published binaries are not current evidence.
+- Build scanner and SEO binaries from their owning webfold-seo package and include API and SEO binaries in existing release artifacts.
+
+This is a release preparation entry, not a claim that the tag, registry packages or downloadable binaries have been published.
+
 ## [0.3.0] - 2026-12-19
 
 ### Features

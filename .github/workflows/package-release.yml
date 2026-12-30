@@ -110,8 +110,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo build --release --locked \
-            --bin webfold --bin webfold-mcp --bin flaresolverr --bin webfold-scanner
+          cargo build --release --locked -p webfold -p webfold-seo \
+            --bin webfold --bin webfold-mcp --bin webfold-api --bin flaresolverr \
+            --bin webfold-scanner --bin webfold-seo
 
       - name: Assemble the release tarball
         shell: bash
@@ -124,7 +125,7 @@ jobs:
           TAG="v$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
           stage="dist/webfold-${TARGET}"
           rm -rf dist && mkdir -p "$stage"
-          for bin in webfold webfold-mcp flaresolverr webfold-scanner; do
+          for bin in webfold webfold-mcp webfold-api flaresolverr webfold-scanner webfold-seo; do
             install -m 0755 "target/release/${bin}" "$stage/${bin}"
           done
           install -m 0644 deploy/packaging/man/webfold.1 "$stage/webfold.1"

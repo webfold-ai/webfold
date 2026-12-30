@@ -9,6 +9,8 @@
 //! A task = new target, navigate to /app, poll until the page's script has built 200 rows and fetched /api/data, run six feature
 //! probes, read the result back, close the target. Nothing here calls a model. Read ratios, not digits.
 //! An engine whose variable is unset is skipped.
+#[path = "../../../../provenance.rs"]
+mod provenance;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -431,7 +433,13 @@ async fn main() {
             continue;
         };
         eprintln!("== {e}");
-        results.push(run_engine(e, &bin, fp, &a, &tmp).await);
+        let provenance = if e == "webfold" {
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+            Some(provenance::require_current(&bin, &root).unwrap_or_else(|err| panic!("Refusing stale/unverified Webfold binary: {err}")))
+        } else { None };
+        let mut result = run_engine(e, &bin, fp, &a, &tmp).await;
+        if let Some(p) = provenance { result["provenance"] = p; }
+        results.push(result);
     }
     println!("\nrepeats={} warm={} concurrent={}x{}, medians over repeats\n", a.repeats, a.warm, a.workers, a.per_worker);
     println!("| engine | cold start ms | first task ms | warm median ms | warm p95 ms | concurrent tasks/s | RSS MB | CPU s | task failures |");

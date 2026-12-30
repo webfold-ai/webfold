@@ -5,6 +5,8 @@
 //!
 //! Rust owns the fixture server, the expected values, the webfold arms (the `webfold scrape` CLI, and webfold's CDP server
 //! driven over one raw WebSocket) and the report. `scrapling_arm.py` is the Scrapling arm, the only Python here.
+#[path = "../../provenance.rs"]
+mod provenance;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -125,6 +127,9 @@ async fn main() {
     let flag = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
     let n: usize = flag("--n").and_then(|v| v.parse().ok()).unwrap_or(15);
     let wf = std::env::var("WEBFOLD_BIN").expect("WEBFOLD_BIN");
+    assert!(n > 0, "--n must be positive");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let provenance = provenance::require_current(&wf, &root).unwrap_or_else(|e| panic!("Refusing stale/unverified Webfold binary: {e}"));
     let py = std::env::var("SCRAPLING_PY").unwrap_or_else(|_| "python3".into());
     let chrome = std::env::var("CHROME_BIN").unwrap_or_default();
     let page = static_page();
@@ -136,7 +141,7 @@ async fn main() {
     std::fs::write(&html_path, &page).unwrap();
     let expect: Vec<String> = (0..ROWS).map(|i| format!("item-{i:04}")).collect();
 
-    let mut res = json!({"fixture_rows": ROWS, "static_bytes": page.len()});
+    let mut res = json!({"fixture_rows": ROWS, "static_bytes": page.len(), "webfold_provenance": provenance});
     let t = Instant::now();
     for _ in 0..5 {
         let _ = Command::new(&py).args(["-c", "import scrapling.parser"]).output();
@@ -164,7 +169,13 @@ async fn main() {
     // webfold fetch and dynamic: its CDP server over one raw WebSocket
     let cdp_port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let mut server = Command::new(&wf).args(["headless", "serve", &cdp_port.to_string()]).stdout(Stdio::null()).stderr(Stdio::null()).spawn().expect("serve");
+    let deadline = Instant::now() + Duration::from_secs(20);
     let ws = loop {
+        if Instant::now() > deadline || server.try_wait().expect("server status").is_some() {
+            let _ = server.kill();
+            let _ = server.wait();
+            panic!("Webfold CDP server did not become ready");
+        }
         match tokio_tungstenite::connect_async(format!("ws://127.0.0.1:{cdp_port}/devtools/browser")).await {
             Ok((ws, _)) => break ws,
             Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
@@ -206,6 +217,7 @@ async fn main() {
         c.call("Target.closeTarget", json!({"targetId": tid}), false).await;
     }
     let _ = server.kill();
+    let _ = server.wait();
     res["webfold"] = json!({
         "parse (CLI, a process per document)": parse,
         "fetch (CDP server, raw WebSocket)": stats(f_ms, f_fail),
