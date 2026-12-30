@@ -105,7 +105,7 @@ Jobs & workflows:
   workflow <workflow.json> [--timeout N] [--resume]
 
 Browser & network:
-  headless|browser run <url> [--stealth] [--proxy host:port]
+  headless|browser run <url> [--stealth] [--wait-ms N]
   headless|browser serve [port] [--stealth] [--js-trace[=throw,calls,all]]
   headless|browser capabilities     (JSON: CDP methods implemented / no-op / unsupported)
   proxy [port]
@@ -1122,18 +1122,26 @@ fn main() {
             let sub = args.get(2).map(|s| s.as_str()).unwrap_or("run");
             match sub {
                 "run" => {
-                    // One-shot: fetch a URL and print clean markdown
+                    // One-shot: drive the native CDP document, then extract the live DOM.
                     let url = args.get(3).expect("usage: webfold headless run <url>");
-                    let mut config = webfold::headless::Browser::config()
-                        .stealth(arg_present(&args, "--stealth"));
-                    if let Some(proxy) = arg_val(&args, "--proxy") {
-                        config = config.proxy(proxy);
-                    }
-                    let mut browser = config.build();
-                    let id = browser.new_page();
-                    let page = browser.page_mut(id).expect("page");
-                    match page.goto(url) {
-                        Ok(md) => println!("{md}"),
+                    let proxy = arg_val(&args, "--proxy");
+                    let wait_ms = arg_val(&args, "--wait-ms")
+                        .map(|s| s.parse::<u64>())
+                        .transpose()
+                        .unwrap_or_else(|_| {
+                            eprintln!("error: invalid --wait-ms");
+                            std::process::exit(2);
+                        })
+                        .unwrap_or(1000);
+                    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+                    match rt.block_on(webfold::cdp::render_once(
+                        url,
+                        arg_present(&args, "--stealth"),
+                        proxy.as_deref(),
+                        wait_ms,
+                        120_000,
+                    )) {
+                        Ok(page) => println!("{}", page.markdown),
                         Err(e) => {
                             eprintln!("error: {e}");
                             std::process::exit(1);
