@@ -169,6 +169,34 @@ pub fn native_scan_command(stage:Stage,host:&str,artifact_path:&str)->Result<Nat
     Ok(NativeActivity{executable,args})
 }
 
+/// Native companion to the existing fleet Readiness activity. The same private,
+/// generation-fenced attempt directory must be passed to publication after
+/// the durable workflow verifies the retained receipt. Never schedule a second
+/// crawler for the same domain/day, and never forward public request parameters
+/// to these operator-controlled arguments.
+pub fn native_accessibility_command(
+    lease: &Lease, host: &str, attempt_dir: &str, retry_run: Option<&str>,
+) -> Result<NativeActivity, LoopError> {
+    let exact = super::discovery::canonical_host(host).map_err(|_| LoopError::InvalidEvidence)?;
+    if exact != host || !attempt_dir.starts_with('/') || attempt_dir.contains('\0')
+        || attempt_dir.split('/').any(|p| matches!(p, "." | "..")) || attempt_dir == "/" {
+        return Err(LoopError::InvalidEvidence);
+    }
+    let mut args = vec!["/opt/webfold/tools/webfold/a11y_monitor.py".into(),
+        "--host".into(), exact, "--binary".into(), "/usr/local/bin/webfold".into(),
+        "--state-dir".into(), attempt_dir.into()];
+    match (lease.stage, retry_run) {
+        (Stage::Readiness, None) => {},
+        (Stage::Publish, Some(run)) if run.len() == 36
+            && run.bytes().enumerate().all(|(i,b)| if [8,13,18,23].contains(&i) { b == b'-' }
+                else { b.is_ascii_digit() || (b'a'..=b'f').contains(&b) }) => {
+            args.extend(["--publish".into(),"--retry-run".into(),run.into()]);
+        },
+        _ => return Err(LoopError::InvalidStageResult),
+    }
+    Ok(NativeActivity{executable:"python3",args})
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
@@ -216,6 +244,24 @@ mod tests{
         assert!(native_scan_command(Stage::Dns,"https://sample.com.au","/private/attempt.json").is_err());
         assert!(native_scan_command(Stage::Publish,"sample.com.au","/private/attempt.json").is_err());
     }
+    #[test]
+    fn accessibility_activity_is_fenced_by_stage_and_preserves_attempt_path(){
+        let l=lease(Stage::Readiness);
+        let run="11111111-2222-3333-4444-555555555555";
+        let path="/private/attempt-1";
+        let scan=native_accessibility_command(&l,"sample.com.au",path,None).unwrap();
+        assert_eq!(scan.executable,"python3");
+        assert!(scan.args.contains(&path.to_string()));
+        assert!(!scan.args.contains(&"--publish".to_string()));
+        assert!(native_accessibility_command(&l,"sample.com.au",path,Some(run)).is_err());
+        assert!(native_accessibility_command(&l,"sample.com.au","/private/../escape",None).is_err());
+        let p=lease(Stage::Publish);
+        let publish=native_accessibility_command(&p,"sample.com.au",path,Some(run)).unwrap();
+        assert!(publish.args.contains(&"--publish".to_string()));
+        assert!(publish.args.contains(&run.to_string()));
+        assert!(native_accessibility_command(&p,"sample.com.au",path,None).is_err());
+        assert!(native_accessibility_command(&p,"sample.com.au",path,Some("bad-run")).is_err());
+    }
     struct Store { lease:Option<Lease>, commits:u32, stale:bool }
     impl DurableDomainWorkflow for Store{
         fn claim(&mut self,_:u64)->Result<Option<Lease>,LoopError>{Ok(self.lease.clone())}
@@ -236,3 +282,4 @@ mod tests{
         assert_eq!(run_one(&mut s,&mut Executor,||100),Ok(Step::Idle));
     }
 }
+

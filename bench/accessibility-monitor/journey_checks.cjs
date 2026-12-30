@@ -15,7 +15,7 @@ const fixture='<!doctype html><html lang="en"><head><title>Accessibility journey
     await check('keyboard-reaches-skip',async()=>{await p.keyboard.press('Tab');assert.equal(await p.evaluate(()=>document.activeElement.id),'skip')});
     await check('keyboard-reaches-opener',async()=>{await p.locator('#skip').focus();await p.keyboard.press('Tab');assert.equal(await p.evaluate(()=>document.activeElement.id),'open')});
     await check('keyboard-opens-dialog-and-focuses-input',async()=>{await p.locator('#open').focus();await p.keyboard.press('Enter');assert.equal(await p.evaluate(()=>document.activeElement.id),'name');assert.equal(await p.locator('#modal').evaluate(e=>e.open),true)});
-    await check('escape-restores-focus-and-announces',async()=>{await p.keyboard.press('Escape');assert.equal(await p.locator('#modal').evaluate(e=>e.open),false);assert.equal(await p.evaluate(()=>document.activeElement.id),'open');assert.equal(await p.locator('#status').textContent(),'Closed')});
+    await check('escape-restores-focus-and-announces',async()=>{await p.keyboard.press('Escape');await p.waitForFunction(()=>!document.getElementById('modal').open&&document.getElementById('status').textContent==='Closed');assert.equal(await p.locator('#modal').evaluate(e=>e.open),false);assert.equal(await p.evaluate(()=>document.activeElement.id),'open');assert.equal(await p.locator('#status').textContent(),'Closed')});
     await check('no-horizontal-overflow',async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)));
    }finally{await p.close()}
   }

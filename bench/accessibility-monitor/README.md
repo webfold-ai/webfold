@@ -33,3 +33,9 @@ Run all mapped approved cases after reviewing mappings, then expand mapping per 
 - Start with owned public domain; only add explicitly approved corpus hosts after checking fetch/robots/traffic budgets. Public report reading does not trigger a scan.
 - Four local Python tests passed: exact rule denominator, source/target mismatch, missing binary/timeout, and storage ordering/tampering. Tests simulate adapters; actual IotaDB/R2 writes and fleet enrollment not executed. Unit/calendar syntax checked, not installed. Full native crate build cannot be inferred from Rustfmt parsing; native integration tests unexecuted.
 
+
+## Existing durable fleet integration boundary
+
+The domain acquisition reducer's `src/dns/domain_loop.rs::native_accessibility_command` adds a stage-specific companion to the existing Readiness scan: run locally within the generation-fenced private attempt directory during Readiness, verify the resulting artifact and lease with the existing executor, then call the same runner with `--publish --retry-run <run-id>` only in Publish, after the durable acknowledgement/fencing check. The existing SEO command is unchanged. A fleet executor must wire these two argv calls, keep the private attempt alive until publication, validate the current lease, limit egress to public permitted addresses including subresources, and deduplicate by host and UTC day. This is a source-level activity contract, not a deployed fleet scheduler or a completed live lease. Do not activate the optional systemd timer for hosts already scheduled through the durable workflow.
+
+Executed isolated Rust regression on actual `discovery.rs` + `domain_loop.rs`: 11/11 pass. Reproduce from root with `rustc --edition 2021 --test bench/accessibility-monitor/test_fleet_contract.rs -o /tmp/webfold-fleet-contract && /tmp/webfold-fleet-contract`. This deliberately does not verify the browser/SEO crate, fleet process deployment, or remote storage.
