@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'src/dns/observations.rs'
+      - 'src/dns/discovery.rs'
+      - 'src/dns/domain_loop.rs'
       - '.github/workflows/dns-observations-test.yml'
   workflow_dispatch:
 permissions:
@@ -17,3 +19,11 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
       - run: rustc --edition=2021 --test src/dns/observations.rs -o /tmp/webfold-dns-observation-tests && /tmp/webfold-dns-observation-tests
+      - name: Test existing discovery and acquisition reducers
+        run: |
+          set -eu
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          printf '#[path = "%s/src/dns/discovery.rs"] mod discovery;\n#[path = "%s/src/dns/domain_loop.rs"] mod domain_loop;\n' "$PWD" "$PWD" > "$work/domain_loop_tests.rs"
+          rustc --edition=2021 --test "$work/domain_loop_tests.rs" -o "$work/domain_loop_tests"
+          "$work/domain_loop_tests"
