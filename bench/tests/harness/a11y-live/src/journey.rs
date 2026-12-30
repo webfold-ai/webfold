@@ -52,17 +52,27 @@ async fn key(c: &mut Cdp, s: &str, key: &str, code: &str, n: u32) -> Res<()> {
 fn record(width: u32, id: &str, state: &str, start: Instant) -> Value {
     json!({"width":width,"id":id,"state":state,"elapsed_ms":start.elapsed().as_millis() as u64})
 }
+fn unavailable(width: u32, id: &str, reason: &str, start: Instant) -> Value {
+    let mut row = record(width, id, "not_measured", start);
+    row["reason"] = json!(reason);
+    row
+}
+fn unavailable_all(reason: &str, start: Instant) -> Vec<Value> {
+    [320, 1350]
+        .iter()
+        .flat_map(|w| {
+            CHECKS
+                .iter()
+                .map(move |id| unavailable(*w, id, reason, start))
+        })
+        .collect()
+}
 fn result(width: u32, id: &str, r: Res<bool>, start: Instant) -> Value {
-    record(
-        width,
-        id,
-        match r {
-            Ok(true) => "passed",
-            Ok(false) => "failed",
-            Err(_) => "not_measured",
-        },
-        start,
-    )
+    match r {
+        Ok(true) => record(width, id, "passed", start),
+        Ok(false) => record(width, id, "failed", start),
+        Err(_) => unavailable(width, id, "cdp_check_unavailable", start),
+    }
 }
 async fn wait_true(c: &mut Cdp, s: &str, expr: &str) -> Res<bool> {
     let end = Instant::now() + Duration::from_secs(3);
@@ -138,7 +148,7 @@ async fn checks(c: &mut Cdp, s: &str, base: &str, width: u32) -> Res<Vec<Value>>
         let r=async{key(c,s,"Escape","Escape",27).await?;wait_true(c,s,"!document.getElementById('modal').open && document.activeElement.id === 'open' && document.getElementById('status').textContent === 'Closed'").await}.await;
         rows.push(result(width, CHECKS[3], r, t));
     } else {
-        rows.push(record(width, CHECKS[3], "not_measured", t));
+        rows.push(unavailable(width, CHECKS[3], "dialog_did_not_open", t));
     }
     let t = Instant::now();
     let r = eval(c, s, "document.documentElement.scrollWidth <= innerWidth")
@@ -172,41 +182,46 @@ pub async fn execute(base: &str, output: &Path) -> Res<()> {
         } else {
             vec![bin, "headless".into(), "serve".into(), port.to_string()]
         };
-        let engine = Engine::spawn(&cmd, port)?;
-        let measured = timeout(Duration::from_secs(90), async {
-            let mut c = Cdp::connect(&engine.ws_url().await?).await?;
-            let mut rows = vec![];
-            for width in [320, 1350] {
-                let t = Instant::now();
-                let observations = match c.new_page().await {
-                    Ok(s) => checks(&mut c, &s, base, width).await,
-                    Err(e) => Err(e),
-                };
-                match observations {
-                    Ok(records) => rows.extend(records),
-                    Err(_) => {
-                        rows.extend(CHECKS.iter().map(|id| record(width, id, "not_measured", t)))
+        let began = Instant::now();
+        let rows = match Engine::spawn(&cmd, port) {
+            Err(_) => unavailable_all("engine_spawn_failed", began),
+            Ok(engine) => {
+                let measured = timeout(Duration::from_secs(90), async {
+                    let url = engine
+                        .ws_url()
+                        .await
+                        .map_err(|_| "cdp_readiness_unavailable")?;
+                    let mut c = Cdp::connect(&url)
+                        .await
+                        .map_err(|_| "cdp_connection_unavailable")?;
+                    let mut rows = vec![];
+                    for width in [320, 1350] {
+                        let t = Instant::now();
+                        let observations = match c.new_page().await {
+                            Ok(s) => checks(&mut c, &s, base, width).await,
+                            Err(e) => Err(e),
+                        };
+                        match observations {
+                            Ok(records) => rows.extend(records),
+                            Err(_) => rows.extend(CHECKS.iter().map(|id| {
+                                unavailable(width, id, "page_or_fixture_unavailable", t)
+                            })),
+                        }
                     }
+                    Ok::<_, &'static str>(rows)
+                })
+                .await;
+                engine.stop().await;
+                match measured {
+                    Ok(Ok(rows)) => rows,
+                    Ok(Err(reason)) => unavailable_all(reason, began),
+                    Err(_) => unavailable_all("journey_deadline_exceeded", began),
                 }
             }
-            Ok::<_, Box<dyn std::error::Error + Send + Sync>>(rows)
-        })
-        .await;
-        engine.stop().await;
+        };
         if env == "CHROME_BIN" {
             let _ = std::fs::remove_dir_all(tmp);
         }
-        let rows = match measured {
-            Ok(Ok(rows)) => rows,
-            _ => [320, 1350]
-                .iter()
-                .flat_map(|w| {
-                    CHECKS
-                        .iter()
-                        .map(move |id| record(*w, id, "not_measured", Instant::now()))
-                })
-                .collect(),
-        };
         engines.insert(label.into(),json!({"passed":rows.iter().filter(|x|x["state"]=="passed").count(),"failed":rows.iter().filter(|x|x["state"]=="failed").count(),"not_measured":rows.iter().filter(|x|x["state"]=="not_measured").count(),"total":rows.len(),"results":rows}));
     }
     if engines.is_empty() {

@@ -212,7 +212,7 @@ pub fn act(path: &Path, pin: &str, limit: usize, bin: Option<&Path>) -> Result<V
     }
     let total = results.len();
     Ok(
-        json!({"source":ACT_URL,"manifest_sha256":pin,"manifest_cases":m.count,"manifest_rules":m.testcases.iter().map(|c|&c.rule_id).collect::<BTreeSet<_>>().len(),"approved_cases":m.testcases.iter().filter(|c|c.approved).count(),"mapped_approved_cases":m.testcases.iter().filter(|c|c.approved&&map.contains_key(c.rule_id.as_str())).count(),"candidate_mapping":map,"selected":total,"decided":decisions,"matched":matches,"disagreed":decisions-matches,"outcomes":counts,"agreement_among_decided":(decisions>0).then(||matches as f64/decisions as f64),"agreement_all_selected":(total>0).then(||matches as f64/total as f64),"mode":if bin.is_some(){"native"}else{"inventory_only"},"native_binary_sha256":fingerprint,"form_factor":"desktop","results":results}),
+        json!({"source":ACT_URL,"manifest_sha256":pin,"manifest_cases":m.count,"manifest_rules":m.testcases.iter().map(|c|&c.rule_id).collect::<BTreeSet<_>>().len(),"approved_cases":m.testcases.iter().filter(|c|c.approved).count(),"mapped_approved_cases":m.testcases.iter().filter(|c|c.approved&&map.contains_key(c.rule_id.as_str())).count(),"candidate_mapping":map,"selected":total,"decided":decisions,"matched":matches,"disagreed":decisions-matches,"outcomes":counts,"agreement_among_decided":(decisions>0).then(||matches as f64/decisions as f64),"agreement_all_selected":(decisions>0 && total>0).then(||matches as f64/total as f64),"mode":if bin.is_some(){"native"}else{"inventory_only"},"native_binary_sha256":fingerprint,"form_factor":"desktop","results":results}),
     )
 }
 #[derive(Deserialize, Clone)]
@@ -370,6 +370,24 @@ mod tests {
         m = json!({"count":2,"testcases":[case.clone(),case]});
         let data = encode(&m).unwrap();
         assert!(manifest(&data, &sha(&data)).is_err());
+    }
+    #[test]
+    fn inventory_only_has_no_agreement_score() {
+        let case = json!({"ruleId":"97a4e1","testcaseId":"a".repeat(40),"expected":"passed",
+            "url":format!("{BASE}97a4e1/{}.html","a".repeat(40)),"approved":true});
+        let data = encode(&json!({"count":1,"testcases":[case]})).unwrap();
+        let dir = std::env::temp_dir().join(format!("a11y-act-test-{}", id().unwrap()));
+        private_dir(&dir).unwrap();
+        let path = dir.join("manifest.json");
+        write_new(&path, &data).unwrap();
+        let result = act(&path, &sha(&data), 1, None);
+        std::fs::remove_dir_all(dir).unwrap();
+        let result = result.unwrap();
+        assert_eq!(result["selected"], 1);
+        assert_eq!(result["decided"], 0);
+        assert_eq!(result["outcomes"]["not_measured"], 1);
+        assert!(result["agreement_among_decided"].is_null());
+        assert!(result["agreement_all_selected"].is_null());
     }
     #[test]
     fn map_in_catalogue() {
