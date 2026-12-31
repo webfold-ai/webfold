@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import stat
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -487,19 +488,34 @@ def self_test():
                 'negative_controls': controls, 'network': False}
 
 
+def inventory_index(bundle, expected, output, executable):
+    """Publish a shared immutable index only from an externally pinned verified bundle."""
+    require(expected is not None, 'inventory requires external bundle pin')
+    require(output is not None and executable is not None, 'inventory requires output and Wirefold executable')
+    require(not output.resolve().is_relative_to(bundle.resolve()), 'index output must be outside bundle')
+    for manifest, _ in validate(bundle, expected):
+        payload = ''.join(sha + '\n' for sha in sorted(manifest['objects']))
+        result = subprocess.run([str(executable.resolve()), 'build', str(output)],
+                                input=payload, text=True, capture_output=True, check=True)
+        return {'bundle_sha256': expected, 'inventory_sha256': hash_value(result.stdout.strip()),
+                'unique_objects': len(manifest['objects'])}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--pack', type=Path); mode.add_argument('--verify', type=Path)
-    mode.add_argument('--materialize', type=Path); mode.add_argument('--self-test', action='store_true')
+    mode.add_argument('--inventory-index', type=Path); mode.add_argument('--materialize', type=Path); mode.add_argument('--self-test', action='store_true')
     parser.add_argument('--output', type=Path); parser.add_argument('--root', type=Path)
-    parser.add_argument('--expected-index-sha256')
+    parser.add_argument('--expected-index-sha256'); parser.add_argument('--wirefold-inventory', type=Path)
     args = parser.parse_args()
     if args.pack:
         require(args.output is not None, '--pack requires --output')
         result = pack(args.pack, args.output)
     elif args.self_test:
         result = self_test()
+    elif args.inventory_index:
+        result = inventory_index(args.inventory_index, args.expected_index_sha256, args.output, args.wirefold_inventory)
     elif args.materialize:
         require(args.root is not None, '--materialize requires --root')
         result = verify(args.materialize, args.expected_index_sha256, args.root)
@@ -511,6 +527,6 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile) as error:
+    except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         print('FAIL: ' + str(error), file=sys.stderr)
         raise SystemExit(1)
