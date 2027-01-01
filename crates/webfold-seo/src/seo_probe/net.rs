@@ -695,6 +695,37 @@ mod tests {
     }
 
     #[test]
+    fn agent_contract_checks_use_complete_bytes_and_separate_retired_designs() {
+        let old = r#"{"openapi":"3.1.0","x-tascloud-deployment-status":"historical_design_not_verified","paths":{"/write":{"post":{}}}}"#;
+        let doc = serde_json::json!({
+            "openapi":"3.1.0","info":{"description":"x".repeat(20000)},
+            "paths":{"/jobs":{"post":{"operationId":"createJob","summary":"Run a job",
+                "responses":{"202":{"description":"Accepted"}}}}}
+        });
+        let url = "https://site.test/public-site-api.openapi.json";
+        let mut public = route(url, 200, &doc.to_string());
+        public
+            .headers
+            .push(("RateLimit".into(), r#""docs";r=19;t=9"#.into()));
+        let site = MockSite::new(vec![
+            route(START, 200, "<p>Docs</p>"),
+            route("https://site.test/openapi.json", 200, old),
+            public,
+        ]);
+        let net = run(&site, &AuditOptions::offline(), START);
+        assert_eq!(
+            net.contract_issues,
+            std::collections::BTreeSet::from(["AGENT_ASYNC_TRACKING", "AGENT_REPLAY_REVIEW"])
+        );
+        let fact = net.well_known.iter().find(|p| p.url == url).unwrap();
+        assert!(fact.bytes > fact.body_prefix.len());
+        let missing = MockSite::new(vec![route(url, 200, r#"{"openapi":"3.1.0","paths":{}}"#)]);
+        assert!(run(&missing, &AuditOptions::offline(), START)
+            .contract_issues
+            .contains("AGENT_RATE_LIMIT_REVIEW"));
+    }
+
+    #[test]
     fn uppercase_probe_records_the_301_and_its_location() {
         let mut moved = route("https://site.test/ABOUT", 301, "");
         moved.headers = vec![(
