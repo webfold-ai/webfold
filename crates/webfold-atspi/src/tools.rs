@@ -27,8 +27,8 @@ pub fn definitions() -> Value {
          "inputSchema":{"type":"object","additionalProperties":false,
          "required":["session_id","revision","handle","action"],"properties":{
           "session_id":{"type":"string"},"revision":{"type":"integer","minimum":1},
-          "handle":{"type":"string"},"action":{"type":"object","required":["kind"],
-          "properties":{"kind":{"type":"string"},"data":{},"verify":{"type":"string"}}}}}}
+          "handle":{"type":"string"},"action":{"type":"object","additionalProperties":false,"required":["kind"],
+          "properties":{"kind":{"type":"string","enum":["click","fill","select","expand","setvalue","perform","focus"]},"data":{},"verify":{"type":"string","enum":["final","strict"]}}}}}}
     ])
 }
 
@@ -36,9 +36,37 @@ fn parse(args: Value) -> Result<ActRequest, &'static str> {
     if args.as_object().map(|obj| obj.len()) != Some(4) {
         return Err("invalid action fields");
     }
+    let action = args
+        .get("action")
+        .and_then(Value::as_object)
+        .ok_or("missing action")?;
+    if action
+        .keys()
+        .any(|key| !matches!(key.as_str(), "kind" | "verify" | "data"))
+    {
+        return Err("invalid action fields");
+    }
     let req: ActRequest = serde_json::from_value(args).map_err(|_| "invalid action")?;
+    use crate::agent::{ActionKind, Verify};
+    if matches!(
+        req.action.kind,
+        ActionKind::Key | ActionKind::Scroll | ActionKind::Drag
+    ) || req.action.verify == Verify::None
+    {
+        return Err("raw input and disabled verification are unavailable");
+    }
     req.validate_data().map_err(|_| "invalid action data")?;
     Ok(req)
+}
+
+// A PID plus a sequence can recur after a worker or namespace restart.
+fn host_identity() -> Result<String, &'static str> {
+    use std::io::Read;
+    let mut bytes = [0u8; 16];
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut bytes))
+        .map_err(|_| "session entropy unavailable")?;
+    Ok(format!("atspi2-{:032x}", u128::from_be_bytes(bytes)))
 }
 
 impl DesktopTools {
@@ -49,7 +77,7 @@ impl DesktopTools {
         journal: AuditJournal,
     ) -> Result<Self, &'static str> {
         validate(address, &apps)?;
-        let session = tokio::time::timeout(
+        let mut session = tokio::time::timeout(
             Duration::from_secs(4),
             DesktopSession::connect_address(address, Duration::from_secs(2), apps, 8, false),
         )
@@ -58,6 +86,7 @@ impl DesktopTools {
         .map_err(|_| "desktop unavailable")?
         .with_gate(gate)
         .with_journal(journal);
+        session.assign_host_identity(host_identity()?);
         Ok(Self {
             session,
             observed: false,
@@ -78,8 +107,8 @@ impl DesktopTools {
                 Ok(json!(observation))
             }
             "desktop_act" if self.observed => {
-                let req = parse(args).map_err(Value::from)?;
                 self.observed = false;
+                let req = parse(args).map_err(Value::from)?;
                 let response = self
                     .session
                     .act_with_wallclock(&req, None, Duration::from_secs(8))
@@ -98,6 +127,10 @@ impl DesktopTools {
 mod tests {
     use super::*;
     #[test]
+    fn session_ids_do_not_recur() {
+        assert_ne!(host_identity().unwrap(), host_identity().unwrap());
+    }
+    #[test]
     fn host_selects_one_local_bus_and_nonempty_scope() {
         let apps = vec!["Fixture".into()];
         for bad in [
@@ -112,6 +145,18 @@ mod tests {
         assert!(validate("unix:path=/bus", &[]).is_err());
         assert!(validate("unix:path=/bus", &[" ".into()]).is_err());
         assert!(validate("unix:path=/bus", &apps).is_ok());
+    }
+    #[test]
+    fn refuses_raw_input_unverified_and_unknown_options() {
+        for action in [
+            json!({"kind":"key"}),
+            json!({"kind":"click","verify":"none"}),
+            json!({"kind":"perform","bus":"other"}),
+        ] {
+            assert!(
+                parse(json!({"session_id":"s","revision":1,"handle":"h","action":action})).is_err()
+            );
+        }
     }
     #[test]
     fn refuses_authority_in_arguments() {

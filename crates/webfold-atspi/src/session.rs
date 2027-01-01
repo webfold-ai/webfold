@@ -76,6 +76,7 @@ pub struct Guard {
     /// Exact application names this session is allowed to drive. Empty means "nothing is in
     /// scope" — an empty allowlist is never "everything".
     allowlist: Vec<String>,
+    legacy_fragments: bool,
     /// bus name -> application name, filled at observation time for in-scope applications only.
     scope: HashMap<String, String>,
     offers: HashMap<String, Vec<OfferRecord>>,
@@ -94,6 +95,7 @@ impl Guard {
             session_id: session_id.into(),
             revision: 0,
             allowlist,
+            legacy_fragments: false,
             scope: HashMap::new(),
             offers: HashMap::new(),
             node_refs: HashMap::new(),
@@ -145,9 +147,14 @@ impl Guard {
 
     pub fn in_allowlist(&self, app_name: &str) -> bool {
         let lowered = app_name.to_ascii_lowercase();
-        self.allowlist
-            .iter()
-            .any(|frag| !frag.trim().is_empty() && lowered == frag.to_ascii_lowercase())
+        self.allowlist.iter().any(|frag| {
+            !frag.trim().is_empty()
+                && if self.legacy_fragments {
+                    lowered.contains(&frag.to_ascii_lowercase())
+                } else {
+                    lowered == frag.to_ascii_lowercase()
+                }
+        })
     }
 
     /// Identity and revision, checked before anything else: an act naming another session, or a
@@ -425,6 +432,18 @@ impl DesktopSession {
     pub fn with_gate(mut self, gate: std::sync::Arc<dyn crate::gate::ActGate>) -> Self {
         self.gate = Some(gate);
         self
+    }
+
+    /// Cubicle compatibility for existing local clients which pass name fragments.
+    /// This is deliberately unavailable through DesktopTools.
+    pub fn with_legacy_application_fragments(mut self) -> Self {
+        self.guard.invalidate();
+        self.guard.legacy_fragments = true;
+        self
+    }
+
+    pub(crate) fn assign_host_identity(&mut self, id: String) {
+        self.guard.session_id = id;
     }
 
     pub fn guard(&self) -> &Guard {
@@ -1491,6 +1510,10 @@ mod tests {
         let g = guard();
         assert!(g.in_allowlist("FIXTURE"));
         assert!(!g.in_allowlist("FIXTURE_window.py"));
+        let mut old = guard();
+        old.legacy_fragments = true;
+        assert!(old.in_allowlist("FIXTURE_window.py"));
+        assert!(!Guard::new("s", vec![" ".into()]).in_allowlist(" "));
         assert!(!g.in_allowlist("thunderbird"));
         let none = Guard::new("s", vec![]);
         assert!(!none.in_allowlist("fixture_window.py"));
