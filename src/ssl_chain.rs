@@ -243,7 +243,6 @@ mod handshake {
     };
     use rustls_pki_types::{CertificateDer, ServerName, UnixTime};
     use std::time::Duration;
-    use tokio::net::TcpStream;
 
     /// Wraps the real verifier, capturing the leaf certificate's raw DER bytes alongside
     /// whatever verdict the inner verifier reaches. Every method delegates to `inner`
@@ -336,10 +335,7 @@ mod handshake {
         let server_name = ServerName::try_from(host.to_string())
             .map_err(|e| format!("ssl_chain: invalid hostname {host:?}: {e}"))?;
 
-        let tcp = tokio::time::timeout(Duration::from_secs(10), TcpStream::connect((host, 443)))
-            .await
-            .map_err(|_| format!("ssl_chain: connect to {host}:443 timed out"))?
-            .map_err(|e| format!("ssl_chain: connect to {host}:443 failed: {e}"))?;
+        let tcp = crate::dns::tls::connect_public(host, 443).await?;
 
         let handshake_result =
             tokio::time::timeout(Duration::from_secs(10), connector.connect(server_name, tcp))

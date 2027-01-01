@@ -70,27 +70,64 @@ fn extract_fields(raw: &str) -> WhoisReport {
     report
 }
 
+// IANA referrals are network data, not instructions. Accept only a DNS
+// hostname with the standard registry port. No URL, userinfo, IP literal,
+// nonstandard port or protocol injection.
+fn whois_server(server: &str) -> Result<&str, String> {
+    let host = match server.rsplit_once(':') {
+        Some((host, "43")) => host,
+        Some(_) => return Err("WHOIS referral port must be 43".into()),
+        None => server,
+    };
+    if host.len() > 253
+        || !host.contains('.')
+        || host.parse::<std::net::IpAddr>().is_ok()
+        || host.split('.').any(|label| {
+            label.is_empty()
+                || label.len() > 63
+                || label.starts_with('-')
+                || label.ends_with('-')
+                || !label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+    {
+        return Err("invalid WHOIS registry hostname".into());
+    }
+    Ok(host)
+}
 #[cfg(feature = "native")]
 async fn query_raw(server: &str, query: &str) -> Result<String, String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpStream;
-
-    let connect = tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(server))
-        .await
-        .map_err(|_| format!("WHOIS: connect to {server} timed out"))?;
-    let mut stream = connect.map_err(|e| format!("WHOIS: connect to {server} failed: {e}"))?;
-
-    stream
-        .write_all(format!("{query}\r\n").as_bytes())
-        .await
-        .map_err(|e| format!("WHOIS: write to {server} failed: {e}"))?;
-
+    if query.is_empty()
+        || query.len() > 253
+        || query
+            .bytes()
+            .any(|b| !b.is_ascii_alphanumeric() && b != b'.' && b != b'-')
+    {
+        return Err("invalid WHOIS query".into());
+    }
+    let host = whois_server(server)?;
+    let mut stream = crate::dns::tls::connect_public(host, 43).await?;
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        stream.write_all(format!("{query}\r\n").as_bytes()),
+    )
+    .await
+    .map_err(|_| "WHOIS write deadline exceeded".to_owned())?
+    .map_err(|e| format!("WHOIS write failed: {e}"))?;
+    const MAX_BYTES: u64 = 1024 * 1024;
     let mut buf = Vec::new();
-    tokio::time::timeout(Duration::from_secs(10), stream.read_to_end(&mut buf))
-        .await
-        .map_err(|_| format!("WHOIS: read from {server} timed out"))?
-        .map_err(|e| format!("WHOIS: read from {server} failed: {e}"))?;
-
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        stream.take(MAX_BYTES + 1).read_to_end(&mut buf),
+    )
+    .await
+    .map_err(|_| "WHOIS read deadline exceeded".to_owned())?
+    .map_err(|e| format!("WHOIS read failed: {e}"))?;
+    if buf.len() as u64 > MAX_BYTES {
+        return Err("WHOIS response exceeds budget".into());
+    }
     Ok(String::from_utf8_lossy(&buf).into_owned())
 }
 
@@ -105,26 +142,16 @@ fn parse_referral(iana_response: &str) -> Option<String> {
 }
 
 /// Look up WHOIS for `domain`: query IANA for the authoritative server for its TLD, then query
-/// that server directly. Falls back to querying IANA's own response directly (some ccTLD
-/// referral servers don't run a queryable WHOIS service, so IANA's own record is sometimes the
-/// only thing available) if no `refer:` line is found or the referred server doesn't answer.
+/// that server directly. Missing/unreachable authoritative referrals are errors,
+/// never misrepresented as a domain registration report using IANA's TLD record.
 #[cfg(feature = "native")]
 pub async fn lookup(domain: &str) -> Result<WhoisReport, String> {
     let tld = tld_of(domain).ok_or_else(|| format!("WHOIS: no TLD in {domain:?}"))?;
     let iana_response = query_raw(IANA_WHOIS, tld).await?;
 
-    let raw = match parse_referral(&iana_response) {
-        Some(server) => {
-            let addr = if server.contains(':') {
-                server
-            } else {
-                format!("{server}:43")
-            };
-            query_raw(&addr, domain).await.unwrap_or(iana_response)
-        }
-        None => iana_response,
-    };
-
+    let server =
+        parse_referral(&iana_response).ok_or("WHOIS authoritative registry unavailable")?;
+    let raw = query_raw(&server, domain).await?;
     Ok(extract_fields(&raw))
 }
 
@@ -644,5 +671,33 @@ mod tests {
         let report = extract_fields(raw);
         assert_eq!(report.raw, raw);
         assert_eq!(report.registrar, None);
+    }
+}
+
+#[cfg(test)]
+mod public_referral_tests {
+    use super::*;
+    #[test]
+    fn referral_is_dns_and_port_43_only() {
+        assert_eq!(
+            whois_server("whois.example.com:43").unwrap(),
+            "whois.example.com"
+        );
+        assert_eq!(
+            whois_server("whois.example.com").unwrap(),
+            "whois.example.com"
+        );
+        for invalid in [
+            "127.0.0.1",
+            "169.254.169.254:43",
+            "whois.example.com:80",
+            "https://whois.example.com",
+            "a@whois.example.com",
+            "whois.example.com\r\nX",
+            "a..com",
+            "localhost",
+        ] {
+            assert!(whois_server(invalid).is_err(), "{invalid}");
+        }
     }
 }
