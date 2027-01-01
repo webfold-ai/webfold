@@ -9,6 +9,7 @@
 //! `request::REQUEST_BUDGET` requests, each with a 15 s deadline (10 s for the archive lookup).
 
 mod backend;
+pub(crate) mod contracts;
 mod dns;
 mod html;
 #[cfg(feature = "native")]
@@ -291,6 +292,8 @@ pub struct NetFacts {
     pub ua_variants: Vec<UaVariantFact>,
     /// Every well-known, discovery and markdown-twin URL probed, in probe order.
     pub well_known: Vec<WellKnownFact>,
+    /// Advisory codes from complete published contracts, empty without evidence.
+    pub contract_issues: std::collections::BTreeSet<&'static str>,
     /// The web app manifest. None when neither a link nor a default manifest answered with JSON.
     pub manifest: Option<ManifestFact>,
     /// The RSL licence document named by a `License:` line in robots.txt. None when robots.txt
@@ -365,6 +368,7 @@ pub fn collect(cx: &ProbeCx<'_>, pages: &[CrawledPage]) -> NetFacts {
     facts.ua_variants = probes::ua_variants(cx, &mut budget);
 
     let sweep = probes::well_known(cx, &mut budget, &start_html);
+    facts.contract_issues = sweep.contract_issues;
     facts.well_known = sweep.facts;
     facts.manifest = sweep.manifest;
     facts.rsl_licence = sweep.rsl_licence;
