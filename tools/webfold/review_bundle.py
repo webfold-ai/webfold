@@ -508,6 +508,10 @@ def inventory_index(bundle, expected, output, executable, reuse_pin=None):
         receipt = subprocess.check_output([str(executable.resolve()), command, str(output), root, str(packed)],
                                           text=True).split()
         require(len(receipt) == 2 and int(receipt[1]) == packed.stat().st_size, 'invalid pack receipt')
+        # A valid root from a different bundle is not this bundle's inventory.
+        with packed.open('rb') as stream:
+            require(all(stream.read(32) == bytes.fromhex(sha) for sha in sorted(manifest['objects']))
+                    and not stream.read(1), 'inventory does not match verified bundle')
         return {'bundle_sha256': expected, 'inventory_sha256': root,
                 'inventory_pack_sha256': hash_value(receipt[0]), 'inventory_pack_bytes': int(receipt[1]),
                 'unique_objects': len(manifest['objects']), 'inventory_reused': reuse_pin is not None}
