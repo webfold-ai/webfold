@@ -604,6 +604,8 @@ async fn handle_tool(
     backend: Arc<dyn FetchBackend>,
     crawl_state: Arc<Mutex<CrawlState<dyn FetchBackend>>>,
     session_counter: Arc<Mutex<u64>>,
+    #[cfg(feature = "view")]
+    browser: Arc<tokio::sync::Mutex<Option<(String, crate::cdp::LivePage)>>>,
     stdout: Arc<Mutex<dyn IoWrite + Send>>,
 ) -> Result<JsonValue, String> {
     #[cfg(feature = "osint")]
@@ -631,15 +633,23 @@ async fn handle_tool(
             .get("url")
             .and_then(|v| v.as_str())
             .ok_or("missing url")?;
-        let opts = FetchOptions {
-            follow_redirects: true,
-            max_redirects: 10,
-            timeout_ms: 30000,
-            ..Default::default()
-        };
-        let resp = backend.fetch(url, &opts).await.map_err(|e| e.to_string())?;
-        let html = String::from_utf8_lossy(&resp.body).into_owned();
-        let doc = crate::headless::build_dom_tree(&html, url);
+        // One target per MCP connection. Never match pages across clients by URL.
+        let mut slot = browser.lock().await;
+        let refresh = args.get("reload").and_then(JsonValue::as_bool).unwrap_or(false);
+        if name == "view_observe" && (refresh || !slot.as_ref().is_some_and(|(key,_)| key == url)) {
+            *slot = None;
+            let page = tokio::time::timeout(std::time::Duration::from_secs(30),
+                crate::cdp::LivePage::open(url, false)).await.map_err(|_| "view navigation timed out")??;
+            *slot = Some((url.to_owned(), page));
+        }
+        let (_, page) = slot.as_mut().filter(|(key,_)| key == url)
+            .ok_or("first observe this URL in the same connection")?;
+        let snapshot = tokio::time::timeout(std::time::Duration::from_secs(10),
+            page.observe(350)).await.map_err(|_| "view observation timed out")??;
+        if !(200..300).contains(&snapshot.status) {
+            return Err(format!("view HTTP {}",snapshot.status));
+        }
+        let doc = page.document().await?;
         let sheet = crate::css::collect_stylesheet(&doc);
         if name == "view_observe" {
             let instruction = args
@@ -671,7 +681,12 @@ async fn handle_tool(
             let mut chain = crate::perception::ReceiptChain::new();
             let observation =
                 crate::perception::observe(&doc, &sheet, &request, &mut vision, &mut chain);
-            return Ok(serde_json_value_to_json_value(&observation.to_json()));
+            let mut result = observation.to_json();
+            result["final_url"] = serde_json::json!(snapshot.final_url);
+            if args.get("audit").and_then(JsonValue::as_bool) == Some(true) {
+                result["accessibility"] = page.accessibility().await?;
+            }
+            return Ok(serde_json_value_to_json_value(&result));
         }
         let revision = args
             .get("revision")
@@ -707,7 +722,24 @@ async fn handle_tool(
             crate::perception::Revision(revision),
             (1920, 1080),
         ) {
-            Ok(target) => Ok(serde_json_value_to_json_value(&target.to_json())),
+            Ok(target) => {
+                let mut result = target.to_json();
+                match args.get("action").and_then(JsonValue::as_str).unwrap_or("resolve") {
+                    "resolve" => (),
+                    "click" => {
+                        let (x,y) = target.coordinates.or_else(||target.rect.map(|r|
+                            (r.x+r.width/2.0,r.y+r.height/2.0))).ok_or("no click target")?;
+                        if !(0.0..1920.0).contains(&x) || !(0.0..1080.0).contains(&y) {
+                            return Err("target outside viewport".into());
+                        }
+                        tokio::time::timeout(std::time::Duration::from_secs(15),
+                            page.click(x as u16,y as u16)).await.map_err(|_| "click outcome unknown")??;
+                        result["action"] = serde_json::json!("click");
+                    }
+                    _ => return Err("unsupported view action".into()),
+                }
+                Ok(serde_json_value_to_json_value(&result))
+            },
             Err(refusal) => Err(format!("{}: {}", refusal.code(), refusal.detail())),
         };
     }
@@ -1984,6 +2016,8 @@ async fn handle_tool(
                 backend,
                 crawl_state,
                 session_counter,
+                #[cfg(feature = "view")]
+                browser,
                 stdout,
             ))
             .await
@@ -2396,6 +2430,8 @@ async fn dispatch(
     backend: Arc<dyn FetchBackend>,
     crawl_state: Arc<Mutex<CrawlState<dyn FetchBackend>>>,
     session_counter: Arc<Mutex<u64>>,
+    #[cfg(feature = "view")]
+    browser: Arc<tokio::sync::Mutex<Option<(String, crate::cdp::LivePage)>>>,
     stdout: Arc<Mutex<dyn IoWrite + Send>>,
 ) -> Option<String> {
     match req.method.as_str() {
@@ -2439,6 +2475,8 @@ async fn dispatch(
                 backend,
                 crawl_state,
                 session_counter,
+                #[cfg(feature = "view")]
+                browser,
                 stdout,
             )
             .await
@@ -2467,8 +2505,8 @@ async fn dispatch(
 
 /// One stdio session's shared tool state.
 ///
-/// `serve` owns exactly one session per connection. The crawl index and the session
-/// counter are the only state `handle_tool` carries across requests, so a caller with
+/// `serve` owns exactly one session per connection. The active View page, crawl index and session
+/// counter are the state `handle_tool` carries across requests, so a caller with
 /// no stdio (an in-process client, or a test) drives the same dispatcher through
 /// [`ToolSession::dispatch_line`] rather than reimplementing a tool call.
 #[cfg(feature = "native")]
@@ -2476,6 +2514,8 @@ pub struct ToolSession {
     backend: Arc<dyn FetchBackend>,
     crawl_state: Arc<Mutex<CrawlState<dyn FetchBackend>>>,
     session_counter: Arc<Mutex<u64>>,
+    #[cfg(feature = "view")]
+    browser: Arc<tokio::sync::Mutex<Option<(String, crate::cdp::LivePage)>>>,
 }
 
 #[cfg(feature = "native")]
@@ -2490,6 +2530,8 @@ impl ToolSession {
                 _phantom: PhantomData,
             })),
             session_counter: Arc::new(Mutex::new(0)),
+            #[cfg(feature = "view")]
+            browser: Default::default(),
         }
     }
 
@@ -2511,6 +2553,8 @@ impl ToolSession {
             self.backend.clone(),
             self.crawl_state.clone(),
             self.session_counter.clone(),
+            #[cfg(feature = "view")]
+            self.browser.clone(),
             stdout,
         )
         .await

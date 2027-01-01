@@ -704,10 +704,30 @@ impl<B: FetchBackend + Clone> Webfold<B> {
         #[cfg_attr(not(feature = "native"), allow(unused_mut))]
         let mut used_headless = false;
 
+        #[cfg(feature = "native")]
+        async fn navigate_markdown(url: &str) -> Result<String, String> {
+            #[cfg(feature = "view")]
+            {
+                let page = crate::cdp::render_once(url, false, None, 1000, 30_000).await?;
+                if !(200..300).contains(&page.status) {
+                    return Err(format!("browser HTTP {}", page.status));
+                }
+                Ok(page.markdown)
+            }
+            #[cfg(not(feature = "view"))]
+            {
+                let mut browser = crate::headless::Browser::config().stealth(true).build();
+                let id = browser.new_page();
+                let page = browser.page_mut(id).ok_or("missing page")?;
+                page.goto_async(url).await.map_err(|_| "navigation failed")?;
+                Ok(page.markdown.clone())
+            }
+        }
+
         let markdown = match strategy {
             crate::acquisition::coordinator::Strategy::ReturnMarkdown => md,
             crate::acquisition::coordinator::Strategy::DomNavigation => {
-                // Tier 2 Escalation (Headless Browser with Stealth)
+                // Tier 2 navigation through the compiled browser runtime
                 #[cfg(feature = "native")]
                 {
                     used_headless = true;
@@ -715,16 +735,7 @@ impl<B: FetchBackend + Clone> Webfold<B> {
                         return Err("acquisition action budget exhausted".to_string());
                     }
                     remaining = crate::acquisition::core::reserve_action(remaining, true);
-                    use crate::headless::Browser;
-                    let mut browser = Browser::config().stealth(true).build();
-                    let page_id = browser.new_page();
-                    let page = browser
-                        .page_mut(page_id)
-                        .ok_or_else(|| "Failed to create headless page".to_string())?;
-                    page.goto_async(url)
-                        .await
-                        .map_err(|_e| classification.format_diagnostic(url))?;
-                    let page_md = page.markdown.clone();
+                    let page_md = navigate_markdown(url).await?;
                     if page_md.trim().is_empty() {
                         return Err(classification.format_diagnostic(url));
                     } else {
@@ -769,16 +780,7 @@ impl<B: FetchBackend + Clone> Webfold<B> {
                         }
                         remaining = crate::acquisition::core::reserve_action(remaining, true);
                         used_headless = true;
-                        use crate::headless::Browser;
-                        let mut browser = Browser::config().stealth(true).build();
-                        let page_id = browser.new_page();
-                        let page = browser
-                            .page_mut(page_id)
-                            .ok_or_else(|| "Failed to create headless page".to_string())?;
-                        page.goto_async(url)
-                            .await
-                            .map_err(|_e| classification.format_diagnostic(url))?;
-                        let page_md = page.markdown.clone();
+                        let page_md = navigate_markdown(url).await?;
                         if page_md.trim().is_empty() {
                             return Err(classification.format_diagnostic(url));
                         }

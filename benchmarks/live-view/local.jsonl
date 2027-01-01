@@ -1,0 +1,12 @@
+{"name":"Webfold","i":0,"ready_ms":52.74084099999999,"click_ms":79.60324300000002,"total_ms":132.344084}
+{"name":"Webfold","i":1,"ready_ms":58.81445699999995,"click_ms":218.76948500000003,"total_ms":277.583942}
+{"name":"Webfold","i":2,"ready_ms":123.26082199999996,"click_ms":35.415436,"total_ms":158.67625799999996}
+{"name":"Webfold","i":3,"ready_ms":37.24627100000009,"click_ms":33.272347999999965,"total_ms":70.51861900000006}
+{"name":"Webfold","i":4,"ready_ms":11.293652000000066,"click_ms":16.928625999999895,"total_ms":28.22227799999996}
+{"name":"Webfold","i":5,"ready_ms":9.97555599999987,"click_ms":39.93958100000009,"total_ms":49.91513699999996}
+{"name":"Chromium","i":0,"ready_ms":4288.839349,"click_ms":320.73397699999987,"total_ms":4609.573326}
+{"name":"Chromium","i":1,"ready_ms":9137.055134999999,"click_ms":807.0101549999999,"total_ms":9944.065289999999}
+{"name":"Chromium","i":2,"ready_ms":2703.1819670000004,"click_ms":126.91897600000084,"total_ms":2830.1009430000013}
+{"name":"Chromium","i":3,"ready_ms":229.450162000001,"click_ms":89.11008700000093,"total_ms":318.56024900000193}
+{"name":"Chromium","i":4,"ready_ms":3159.420406000001,"click_ms":1469.2404419999984,"total_ms":4628.6608479999995}
+{"name":"Chromium","i":5,"ready_ms":2594.171563,"click_ms":110.17990800000189,"total_ms":2704.3514710000018}

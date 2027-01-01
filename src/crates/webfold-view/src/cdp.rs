@@ -218,6 +218,24 @@ impl LivePage {
         Ok(Self { session, id })
     }
 
+    /// Snapshot the current engine document without another navigation.
+    pub async fn document(&self) -> Result<crate::dom::Document, String> {
+        self.session.engine.lock().await.page_document(self.id).cloned()
+            .ok_or_else(|| "no live document".to_owned())
+    }
+
+    /// Audit the exact DOM used for the last observation, including script mutations.
+    pub async fn accessibility(&self) -> Result<Value, String> {
+        let doc = self.document().await?;
+        let sheet = crate::css::collect_stylesheet(&doc);
+        let findings = crate::a11y::audit_all(&doc, &sheet, crate::a11y::ViewportParams::new(DEFAULT_VIEWPORT_W, DEFAULT_VIEWPORT_H));
+        let mut counts = std::collections::BTreeMap::new();
+        for finding in &findings {
+            *counts.entry(finding.rule).or_insert(0usize) += 1;
+        }
+        Ok(json!({"rules":crate::a11y::rule_catalog().len(),"findings":findings.len(),"by_rule":counts}))
+    }
+
     /// Dispatch a primary button click in viewport coordinates.
     pub async fn click(&mut self, x: u16, y: u16) -> Result<(), String> {
         for (kind, buttons) in [("mousePressed", 1), ("mouseReleased", 0)] {

@@ -10,6 +10,8 @@ use webfold::cdp::LivePage;
 enum Action {
     Open,
     Observe,
+    Audit,
+    Render { path: String },
     Click { x: u16, y: u16 },
     Close,
 }
@@ -42,11 +44,26 @@ async fn main() -> Result<(), String> {
         if line.len() > 1024 || !line.ends_with('\n') {
             return Err("invalid frame".into());
         }
-        match serde_json::from_str(&line).map_err(|_| "invalid action")? {
+        let action: Action = serde_json::from_str(&line).map_err(|_| "invalid action")?;
+        let audit = matches!(action, Action::Audit);
+        let once = matches!(action, Action::Render { .. });
+        match action {
+            Action::Render { path } => {
+                if page.is_some()
+                    || !path.starts_with('/')
+                    || path.starts_with("//")
+                    || path.contains('\\')
+                    || path.chars().any(char::is_control)
+                {
+                    return Err("invalid render path".into());
+                }
+                let url = format!("https://{host}{path}");
+                page = Some(LivePage::open(&url, false).await?);
+            }
             Action::Open if page.is_none() => page = Some(LivePage::open(&origin, false).await?),
             Action::Open => return Err("duplicate open".into()),
             Action::Click { x, y } => page.as_mut().ok_or("no page")?.click(x, y).await?,
-            Action::Observe => {}
+            Action::Observe | Action::Audit => {}
             Action::Close => return Ok(()),
         }
         let result = page.as_mut().ok_or("no page")?.observe(350).await?;
@@ -56,11 +73,21 @@ async fn main() -> Result<(), String> {
         let mut markdown = result.markdown;
         let truncated = markdown.len() > 12000;
         if truncated {
-            markdown.truncate(markdown.floor_char_boundary(12000));
+            let mut end = 12000;
+            while !markdown.is_char_boundary(end) {
+                end -= 1;
+            }
+            markdown.truncate(end);
         }
-        let out =
+        let mut out =
             json!({"domain":host,"status":result.status,"markdown":markdown,"truncated":truncated});
+        if audit {
+            out["accessibility"] = page.as_ref().ok_or("no page")?.accessibility().await?;
+        }
         writeln!(io::stdout().lock(), "{out}").map_err(|_| "write")?;
+        if once {
+            return Ok(());
+        }
     }
     Ok(())
 }

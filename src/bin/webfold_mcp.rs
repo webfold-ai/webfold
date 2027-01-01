@@ -665,7 +665,15 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
         "webfold_scrape" => {
             let source = required(args, "url")?;
             let timeout = opt_u64(args, "timeout_seconds").unwrap_or(30);
-            let markdown = markdown_source(source, timeout)?;
+            let markdown = if source.starts_with("https://") || source.starts_with("http://") {
+                run_fetch(async {
+                    let engine = webfold::Webfold::new(native_backend());
+                    tokio::time::timeout(std::time::Duration::from_secs(timeout.min(600)),
+                        engine.scrape_tiered(source)).await.map_err(|_| "scrape timed out")?
+                })?
+            } else {
+                markdown_source(source, timeout)?
+            };
             if opt_bool(args, "jsonl").unwrap_or(false) {
                 let chunk_chars = opt_u64(args, "chunk_chars").unwrap_or(4096) as usize;
                 return Ok(markdown_chunks_jsonl(source, &markdown, chunk_chars));

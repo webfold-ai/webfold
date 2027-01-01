@@ -249,3 +249,22 @@ async fn native_headless_refuses_unimplemented_proxy_and_invalid_window() {
     let invalid = webfold::cdp::render_once("https://example.com", false, None, 1000, 1000).await;
     assert!(matches!(invalid, Err(ref message) if message.contains("observation window")));
 }
+
+#[cfg(feature = "view")]
+#[tokio::test]
+async fn live_page_reuses_script_state_for_click_scrape_and_accessibility() {
+    let (url, requests, server, _policy) = fixture(vec![br#"<!doctype html><html><head><title>Interaction</title><style>body{margin:0}button{width:180px;height:80px}</style></head><body><button id="go">Press</button><p id="out">SHELL</p><script>document.getElementById("out").textContent="READY";document.getElementById("go").addEventListener("click",function(){document.getElementById("out").textContent="CLICKED";});</script></body></html>"#]).await;
+    tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        let mut page = webfold::cdp::LivePage::open(&url, false).await.unwrap();
+        let before = page.observe(350).await.unwrap();
+        assert!(before.markdown.contains("READY"), "{}", before.markdown);
+        page.click(40, 25).await.unwrap();
+        let after = page.observe(350).await.unwrap();
+        assert!(after.markdown.contains("CLICKED"), "{}", after.markdown);
+        let audit = page.accessibility().await.unwrap();
+        assert!(audit["rules"].as_u64().unwrap() > 0);
+        assert!(page.observe(0).await.unwrap().markdown.contains("CLICKED"));
+    }).await.unwrap();
+    server.await.unwrap();
+    assert_eq!(requests.lock().unwrap().len(), 1);
+}
