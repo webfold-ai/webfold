@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, path::Path};
 use webfold_a11y::*;
 fn entry() -> Result<i32> {
     let mut args = std::env::args().skip(1);
-    let command = args.next().ok_or("use monitor, act or htmlcs")?;
+    let command = args.next().ok_or("use monitor, rank-export, act or htmlcs")?;
     let mut fields = BTreeMap::new();
     let mut flags = std::collections::BTreeSet::new();
     while let Some(k) = args.next() {
@@ -74,18 +74,21 @@ fn entry() -> Result<i32> {
                             {
                                 return Err("existing receipt lacks Iota readback".into());
                             }
+                            let candidate_sha256 = ranking::retained_candidate_ref(&row, &r2, &iota)?;
                             println!(
                                 "{}",
-                                json!({"state":"already_published","run_id":row["run_id"],"audit_state":row["state"]})
+                                json!({"state":"already_published","run_id":row["run_id"],"audit_state":row["state"],"rank_candidate_sha256":candidate_sha256})
                             );
                             return Ok(if row["state"] == "complete" { 0 } else { 1 });
                         }
                         monitor::collect(host, binary_name, root)?
                     };
                     monitor::publish(&row, &dir, &r2, &iota)?;
+                    let candidate_sha256 = ranking::candidate(&row, &dir)?
+                        .map(|c| encode(&c).map(|b| sha(&b))).transpose()?;
                     println!(
                         "{}",
-                        json!({"run_id":row["run_id"],"host":host,"state":row["state"],"published":true})
+                        json!({"run_id":row["run_id"],"host":host,"state":row["state"],"published":true,"rank_candidate_sha256":candidate_sha256})
                     );
                     return Ok(if row["state"] == "complete" { 0 } else { 1 });
                 }
@@ -101,6 +104,19 @@ fn entry() -> Result<i32> {
                 json!({"run_id":row["run_id"],"host":host,"state":row["state"],"published":false})
             );
             Ok(if row["state"] == "complete" { 0 } else { 1 })
+        }
+        "rank-export" => {
+            if fields.keys().any(|k| !["--host", "--sha256"].contains(&k.as_str()))
+                || !flags.is_empty() { return Err("invalid rank-export arguments".into()); }
+            #[cfg(feature = "storage")]
+            {
+                let row = ranking::export(get("--host")?, get("--sha256")?,
+                    &storage::R2::from_env()?, &storage::Iota::from_env()?)?;
+                println!("{row}");
+                Ok(0)
+            }
+            #[cfg(not(feature = "storage"))]
+            return Err("storage feature disabled".into());
         }
         "act" | "htmlcs" => {
             let permitted = if command == "act" {
@@ -141,7 +157,7 @@ fn entry() -> Result<i32> {
             println!("{summary}");
             Ok(0)
         }
-        _ => Err("use monitor, act or htmlcs".into()),
+        _ => Err("use monitor, rank-export, act or htmlcs".into()),
     }
 }
 fn main() {

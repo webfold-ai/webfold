@@ -478,4 +478,50 @@ mod publication_tests {
         assert!(validate(&modified, "webfold.ai", None).is_err());
         fs::remove_dir_all(root).unwrap();
     }
+    #[test]
+    fn retained_rank_export_uses_same_reports_and_fails_closed() {
+        let root = std::env::temp_dir().join(id().unwrap());
+        private_dir(&root).unwrap();
+        let run_id = id().unwrap();
+        let dir = root.join(&run_id);
+        private_dir(&dir).unwrap();
+        let start = time();
+        let mut steps = vec![];
+        for device in ["mobile", "desktop"] {
+            let mut v = synthetic_report("webfold.ai", device);
+            for (id, score) in [("accessibility", 0.75), ("seo", 0.83), ("agentic-browsing", 0.60)] {
+                v["categories"][id] = json!({"score":score,"auditRefs":[{"id":id,"weight":1}]});
+                v["audits"][id] = json!({"score":score,"scoreDisplayMode":"numeric"});
+            }
+            let raw = encode(&v).unwrap();
+            let end = time();
+            let mut s = projection(&v, "webfold.ai", device, &start, &end).unwrap();
+            s["device"] = json!(device);
+            s["started_at"] = json!(start);
+            s["finished_at"] = json!(end);
+            s["elapsed_ms"] = json!(0);
+            s["report_sha256"] = json!(sha(&raw));
+            s["report_bytes"] = json!(raw.len());
+            write_new(&dir.join(format!("{device}.json")), &raw).unwrap();
+            steps.push(s);
+        }
+        let row = json!({"schema":PROFILE,"host":"webfold.ai","slot":date(&start).unwrap().date_naive().to_string(),"run_id":run_id,"profile":PROFILE,"started_at":start,"finished_at":time(),"state":"complete","steps":steps,"binary_sha256":"a".repeat(64),"wcag_conformance":"not_assessed"});
+        write_new(&dir.join("receipt.json"), &encode(&row).unwrap()).unwrap();
+        let trace = RefCell::new(Vec::new());
+        let r2 = Fake { name:"r2",trace:&trace,fail:false,data:RefCell::new(BTreeMap::new()) };
+        let iota = Fake { name:"iota",trace:&trace,fail:false,data:RefCell::new(BTreeMap::new()) };
+        publish(&row, &dir, &r2, &iota).unwrap();
+        let digest = ranking::retained_candidate_ref(&row,&r2,&iota).unwrap().unwrap();
+        let delta = ranking::export("webfold.ai",&digest,&r2,&iota).unwrap();
+        assert_eq!(delta["audit"]["retrievability"],60);
+        assert_eq!(delta["audit"]["seo"],83);
+        assert_eq!(delta["audit"]["accessibility"],75);
+        assert_eq!(delta["audit"]["receipt_sha256"],digest);
+        assert!(ranking::export("other.ai",&digest,&r2,&iota).is_err());
+        let raw_key = format!("receipts/private/{PROFILE}/{}.json",row["steps"][0]["report_sha256"].as_str().unwrap());
+        r2.data.borrow_mut().insert(raw_key,b"tampered".to_vec());
+        assert!(ranking::export("webfold.ai",&digest,&r2,&iota).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
 }
