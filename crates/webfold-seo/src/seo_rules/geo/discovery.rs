@@ -29,7 +29,12 @@ const AGENT_FILES: [&str; 9] = [
     "/.well-known/ai-catalog.json",
 ];
 /// API descriptors that must be JSON when they exist. `/api-docs` is left out: it is often a page.
-const API_DESCRIPTORS: [&str; 3] = ["/.well-known/api-catalog", "/openapi.json", "/swagger.json"];
+const API_DESCRIPTORS: [&str; 4] = [
+    "/public-site-api.openapi.json",
+    "/.well-known/api-catalog",
+    "/openapi.json",
+    "/swagger.json",
+];
 /// Bodies over this size are not parsed by the collector, so only the HTML check applies to them.
 const MAX_PARSED_BYTES: usize = 1024 * 1024;
 /// Training, user-action and search crawlers that the pay-per-crawl and blocking rules read.
@@ -49,6 +54,39 @@ pub(super) fn site(inputs: &SiteInputs, out: &mut Vec<Finding>) {
     resource_directory(inputs, out);
     auth_metadata(inputs, out);
     api_discovery(inputs, out);
+    if inputs
+        .probes
+        .net
+        .contract_issues
+        .contains("AGENT_ASYNC_TRACKING")
+    {
+        out.push(warn("AGENT_ASYNC_TRACKING","A 202 operation lacks a documented status reference. Distinguish queued work from notification acknowledgements.",None,false));
+    }
+    if inputs
+        .probes
+        .net
+        .contract_issues
+        .contains("AGENT_FUNCTION_SCHEMA")
+    {
+        out.push(warn("AGENT_FUNCTION_SCHEMA","Check unique function names, descriptions and typed inputs. Operations without arguments need no placeholder.",None,false));
+    }
+    if inputs
+        .probes
+        .net
+        .contract_issues
+        .contains("AGENT_RATE_LIMIT_REVIEW")
+    {
+        out.push(warn("AGENT_RATE_LIMIT_REVIEW","A descriptor GET lacked budget headers or a documented 429 lacked Retry-After. Check the actual operation before concluding a quota is missing.",None,false));
+    }
+    if inputs
+        .probes
+        .net
+        .contract_issues
+        .contains("AGENT_REPLAY_REVIEW")
+    {
+        out.push(warn("AGENT_REPLAY_REVIEW","A POST or PATCH has no declared replay key. Confirm whether it mutates state before proposing idempotency support.",None,false));
+    }
+
     rsl_licence(inputs, out);
     user_agents(inputs, out);
     archive(inputs, out);
@@ -166,6 +204,11 @@ fn auth_metadata(inputs: &SiteInputs, out: &mut Vec<Finding>) {
         // Prefix-only parsing must never classify a truncated, otherwise valid document.
         #[cfg(feature = "native")]
         if fact.parses_as_json && fact.bytes <= fact.body_prefix.len() {
+            if path.ends_with("oauth-protected-resource") {
+                if let Ok(doc) = serde_json::from_str(&fact.body_prefix) {
+                    invalid |= !crate::seo_probe::net::contracts::valid_lists(&doc);
+                }
+            }
             let key = if path.ends_with("oauth-protected-resource") {
                 "resource"
             } else {
