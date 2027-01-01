@@ -448,6 +448,20 @@ pub(super) fn well_known(
             .as_ref()
             .filter(|v| v["paths"].is_object() && v["openapi"].is_string())
         {
+            // Archived designs are discovery evidence only. When both exist,
+            // evaluate the published site contract, not its retired predecessor.
+            if spec["x-tascloud-deployment-status"] == "historical_design_not_verified"
+                && probed.iter().any(|other| {
+                    other.fact.url == format!("{origin}/public-site-api.openapi.json")
+                        && other.fact.status == 200
+                        && other
+                            .json
+                            .as_ref()
+                            .is_some_and(|v| v["paths"].is_object() && v["openapi"].is_string())
+                })
+            {
+                continue;
+            }
             contract_issues.extend(super::contracts::issues(spec));
             if !p.has_budget {
                 contract_issues.insert("AGENT_RATE_LIMIT_REVIEW");
