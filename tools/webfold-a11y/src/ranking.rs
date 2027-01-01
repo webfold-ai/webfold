@@ -14,7 +14,7 @@ pub fn require_native_render(v: &Value) -> Result<()> {
     Ok(())
 }
 
-fn category(v: &Value, name: &str) -> Option<u32> {
+pub(crate) fn category(v: &Value, name: &str) -> Option<u32> {
     let c = &v["categories"][name];
     let score = c["score"].as_f64().filter(|s| (0.0..=1.0).contains(s))?;
     let mut positive = 0usize;

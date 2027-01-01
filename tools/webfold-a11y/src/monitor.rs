@@ -95,8 +95,6 @@ pub fn collect(host: &str, bin: &str, root: &Path) -> Result<(Value, PathBuf)> {
                     &url,
                     "--form-factor",
                     device,
-                    "--only-categories",
-                    "accessibility,seo,agentic-browsing",
                     "--output",
                     "json",
                     "--quiet",
@@ -489,7 +487,7 @@ mod publication_tests {
         let mut steps = vec![];
         for device in ["mobile", "desktop"] {
             let mut v = synthetic_report("webfold.ai", device);
-            for (id, score) in [("accessibility", 0.75), ("seo", 0.83), ("agentic-browsing", 0.60)] {
+            for (id, score) in [("accessibility", 0.75), ("seo", 0.83), ("agentic-browsing", 0.60), ("performance", 0.91), ("best-practices", 0.84)] {
                 v["categories"][id] = json!({"score":score,"auditRefs":[{"id":id,"weight":1}]});
                 v["audits"][id] = json!({"score":score,"scoreDisplayMode":"numeric"});
             }
@@ -511,6 +509,16 @@ mod publication_tests {
         let r2 = Fake { name:"r2",trace:&trace,fail:false,data:RefCell::new(BTreeMap::new()) };
         let iota = Fake { name:"iota",trace:&trace,fail:false,data:RefCell::new(BTreeMap::new()) };
         publish(&row, &dir, &r2, &iota).unwrap();
+        let summary = coverage::summary(&row, &dir).unwrap();
+        assert_eq!(coverage::retained(&row, &r2).unwrap(), summary);
+        for device in summary["devices"].as_array().unwrap() {
+            let groups = device["coverage"]["groups"].as_array().unwrap();
+            assert_eq!(groups.len(), 5);
+            assert_eq!(groups.iter().find(|g| g["id"]=="performance").unwrap()["rendered_bps"], 9100);
+        }
+        let mut altered = row.clone();
+        altered["steps"][0]["score_bps"] = json!(42);
+        assert!(coverage::summary(&altered, &dir).is_err());
         let digest = ranking::retained_candidate_ref(&row,&r2,&iota).unwrap().unwrap();
         let delta = ranking::export("webfold.ai",&digest,&r2,&iota).unwrap();
         assert_eq!(delta["audit"]["retrievability"],60);
@@ -520,6 +528,7 @@ mod publication_tests {
         assert!(ranking::export("other.ai",&digest,&r2,&iota).is_err());
         let raw_key = format!("receipts/private/{PROFILE}/{}.json",row["steps"][0]["report_sha256"].as_str().unwrap());
         r2.data.borrow_mut().insert(raw_key,b"tampered".to_vec());
+        assert!(coverage::retained(&row, &r2).is_err());
         assert!(ranking::export("webfold.ai",&digest,&r2,&iota).is_err());
         fs::remove_dir_all(root).unwrap();
     }

@@ -13,7 +13,9 @@ use std::{
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
+pub mod audit_catalogue;
 pub mod bench;
+pub mod coverage;
 pub mod monitor;
 pub mod ranking;
 #[cfg(feature = "storage")]

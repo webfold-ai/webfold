@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, path::Path};
 use webfold_a11y::*;
 fn entry() -> Result<i32> {
     let mut args = std::env::args().skip(1);
-    let command = args.next().ok_or("use monitor, rank-export, act or htmlcs")?;
+    let command = args.next().ok_or("use audit, monitor, rank-export, act or htmlcs")?;
     let mut fields = BTreeMap::new();
     let mut flags = std::collections::BTreeSet::new();
     while let Some(k) = args.next() {
@@ -44,7 +44,7 @@ fn entry() -> Result<i32> {
         .map(String::as_str)
         .unwrap_or("webfold-seo");
     match command.as_str() {
-        "monitor" => {
+        "audit" | "monitor" => {
             if fields.keys().any(|k| {
                 !["--host", "--state-dir", "--binary", "--retry-run"].contains(&k.as_str())
             }) || flags.contains("--inventory-only")
@@ -77,7 +77,7 @@ fn entry() -> Result<i32> {
                             let candidate_sha256 = ranking::retained_candidate_ref(&row, &r2, &iota)?;
                             println!(
                                 "{}",
-                                json!({"state":"already_published","run_id":row["run_id"],"audit_state":row["state"],"rank_candidate_sha256":candidate_sha256})
+                                json!({"state":"already_published","run_id":row["run_id"],"audit_state":row["state"],"audit":coverage::retained(&row,&r2)?,"rank_candidate_sha256":candidate_sha256})
                             );
                             return Ok(if row["state"] == "complete" { 0 } else { 1 });
                         }
@@ -88,7 +88,7 @@ fn entry() -> Result<i32> {
                         .map(|c| encode(&c).map(|b| sha(&b))).transpose()?;
                     println!(
                         "{}",
-                        json!({"run_id":row["run_id"],"host":host,"state":row["state"],"published":true,"rank_candidate_sha256":candidate_sha256})
+                        json!({"run_id":row["run_id"],"host":host,"state":row["state"],"published":true,"audit":coverage::summary(&row,&dir)?,"rank_candidate_sha256":candidate_sha256})
                     );
                     return Ok(if row["state"] == "complete" { 0 } else { 1 });
                 }
@@ -98,10 +98,10 @@ fn entry() -> Result<i32> {
             if fields.contains_key("--retry-run") {
                 return Err("retry requires publish".into());
             }
-            let (row, _) = monitor::collect(host, binary_name, root)?;
+            let (row, dir) = monitor::collect(host, binary_name, root)?;
             println!(
                 "{}",
-                json!({"run_id":row["run_id"],"host":host,"state":row["state"],"published":false})
+                json!({"run_id":row["run_id"],"host":host,"state":row["state"],"published":false,"audit":coverage::summary(&row,&dir)?})
             );
             Ok(if row["state"] == "complete" { 0 } else { 1 })
         }
@@ -157,7 +157,7 @@ fn entry() -> Result<i32> {
             println!("{summary}");
             Ok(0)
         }
-        _ => Err("use monitor, rank-export, act or htmlcs".into()),
+        _ => Err("use audit, monitor, rank-export, act or htmlcs".into()),
     }
 }
 fn main() {
