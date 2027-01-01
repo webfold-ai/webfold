@@ -18,6 +18,7 @@ fn only_keys(v: &Value, allowed: &[&str]) -> bool {
 }
 pub fn projection(v: &Value, host: &str, device: &str, begin: &str, end: &str) -> Result<Value> {
     let states = rules(v)?;
+    ranking::require_native_render(v)?;
     let engine = v["lighthouseVersion"].as_str().ok_or("no engine version")?;
     let webfold = v["webfoldVersion"].as_str().unwrap_or("unknown");
     if !version(engine) || !version(webfold) {
@@ -95,7 +96,7 @@ pub fn collect(host: &str, bin: &str, root: &Path) -> Result<(Value, PathBuf)> {
                     "--form-factor",
                     device,
                     "--only-categories",
-                    "accessibility",
+                    "accessibility,seo,agentic-browsing",
                     "--output",
                     "json",
                     "--quiet",
@@ -349,6 +350,14 @@ pub fn publish(row: &Value, dir: &Path, r2: &dyn Blob, iota: &dyn Blob) -> Resul
         }
     }
     iota.put_once(&format!("{}.json", sha(&data)), &data)?;
+    // Reuse the same retained mobile/desktop reports. A candidate is private evidence,
+    // not a ranked result. Missing categories do not invalidate accessibility history.
+    if let Some(candidate) = ranking::candidate(row, dir)? {
+        let bytes = encode(&candidate)?;
+        let hash = sha(&bytes);
+        iota.put_once(&format!("{hash}.json"), &bytes)?;
+        r2.put_once(&format!("receipts/private/native-ranked-candidate-v1/{host}/{hash}.json"), &bytes)?;
+    }
     r2.put_once(&key(host, row["slot"].as_str().unwrap()), &data)
 }
 #[cfg(test)]
@@ -363,6 +372,12 @@ mod tests {
             7500
         );
         assert!(projection(&v, "webfold.ai", "desktop", &now, &now).is_err());
+        v["webfoldExecution"]["rendered"] = json!(false);
+        assert!(projection(&v, "webfold.ai", "mobile", &now, &now).is_err());
+        v["webfoldExecution"]["rendered"] = json!(true);
+        v["webfoldExecution"]["mainDocumentStatus"] = json!(404);
+        assert!(projection(&v, "webfold.ai", "mobile", &now, &now).is_err());
+        v["webfoldExecution"]["mainDocumentStatus"] = json!(200);
         v["finalDisplayedUrl"] = json!("https://other.ai/");
         assert!(projection(&v, "webfold.ai", "mobile", &now, &now).is_err());
     }

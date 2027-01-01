@@ -7,6 +7,23 @@ only exists after its own JavaScript runs; `scrape --render` serves that, and on
 `--render` **connects to a Chromium that someone else runs**, over the Chrome DevTools Protocol.
 Without an endpoint it fails at once with `browser tier unavailable: no CDP endpoint configured`.
 
+## Native one-shot browser and agent calls
+
+`webfold headless run <url>` (alias `webfold browser run`) and the `webfold_headless` MCP tool
+use the same in-process CDP navigation, page-script runtime and live DOM extraction as
+`webfold headless serve`. They no longer call the lightweight fetch-only Browser::goto path.
+Use `webfold scrape` or the static fetch tools when script execution is not required.
+
+The one-shot observation window defaults to 1,000 ms after navigation and can be set with
+`--wait-ms N` (MCP `wait_ms`, 0–10,000); it is bounded by the overall navigation deadline.
+A rendered observation is not proof that an arbitrary application has finished loading.
+For multi-step interaction, attach to the existing CDP server and retain its page/context.
+
+Native CDP does not yet implement the per-context `proxyServer` transport. A requested
+proxy on these one-shot paths fails closed until that capability is implemented; the request
+must not silently go direct. This does not change the existing explicit external-CDP
+acquisition path described below.
+
 ## Choosing a browser, in order
 
 1. **Do not render.** Native extraction first.

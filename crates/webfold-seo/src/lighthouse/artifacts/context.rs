@@ -56,7 +56,7 @@ impl<'a> Ctx<'a> {
             .probes
             .render
             .get(index)
-            .filter(|r| r.ran && r.error.is_none());
+            .filter(|r| r.ran && r.error.is_none() && !r.rendered_html.is_empty());
         let layout = inputs
             .probes
             .layout

@@ -60,3 +60,7 @@ If and only if there is no durable schedule for the selected host, the existing 
 - [ ] No duplicate active schedule or release claim based on an unexecuted job.
 
 The earlier diagnostic and the exact-revision build failure are recorded in `native-execution-followup-20261231.json`. The browser diagnostic used an older binary and is not the current PR benchmark.
+
+
+## Joined browser and audit producer gate (2027-01-01)
+The integration head also includes native CDP one-shot #336. Require `webfoldExecution.engine=native`, `rendered=true`, live network and a 2xx main document before counting a native accessibility report. The producer now requests accessibility, SEO and agentic-browsing in each *existing* mobile/desktop audit, not an additional crawl for each category. The public accessibility schema remains unchanged. A complete, qualified pair generates a **private** content-addressed ranking candidate in the existing scoped R2/Iota storage. All category refs with positive weight must be present and scored. Treat agentic-browsing as its own measured category, not as a verified equivalent of any previous retrievability ranking methodology. Promotion into the live immutable leaderboard snapshot requires verifying the exact existing rank profile and publishing with the current snapshot writer, including pointer CAS/read-back. Do not mix incompatible profiles or rank these candidates locally. Do not automatically enroll new hosts before the existing fleet gate passes.

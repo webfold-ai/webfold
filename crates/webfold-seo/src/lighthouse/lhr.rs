@@ -31,6 +31,9 @@ pub struct Lhr {
     pub run_warnings: Vec<String>,
     pub runtime_error: Option<String>,
     pub total_ms: u64,
+    /// Execution provenance, independent of category scores.
+    pub rendered: bool,
+    pub main_document_status: u16,
 }
 
 /// The Lighthouse version this rebuild follows, with the webfold suffix.
@@ -186,6 +189,12 @@ pub fn to_json(lhr: &Lhr) -> Value {
         "finalDisplayedUrl": lhr.final_url,
         "fetchTime": lhr.fetch_time,
         "gatherMode": "navigation",
+        "webfoldExecution": {
+            "engine": "native",
+            "rendered": lhr.rendered,
+            "mainDocumentStatus": lhr.main_document_status,
+            "liveNetwork": settings.live_network,
+        },
         "runWarnings": lhr.run_warnings,
         "audits": audits,
         "configSettings": {
@@ -428,6 +437,8 @@ mod tests {
         tbt.metric_savings = vec![("TBT", 0.0)];
 
         Lhr {
+            rendered: false,
+            main_document_status: 200,
             requested_url: "https://example.test/".into(),
             final_url: "https://example.test/".into(),
             fetch_time: "2026-01-01T00:00:00.000Z".into(),

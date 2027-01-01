@@ -15,6 +15,7 @@ use std::{
 };
 pub mod bench;
 pub mod monitor;
+pub mod ranking;
 #[cfg(feature = "storage")]
 pub mod storage;
 
@@ -270,7 +271,7 @@ pub fn run(p: &Path, args: &[&str], timeout: Duration) -> Result<Vec<u8>> {
     }
 }
 pub fn synthetic_report(host: &str, device: &str) -> Value {
-    json!({"lighthouseVersion":"13.6.0-webfold","requestedUrl":format!("https://{host}/"),"finalDisplayedUrl":format!("https://{host}/"),"configSettings":{"formFactor":device},"fetchTime":time(),"categories":{"accessibility":{"score":0.75}},"webfoldAccessibility":{"schema":"webfold-accessibility-v1","state":"complete","catalogue":"axe-core-4.14.0","expectedRules":105,"rules":catalogue().unwrap().iter().map(|id|json!({"id":id,"state":"passed"})).collect::<Vec<_>>()}})
+    json!({"lighthouseVersion":"13.6.0-webfold","requestedUrl":format!("https://{host}/"),"finalDisplayedUrl":format!("https://{host}/"),"configSettings":{"formFactor":device},"fetchTime":time(),"webfoldExecution":{"engine":"native","rendered":true,"mainDocumentStatus":200,"liveNetwork":true},"categories":{"accessibility":{"score":0.75}},"webfoldAccessibility":{"schema":"webfold-accessibility-v1","state":"complete","catalogue":"axe-core-4.14.0","expectedRules":105,"rules":catalogue().unwrap().iter().map(|id|json!({"id":id,"state":"passed"})).collect::<Vec<_>>()}})
 }
 #[cfg(test)]
 mod tests {
