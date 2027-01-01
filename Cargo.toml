@@ -412,3 +412,8 @@ assets = [
 [package.metadata.generate-rpm.requires]
 curl = "*"
 gzip = "*"
+
+[[bin]]
+name = "webfold-browser-session"
+path = "src/bin/webfold_browser_session.rs"
+required-features = ["native", "view"]

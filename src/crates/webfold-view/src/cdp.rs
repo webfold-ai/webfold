@@ -160,6 +160,25 @@ pub async fn render_once(
         return Err("headless navigation requires an HTTP(S) URL".into());
     }
     timeout(Duration::from_millis(timeout_ms), async {
+        LivePage::open(url, stealth).await?.observe(wait_ms).await
+    })
+    .await
+    .map_err(|_| "native headless navigation timed out".to_string())?
+}
+
+/// One isolated native target, retained across observations and input.
+pub struct LivePage {
+    session: Session,
+    id: u64,
+}
+
+impl LivePage {
+    /// The host must impose the same timeout and egress policy as for render_once.
+    pub async fn open(url: &str, stealth: bool) -> Result<Self, String> {
+        let parsed = url::Url::parse(url).map_err(|_| "invalid navigation URL")?;
+        if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+            return Err("expected HTTP(S) URL".into());
+        }
         let mut engine = Engine::new();
         if stealth {
             let mut config = crate::stealth::StealthConfig::new();
@@ -196,18 +215,36 @@ pub async fn render_once(
         {
             return Err("navigation did not commit an HTTP document".into());
         }
+        Ok(Self { session, id })
+    }
+
+    /// Dispatch a primary button click in viewport coordinates.
+    pub async fn click(&mut self, x: u16, y: u16) -> Result<(), String> {
+        for (kind, buttons) in [("mousePressed", 1), ("mouseReleased", 0)] {
+            dispatch(&mut self.session,"Input.dispatchMouseEvent",
+                json!({"type":kind,"x":x,"y":y,"button":"left","buttons":buttons,"clickCount":1}))
+                .await.map_err(|(_, message)| message)?;
+        }
+        Ok(())
+    }
+
+    /// Read the same live target after bounded event processing.
+    pub async fn observe(&mut self, wait_ms: u64) -> Result<RenderedPage, String> {
+        if wait_ms > 10_000 { return Err("invalid observation window".into()); }
+        let id = self.id;
+        let engine = self.session.engine.clone();
         // Drive the very same deferred script/timer/microtask path used on the
         // next CDP call, including the network context and pending navigations.
         let until = tokio::time::Instant::now() + Duration::from_millis(wait_ms);
         loop {
-            pw::glue::run_deferred(&mut session, id).await;
+            pw::glue::run_deferred(&mut self.session, id).await;
             let remaining = until.saturating_duration_since(tokio::time::Instant::now());
             if remaining.is_zero() {
                 break;
             }
             tokio::time::sleep(remaining.min(Duration::from_millis(50))).await;
         }
-        let rendered = dispatch(&mut session, "DOM.getOuterHTML", json!({}))
+        let rendered = dispatch(&mut self.session, "DOM.getOuterHTML", json!({}))
             .await
             .map_err(|(_, m)| m)?;
         let html = rendered["outerHTML"]
@@ -232,9 +269,7 @@ pub async fn render_once(
             final_url,
             status,
         })
-    })
-    .await
-    .map_err(|_| "native headless navigation timed out".to_string())?
+    }
 }
 
 /// [`serve`] with the default browser context of every connection backed by `profile`: cookies
