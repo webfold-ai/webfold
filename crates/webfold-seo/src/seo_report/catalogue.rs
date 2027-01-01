@@ -12,7 +12,7 @@
 //! `seo_report::tests` fail when a code in `coverage()` or one emitted by an audit is missing here.
 
 /// Version of this table. Bump it when a code is added, removed, or changes severity or scoring.
-pub const CATALOGUE_VERSION: &str = "1.6.0";
+pub const CATALOGUE_VERSION: &str = "1.7.0";
 
 /// One catalogue row as stored in the table, with the incumbents resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -170,6 +170,7 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("AGENT_API_DESCRIPTOR_INVALID", "ai_readiness", "warn", false, "A published API descriptor does not parse or lacks required fields"),
     ("AGENT_API_UNDESCRIBED", "ai_readiness", "warn", false, "The site exposes an API without a machine-readable descriptor"),
     ("AGENT_ARCHIVE_NOT_INDEXED", "ai_readiness", "warn", false, "The page is not reachable for web archive crawlers"),
+    ("AGENT_ASYNC_TRACKING", "ai_readiness", "warn", false, "A 202 operation lacks a documented status reference. Distinguish queued work from notification acknowledgements."),
     ("AGENT_AUTH_DOC_MISSING", "ai_readiness", "warn", false, "Published OAuth resource metadata has no root auth.md walkthrough"),
     ("AGENT_AUTH_METADATA_INVALID", "ai_readiness", "warn", false, "Published OAuth metadata is not JSON with an HTTPS resource or issuer identity"),
     ("AGENT_COMMERCE_OFFER_INCOMPLETE", "ai_readiness", "warn", true, "A commerce offer is missing fields that agents need to compare it"),
@@ -178,8 +179,11 @@ const RULES: &[(&str, &str, &str, bool, &str)] = &[
     ("AGENT_DISCOVERY_SURFACE_ABSENT", "ai_readiness", "warn", false, "Agent discovery surfaces (search endpoint, API catalog, skills index, readiness file, MCP server card) answer 404/410, named as not detected"),
     ("AGENT_DNS_RECORDS_ABSENT", "ai_readiness", "warn", false, "No _agents SVCB discovery records resolve for the host, so agents find the site only by URL"),
     ("AGENT_DNS_SITE_MISMATCH", "ai_readiness", "warn", true, "The published _agents discovery records name surfaces the site does not serve"),
+    ("AGENT_FUNCTION_SCHEMA", "ai_readiness", "warn", false, "Check unique function names, descriptions and typed inputs. Operations without arguments need no placeholder."),
     ("AGENT_ISSUER_UNRESOLVED", "ai_readiness", "warn", true, "The OAuth issuer named by the protected-resource metadata does not resolve to a live authorization server, across origins"),
     ("AGENT_PAY_PER_CRAWL", "ai_readiness", "warn", false, "The site declares a pay-per-crawl or licence term for agents"),
+    ("AGENT_RATE_LIMIT_REVIEW", "ai_readiness", "warn", false, "A descriptor GET lacked budget headers or a documented 429 lacked Retry-After. Check the actual operation before concluding a quota is missing."),
+    ("AGENT_REPLAY_REVIEW", "ai_readiness", "warn", false, "A POST or PATCH has no declared replay key. Confirm whether it mutates state before proposing idempotency support."),
     ("AGENT_RESOURCE_DIRECTORY_MISSING", "ai_readiness", "warn", false, "Both conventional resource directories are absent and no same-origin rel=ard link is advertised"),
     ("AGENT_RSL_LICENCE_INVALID", "ai_readiness", "warn", false, "A Really Simple Licensing document is invalid"),
     ("AGENT_SEARCH_ENDPOINT_INVALID", "ai_readiness", "warn", true, "The agent search endpoint answers 200 with an HTML page instead of a search response"),
@@ -878,7 +882,12 @@ pub fn remediation(code: &str) -> Option<Remediation> {
             "GET the directory anonymously; retain status, content type, parsed entries and resolved same-origin discovery link. Check each advertised URL and compare its identity with the intended deployment.",
             "A JSON response or an advertised link does not prove the listed integration works. Unfetched and failed probes are unknown.",
         ),
-        "AGENT_API_UNDESCRIBED" | "AGENT_API_DESCRIPTOR_INVALID" => (
+        "AGENT_ASYNC_TRACKING" | "AGENT_REPLAY_REVIEW" | "AGENT_RATE_LIMIT_REVIEW" => (
+            "Classify the operation first. For queued jobs document a status reference. For writes bind the key to actor and payload. Publish only enforced budgets and retry guidance.",
+            "Exercise the operation in a sandbox. Verify job completion, duplicate and conflicting writes, and a real exhausted window with Retry-After.",
+            "A missing header on the descriptor is not evidence about all routes. Read-only calls and notification acknowledgements do not require a transaction ledger or polling.",
+        ),
+        "AGENT_FUNCTION_SCHEMA" | "AGENT_API_UNDESCRIBED" | "AGENT_API_DESCRIPTOR_INVALID" => (
             "Reuse the API's authoritative schema and publish a discoverable OpenAPI document. Check unique operationIds, descriptions, typed parameters, response schemas and actual security schemes against the implemented routes; do not invent endpoints or scopes.",
             "Parse the complete deployed schema, resolve references, check operationId uniqueness and exercise representative authorised and unauthorised requests in an isolated test service.",
             "Schema discovery and parsing do not prove runtime conformance or function-calling compatibility. Large truncated bodies require a separate full-schema gate.",
