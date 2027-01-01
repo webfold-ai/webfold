@@ -78,7 +78,7 @@ pub(super) const UA_VARIANTS: [(&str, &str); 9] = [
 ];
 
 /// Well-known and discovery paths probed at the origin root.
-pub(super) const WELL_KNOWN_PATHS: [&str; 29] = [
+pub(super) const WELL_KNOWN_PATHS: [&str; 30] = [
     "/.well-known/security.txt",
     "/security.txt",
     "/.well-known/ai-plugin.json",
@@ -101,6 +101,7 @@ pub(super) const WELL_KNOWN_PATHS: [&str; 29] = [
     "/.well-known/openid-configuration",
     "/.well-known/change-password",
     "/openapi.json",
+    "/public-site-api.openapi.json",
     "/swagger.json",
     "/api-docs",
     "/llms-full.txt",
@@ -278,6 +279,7 @@ pub(super) fn ua_variants(cx: &ProbeCx<'_>, budget: &mut Budget) -> Vec<UaVarian
 /// (robots.txt license lines, manifest fields) and dropped with the `Probed` value.
 pub(super) struct Probed {
     pub fact: WellKnownFact,
+    has_budget: bool,
     pub body: Vec<u8>,
     pub json: Option<serde_json::Value>,
 }
@@ -298,6 +300,9 @@ pub(super) fn probe_resource(cx: &ProbeCx<'_>, budget: &mut Budget, url: &str) -
                     parses_as_json: json.is_some(),
                     error: None,
                 },
+                has_budget: ["ratelimit", "ratelimit-remaining", "x-ratelimit-remaining"]
+                    .iter()
+                    .any(|name| header(&resp.headers, name).is_some_and(|s| !s.trim().is_empty())),
                 body: resp.body,
                 json,
             }
@@ -312,6 +317,7 @@ pub(super) fn probe_resource(cx: &ProbeCx<'_>, budget: &mut Budget, url: &str) -
                 parses_as_json: false,
                 error: Some(e),
             },
+            has_budget: false,
             body: Vec::new(),
             json: None,
         },
@@ -366,6 +372,7 @@ pub(super) fn robots_license(robots: &str, start: &str) -> Option<String> {
 #[derive(Debug, Default)]
 pub(super) struct WellKnownSweep {
     pub facts: Vec<WellKnownFact>,
+    pub contract_issues: std::collections::BTreeSet<&'static str>,
     pub rsl_licence: Option<WellKnownFact>,
     pub manifest: Option<ManifestFact>,
 }
@@ -420,7 +427,35 @@ pub(super) fn well_known(
             .map(manifest_fact),
     };
 
+    // Inspect the full parsed document before discarding the response. Never
+    // infer missing fields from a 16 KiB prefix or call the advertised routes.
+    let mut contract_issues = std::collections::BTreeSet::new();
+    for p in &probed {
+        if p.fact.status != 200 {
+            continue;
+        }
+        let Some(path) = p.fact.url.strip_prefix(origin) else {
+            continue;
+        };
+        if !matches!(
+            path,
+            "/openapi.json" | "/public-site-api.openapi.json" | "/swagger.json"
+        ) {
+            continue;
+        }
+        if let Some(spec) = p
+            .json
+            .as_ref()
+            .filter(|v| v["paths"].is_object() && v["openapi"].is_string())
+        {
+            contract_issues.extend(super::contracts::issues(spec));
+            if !p.has_budget {
+                contract_issues.insert("AGENT_RATE_LIMIT_REVIEW");
+            }
+        }
+    }
     WellKnownSweep {
+        contract_issues,
         facts: probed.into_iter().map(|p| p.fact).collect(),
         rsl_licence,
         manifest,
