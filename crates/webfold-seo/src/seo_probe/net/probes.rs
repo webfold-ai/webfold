@@ -1084,10 +1084,11 @@ mod tests {
             "/.well-known/oauth-protected-resource",
             "/.well-known/oauth-authorization-server",
             "/auth.md",
+            "/public-site-api.openapi.json",
         ] {
             assert!(WELL_KNOWN_PATHS.contains(&path), "{path}");
         }
-        assert_eq!(WELL_KNOWN_PATHS.len(), 29);
+        assert_eq!(WELL_KNOWN_PATHS.len(), 30);
     }
 
     #[test]
