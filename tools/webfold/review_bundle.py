@@ -501,7 +501,15 @@ def inventory_index(bundle, expected, output, executable, reuse_pin=None):
             payload = ''.join(sha + '\n' for sha in sorted(manifest['objects']))
             result = subprocess.run([str(executable.resolve()), 'build', str(output)],
                                     input=payload, text=True, capture_output=True, check=True)
-        return {'bundle_sha256': expected, 'inventory_sha256': hash_value(result.stdout.strip()),
+        root = hash_value(result.stdout.strip())
+        packed = output / 'inventory.pack'
+        require(not packed.is_symlink(), 'unsafe inventory pack')
+        command = 'pack-check' if packed.exists() else 'pack'
+        receipt = subprocess.check_output([str(executable.resolve()), command, str(output), root, str(packed)],
+                                          text=True).split()
+        require(len(receipt) == 2 and int(receipt[1]) == packed.stat().st_size, 'invalid pack receipt')
+        return {'bundle_sha256': expected, 'inventory_sha256': root,
+                'inventory_pack_sha256': hash_value(receipt[0]), 'inventory_pack_bytes': int(receipt[1]),
                 'unique_objects': len(manifest['objects']), 'inventory_reused': reuse_pin is not None}
 
 
@@ -534,3 +542,4 @@ if __name__ == '__main__':
     except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         print('FAIL: ' + str(error), file=sys.stderr)
         raise SystemExit(1)
+
