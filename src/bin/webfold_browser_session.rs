@@ -34,7 +34,7 @@ async fn main() -> Result<(), String> {
     drive(&host, &origin, io::stdin().lock(), io::stdout().lock()).await
 }
 
-async fn drive(
+pub(crate) async fn drive(
     host: &str,
     origin: &str,
     mut input: impl BufRead,

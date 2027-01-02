@@ -205,6 +205,15 @@ fn main() {
                 Some("run") if args.get(3).is_some_and(|s| s == "menu") => {
                     tokio::runtime::Runtime::new().expect("runtime").block_on(webfold::evaluation::run_menu()).map(|v| vec![v])
                 }
+                Some(op @ ("score" | "diff" | "lexbench")) => {
+                    let read = |index: usize| args.get(index).ok_or("missing JSONL path".to_owned())
+                        .and_then(|file|std::fs::read_to_string(file).map_err(|e|e.to_string()));
+                    read(3).and_then(|a| read(4).and_then(|b| {
+                        if op=="lexbench" {webfold::evaluation::lexbench(&a,&b)}
+                        else if op=="score" {webfold::evaluation::score(&a,&b)}
+                        else {webfold::evaluation::diff(&a,&b)}
+                    }))
+                }
                 Some(op @ ("replay" | "cite")) => {
                     let input = args.get(3).ok_or("missing receipt path".to_owned())
                         .and_then(|file|std::fs::read_to_string(file).map_err(|e|e.to_string()))
@@ -212,7 +221,7 @@ fn main() {
                     input.and_then(|v| webfold::evaluation::replay(&v).map(|claim|
                         vec![if op=="cite" {serde_json::json!({"claim":claim,"source":v["source"],"capture":v["capture"],"row":v["row"],"quote":v["quote"]})} else {claim}]))
                 }
-                _ => Err("usage: webfold eval search|show|gaps [query] | run menu | replay|cite RECEIPT".into()),
+                _ => Err("usage: webfold eval search|show|gaps [query] | run menu | replay|cite RECEIPT | score LABELS PREDICTIONS | diff BASE CANDIDATE | lexbench RUN_MANIFEST RESULTS".into()),
             };
             match result {
                 Ok(rows)=>for row in rows { println!("{row}"); },
@@ -1141,6 +1150,16 @@ fn main() {
             // webfold headless mode — Lightpanda/Obscura-style browser UX
             let sub = args.get(2).map(|s| s.as_str()).unwrap_or("run");
             match sub {
+                "api" => {
+                    let port = args.get(3).and_then(|p|p.parse::<u16>().ok()).filter(|p|*p>0).unwrap_or_else(|| {
+                        eprintln!("usage: webfold headless api PORT (loopback, single trusted operator)");
+                        std::process::exit(2);
+                    });
+                    if let Err(e)=tokio::runtime::Runtime::new().expect("runtime").block_on(webfold::search::service::http::serve_browser(port)){
+                        eprintln!("{e}");
+                        std::process::exit(1);
+                    }
+                }
                 "session" => {
                     use std::io::BufRead;
                     let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");

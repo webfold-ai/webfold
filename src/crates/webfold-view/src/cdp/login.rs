@@ -652,7 +652,7 @@ pub(super) async fn login(
             // Nothing to fill. A page that is still drawing gets a moment; one that is done is signed in.
             if idle < 3 && steps.len() == 1 && !resume {
                 idle += 1;
-                super::pw::glue::run_deferred(session,id).await;
+                super::pw::glue::run_deferred(session, id).await;
                 tokio::time::sleep(std::time::Duration::from_millis(200)).await;
                 continue;
             }
@@ -764,6 +764,22 @@ async fn finish(
         }
         page::run_navigation(session, check_url, None, None).await?;
         let (landed, page) = page_state(session, id).await;
+        let successful = session
+            .engine
+            .lock()
+            .await
+            .page_status(id)
+            .is_some_and(|status| (200..300).contains(&status));
+        if !successful || origin(&landed) != allowed_origin {
+            let mut v = result(
+                "failed",
+                Some("check_url did not commit a successful same-origin page"),
+                &steps,
+                &landed,
+            );
+            v["evidence"] = json!({"cookies_added":cookies_added,"check":"failed"});
+            return Ok(v);
+        }
         let back = read_doc(session, id, |d| {
             detect(d, &page, &landed) != Fields::default()
         })
