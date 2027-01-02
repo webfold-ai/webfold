@@ -16,10 +16,12 @@ webfold is run exactly as a user would: `webfold scrape <file> <base> --json`, r
 (base = the page URL on WebMainBench, http://localhost/ elsewhere; see WEBFOLD_BASE).
 """
 import gzip
+import hashlib
 import json
 import os
 import re
 import subprocess
+import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -28,7 +30,26 @@ os.environ.setdefault("NLTK_DATA", str(EXT / "data" / "nltk_data"))  # punkt_tab
 SCRATCH = EXT / "data" / "tmp"  # per-process webfold input files, deleted after each call
 SCRATCH.mkdir(parents=True, exist_ok=True)
 
-WEBFOLD_BIN = os.environ.get("WEBFOLD_BIN", "/home/user/wfx/eval-bin/webfold")
+REPO_ROOT = HERE.parents[2]
+WEBFOLD_BIN = os.environ.get("WEBFOLD_BIN", str(REPO_ROOT / "target" / "release" / "webfold"))
+
+
+def require_current_webfold(root=REPO_ROOT, binary=None):
+    """Preflight once, outside timed extraction. Never fall back to an old release."""
+    binary = Path(binary or WEBFOLD_BIN).resolve(strict=True)
+    version = tomllib.loads((root / "Cargo.toml").read_text())["package"]["version"]
+    revision = subprocess.check_output(
+        ["git", "-C", str(root), "rev-parse", "HEAD"], text=True, timeout=15).strip()
+    subprocess.run(["git", "-C", str(root), "diff", "--quiet", "HEAD", "--",
+                    "Cargo.toml", "Cargo.lock", "build.rs", "src", "crates", "assets"],
+                   check=True, timeout=15)
+    doctor = json.loads(subprocess.check_output(
+        [str(binary), "doctor", "--json"], text=True, timeout=15))
+    if (doctor.get("webfold_version"), doctor.get("git_head"), doctor.get("build_profile")) != (version, revision, "release"):
+        raise RuntimeError(f"stale/unverified Webfold: expected {version} {revision} release, got {doctor}")
+    with binary.open("rb") as f:
+        digest = hashlib.file_digest(f, "sha256").hexdigest()
+    return {"doctor": doctor, "binary_sha256": digest, "checkout": revision}
 
 # webfold resolves relative links against its `base` argument. Without one it uses the local path of the
 # input file, so output depended on where the harness was checked out (round-3 review). Every text benchmark

@@ -18,6 +18,10 @@ repeatable) is [`bench/docs/BENCHMARK-CATALOG.md`](../bench/docs/BENCHMARK-CATAL
 reference files under [`bench/docs/catalog/`](../bench/docs/catalog/). This page is the index of
 numbers, not a second copy of that catalog.
 
+## Current release evidence
+
+The public v0.2.0 binary is historical. The v0.3.0 source tag does not imply that downloadable v0.3.0 artifacts exist. Current product comparisons must bind the binary to the exact checked-out commit, manifest version and release profile. The new Scrapling and engine H2H harnesses enforce this and record SHA-256. Do not carry the 2026-12-31 v0.2.0 fallback measurements into current claims; those receipts remain on the former benchmark-reconciliation branch as historical work.
+
 ## Re-runs for this README (2026-12-14; Lexbench 2026-12-15)
 
 | # | Measurement | Command | Fixtures | Machine | Raw output |

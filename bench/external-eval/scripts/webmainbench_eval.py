@@ -276,12 +276,18 @@ def main():
     ap.add_argument("--fresh", action="store_true", help="delete the checkpoint and start over")
     a = ap.parse_args()
     setup_paths(a.toolkit, a.overlay, a.stubs)
+    import extractors
+    provenance = extractors.require_current_webfold()
     ck_dir = OUT / f"webmainbench_{a.tag}"
     ck_dir.mkdir(parents=True, exist_ok=True)
     _S["cache_dir"] = ck_dir / "toolkit_llm_cache_unused"  # the splitter creates it; nothing is written with use_llm off
     ck = ck_dir / "pages_official.jsonl"
     if a.fresh and ck.exists():
         ck.unlink()
+    binding = ck_dir / "webfold_provenance.json"
+    if ck.exists() and (not binding.exists() or json.loads(binding.read_text()) != provenance):
+        raise RuntimeError("checkpoint has stale/unbound Webfold results; use a new --tag or --fresh")
+    binding.write_text(json.dumps(provenance, indent=2), encoding="utf-8")
     offset, done = 0, 0
     if ck.exists():
         for ln in ck.read_text(encoding="utf-8").splitlines():
@@ -334,6 +340,7 @@ def main():
                             "(run_545_leaderboard.py, LLM-enhanced splitting on)",
         "file": "data/src/webmainbench/WebMainBench_545.jsonl (HF opendatalab/WebMainBench, sha 5da0972e)",
         "versions": versions(), "overlay": a.overlay or None,
+        "webfold_provenance": provenance,
         "tools": summary,
     }
     (RES / f"webmainbench_{a.tag}.json").write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8")
