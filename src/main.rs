@@ -105,7 +105,7 @@ Jobs & workflows:
   workflow <workflow.json> [--timeout N] [--resume]
 
 Browser & network:
-  headless|browser run <url> [--stealth] [--proxy host:port]
+  headless|browser run <url> [--stealth] [--wait-ms N]
   headless|browser serve [port] [--stealth] [--js-trace[=throw,calls,all]]
   headless|browser capabilities     (JSON: CDP methods implemented / no-op / unsupported)
   proxy [port]
@@ -199,6 +199,26 @@ fn main() {
         std::process::exit(2);
     }
     match args[1].as_str() {
+        "eval" => {
+            let result = match args.get(2).map(String::as_str) {
+                Some(op @ ("search" | "show" | "gaps")) => webfold::evaluation::catalogue(op, &args[3..].join(" ")),
+                Some("run") if args.get(3).is_some_and(|s| s == "menu") => {
+                    tokio::runtime::Runtime::new().expect("runtime").block_on(webfold::evaluation::run_menu()).map(|v| vec![v])
+                }
+                Some(op @ ("replay" | "cite")) => {
+                    let input = args.get(3).ok_or("missing receipt path".to_owned())
+                        .and_then(|file|std::fs::read_to_string(file).map_err(|e|e.to_string()))
+                        .and_then(|data|serde_json::from_str::<serde_json::Value>(&data).map_err(|e|e.to_string()));
+                    input.and_then(|v| webfold::evaluation::replay(&v).map(|claim|
+                        vec![if op=="cite" {serde_json::json!({"claim":claim,"source":v["source"],"capture":v["capture"],"row":v["row"],"quote":v["quote"]})} else {claim}]))
+                }
+                _ => Err("usage: webfold eval search|show|gaps [query] | run menu | replay|cite RECEIPT".into()),
+            };
+            match result {
+                Ok(rows)=>for row in rows { println!("{row}"); },
+                Err(error)=>{eprintln!("{error}");std::process::exit(1);}
+            }
+        }
         "nodesig" => {
             let source = args.get(2).unwrap_or_else(|| {
                 eprintln!("usage: webfold nodesig <html-file-or-url>");
@@ -1121,19 +1141,40 @@ fn main() {
             // webfold headless mode — Lightpanda/Obscura-style browser UX
             let sub = args.get(2).map(|s| s.as_str()).unwrap_or("run");
             match sub {
-                "run" => {
-                    // One-shot: fetch a URL and print clean markdown
-                    let url = args.get(3).expect("usage: webfold headless run <url>");
-                    let mut config = webfold::headless::Browser::config()
-                        .stealth(arg_present(&args, "--stealth"));
-                    if let Some(proxy) = arg_val(&args, "--proxy") {
-                        config = config.proxy(proxy);
+                "session" => {
+                    use std::io::BufRead;
+                    let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
+                    let mut browser = webfold::cdp::LocalBrowser::default();
+                    for line in std::io::stdin().lock().lines() {
+                        let Ok(line) = line else { break };
+                        let result = match serde_json::from_str(&line) {
+                            Ok(args) => runtime.block_on(browser.execute(args)),
+                            Err(_) => Err("invalid JSON operation".to_string()),
+                        };
+                        println!("{}", result.unwrap_or_else(|error| serde_json::json!({"error":error})));
                     }
-                    let mut browser = config.build();
-                    let id = browser.new_page();
-                    let page = browser.page_mut(id).expect("page");
-                    match page.goto(url) {
-                        Ok(md) => println!("{md}"),
+                }
+                "run" => {
+                    // One-shot: drive the native CDP document, then extract the live DOM.
+                    let url = args.get(3).expect("usage: webfold headless run <url>");
+                    let proxy = arg_val(&args, "--proxy");
+                    let wait_ms = arg_val(&args, "--wait-ms")
+                        .map(|s| s.parse::<u64>())
+                        .transpose()
+                        .unwrap_or_else(|_| {
+                            eprintln!("error: invalid --wait-ms");
+                            std::process::exit(2);
+                        })
+                        .unwrap_or(1000);
+                    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+                    match rt.block_on(webfold::cdp::render_once(
+                        url,
+                        arg_present(&args, "--stealth"),
+                        proxy.as_deref(),
+                        wait_ms,
+                        120_000,
+                    )) {
+                        Ok(page) => println!("{}", page.markdown),
                         Err(e) => {
                             eprintln!("error: {e}");
                             std::process::exit(1);

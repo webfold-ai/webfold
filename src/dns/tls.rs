@@ -75,6 +75,29 @@ pub fn connect_reply_ok(head: &str) -> bool {
         .is_some_and(|code| code == "200")
 }
 
+/// Public probes resolve once with the same Webfold destination policy as
+/// native HTTP, then dial only that checked set. A combined deadline bounds
+/// DNS plus fallback connects. No environment proxy or DNS re-resolution.
+pub(crate) async fn connect_public(host: &str, port: u16) -> Result<TcpStream, String> {
+    use crate::fetch::hop_guard::{resolve_permitted, DestinationPolicy};
+    if !matches!(port, 25 | 43 | 443) {
+        return Err("unsupported public probe port".into());
+    }
+    let host = host.to_owned();
+    tokio::time::timeout(IO_TIMEOUT, async move {
+        let addrs = tokio::task::spawn_blocking(move || {
+            resolve_permitted(&host, port, DestinationPolicy::default())
+        })
+        .await
+        .map_err(|_| "destination resolution task failed".to_owned())??;
+        TcpStream::connect(addrs.as_slice())
+            .await
+            .map_err(|e| format!("public probe connect failed: {e}"))
+    })
+    .await
+    .map_err(|_| "public probe destination deadline exceeded".to_owned())?
+}
+
 /// Opens a TCP connection to `host:port`. With a proxy, it connects to the proxy and asks it for a
 /// CONNECT tunnel first. The tunnel is then carried through to the target unchanged.
 pub async fn connect_via(
@@ -83,10 +106,7 @@ pub async fn connect_via(
     port: u16,
 ) -> Result<TcpStream, String> {
     let Some((proxy_host, proxy_port)) = proxy else {
-        return tokio::time::timeout(IO_TIMEOUT, TcpStream::connect((host, port)))
-            .await
-            .map_err(|_| format!("connect to {host}:{port} timed out"))?
-            .map_err(|e| format!("connect to {host}:{port} failed: {e}"));
+        return connect_public(host, port).await;
     };
     let mut stream = tokio::time::timeout(
         IO_TIMEOUT,
@@ -390,5 +410,31 @@ mod tests {
             Ok(_) => {}
             Err(reason) => assert!(!reason.is_empty()),
         }
+    }
+}
+
+#[cfg(test)]
+mod public_probe_tests {
+    use super::*;
+    #[tokio::test]
+    async fn nonpublic_addresses_and_unapproved_ports_are_refused_before_dial() {
+        for host in [
+            "127.0.0.1",
+            "::1",
+            "169.254.169.254",
+            "10.0.0.1",
+            "192.168.1.1",
+            "100.64.0.1",
+        ] {
+            let error = connect_public(host, 443).await.unwrap_err();
+            assert!(
+                !error.contains("public probe connect failed"),
+                "{host}: {error}"
+            );
+        }
+        assert_eq!(
+            connect_public("1.1.1.1", 22).await.unwrap_err(),
+            "unsupported public probe port"
+        );
     }
 }

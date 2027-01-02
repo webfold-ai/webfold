@@ -518,8 +518,16 @@ async fn page_sig(session: &Session, id: u64) -> (String, usize, u64) {
 }
 
 /// Wait (briefly) for a script-driven step to change the page.
-async fn settle(session: &Session, id: u64, before: &(String, usize, u64)) {
+async fn settle(session: &mut Session, id: u64, before: &(String, usize, u64)) {
     for _ in 0..25 {
+        // The login call owns the command loop. Progress fetch/XHR callbacks
+        // and commit their cookies before following a script's navigation.
+        super::pw::glue::run_due_work(session, id).await;
+        if session.engine.lock().await.has_navigation_request(id) {
+            super::pw::glue::net_end(session, id).await;
+            super::pw::glue::net_begin(session, id).await;
+            super::pw::glue::run_pending_navigation(session, id).await;
+        }
         if &page_sig(session, id).await != before {
             return;
         }
@@ -644,6 +652,7 @@ pub(super) async fn login(
             // Nothing to fill. A page that is still drawing gets a moment; one that is done is signed in.
             if idle < 3 && steps.len() == 1 && !resume {
                 idle += 1;
+                super::pw::glue::run_deferred(session,id).await;
                 tokio::time::sleep(std::time::Duration::from_millis(200)).await;
                 continue;
             }

@@ -24,6 +24,7 @@ use crate::layout::ElementRect;
 pub mod aria;
 pub mod names;
 pub mod structure;
+pub mod techniques;
 pub mod visual;
 
 /// What a rule may read.
@@ -82,6 +83,7 @@ pub fn run(cx: &AxeCx<'_>) -> Accessibility {
             Outcome::Incomplete(nodes) => out.incomplete.push(result(rule, nodes)),
         }
     }
+    out.technique_observations = techniques::run(cx);
     out
 }
 

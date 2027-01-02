@@ -172,3 +172,99 @@ async fn direct_headless_navigation_sends_the_custom_user_agent_once() {
         );
     }
 }
+
+// Regression for #224. The static fetch is the negative control on identical
+// response bytes: changing render_once back to that path must fail the marker
+// assertions. The third response is a real same-origin script subrequest.
+#[cfg(feature = "view")]
+#[tokio::test]
+async fn native_headless_returns_script_mutated_dom_not_initial_shell() {
+    let html = br#"<!doctype html><html><head><title>Native fixture</title></head>
+        <body><main><h1 id="status">INITIAL_SHELL_ONLY</h1><p id="later">Waiting</p></main>
+        <script>
+        document.getElementById("status").textContent = "INLINE_RENDERED_MARKER";
+        setTimeout(function() {
+            fetch("/data").then(function(r) { return r.text(); }).then(function(text) {
+                document.getElementById("later").textContent = text;
+            });
+        }, 50);
+        </script></body></html>"#;
+    let (url, requests, server, _policy) =
+        fixture(vec![html, html, b"ASYNC_FETCH_RENDERED_MARKER"]).await;
+    let mut fetch_only = webfold::headless::Browser::config().stealth(false).build();
+    let id = fetch_only.new_page();
+    let shell = fetch_only
+        .page_mut(id)
+        .unwrap()
+        .goto_async(&url)
+        .await
+        .unwrap();
+    assert!(shell.contains("INITIAL_SHELL_ONLY"));
+    assert!(!shell.contains("INLINE_RENDERED_MARKER"));
+    assert!(!shell.contains("ASYNC_FETCH_RENDERED_MARKER"));
+
+    let page = webfold::cdp::render_once(&url, false, None, 1000, 10_000)
+        .await
+        .unwrap();
+    assert_eq!(page.status, 200);
+    assert_eq!(page.final_url, url);
+    assert!(
+        page.markdown.contains("INLINE_RENDERED_MARKER"),
+        "{}",
+        page.markdown
+    );
+    assert!(
+        page.markdown.contains("ASYNC_FETCH_RENDERED_MARKER"),
+        "{}",
+        page.markdown
+    );
+    assert!(
+        !page.markdown.contains("INITIAL_SHELL_ONLY"),
+        "{}",
+        page.markdown
+    );
+    tokio::time::timeout(std::time::Duration::from_secs(2), server)
+        .await
+        .unwrap()
+        .unwrap();
+    let requests = requests.lock().unwrap();
+    assert_eq!(requests.len(), 3);
+    assert!(requests[2].starts_with("GET /data "));
+}
+
+#[cfg(feature = "view")]
+#[tokio::test]
+async fn native_headless_refuses_unimplemented_proxy_and_invalid_window() {
+    let blocked = webfold::cdp::render_once(
+        "http://127.0.0.1:1",
+        false,
+        Some("http://127.0.0.1:2"),
+        0,
+        1000,
+    )
+    .await;
+    assert!(matches!(blocked, Err(ref message) if message.contains("refusing direct navigation")));
+    let invalid = webfold::cdp::render_once("file:///etc/hosts", false, None, 0, 1000).await;
+    assert!(matches!(invalid, Err(ref message) if message.contains("HTTP(S)")));
+    let invalid = webfold::cdp::render_once("https://example.com", false, None, 1000, 1000).await;
+    assert!(matches!(invalid, Err(ref message) if message.contains("observation window")));
+}
+
+#[cfg(feature = "view")]
+#[tokio::test]
+async fn live_page_reuses_script_state_for_click_scrape_and_accessibility() {
+    let (url, requests, server, _policy) = fixture(vec![br#"<!doctype html><html><head><title>Interaction</title><style>body{margin:0}button{width:180px;height:80px}</style></head><body><button id="go">Press</button><p id="out">SHELL</p><script>document.getElementById("out").textContent="READY";document.getElementById("go").addEventListener("click",function(){document.getElementById("out").textContent="CLICKED";});</script></body></html>"#]).await;
+    tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        let mut page = webfold::cdp::LivePage::open(&url, false).await.unwrap();
+        let before = page.observe(350).await.unwrap();
+        assert!(before.markdown.contains("READY"), "{}", before.markdown);
+        page.click(40, 25).await.unwrap();
+        let after = page.observe(350).await.unwrap();
+        assert!(after.markdown.contains("CLICKED"), "{}", after.markdown);
+        let audit = page.accessibility().await.unwrap();
+        assert!(audit["rules"].as_u64().unwrap() > 0);
+        assert!(page.observe(0).await.unwrap().markdown.contains("CLICKED"));
+    }).await.unwrap();
+    server.await.unwrap();
+    assert_eq!(requests.lock().unwrap().len(), 1);
+}

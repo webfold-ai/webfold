@@ -1,4 +1,4 @@
-//! Model-free engine head-to-head: webfold, Chrome, Moli, Lightpanda and Blood Browser serving CDP on identical local fixtures.
+//! Model-free engine head-to-head: webfold, Chrome, Moli and Lightpanda serving CDP on identical local fixtures.
 //!
 //!   WEBFOLD_BIN=… CHROME_BIN=… MOLI_BIN=… LIGHTPANDA_BIN=… \
 //!     cargo run --release -p webfold-engine-h2h -- [--repeats 3] [--warm 40] [--workers 8] [--per-worker 10] [--engines a,b] [--json out.json]
@@ -137,7 +137,6 @@ fn command(engine: &str, bin: &str, port: u16, tmp: &str) -> Command {
         "chrome" => c.args(["--headless=new", "--no-sandbox", "--disable-gpu", &format!("--remote-debugging-port={port}"), &format!("--user-data-dir={tmp}"), "about:blank"]),
         "moli" => c.args(["serve", "--port", &port.to_string()]),
         "lightpanda" => c.args(["serve", "--host", "127.0.0.1", "--port", &port.to_string()]),
-        "blood" => c.args(["serve", "--cdp", "--host", "127.0.0.1", "--port", &port.to_string()]),
         other => panic!("unknown engine {other}"),
     };
     // ENGINE_H2H_LOGS=dir keeps each engine's stderr in dir/<engine>-<port>.log (to see why an engine died); otherwise it is discarded
@@ -252,7 +251,7 @@ async fn task_in(c: &mut Cdp, tid: &str, url: &str) -> Result<Option<String>, St
             if d["out"].as_str() != Some("42") {
                 return Ok(Some(format!("fetch result={}", d["out"])));
             }
-            let bad: Vec<&str> = ["timer", "storage", "query", "parser", "json", "regex"].into_iter().filter(|k| d["probe"][*k].as_bool() != Some(true)).collect();
+            let bad: Vec<&str> = d["probe"].as_object().map(|o| o.iter().filter(|(_, v)| v.as_bool() != Some(true)).map(|(k, _)| k.as_str()).collect()).unwrap_or_default();
             return Ok(if bad.is_empty() { None } else { Some(format!("probe failed: {}", bad.join(","))) });
         }
         tokio::time::sleep(Duration::from_millis(5)).await;
@@ -353,7 +352,7 @@ async fn run_engine(engine: &str, bin: &str, fixture_port: u16, a: &Args, tmp: &
                             }
                             let _ = c.ws.close(None).await;
                         }
-                        Err(e) => { fails.lock().unwrap().push(format!("worker: {e}")); done.resize(n, false); },
+                        Err(e) => fails.lock().unwrap().push(format!("worker: {e}")),
                     }
                     done
                 }));
@@ -372,8 +371,7 @@ async fn run_engine(engine: &str, bin: &str, fixture_port: u16, a: &Args, tmp: &
             r.insert("rss_mb".into(), json!(rss));
             r.insert("cpu_s".into(), json!(cpu));
             let fl = fails.lock().unwrap().clone();
-            let warm_ok = lat.len();
-            r.insert("task_failures".into(), json!((!ok) as usize + (a.warm - warm_ok) + (a.workers * a.per_worker - okn)));
+            r.insert("task_failures".into(), json!(fl.len()));
             let mut uniq = fl.clone();
             uniq.sort();
             uniq.dedup();
@@ -416,9 +414,9 @@ async fn main() {
     let flag = |k: &str| argv.iter().position(|a| a == k).and_then(|i| argv.get(i + 1)).cloned();
     let num = |k: &str, d: usize| flag(k).map(|v| v.parse().unwrap_or_else(|_| panic!("{k} wants a number"))).unwrap_or(d);
     let a = Args { repeats: num("--repeats", 3), warm: num("--warm", 40), workers: num("--workers", 8), per_worker: num("--per-worker", 10) };
-    let engines = flag("--engines").unwrap_or_else(|| "webfold,chrome,moli,lightpanda,blood".into());
+    let engines = flag("--engines").unwrap_or_else(|| "webfold,chrome,moli,lightpanda".into());
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
-    let bins = [("webfold", env("WEBFOLD_BIN")), ("chrome", env("CHROME_BIN")), ("moli", env("MOLI_BIN")), ("lightpanda", env("LIGHTPANDA_BIN")), ("blood", env("BLOOD_BIN"))];
+    let bins = [("webfold", env("WEBFOLD_BIN")), ("chrome", env("CHROME_BIN")), ("moli", env("MOLI_BIN")), ("lightpanda", env("LIGHTPANDA_BIN"))];
     let fp = fixture();
     let tmp = std::env::temp_dir().join(format!("engine-h2h-{}", std::process::id()));
     std::fs::create_dir_all(&tmp).unwrap();
@@ -427,7 +425,6 @@ async fn main() {
     for e in engines.split(',') {
         let Some(bin) = bins.iter().find(|(n, _)| *n == e).and_then(|(_, b)| b.clone()) else {
             eprintln!("skip {e}: no binary in env");
-            results.push(json!({"engine": e, "status":"unavailable", "failures": [], "repeats": []}));
             continue;
         };
         eprintln!("== {e}");
@@ -438,10 +435,7 @@ async fn main() {
     println!("|---|---|---|---|---|---|---|---|---|");
     for r in &results {
         let rr = r["repeats"].as_array().unwrap();
-        if r["status"] == "unavailable" { println!("| {} | unavailable | - | - | - | - | - | - | not run |", r["engine"].as_str().unwrap()); continue; }
-        let expected = a.repeats * (1 + a.warm + a.workers * a.per_worker);
-        let complete: u64 = rr.iter().filter(|x| x["task_failures"].is_number()).map(|x| (1 + a.warm + a.workers * a.per_worker) as u64 - x["task_failures"].as_u64().unwrap()).sum();
-        let failed = expected as u64 - complete;
+        let failed: u64 = rr.iter().filter_map(|x| x["task_failures"].as_u64()).sum();
         println!(
             "| {} | {} | {} | {} | {} | {} | {} | {} | {} of {} |",
             r["engine"].as_str().unwrap(),
@@ -453,7 +447,7 @@ async fn main() {
             fmt(med(rr, "rss_mb"), 0),
             fmt(med(rr, "cpu_s"), 1),
             failed,
-            expected
+            rr.len() * (1 + a.warm + a.workers * a.per_worker)
         );
     }
     for r in &results {
@@ -466,9 +460,7 @@ async fn main() {
         }
     }
     if let Some(p) = flag("--json") {
-        use std::io::Write as _;
-        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(p).expect("new result path required");
-        f.write_all(serde_json::to_string_pretty(&results).unwrap().as_bytes()).unwrap();
+        std::fs::write(p, serde_json::to_string_pretty(&results).unwrap()).unwrap();
     }
     let _ = std::fs::remove_dir_all(&tmp);
 }

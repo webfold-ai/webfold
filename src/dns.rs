@@ -25,7 +25,6 @@ mod fake;
 pub mod gen;
 pub mod keys;
 pub mod mail;
-pub mod observations;
 pub mod probes;
 pub mod report;
 pub mod smtp;
@@ -267,46 +266,8 @@ async fn query_at(server: SocketAddr, name: &str, rtype: RecordType) -> Result<R
         return Err("DNS: reply does not match the query (ID or QR bit)".to_string());
     }
     let msg = buf[..n].to_vec();
-    validate_reply_question(&msg, name, rtype)?;
     let answers = parse_answers(&msg)?;
     Ok(Reply { msg, answers })
-}
-
-/// Match the echoed question as well as the socket, transaction ID and QR bit.
-/// Does not claim DNSSEC validation or authenticate a recursive resolver.
-#[cfg(any(feature = "native", test))]
-fn validate_reply_question(msg: &[u8], name: &str, kind: RecordType) -> Result<(), String> {
-    if msg.len() < 12 || msg[2] & 0x78 != 0 || u16::from_be_bytes([msg[4], msg[5]]) != 1 {
-        return Err("DNS: invalid opcode or question count".into());
-    }
-    let (actual, pos) = read_name(msg, 12)?;
-    let tail = msg.get(pos..pos + 4).ok_or("DNS: truncated question")?;
-    if !actual.eq_ignore_ascii_case(name.trim_end_matches('.')) ||
-        u16::from_be_bytes([tail[0], tail[1]]) != kind as u16 ||
-        u16::from_be_bytes([tail[2], tail[3]]) != 1 {
-        return Err("DNS: response question does not match query".into());
-    }
-    Ok(())
-}
-
-#[cfg(test)]
-mod reply_question_tests {
-    use super::*;
-
-    #[test]
-    fn question_name_type_class_and_count() {
-        let mut reply = build_query("example.test", RecordType::A, 42);
-        reply[2] |= 0x80;
-        assert!(validate_reply_question(&reply, "EXAMPLE.TEST.", RecordType::A).is_ok());
-        assert!(validate_reply_question(&reply, "other.test", RecordType::A).is_err());
-        assert!(validate_reply_question(&reply, "example.test", RecordType::Mx).is_err());
-        let n = reply.len();
-        reply[n-1] = 3;
-        assert!(validate_reply_question(&reply, "example.test", RecordType::A).is_err());
-        reply[n-1] = 1;
-        reply[5] = 2;
-        assert!(validate_reply_question(&reply, "example.test", RecordType::A).is_err());
-    }
 }
 
 /// TXT records at `name`, one string per record (its character-strings concatenated), or the

@@ -1,0 +1,60 @@
+{
+  "backend": "chromium-reference",
+  "browser_version": "158.0.8127.0",
+  "fixture": "synthetic local keyboard/dialog/reflow",
+  "results": [
+    {
+      "id": "keyboard-reaches-skip",
+      "width": 320,
+      "state": "passed"
+    },
+    {
+      "id": "keyboard-reaches-opener",
+      "width": 320,
+      "state": "passed"
+    },
+    {
+      "id": "keyboard-opens-dialog-and-focuses-input",
+      "width": 320,
+      "state": "passed"
+    },
+    {
+      "id": "escape-restores-focus-and-announces",
+      "width": 320,
+      "state": "passed"
+    },
+    {
+      "id": "no-horizontal-overflow",
+      "width": 320,
+      "state": "passed"
+    },
+    {
+      "id": "keyboard-reaches-skip",
+      "width": 1350,
+      "state": "passed"
+    },
+    {
+      "id": "keyboard-reaches-opener",
+      "width": 1350,
+      "state": "passed"
+    },
+    {
+      "id": "keyboard-opens-dialog-and-focuses-input",
+      "width": 1350,
+      "state": "passed"
+    },
+    {
+      "id": "escape-restores-focus-and-announces",
+      "width": 1350,
+      "state": "passed"
+    },
+    {
+      "id": "no-horizontal-overflow",
+      "width": 1350,
+      "state": "passed"
+    }
+  ],
+  "passed": 10,
+  "total": 10,
+  "wcag_conformance": "not_assessed"
+}

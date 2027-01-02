@@ -1,0 +1,113 @@
+{
+  "date": "2026-12-31",
+  "source_revision_attempted": "fff4cb2aec4412f6a469d74c0b6c97eb060dd5cd",
+  "source_verification": "git diff against exact revision was empty for manifests, src, crates, runner and journey harness",
+  "exact_native_build": {
+    "status": "blocked",
+    "error": "rustc SIGKILL compiling locked zerocopy 0.8.59, even with one Cargo job, debug disabled, incremental disabled and package codegen-units=32; cause of SIGKILL not independently measured",
+    "act_measured": 0,
+    "htmlcs_measured": 0,
+    "native_current_browser_measured": 0
+  },
+  "older_native_browser_diagnostic": {
+    "binary_version": "0.2.0",
+    "binary_sha256": "cce85ca0ead421bfef5cc6f553f6fd5b86e91b133e3a9946eb75b00fb01b4622",
+    "source_revision": null,
+    "harness_binary_sha256": "44a6377b271cf5b6c85ff4d2b002bcf213ec24e2ca894a76dabd910f54e2604f",
+    "fixture_sha256": "4496e25663a438c7ee4c67633a9840c0c203be2ebcb2b1a5e97514387439b1fa",
+    "limitation": "Not evidence of current PR behavior. The failed Escape/focus/status check does not prove which individual assertion failed, nor actual screen-reader announcements.",
+    "journey": {
+      "engines": {
+        "webfold-cdp": {
+          "failed": 2,
+          "not_measured": 0,
+          "passed": 8,
+          "results": [
+            {
+              "elapsed_ms": 29,
+              "id": "keyboard-reaches-skip",
+              "state": "passed",
+              "width": 320
+            },
+            {
+              "elapsed_ms": 33,
+              "id": "keyboard-reaches-opener",
+              "state": "passed",
+              "width": 320
+            },
+            {
+              "elapsed_ms": 25,
+              "id": "keyboard-opens-dialog-and-focuses-input",
+              "state": "passed",
+              "width": 320
+            },
+            {
+              "elapsed_ms": 3050,
+              "id": "escape-restores-focus-and-announces",
+              "state": "failed",
+              "width": 320
+            },
+            {
+              "elapsed_ms": 7,
+              "id": "no-horizontal-overflow",
+              "state": "passed",
+              "width": 320
+            },
+            {
+              "elapsed_ms": 19,
+              "id": "keyboard-reaches-skip",
+              "state": "passed",
+              "width": 1350
+            },
+            {
+              "elapsed_ms": 20,
+              "id": "keyboard-reaches-opener",
+              "state": "passed",
+              "width": 1350
+            },
+            {
+              "elapsed_ms": 23,
+              "id": "keyboard-opens-dialog-and-focuses-input",
+              "state": "passed",
+              "width": 1350
+            },
+            {
+              "elapsed_ms": 3057,
+              "id": "escape-restores-focus-and-announces",
+              "state": "failed",
+              "width": 1350
+            },
+            {
+              "elapsed_ms": 7,
+              "id": "no-horizontal-overflow",
+              "state": "passed",
+              "width": 1350
+            }
+          ],
+          "total": 10
+        }
+      },
+      "fixture": "synthetic local keyboard/dialog/reflow",
+      "wcag_conformance": "not_assessed"
+    }
+  },
+  "source_inspection": {
+    "finding": "Current input_dispatch_key_event translates the Escape key but does not implement dialog dismissal as its default action. Current dialog_method manipulates the open attribute and dispatches close, but does not establish a modal focus-restoration contract. Investigate cancelable cancel, requestClose, focus restoration and nested modals on exact revision.",
+    "paths": [
+      "src/crates/webfold-view/src/cdp/input/keyboard.rs",
+      "src/crates/webfold-view/src/cdp/pw/platform.rs"
+    ]
+  },
+  "production_public_read": {
+    "url": "https://webfold.ai/leaderboard/api/accessibility-monitor?host=webfold.ai",
+    "status": 200,
+    "state": "not_measured",
+    "wcag_conformance": "not_assessed",
+    "note": "Publication of native measurements not executed."
+  },
+  "fleet": {
+    "activation": "not_executed",
+    "reason": "No authenticated enrolled runner queue or operator bridge available to this execution environment",
+    "existing_schedule": "02:15 UTC daily with up to 15 minutes jitter; enrollment must use either durable workflow or systemd, never both"
+  }
+}

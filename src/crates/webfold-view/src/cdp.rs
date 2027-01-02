@@ -50,6 +50,18 @@ mod frames;
 mod held;
 mod http;
 mod input;
+mod interaction;
+mod local_browser;
+pub use interaction::Interaction;
+pub use local_browser::LocalBrowser;
+
+/// Match the geometry used by CDP input, including its font fallback.
+pub(crate) fn perception_rects(
+    doc: &crate::dom::Document,
+    viewport: (i64, i64),
+) -> Vec<crate::layout::ElementRect> {
+    dom::rich_layout(doc, viewport.0, viewport.1).0
+}
 pub use input::{
     click_default, parse_postback, plan_postback, plan_submission, postback_form, ClickDefault,
     Submission,
@@ -126,6 +138,204 @@ struct CdpRequest {
 /// Bind `addr` and serve CDP connections forever.
 pub async fn serve(engine: Engine, addr: &str) -> Result<(), String> {
     serve_with_profile(engine, addr, None).await
+}
+
+/// A one-shot view of the committed, script-mutated document, using the same
+/// CDP navigation and deferred-script dispatcher as an attached browser client.
+/// `status` is the observed HTTP status, not a synthetic success code.
+pub struct RenderedPage {
+    pub html: String,
+    pub markdown: String,
+    pub title: String,
+    pub final_url: String,
+    pub status: u16,
+}
+
+/// Render one public HTTP(S) page in a fresh in-process browser context.
+/// Give deferred scripts a bounded observation window; this is not a claim
+/// that an arbitrary web application has finished loading. Do not fall back
+/// to the unexecuted HTML or bypass an explicitly requested proxy.
+pub async fn render_once(
+    url: &str,
+    stealth: bool,
+    proxy: Option<&str>,
+    wait_ms: u64,
+    timeout_ms: u64,
+) -> Result<RenderedPage, String> {
+    if proxy.is_some_and(|p| !p.is_empty()) {
+        return Err("native CDP proxyServer is unsupported; refusing direct navigation".into());
+    }
+    if wait_ms > 10_000 || timeout_ms == 0 || timeout_ms > 600_000 || wait_ms >= timeout_ms {
+        return Err("invalid headless observation window or timeout".into());
+    }
+    let parsed = url::Url::parse(url).map_err(|_| "invalid navigation URL")?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return Err("headless navigation requires an HTTP(S) URL".into());
+    }
+    timeout(Duration::from_millis(timeout_ms), async {
+        LivePage::open(url, stealth).await?.observe(wait_ms).await
+    })
+    .await
+    .map_err(|_| "native headless navigation timed out".to_string())?
+}
+
+/// One isolated native target, retained across observations and input.
+pub struct LivePage {
+    session: Session,
+    id: u64,
+}
+
+impl LivePage {
+    /// The host must impose the same timeout and egress policy as for render_once.
+    pub async fn open(url: &str, stealth: bool) -> Result<Self, String> {
+        Self::open_with_profile(url, stealth, None).await
+    }
+
+    /// Only local operators supply a profile. Hosted workers always use open().
+    pub async fn open_with_profile(
+        url: &str,
+        stealth: bool,
+        profile: Option<Arc<crate::profile::Profile>>,
+    ) -> Result<Self, String> {
+        let parsed = url::Url::parse(url).map_err(|_| "invalid navigation URL")?;
+        if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+            return Err("expected HTTP(S) URL".into());
+        }
+        let mut engine = Engine::new();
+        if stealth {
+            let mut config = crate::stealth::StealthConfig::new();
+            config.enable_all();
+            engine = engine.with_stealth(config);
+        }
+        if let Some(p) = &profile {
+            engine.seed_local_storage(p.local_storage());
+            engine.seed_service_workers(p.service_workers());
+        }
+        engine.set_capture_downloads(true);
+        engine.set_markdown_on_load(false);
+        engine.set_defer_callbacks(true);
+        let engine = Arc::new(Mutex::new(engine));
+        let (tx, rx) = mpsc::unbounded_channel();
+        // No external client consumes events; discard them rather than buffering.
+        drop(rx);
+        let mut session = Session::with_gate(engine.clone(), tx, Arc::new(Semaphore::new(1)));
+        if profile.is_some() {
+            session.attach_shared(session::SharedDefault::new(profile));
+        }
+        let target = dispatch(
+            &mut session,
+            "Target.createTarget",
+            json!({"url":"about:blank"}),
+        )
+        .await
+        .map_err(|(_, m)| m)?;
+        let id = target["targetId"]
+            .as_str()
+            .and_then(|s| s.parse::<u64>().ok())
+            .ok_or("native CDP target creation failed")?;
+        let navigation = dispatch(&mut session, "Page.navigate", json!({"url":url}))
+            .await
+            .map_err(|(_, m)| m)?;
+        if let Some(error) = navigation["errorText"].as_str() {
+            return Err(error.to_string());
+        }
+        if navigation["responseCode"].as_u64().is_none()
+            || navigation["isDownload"].as_bool() == Some(true)
+        {
+            return Err("navigation did not commit an HTTP document".into());
+        }
+        Ok(Self { session, id })
+    }
+
+    /// Snapshot the current engine document without another navigation.
+    pub async fn document(&self) -> Result<crate::dom::Document, String> {
+        self.session
+            .engine
+            .lock()
+            .await
+            .page_document(self.id)
+            .cloned()
+            .ok_or_else(|| "no live document".to_owned())
+    }
+
+    /// Audit the exact DOM used for the last observation, including script mutations.
+    pub async fn accessibility(&self) -> Result<Value, String> {
+        let doc = self.document().await?;
+        let sheet = crate::css::collect_stylesheet(&doc);
+        let findings = crate::a11y::audit_all(
+            &doc,
+            &sheet,
+            crate::a11y::ViewportParams::new(DEFAULT_VIEWPORT_W, DEFAULT_VIEWPORT_H),
+        );
+        let mut counts = std::collections::BTreeMap::new();
+        for finding in &findings {
+            *counts.entry(finding.rule).or_insert(0usize) += 1;
+        }
+        Ok(
+            json!({"rules":crate::a11y::rule_catalog().len(),"findings":findings.len(),"by_rule":counts}),
+        )
+    }
+
+    /// Dispatch a primary button click in viewport coordinates.
+    pub async fn click(&mut self, x: u16, y: u16) -> Result<(), String> {
+        for (kind, buttons) in [("mousePressed", 1), ("mouseReleased", 0)] {
+            dispatch(
+                &mut self.session,
+                "Input.dispatchMouseEvent",
+                json!({"type":kind,"x":x,"y":y,"button":"left","buttons":buttons,"clickCount":1}),
+            )
+            .await
+            .map_err(|(_, message)| message)?;
+        }
+        Ok(())
+    }
+
+    /// Read the same live target after bounded event processing.
+    pub async fn observe(&mut self, wait_ms: u64) -> Result<RenderedPage, String> {
+        if wait_ms > 10_000 {
+            return Err("invalid observation window".into());
+        }
+        let id = self.id;
+        let engine = self.session.engine.clone();
+        // Drive the very same deferred script/timer/microtask path used on the
+        // next CDP call, including the network context and pending navigations.
+        let until = tokio::time::Instant::now() + Duration::from_millis(wait_ms);
+        loop {
+            self.pump().await;
+            let remaining = until.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                break;
+            }
+            tokio::time::sleep(remaining.min(Duration::from_millis(50))).await;
+        }
+        let rendered = dispatch(&mut self.session, "DOM.getOuterHTML", json!({}))
+            .await
+            .map_err(|(_, m)| m)?;
+        let html = rendered["outerHTML"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or("native CDP returned no committed DOM")?;
+        self.session.push_shared().await;
+        let engine = engine.lock().await;
+        let final_url = engine
+            .page_url(id)
+            .ok_or("missing committed URL")?
+            .to_string();
+        let status = engine
+            .page_status(id)
+            .filter(|s| *s > 0)
+            .ok_or("missing HTTP status")?;
+        let title = engine.query(id, "title").unwrap_or_default();
+        let blocks = crate::html_extract::to_blocks(html, &final_url);
+        let (markdown, _, _) = crate::html_extract::render(&blocks, None, 1);
+        Ok(RenderedPage {
+            html: html.to_owned(),
+            markdown,
+            title,
+            final_url,
+            status,
+        })
+    }
 }
 
 /// [`serve`] with the default browser context of every connection backed by `profile`: cookies
@@ -282,7 +492,14 @@ async fn message_loop(
                 // A navigation the command's script asked for (a submitted form, a `javascript:` link) is performed
                 // now, after its response, as Chrome does: the client sees the response before the document changes.
                 if let Some(id) = session.target_id.as_deref().and_then(|t| t.parse::<u64>().ok()) {
-                    pw::glue::run_pending_navigation(&mut session, id).await;
+                    // Location changes requested from JS run after dispatch released
+                    // its network slot. The next document needs its own network context.
+                    if session.engine.lock().await.has_navigation_request(id) {
+                        pw::glue::net_begin(&mut session,id).await;
+                        pw::glue::run_pending_navigation(&mut session, id).await;
+                        pw::glue::net_end(&mut session,id).await;
+                        session.push_shared().await;
+                    }
                 }
                 let ids: Vec<u64> = session.pages.keys().copied().collect();
                 session.tick_wanted = session.engine.lock().await.any_ticking(&ids);
@@ -298,7 +515,9 @@ async fn message_loop(
                 for id in ids {
                     if session.engine.lock().await.any_ticking(&[id]) {
                         session.target_id = Some(id.to_string());
+                        pw::glue::net_begin(&mut session,id).await;
                         lifecycle::flush_page_events(&mut session, id).await;
+                        pw::glue::net_end(&mut session,id).await;
                     }
                 }
                 session.target_id = saved;
@@ -463,12 +682,10 @@ static PENDING_LOGINS: std::sync::Mutex<Vec<PendingLogin>> = std::sync::Mutex::n
 
 /// Open profiles by directory: a profile is locked to one holder, so a long-lived process (the MCP server) opens each
 /// once and every login reuses it.
-#[cfg(feature = "secrets")]
 static OPEN_PROFILES: std::sync::Mutex<Vec<(std::path::PathBuf, Arc<crate::profile::Profile>)>> =
     std::sync::Mutex::new(Vec::new());
 
-#[cfg(feature = "secrets")]
-fn open_profile(dir: &std::path::Path) -> Result<Arc<crate::profile::Profile>, String> {
+pub fn open_profile(dir: &std::path::Path) -> Result<Arc<crate::profile::Profile>, String> {
     let mut all = OPEN_PROFILES
         .lock()
         .map_err(|_| "profile registry poisoned")?;

@@ -494,12 +494,30 @@ caller cannot supply an arbitrary filesystem path.",
             &["dir"]
         ),
         tool(
+            "webfold_eval",
+            "Search the versioned evaluation designs, show a case ID or list design gaps by family. Catalogue entries are not execution results.",
+            json!({"operation":{"enum":["search","show","gaps"]},"query":string_schema()}),
+            &["operation"]
+        ),
+        tool(
+            "webfold_browser",
+            "Drive one retained local Webfold View page. Open first, optionally wait for a visible selector, then interact, observe or audit. Use login with a local Kleis credential name only. Fill is for non-secret text. Close discards the page.",
+            json!({
+                "action":{"enum":["open","navigate","observe","audit","click","click_element","wait","fill","press","scroll","select","screenshot","login","close"]},
+                "url":string_schema(),"selector":string_schema(),"timeout_ms":int_schema(1,10000,5000),
+                "x":{"type":"integer"},"y":{"type":"integer"},"delta_y":{"type":"integer"},
+                "value":string_schema(),"key":string_schema(),"credential":string_schema(),"code":string_schema()
+            }),
+            &["action"]
+        ),
+        tool(
             "webfold_headless",
-            "Navigate with Webfold headless mode using stealth and optional proxy.",
+            "Navigate with Webfold's native CDP browser, execute page scripts, and extract the live DOM. The observation window is bounded. A proxy request is refused until the native CDP transport supports it.",
             json!({
                 "url": string_schema(),
                 "stealth": { "type": "boolean", "default": true },
                 "proxy": string_schema(),
+                "wait_ms": int_schema(0, 10000, 1000),
                 "timeout_seconds": int_schema(1, 600, 120)
             }),
             &["url"]
@@ -635,7 +653,21 @@ fn tool_result(name: &str, text: &str) -> Value {
     })
 }
 
+// The stdio loop is synchronous and owns one browser per connection thread.
+thread_local! {
+    static VIEW: std::cell::RefCell<webfold::cdp::LocalBrowser> = std::cell::RefCell::new(Default::default());
+}
+
 fn call_tool(name: &str, args: &Value) -> Result<String, String> {
+    if name == "webfold_eval" {
+        let rows=webfold::evaluation::catalogue(required(args,"operation")?,opt_str(args,"query").unwrap_or(""))?;
+        return Ok(Value::Array(rows).to_string());
+    }
+    if name == "webfold_browser" {
+        return VIEW.with(|browser| {
+            run_fetch(browser.borrow_mut().execute(args.clone())).map(|v|v.to_string())
+        });
+    }
     match name {
         "webfold_fetch" => {
             let url = required(args, "url")?;
@@ -664,7 +696,15 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
         "webfold_scrape" => {
             let source = required(args, "url")?;
             let timeout = opt_u64(args, "timeout_seconds").unwrap_or(30);
-            let markdown = markdown_source(source, timeout)?;
+            let markdown = if source.starts_with("https://") || source.starts_with("http://") {
+                run_fetch(async {
+                    let engine = webfold::Webfold::new(native_backend());
+                    tokio::time::timeout(std::time::Duration::from_secs(timeout.min(600)),
+                        engine.scrape_tiered(source)).await.map_err(|_| "scrape timed out")?
+                })?
+            } else {
+                markdown_source(source, timeout)?
+            };
             if opt_bool(args, "jsonl").unwrap_or(false) {
                 let chunk_chars = opt_u64(args, "chunk_chars").unwrap_or(4096) as usize;
                 return Ok(markdown_chunks_jsonl(source, &markdown, chunk_chars));
@@ -794,7 +834,19 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             let url = required(args, "url")?;
             let stealth = opt_bool(args, "stealth").unwrap_or(true);
             let proxy = opt_str(args, "proxy").filter(|p| !p.is_empty());
-            Ok(headless_markdown(url, stealth, proxy)?)
+            let page = native_headless(
+                url,
+                stealth,
+                proxy,
+                opt_u64(args, "wait_ms").unwrap_or(1000),
+                opt_u64(args, "timeout_seconds")
+                    .unwrap_or(120)
+                    .saturating_mul(1000),
+            )?;
+            if !(200..300).contains(&page.status) {
+                return Err(format!("native headless HTTP {}", page.status));
+            }
+            Ok(page.markdown)
         }
         "webfold_social_platforms" => Ok(social_platforms_json()),
         "webfold_social_read" => {
@@ -1282,111 +1334,58 @@ fn fetch_json_tool(args: &Value) -> Result<String, String> {
     if conf < 0.35 && fallback_headless && (status == 200 || status == 0 || status == 403) {
         let url = required(&thin_args, "url")?;
         let proxy = opt_str(&thin_args, "proxy").filter(|p| !p.is_empty());
-        let mut fallback_outcome = "headless_failed";
-        // Engine-based fallback: webfold's own browser engine (`webfold::engine::Engine`)
-        // fetches + builds the DOM tree + extracts `<script>` blocks + lifts each one through
-        // `crate::lift::parse_js` + evaluates on the page's substrate. The post-JS DOM is
-        // reachable via `Engine::page_text`. The previous `headless_markdown` path was
-        // transport + stealth headers only — it never ran JS, so it couldn't render any
-        // page whose content lives in script-driven DOM.
+        // Execute exactly the same native CDP navigation as the explicit headless tool.
+        // Never advertise an unexecuted fetch as a rendered fallback.
+        let render_started = std::time::Instant::now();
         let engine_outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let mut eng = webfold::engine::Engine::new();
-            let pid = eng.new_page(url);
-            // The Engine runs async on its own runtime; bridge via `run_fetch` so we don't
-            // create yet another per-call tokio runtime here.
-            let url_owned = url.to_string();
-            run_fetch(async move {
-                match eng.goto_async(pid, &url_owned).await {
-                    Ok(_) => {
-                        // Pull the post-JS DOM text via the existing query path. `page_text`
-                        // returns the inner_text of the rendered document; for sites where
-                        // scripts mutated the DOM this is what the user sees, not the raw
-                        // HTML the server sent.
-                        let pt = eng.page_text(pid).unwrap_or_default();
-                        let ttl = eng
-                            .query(pid, "title")
-                            .filter(|s| !s.is_empty())
-                            .unwrap_or_else(|| {
-                                pt.lines()
-                                    .find_map(|l| l.strip_prefix("# ").map(str::to_string))
-                                    .unwrap_or_default()
-                            });
-                        Ok::<_, String>((pt, ttl, eng.active_pages()))
-                    }
-                    Err(e) => Err(e),
-                }
-            })
+            native_headless(
+                url,
+                true,
+                proxy,
+                1000,
+                opt_u64(&thin_args, "timeout_seconds")
+                    .unwrap_or(120)
+                    .saturating_mul(1000),
+            )
         }));
-        match engine_outcome {
-            Ok(Ok((post_js_md, ttl, _active_pages))) if !post_js_md.trim().is_empty() => {
-                let new_conf = confidence(&post_js_md, 200);
-                if new_conf > conf {
-                    let bytes = post_js_md.len();
-                    let blocks_count = post_js_md.matches('\n').count() + 1;
-                    parsed["markdown"] = json!(post_js_md);
-                    parsed["title"] = json!(ttl);
-                    parsed["status"] = json!(200);
-                    parsed["content_type"] = json!("text/html; render=webfold-engine");
-                    parsed["bytes"] = json!(bytes);
-                    parsed["elapsed_ms"] = json!(parsed
-                        .get("elapsed_ms")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(0));
-                    parsed["confidence"] = json!(new_conf);
-                    parsed["blocks"] = json!({
-                        "total": blocks_count,
-                        "kept": blocks_count,
-                        "dropped": 0,
-                        "render": "webfold-engine"
-                    });
-                    fallback_outcome = "webfold_engine";
-                }
+        let fallback_outcome = match engine_outcome {
+            Ok(Ok(page))
+                if !page.markdown.trim().is_empty() && (200..300).contains(&page.status) =>
+            {
+                let new_conf = confidence(&page.markdown, page.status);
+                // Prefer the committed live document, even if the text-length
+                // confidence heuristic likes the initial shell more.
+                let bytes = page.markdown.len();
+                let blocks_count = page.markdown.matches('\n').count() + 1;
+                parsed["markdown"] = json!(page.markdown);
+                parsed["title"] = json!(page.title);
+                parsed["status"] = json!(page.status);
+                parsed["final_url"] = json!(page.final_url);
+                parsed["content_type"] = json!("text/html; render=webfold-engine");
+                parsed["bytes"] = json!(bytes);
+                parsed["confidence"] = json!(new_conf);
+                parsed["blocks"] = json!({
+                    "total": blocks_count, "kept": blocks_count, "dropped": 0,
+                    "render": "webfold-engine"
+                });
+                parsed["render_state"] = json!("rendered");
+                "webfold_engine"
+            }
+            Ok(Ok(page)) if !(200..300).contains(&page.status) => {
+                parsed["render_state"] = json!("http_error");
+                parsed["render_http_status"] = json!(page.status);
+                "engine_http_error"
             }
             Ok(Ok(_)) => {
-                fallback_outcome = "engine_empty";
+                parsed["render_state"] = json!("empty");
+                "engine_empty"
             }
             Ok(Err(_)) | Err(_) => {
-                // Engine itself failed (TLS, transport, etc.) — fall back to the shallow
-                // `headless_markdown` only if the URL would otherwise be empty. This keeps
-                // the policy metadata honest: `webfold_engine` is the primary path,
-                // `headless` is the legacy fallback used only when the engine itself errors.
-                match headless_markdown(url, true, proxy) {
-                    Ok(hmd) if !hmd.trim().is_empty() => {
-                        let new_conf = confidence(&hmd, 200);
-                        if new_conf > conf {
-                            let bytes = hmd.len();
-                            let title = title_from_html_or_markdown("", &hmd);
-                            let blocks_count = hmd.matches('\n').count() + 1;
-                            parsed["markdown"] = json!(hmd);
-                            parsed["title"] = json!(title);
-                            parsed["status"] = json!(200);
-                            parsed["content_type"] = json!("text/html; render=headless");
-                            parsed["bytes"] = json!(bytes);
-                            parsed["elapsed_ms"] = json!(parsed
-                                .get("elapsed_ms")
-                                .and_then(Value::as_u64)
-                                .unwrap_or(0));
-                            parsed["confidence"] = json!(new_conf);
-                            parsed["blocks"] = json!({
-                                "total": blocks_count,
-                                "kept": blocks_count,
-                                "dropped": 0,
-                                "render": "headless"
-                            });
-                            fallback_outcome = "headless";
-                        } else {
-                            fallback_outcome = "engine_then_headless_lower";
-                        }
-                    }
-                    Ok(_) => {
-                        fallback_outcome = "engine_error_headless_empty";
-                    }
-                    Err(_) => {
-                        fallback_outcome = "engine_error_headless_error";
-                    }
-                }
+                parsed["render_state"] = json!("failed");
+                "engine_error"
             }
-        }
+        };
+        parsed["render_elapsed_ms"] = json!(render_started.elapsed().as_millis() as u64);
         parsed["policy"] = json!({
             "attempts": attempts,
             "fallback": fallback_outcome,
@@ -1526,9 +1525,16 @@ fn harness_fetch(args: &Value) -> Result<String, String> {
 
     if fallback_headless {
         let url = required(args, "url")?;
-        let markdown =
-            headless_markdown(url, true, opt_str(args, "proxy").filter(|p| !p.is_empty()))?;
-        let conf = confidence(&markdown, 200);
+        let page = native_headless(
+            url,
+            true,
+            opt_str(args, "proxy").filter(|p| !p.is_empty()),
+            1000,
+            opt_u64(args, "timeout_seconds")
+                .unwrap_or(120)
+                .saturating_mul(1000),
+        )?;
+        let conf = confidence(&page.markdown, page.status);
         let packed = json!({
             "policy": {
                 "cache": cache_enabled,
@@ -1539,8 +1545,10 @@ fn harness_fetch(args: &Value) -> Result<String, String> {
             },
             "result": {
                 "url": url,
-                "status": 200,
-                "markdown": markdown,
+                "status": page.status,
+                "final_url": page.final_url,
+                "render_state": "rendered",
+                "markdown": page.markdown,
                 "stderr": "",
                 "confidence": conf
             }
@@ -1855,17 +1863,16 @@ fn markdown_chunks_text(source: &str, markdown: &str, chunk_chars: usize) -> Str
     out
 }
 
-fn headless_markdown(url: &str, stealth: bool, proxy: Option<&str>) -> Result<String, String> {
-    let mut config = webfold::headless::Browser::config().stealth(stealth);
-    if let Some(proxy) = proxy {
-        config = config.proxy(proxy);
-    }
-    let mut browser = config.build();
-    let id = browser.new_page();
-    let page = browser
-        .page_mut(id)
-        .ok_or_else(|| "headless page missing".to_string())?;
-    page.goto(url).map(str::to_string)
+fn native_headless(
+    url: &str,
+    stealth: bool,
+    proxy: Option<&str>,
+    wait_ms: u64,
+    timeout_ms: u64,
+) -> Result<webfold::cdp::RenderedPage, String> {
+    run_fetch(webfold::cdp::render_once(
+        url, stealth, proxy, wait_ms, timeout_ms,
+    ))
 }
 
 fn index_search(args: &Value) -> Result<String, String> {

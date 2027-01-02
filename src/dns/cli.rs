@@ -885,20 +885,11 @@ fn tool_propagation(rt: &tokio::runtime::Runtime, rest: &[String]) -> Result<i32
             Err(e) => println!("{label}: error: {e}"),
         }
     }
-    use webfold::dns::observations::{summarize, Agreement};
-    match summarize(&results)? {
-        Agreement::Agreed { records, answered, configured } => {
-            println!("observed agreement: {answered}/{configured} resolvers, {} distinct records", records.len());
-            if records.is_empty() {
-                println!("empty observed answer set; not proof of domain absence");
-            }
-        }
-        Agreement::Divergent { answered, configured } => {
-            println!("divergent observations: {answered}/{configured} answered; may reflect legitimate DNS variation");
-        }
-        Agreement::Insufficient { answered, configured } => {
-            println!("insufficient evidence: {answered}/{configured} answered");
-        }
+    let answers: Vec<&Result<Vec<String>, String>> = results.iter().map(|(_, r)| r).collect();
+    if answers.windows(2).all(|w| w[0] == w[1]) {
+        println!("all four resolvers agree");
+    } else {
+        println!("resolvers disagree (or some did not answer); propagation may be incomplete");
     }
     Ok(0)
 }

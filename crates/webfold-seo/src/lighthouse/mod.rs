@@ -184,12 +184,15 @@ pub fn run(
         })
         .collect();
     lhr::Lhr {
+        rendered: artifacts.rendered && !artifacts.rendered_html.is_empty(),
+        main_document_status: artifacts.main_document_status,
         requested_url: artifacts.url.requested_url.clone(),
         final_url: artifacts.url.final_displayed_url.clone(),
         fetch_time: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
         settings: settings.clone(),
         audits,
         categories,
+        accessibility: artifacts.accessibility.clone(),
         run_warnings: artifacts.gaps.iter().map(artifacts::Gap::render).collect(),
         runtime_error: artifacts.error.clone().or_else(|| metrics.error.clone()),
         total_ms: started.elapsed().as_millis() as u64,

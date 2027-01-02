@@ -601,6 +601,15 @@ pub struct Accessibility {
     pub not_applicable: Vec<String>,
     /// The version string reported in the result (`webfold-axe/<n>`).
     pub version: String,
+    /// Advisory sufficient-technique observations; independent of axe and scores.
+    pub technique_observations: Vec<TechniqueObservation>,
+}
+
+#[derive(Debug, Clone)]
+pub struct TechniqueObservation {
+    pub id: &'static str,
+    pub criterion: &'static str,
+    pub node: AxeNode,
 }
 
 #[derive(Debug, Clone, Default)]

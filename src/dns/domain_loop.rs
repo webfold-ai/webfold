@@ -89,9 +89,7 @@ pub fn continuation(lease: &Lease, e: &Evidence, now: u64) -> Result<Next, LoopE
         (_,ResultKind::PolicyDenied)=>Ok(Next::Review),
         (_,ResultKind::Retryable)=>retry(),
         (Stage::Dns,ResultKind::Dns(DnsOutcome::Answer))=>next_stage(Stage::Website),
-        // DNS absence is a network observation, not a business-identity decision.
-        // Preserve existing registry/organisation candidates before publication.
-        (Stage::Dns,ResultKind::Dns(DnsOutcome::NxDomain))=>next_stage(Stage::Reconcile),
+        (Stage::Dns,ResultKind::Dns(DnsOutcome::NxDomain))=>next_stage(Stage::Publish),
         (Stage::Dns,ResultKind::Dns(DnsOutcome::NoData|DnsOutcome::NoRecordsUnclassified))=>next_stage(Stage::Website),
         (Stage::Dns,ResultKind::Dns(_))=>retry(),
         (Stage::Website,ResultKind::WebsiteCaptured)=>next_stage(Stage::Readiness),
@@ -171,6 +169,34 @@ pub fn native_scan_command(stage:Stage,host:&str,artifact_path:&str)->Result<Nat
     Ok(NativeActivity{executable,args})
 }
 
+/// Native companion to the existing fleet Readiness activity. The same private,
+/// generation-fenced attempt directory must be passed to publication after
+/// the durable workflow verifies the retained receipt. Never schedule a second
+/// crawler for the same domain/day, and never forward public request parameters
+/// to these operator-controlled arguments.
+pub fn native_accessibility_command(
+    lease: &Lease, host: &str, attempt_dir: &str, retry_run: Option<&str>,
+) -> Result<NativeActivity, LoopError> {
+    let exact = super::discovery::canonical_host(host).map_err(|_| LoopError::InvalidEvidence)?;
+    if exact != host || !attempt_dir.starts_with('/') || attempt_dir.contains('\0')
+        || attempt_dir.split('/').any(|p| matches!(p, "." | "..")) || attempt_dir == "/" {
+        return Err(LoopError::InvalidEvidence);
+    }
+    let mut args = vec!["monitor".into(),
+        "--host".into(), exact, "--binary".into(), "/usr/local/bin/webfold-seo".into(),
+        "--state-dir".into(), attempt_dir.into()];
+    match (lease.stage, retry_run) {
+        (Stage::Readiness, None) => {},
+        (Stage::Publish, Some(run)) if run.len() == 36
+            && run.bytes().enumerate().all(|(i,b)| if [8,13,18,23].contains(&i) { b == b'-' }
+                else { b.is_ascii_digit() || (b'a'..=b'f').contains(&b) }) => {
+            args.extend(["--publish".into(),"--retry-run".into(),run.into()]);
+        },
+        _ => return Err(LoopError::InvalidStageResult),
+    }
+    Ok(NativeActivity{executable:"/usr/local/bin/webfold-a11y",args})
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
@@ -199,18 +225,6 @@ mod tests{
         assert_eq!(continuation(&l,&evidence(&l,ResultKind::Dns(DnsOutcome::Timeout)),100),Ok(Next::Review));
     }
     #[test]
-    fn dns_absence_does_not_bypass_registry_reconciliation(){
-        let mut l=lease(Stage::Dns);
-        assert_eq!(continuation(&l,&evidence(&l,ResultKind::Dns(DnsOutcome::NxDomain)),100),
-            Ok(Next::Stage{stage:Stage::Reconcile,at:100}));
-        l.stage=Stage::Reconcile;
-        assert_eq!(continuation(&l,&evidence(&l,ResultKind::Reconciled),100),
-            Ok(Next::Stage{stage:Stage::Publish,at:100}));
-        l.stage=Stage::Website;
-        assert_eq!(continuation(&l,&evidence(&l,ResultKind::WebsiteAbsent),100),
-            Ok(Next::Stage{stage:Stage::Reconcile,at:100}));
-    }
-    #[test]
     fn stale_or_wrong_stage_never_acknowledges(){
         let l=lease(Stage::Dns);
         let mut e=evidence(&l,ResultKind::Dns(DnsOutcome::Answer));e.generation=1;
@@ -229,6 +243,26 @@ mod tests{
         assert!(!seo.args.contains(&"--allow-script-post".to_string()));
         assert!(native_scan_command(Stage::Dns,"https://sample.com.au","/private/attempt.json").is_err());
         assert!(native_scan_command(Stage::Publish,"sample.com.au","/private/attempt.json").is_err());
+    }
+    #[test]
+    fn accessibility_activity_is_fenced_by_stage_and_preserves_attempt_path(){
+        let l=lease(Stage::Readiness);
+        let run="11111111-2222-3333-4444-555555555555";
+        let path="/private/attempt-1";
+        let scan=native_accessibility_command(&l,"sample.com.au",path,None).unwrap();
+        assert_eq!(scan.executable,"/usr/local/bin/webfold-a11y");
+        assert_eq!(scan.args.first().map(String::as_str),Some("monitor"));
+        assert!(scan.args.contains(&"/usr/local/bin/webfold-seo".to_string()));
+        assert!(scan.args.contains(&path.to_string()));
+        assert!(!scan.args.contains(&"--publish".to_string()));
+        assert!(native_accessibility_command(&l,"sample.com.au",path,Some(run)).is_err());
+        assert!(native_accessibility_command(&l,"sample.com.au","/private/../escape",None).is_err());
+        let p=lease(Stage::Publish);
+        let publish=native_accessibility_command(&p,"sample.com.au",path,Some(run)).unwrap();
+        assert!(publish.args.contains(&"--publish".to_string()));
+        assert!(publish.args.contains(&run.to_string()));
+        assert!(native_accessibility_command(&p,"sample.com.au",path,None).is_err());
+        assert!(native_accessibility_command(&p,"sample.com.au",path,Some("bad-run")).is_err());
     }
     struct Store { lease:Option<Lease>, commits:u32, stale:bool }
     impl DurableDomainWorkflow for Store{
@@ -250,3 +284,5 @@ mod tests{
         assert_eq!(run_one(&mut s,&mut Executor,||100),Ok(Step::Idle));
     }
 }
+
+

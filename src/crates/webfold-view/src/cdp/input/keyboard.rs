@@ -7,7 +7,7 @@ use super::*;
 
 /// Move focus to `to` (`None` = nothing focused), committing a pending `change` on the element
 /// that loses it.
-pub(super) async fn move_focus(
+pub(in crate::cdp) async fn move_focus(
     session: &mut Session,
     id: u64,
     to: Option<usize>,
