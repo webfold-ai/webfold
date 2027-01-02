@@ -1,4 +1,4 @@
-{"phase":"first","passed":true,"posts":1}
-{"phase":"resume","passed":true,"posts":1}
-{"phase":"close","passed":true,"posts":1}
-{"phase":"retired","passed":true,"posts":1}
+{"phase":"first","passed":true,"posts":1,"leases":1,"closed":false}
+{"phase":"resume","passed":true,"posts":1,"leases":1,"closed":false}
+{"phase":"close","passed":true,"posts":1,"leases":1,"closed":true}
+{"phase":"retired","passed":true,"posts":1,"leases":1,"closed":true}
