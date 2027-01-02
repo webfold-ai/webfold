@@ -1,5 +1,5 @@
 /// Proof kernels: reference functions the Lean proofs are about (some are not called at runtime).
-#[path = "../../../../proof/extract_algebra.rs"]
+#[path = "../proof/extract_algebra.rs"]
 pub mod algebra;
 
 #[cfg(feature = "native")]
