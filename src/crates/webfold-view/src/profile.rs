@@ -76,7 +76,30 @@ impl Profile {
             current: Mutex::new((Vec::new(), LocalStorageSnapshot::new())),
             workers: Mutex::new(Vec::new()),
         };
-        if let Ok(text) = fs::read_to_string(dir.join(WORKERS)) {
+        let loaded = profile.read()?;
+        let worker_path = dir.join(WORKERS);
+        if worker_path
+            .try_exists()
+            .map_err(|_| "profile worker lookup failed")?
+        {
+            let text =
+                fs::read_to_string(&worker_path).map_err(|_| "profile worker read failed")?;
+            let text = if let Some(seed) = &profile.seed {
+                if let Some(hex) = text.strip_prefix("webfold-profile v1 sealed\n") {
+                    open_sealed(seed, hex.trim(), "profile:workers")?
+                } else {
+                    // Previous sealed profiles stored registrations in a separate plain file.
+                    // Upgrade only after the primary profile was successfully opened.
+                    let _: Vec<Value> =
+                        serde_json::from_str(&text).map_err(|_| "invalid registrations")?;
+                    write_atomically(&worker_path, &seal(seed, &text, "profile:workers")?)?;
+                    text
+                }
+            } else if text.starts_with("webfold-profile ") {
+                return Err("worker registrations require the profile seed".into());
+            } else {
+                text
+            };
             if let Ok(Value::Array(items)) = serde_json::from_str::<Value>(&text) {
                 let list = items
                     .iter()
@@ -93,7 +116,6 @@ impl Profile {
                     .map_err(|_| "profile state poisoned")? = list;
             }
         }
-        let loaded = profile.read()?;
         *profile
             .current
             .lock()
@@ -118,7 +140,11 @@ impl Profile {
                 .collect(),
         )
         .to_string();
-        write_atomically(&self.dir.join(WORKERS), body.as_bytes())?;
+        let bytes = match &self.seed {
+            None => body.into_bytes(),
+            Some(seed) => seal(seed, &body, "profile:workers")?,
+        };
+        write_atomically(&self.dir.join(WORKERS), &bytes)?;
         *current = list;
         Ok(())
     }
@@ -160,7 +186,7 @@ impl Profile {
             json!({ "version": VERSION, "cookies": cookies, "local_storage": storage }).to_string();
         let bytes = match &self.seed {
             None => format!("webfold-profile v{VERSION} plain\n{body}").into_bytes(),
-            Some(seed) => seal(seed, &body)?,
+            Some(seed) => seal(seed, &body, "profile:cookies")?,
         };
         write_atomically(&self.dir.join(FILE), &bytes)?;
         *current = (cookies, storage);
@@ -179,7 +205,7 @@ impl Profile {
         let (header, rest) = text.split_once('\n').ok_or("profile file has no header")?;
         let body = match (header.rsplit(' ').next(), &self.seed) {
             (Some("plain"), None) => rest.to_string(),
-            (Some("sealed"), Some(seed)) => open_sealed(seed, rest.trim())?,
+            (Some("sealed"), Some(seed)) => open_sealed(seed, rest.trim(), "profile:cookies")?,
             (Some("sealed"), None) => {
                 return Err("profile is sealed: set WEBFOLD_PROFILE_SEED_FILE".into())
             }
@@ -231,30 +257,30 @@ fn seed_from_env() -> Result<Option<Vec<u8>>, String> {
 }
 
 #[cfg(feature = "secrets")]
-fn seal(seed: &[u8], body: &str) -> Result<Vec<u8>, String> {
+fn seal(seed: &[u8], body: &str, domain: &str) -> Result<Vec<u8>, String> {
     let mut nonce = [0u8; 16];
     File::open("/dev/urandom")
         .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut nonce))
         .map_err(|e| format!("kernel CSPRNG (/dev/urandom): {e}"))?;
-    let sealed = kleis::Seal::from_seed(seed).seal("profile:cookies", body.as_bytes(), &nonce);
+    let sealed = kleis::Seal::from_seed(seed).seal(domain, body.as_bytes(), &nonce);
     Ok(format!("webfold-profile v{VERSION} sealed\n{sealed}\n").into_bytes())
 }
 
 #[cfg(not(feature = "secrets"))]
-fn seal(_: &[u8], _: &str) -> Result<Vec<u8>, String> {
+fn seal(_: &[u8], _: &str, _: &str) -> Result<Vec<u8>, String> {
     Err("sealed profiles need the `secrets` feature".into())
 }
 
 #[cfg(feature = "secrets")]
-fn open_sealed(seed: &[u8], hex: &str) -> Result<String, String> {
+fn open_sealed(seed: &[u8], hex: &str, domain: &str) -> Result<String, String> {
     let plain = kleis::Seal::from_seed(seed)
-        .open("profile:cookies", hex)
+        .open(domain, hex)
         .ok_or("profile does not open: wrong seed or tampered file")?;
     String::from_utf8(plain).map_err(|_| "profile is not text".to_string())
 }
 
 #[cfg(not(feature = "secrets"))]
-fn open_sealed(_: &[u8], _: &str) -> Result<String, String> {
+fn open_sealed(_: &[u8], _: &str, _: &str) -> Result<String, String> {
     Err("sealed profiles need the `secrets` feature".into())
 }
 

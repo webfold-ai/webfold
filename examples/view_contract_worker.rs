@@ -12,6 +12,17 @@ async fn main() -> Result<(), String> {
         return Err("fixture host required".into());
     }
     set_destination_policy(DestinationPolicy { loopback: true });
+    // Only the contract example can use the owned loopback login fixture.
+    if let Ok(port) = std::env::var("VIEW_FIXTURE_PORT") {
+        let port = port.parse::<u16>().map_err(|_| "bad fixture port")?;
+        return worker::drive(
+            "view.example.com",
+            &format!("http://127.0.0.1:{port}/"),
+            io::stdin().lock(),
+            io::stdout().lock(),
+        )
+        .await;
+    }
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let origin = format!("http://{}/", listener.local_addr().unwrap());
     std::thread::spawn(move || {

@@ -52,3 +52,19 @@ The final candidate in final.jsonl also ran session.mjs and boundary.mjs. The si
 The four trials in boundary.jsonl varied the hydration timer from 0 to 2,000 ms. Each covered click was refused, the page still reported zero effects, and a click after dismissal produced exactly one effect. These checks exercise a specific layout and do not establish general stacking-context support.
 
 The separate login-mfa harness passed 49 checks. The API adapter test passed against the real worker frame loop with viewport resizing, cross-workspace denial, a verified authorised click, an audit and close. The synthetic protocol and schema suite separately passed 12 checks.
+
+## Hosted profile recovery through Cubicle
+
+Webfold #340, Cubicle #12 and webfold-saas-api #381 implement one protocol. Webfold owns navigation, input, login and profile storage. Cubicle owns the tenant lease, operator approval, sandbox and takeover arbitration. The SaaS adapter keeps only attached workers in its process registry.
+
+The existing website_audit browser object accepts open_persistent, login, detach, resume and close when WEBFOLD_CUBICLE_BROWSER points to an isolated operator launcher. Use the original domain and returned session for every subsequent operation. Login accepts no credential parameters. A supervisor must approve the credential and its protected check URL independently. Resume commits a fresh navigation to the bound origin with the persisted profile. It does not replay input, recover the JS heap, guarantee an authenticated page or retry a lost operation. Observe the resulting state before taking another action.
+
+The launcher receives a hostname and a bind frame. The host must resolve workspace, actor, grant, domain and session against its own durable lease. On resume never allocate a fresh lease on lookup failure. Use Computer::view_channel on that Computer and its agent grant. Relay the two bounded pipes to a dedicated webfold-browser-session worker inside the approved sandbox. Keep the lease and credential store inaccessible to page content. The worker needs WEBFOLD_VIEW_HOST, WEBFOLD_VIEW_SESSION, a private WEBFOLD_PROFILE_DIR and WEBFOLD_PROFILE_SEED_FILE. Set WEBFOLD_VIEW_LOGIN and the operator-managed Kleis configuration only for a login-approved lease. Use per-session storage and a separate seed. Close retires the binding. Host retention and deletion rules still apply to stored files. A missing launcher fails closed. The ordinary ephemeral worker remains available separately.
+
+### Cross-repository regression
+
+Use absolute paths to the default-feature webfold binary (WEBFOLD_BIN), Webfold view_contract_worker example (VIEW_CONTRACT_WORKER), Cubicle computer-session view_fixture example (CUBICLE_FIXTURE) and SaaS tools/website-audit-contract-fixture directory (SAAS_FIXTURE). Build the example targets and populate the standalone API fixture Cargo cache first. Then run `node benchmarks/live-view/recovery.mjs` from Webfold. The test launcher and displayless device are fixture-only.
+
+Four fresh API test processes exercise first login, loss of an attached worker, recovery, detach, recovery again, terminal close and refused reuse. The test also checks five incorrect bindings, one login POST across restarts, and absence of the synthetic password and cookie value in the profile files. The paired Cubicle tests revoke a token and perform human takeover and handback during a pending response. They verify suppression of that response and the queued action.
+
+This test covers the native processes and an independently approved synthetic lease. It does not provision an OCI or microVM host, connect a live operator desktop or establish production API availability.

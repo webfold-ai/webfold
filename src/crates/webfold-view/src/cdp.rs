@@ -191,7 +191,7 @@ impl LivePage {
         Self::open_with_profile(url, stealth, None).await
     }
 
-    /// Only local operators supply a profile. Hosted workers always use open().
+    /// Local operators and tenant-bound sandbox workers may supply an exclusive profile.
     pub async fn open_with_profile(
         url: &str,
         stealth: bool,
@@ -245,6 +245,32 @@ impl LivePage {
             return Err("navigation did not commit an HTTP document".into());
         }
         Ok(Self { session, id })
+    }
+
+    /// Force an acknowledged snapshot on a single-owner hosted target. Background
+    /// CDP flushes can log and continue, but a durable operation must report I/O errors.
+    pub async fn checkpoint_profile(&mut self) -> Result<(), String> {
+        let shared = self.session.shared.as_ref().ok_or("no shared context")?;
+        let profile = shared.profile.as_ref().ok_or("no profile")?;
+        let cookies = self
+            .session
+            .contexts
+            .get("default")
+            .ok_or("missing context")?
+            .cookies
+            .all()
+            .iter()
+            .map(cookies::Cookie::to_json)
+            .collect();
+        let (workers, storage) = {
+            let engine = self.session.engine.lock().await;
+            (
+                engine.service_worker_snapshot(),
+                engine.local_storage_snapshot(),
+            )
+        };
+        profile.store_service_workers(workers)?;
+        profile.store_state(cookies, storage)
     }
 
     /// Snapshot the current engine document without another navigation.
