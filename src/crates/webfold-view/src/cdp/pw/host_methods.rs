@@ -439,7 +439,13 @@ impl Interp<'_> {
                     let p = self.to_str(&arg(args, 1))?;
                     self.pseudo_element_style(i, &p)
                 }
-                Some(i) => V::host(Host::Style(i)),
+                Some(i) => {
+                    // window.getComputedStyle and Typed OM must read the same
+                    // cascaded declarations as the unqualified global function.
+                    let style = V::host(Host::Style(i));
+                    style.set_own("%computed", V::Bool(true));
+                    style
+                }
                 None => {
                     return self
                         .type_error("getComputedStyle needs an element")

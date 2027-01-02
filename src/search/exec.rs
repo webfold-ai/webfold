@@ -1,9 +1,6 @@
 //! Executors: how a URL is actually retrieved. Plain HTTP through webfold's own `NativeFetcher`
 //! (SSRF hop guard, robots, stealth headers, optional proxy per egress) and a FlareSolverr worker
-//! behind the same interface. There is no separate browser executor because none is needed for
-//! rendering: the extractor reads SPA state (Next/Nuxt/SvelteKit/Remix/Angular/RSC payloads, JSON-LD)
-//! and declarative shadow DOM straight from the fetched bytes, in closed form, without running
-//! scripts. `Execution::Browser` stays in the policy vocabulary for a future headless worker.
+//! behind the same interface. Direct browser routes use View and return the committed DOM.
 
 use crate::fetch::native::NativeFetcher;
 use crate::fetch::{FetchBackend, FetchOptions};
@@ -45,12 +42,28 @@ impl NativeExecutor {
 
 impl Executor for NativeExecutor {
     fn supports(&self, route: Route) -> bool {
+        if route.exec == Execution::Browser {
+            return cfg!(feature = "view") && route.egress == Egress::Direct;
+        }
         route.exec == Execution::Http
             && (route.egress == Egress::Direct || self.proxies.contains_key(&route.egress))
     }
 
     fn run<'a>(&'a self, url: &'a str, route: Route) -> ExecFuture<'a> {
         Box::pin(async move {
+            if !self.supports(route) {
+                return Err("unsupported acquisition route".into());
+            }
+            #[cfg(feature = "view")]
+            if route.exec == Execution::Browser {
+                let page = crate::cdp::render_once(url, false, None, 1000, self.timeout_ms).await?;
+                return Ok(Raw {
+                    status: page.status,
+                    content_type: Some("text/html; charset=utf-8".into()),
+                    retry_after: None,
+                    body: page.html.into_bytes(),
+                });
+            }
             let opts = FetchOptions {
                 follow_redirects: true,
                 max_redirects: 8,
@@ -181,9 +194,16 @@ mod tests {
             exec: Execution::Http,
             egress: Egress::Residential
         }));
+        assert_eq!(
+            none.supports(Route {
+                exec: Execution::Browser,
+                egress: Egress::Direct
+            }),
+            cfg!(feature = "view")
+        );
         assert!(!none.supports(Route {
             exec: Execution::Browser,
-            egress: Egress::Direct
+            egress: Egress::Residential
         }));
         let mut p = HashMap::new();
         p.insert(Egress::Tor, "socks5://127.0.0.1:9050".to_string());

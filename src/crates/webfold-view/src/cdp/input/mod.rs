@@ -10,6 +10,8 @@ use super::*;
 use crate::dom::Document;
 
 mod forms;
+pub(super) use forms::select_option;
+pub(super) use keyboard::move_focus;
 mod keyboard;
 
 pub(super) use forms::{

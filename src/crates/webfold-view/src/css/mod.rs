@@ -4,8 +4,8 @@
 //!   1. A hand-rolled CSS parser (`parse_stylesheet`): top-level-aware declaration splitting
 //!      (`;` inside `url(data:...;base64,...)` or strings does not split), `/* */` comments
 //!      stripped, `!important` recorded, custom properties (`--x`) preserved, and the at-rules
-//!      `@media` (evaluated, see [`media`]) and `@layer` (ordered) understood. Every other
-//!      at-rule (`@import`, `@supports`, `@font-face`, `@keyframes`, `@container`, ...) is
+//!      `@media` (evaluated, see [`media`]) and `@layer` (ordered) understood. Simple layout feature queries are evaluated. Other
+//!      at-rules (`@import`, `@font-face`, `@keyframes`, `@container`, ...) is
 //!      skipped wholesale without corrupting the rules around it.
 //!   2. Selector matching ([`selector`]): compound selectors, attribute selectors, the four
 //!      combinators with backtracking, and the structural / state pseudo-classes listed there.
@@ -19,10 +19,10 @@
 //!      `font-size`, plus a small user-agent stylesheet ([`ua_stylesheet`]).
 //!
 //! **Explicitly out of scope** (documented, not silently approximated):
-//!   - Pseudo-elements (`::before`), `:has()`, CSS nesting (`&`) — such selectors fail to parse
+//!   - Pseudo-elements (`::before`), CSS nesting (`&`) — such selectors fail to parse
 //!     and are recorded in `Stylesheet::dropped_selectors`; nested rules inside a declaration
 //!     block are discarded.
-//!   - `@supports`, `@container`, `@scope`, `@import` (including one inside a fetched
+//!   - Compound `@supports`, `@container`, `@scope`, `@import` (including one inside a fetched
 //!     stylesheet) — [`collect_stylesheet`] reads `<style>` blocks and the fetched text of
 //!     `<link rel="stylesheet">` elements, nothing more.
 //!   - Sub-layer ordering relative to siblings (nested layers are ordered by first appearance).
@@ -300,6 +300,19 @@ fn scan_at_rule(css: &str, at: usize) -> (&str, Option<&str>, usize) {
     (&css[at..], None, css.len())
 }
 
+// Only evaluate the layout declarations the rich renderer implements.
+// Unsupported or compound syntax must never accidentally enable a block.
+fn layout_feature(condition: &str) -> bool {
+    let lower = condition.trim().to_ascii_lowercase();
+    let Some(pair) = lower.strip_prefix('(').and_then(|s| s.strip_suffix(')')) else {
+        return false;
+    };
+    pair.split_once(':').is_some_and(|(property, value)| {
+        property.trim() == "display"
+            && matches!(value.trim(), "flex" | "inline-flex" | "grid" | "inline-grid" | "block" | "none")
+    })
+}
+
 fn parse_block(
     css: &str,
     ctx: &mut ParseCtx,
@@ -326,6 +339,11 @@ fn parse_block(
                 None => (lower.clone(), ""),
             };
             match (name.as_str(), body) {
+                ("@supports", Some(body)) => {
+                    if layout_feature(rest) {
+                        parse_block(body, ctx, media, layer, rules);
+                    }
+                }
                 ("@media", Some(body)) => {
                     let mut stack = media.to_vec();
                     stack.push(MediaQueryList::parse(rest));
@@ -939,9 +957,17 @@ mod tests {
     }
 
     #[test]
+    fn supports_layout_preserves_layer_and_order() {
+        let sheet = parse_stylesheet("@layer app { @supports (display: grid) { div { color: red; } } } @supports (display: flex) { p { display:flex } }");
+        assert_eq!(sheet.rules.len(), 2);
+        assert_eq!(sheet.rules[0].declarations[0].1, "red");
+        assert!(!layout_feature("(display:grid) or (invalid:x)"));
+    }
+
+    #[test]
     fn unsupported_at_rules_are_skipped_without_corrupting_surrounding_rules() {
         let sheet = parse_stylesheet(
-            "@supports (display: grid) { div { color: red; } } @import url(x.css); p { color: blue; }",
+            "@supports (display: unknown-layout) { div { color: red; } } @import url(x.css); p { color: blue; }",
         );
         assert_eq!(sheet.rules.len(), 1, "only the p rule should survive");
         assert_eq!(

@@ -494,6 +494,23 @@ caller cannot supply an arbitrary filesystem path.",
             &["dir"]
         ),
         tool(
+            "webfold_eval",
+            "Search the versioned evaluation designs, show a case ID or list design gaps by family. Catalogue entries are not execution results.",
+            json!({"operation":{"enum":["search","show","gaps"]},"query":string_schema()}),
+            &["operation"]
+        ),
+        tool(
+            "webfold_browser",
+            "Drive one retained local Webfold View page. Open first, optionally wait for a visible selector, then interact, observe or audit. Use login with a local Kleis credential name only. Fill is for non-secret text. Close discards the page.",
+            json!({
+                "action":{"enum":["open","navigate","observe","audit","click","click_element","wait","fill","press","scroll","select","screenshot","login","close"]},
+                "url":string_schema(),"selector":string_schema(),"timeout_ms":int_schema(1,10000,5000),
+                "x":{"type":"integer"},"y":{"type":"integer"},"delta_y":{"type":"integer"},
+                "value":string_schema(),"key":string_schema(),"credential":string_schema(),"code":string_schema()
+            }),
+            &["action"]
+        ),
+        tool(
             "webfold_headless",
             "Navigate with Webfold's native CDP browser, execute page scripts, and extract the live DOM. The observation window is bounded. A proxy request is refused until the native CDP transport supports it.",
             json!({
@@ -636,7 +653,21 @@ fn tool_result(name: &str, text: &str) -> Value {
     })
 }
 
+// The stdio loop is synchronous and owns one browser per connection thread.
+thread_local! {
+    static VIEW: std::cell::RefCell<webfold::cdp::LocalBrowser> = std::cell::RefCell::new(Default::default());
+}
+
 fn call_tool(name: &str, args: &Value) -> Result<String, String> {
+    if name == "webfold_eval" {
+        let rows=webfold::evaluation::catalogue(required(args,"operation")?,opt_str(args,"query").unwrap_or(""))?;
+        return Ok(Value::Array(rows).to_string());
+    }
+    if name == "webfold_browser" {
+        return VIEW.with(|browser| {
+            run_fetch(browser.borrow_mut().execute(args.clone())).map(|v|v.to_string())
+        });
+    }
     match name {
         "webfold_fetch" => {
             let url = required(args, "url")?;

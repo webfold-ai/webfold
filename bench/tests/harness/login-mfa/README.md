@@ -22,7 +22,7 @@ Exit 1 if any check fails.
 * **generic**: `webfold login` on sites `a`..`e` with no per-site configuration (TOTP page, identifier-first, SMS challenge stops
   and types nothing, cross-origin redirect refused, wrong password), no secret in any output, `--profile` keeps the session cookie,
   and the trap counters (`phish_posts`, `sms_codes`) stay 0.
-* **limits**: `/f` and `/g` (script-only sign-in) are a **known gap** reported as XFAIL and turn into a FAIL if they ever pass;
+* **limits**: script-only XHR and fetch sign-ins (/f, /g) must reach the protected check URL. A crash fails the case.
   `check_url` pass/fail evidence (`/i`, `/j`, `jnocheck`); `/h` SMS challenge then code through one long-lived `webfold-mcp`.
 * **profile**: log in on a profile, a second process is refused ("already in use"), the file is sealed at rest, kill -9 and restart
   on the same profile is still signed in, a no-profile control is signed out, a wrong seed is refused.
@@ -44,6 +44,4 @@ Total for the port: 49 checks, 0 failed (the lane runs twice more inside `profil
 
 ## Not covered
 
-No site with a real CAPTCHA, WebAuthn, or a script-only sign-in (`/f`, `/g` are the documented gap). The fixture's HTTP server is
-minimal (one request per connection). Scenario outputs differ in wording from the shell versions, not in what is checked. Note that the
-XFAIL checks count as passes whenever webfold does not authenticate those pages, including when `login` crashes.
+Real CAPTCHA and WebAuthn are outside this fixture. The HTTP server handles one request per connection.

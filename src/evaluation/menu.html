@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Dinner</title>
+<style>#bar{display:flex;width:340px;justify-content:flex-end}button{width:140px;height:50px}</style>
+<h1 id="state">Loading</h1><div id="bar"><button id="go">Show prices</button></div><div id="rows"></div>
+<script>
+setTimeout(function(){
+  fetch('/menu').then(function(response){return response.text()}).then(function(text){
+    var items=text.split('\n');
+    document.getElementById('go').addEventListener('click',function(){
+      var ids=['small-soup','large-soup','large-pie'];
+      for(var i=0;i<items.length;i++){
+        var row=document.createElement('p');
+        row.id=ids[i];row.textContent=items[i];document.getElementById('rows').appendChild(row)
+      }
+    });
+    var state=document.getElementById('state');state.textContent='Dinner menu';state.id='ready'
+  })
+},520)
+</script></html>

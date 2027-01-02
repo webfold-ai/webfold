@@ -26,6 +26,8 @@ pub(crate) mod pdf_objstm;
 pub use webfold_core::acquisition;
 #[cfg(feature = "view")]
 pub use webfold_view::cdp;
+#[cfg(all(feature = "native", feature = "view"))]
+pub mod evaluation;
 pub mod citation; // content-addressed Statement over the existing WARC/ArchiveRef coordinates
 #[cfg(feature = "native")]
 pub mod claim_ledger; // Atlas-shaped claim audit (W-1 wave 2): grounded | computed | exhausted

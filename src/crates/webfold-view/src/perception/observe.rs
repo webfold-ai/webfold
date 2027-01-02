@@ -175,7 +175,7 @@ pub fn observe(
     let tree: Vec<AxNode> = crate::a11y::ax_tree(doc, sheet);
     let revision = Revision::of(&tree);
     let rects =
-        crate::layout::layout_page_with_geometry(doc, request.viewport.0, request.viewport.1).1;
+        crate::cdp::perception_rects(doc, request.viewport);
     let nodes = perceived_nodes(&tree, &rects, request.region);
     let structural_ms = millis(started.elapsed());
     let region = request

@@ -55,7 +55,7 @@ pub fn resolve_act(
             found: found.0,
         });
     }
-    let rects = crate::layout::layout_page_with_geometry(doc, viewport.0, viewport.1).1;
+    let rects = crate::cdp::perception_rects(doc, viewport);
     match grounding {
         Grounding::Node { node_id, .. } => {
             let node = tree

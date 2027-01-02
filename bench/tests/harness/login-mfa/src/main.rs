@@ -249,7 +249,10 @@ impl Mcp {
     }
     async fn call(&mut self, id: u64, args: Value) -> Result<Value, E> {
         let r = self.rpc(id, "tools/call", json!({"name": "webfold_login", "arguments": args})).await?;
-        Ok(serde_json::from_str(r["result"]["content"][0]["text"].as_str().ok_or("no content text")?)?)
+        // External page data is wrapped with an untrusted-data notice and terminator.
+        let result = &r["result"];
+        let index = if result["_meta"]["webfold/trust"] == "untrusted" { 1 } else { 0 };
+        Ok(serde_json::from_str(result["content"][index]["text"].as_str().ok_or("no content text")?)?)
     }
 }
 
@@ -265,7 +268,7 @@ async fn limits(cfg: &Cfg, rep: &mut Rep) {
         }
         v.to_string()
     };
-    for (n, path, chk) in [("f", "/f/login", None), ("g", "/g/login", None), ("h", "/h/login", None), ("i", "/i/login", Some("/i/app")), ("j", "/j/login", Some("/j/app")), ("jnocheck", "/j/login", None)] {
+    for (n, path, chk) in [("f", "/f/login", Some("/f/home")), ("g", "/g/login", Some("/g/home")), ("h", "/h/login", None), ("i", "/i/login", Some("/i/app")), ("j", "/j/login", Some("/j/app")), ("jnocheck", "/j/login", None)] {
         if !sc.put(n, &cred(path, chk)).await {
             return rep.check(&format!("login-put {n}"), false, "");
         }
@@ -278,15 +281,13 @@ async fn limits(cfg: &Cfg, rep: &mut Rep) {
             (out, v)
         }
     };
-    // KNOWN GAP (not faked): /f and /g sign in with page-script XHR / fetch(); webfold's engine has no network-capable JS runtime
-    // there, so those pages cannot complete. Expected to fail; reported (as a FAIL) if that ever changes.
+    // The protected home route redirects back to the form unless the server
+    // received the submission and the browser retained the session cookie.
     for n in ["f", "g"] {
-        let (_, v) = login(if n == "f" { "f" } else { "g" }).await;
-        if v["state"] == "authenticated" {
-            rep.check(&format!("{n} (known gap)"), false, "UNEXPECTED PASS: the engine now runs page-script sign-in; move it to expect");
-        } else {
-            rep.check(&format!("XFAIL {n} -> {} (known gap: page-script XHR/fetch sign-in)", v["state"].as_str().unwrap_or("?")), true, "");
-        }
+        let (_, v) = login(n).await;
+        rep.check(&format!("{n} script sign-in"),
+            v["state"] == "authenticated" && v["evidence"]["check"] == "passed",
+            &format!("state={} steps={} check={}", v["state"], v["steps"], v["evidence"]["check"]));
     }
     for (n, state, sub) in [("i", "authenticated", ""), ("j", "failed", "sent the visitor back"), ("jnocheck", "authenticated", "")] {
         let (out, v) = login(n).await;

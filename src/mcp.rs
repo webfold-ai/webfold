@@ -727,14 +727,20 @@ async fn handle_tool(
                 match args.get("action").and_then(JsonValue::as_str).unwrap_or("resolve") {
                     "resolve" => (),
                     "click" => {
-                        let (x,y) = target.coordinates.or_else(||target.rect.map(|r|
-                            (r.x+r.width/2.0,r.y+r.height/2.0))).ok_or("no click target")?;
-                        if !(0.0..1920.0).contains(&x) || !(0.0..1080.0).contains(&y) {
-                            return Err("target outside viewport".into());
-                        }
-                        tokio::time::timeout(std::time::Duration::from_secs(15),
-                            page.click(x as u16,y as u16)).await.map_err(|_| "click outcome unknown")??;
-                        result["action"] = serde_json::json!("click");
+                        let click = async {
+                                if let Some(idx) = target.element {
+                                    page.click_element(idx).await
+                                } else {
+                                    let (x,y) = target.coordinates.ok_or("no click target")?;
+                                    if !(0.0..1920.0).contains(&x) || !(0.0..1080.0).contains(&y) {
+                                        return Err("target outside viewport".to_owned());
+                                    }
+                                    page.click(x as u16,y as u16).await
+                                }
+                            };
+                            tokio::time::timeout(std::time::Duration::from_secs(15),click)
+                                .await.map_err(|_| "click outcome unknown")??;
+                            result["action"] = serde_json::json!("click");
                     }
                     _ => return Err("unsupported view action".into()),
                 }
