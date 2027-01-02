@@ -495,17 +495,17 @@ caller cannot supply an arbitrary filesystem path.",
         ),
         tool(
             "webfold_eval",
-            "Search the versioned evaluation designs, show a case ID or list design gaps by family. Catalogue entries are not execution results.",
-            json!({"operation":{"enum":["search","show","gaps"]},"query":string_schema()}),
+            "Search, show or list design gaps. Replay or cite an inline menu receipt. Score uses two inline JSONL strings (labels, predictions). Diff compares two inline score streams.",
+            json!({"operation":{"enum":["search","show","gaps","replay","cite","score","diff"]},"query":string_schema(),"receipt":{"type":"object"},"left":string_schema(),"right":string_schema()}),
             &["operation"]
         ),
         tool(
             "webfold_browser",
             "Drive one retained local Webfold View page. Open first, optionally wait for a visible selector, then interact, observe or audit. Use login with a local Kleis credential name only. Fill is for non-secret text. Close discards the page.",
             json!({
-                "action":{"enum":["open","navigate","observe","audit","click","click_element","wait","fill","press","scroll","select","screenshot","login","close"]},
+                "action":{"enum":["open","navigate","observe","audit","click","click_element","wait","fill","press","scroll","select","viewport","screenshot","login","close"]},
                 "url":string_schema(),"selector":string_schema(),"timeout_ms":int_schema(1,10000,5000),
-                "x":{"type":"integer"},"y":{"type":"integer"},"delta_y":{"type":"integer"},
+                "x":{"type":"integer"},"y":{"type":"integer"},"delta_y":{"type":"integer"},"width":int_schema(240,2560,1440),"height":int_schema(240,2560,900),
                 "value":string_schema(),"key":string_schema(),"credential":string_schema(),"code":string_schema()
             }),
             &["action"]
@@ -660,8 +660,7 @@ thread_local! {
 
 fn call_tool(name: &str, args: &Value) -> Result<String, String> {
     if name == "webfold_eval" {
-        let rows=webfold::evaluation::catalogue(required(args,"operation")?,opt_str(args,"query").unwrap_or(""))?;
-        return Ok(Value::Array(rows).to_string());
+        return webfold::evaluation::inline(args).map(|v|v.to_string());
     }
     if name == "webfold_browser" {
         return VIEW.with(|browser| {

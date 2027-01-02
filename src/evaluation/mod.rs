@@ -2,6 +2,10 @@
 //! Catalogue membership is never a passing result.
 use crate::promotion::digest;
 use serde_json::{json, Value};
+mod lexbench;
+mod score;
+pub use lexbench::lexbench;
+pub use score::{diff, score};
 
 const CASES: &str = include_str!("catalogue.jsonl");
 const MENU: &str = "Soup | Small | AUD 8.00 | available\nSoup | Large | AUD 12.50 | available\nPie | Large | AUD 12.50 | sold out";
@@ -197,5 +201,25 @@ mod tests {
             1250
         );
         assert!(extract("Soup | Large | AUD 12.5 | available").is_err());
+    }
+}
+
+/// Inline, offline operations shared by the operator API and MCP. No caller paths.
+pub fn inline(args: &Value) -> Result<Value, String> {
+    let field = |key: &str| args[key].as_str().ok_or_else(|| format!("missing {key}"));
+    let op = field("operation")?;
+    match op {
+        "score" => score(field("left")?, field("right")?).map(Value::Array),
+        "diff" => diff(field("left")?, field("right")?).map(Value::Array),
+        "replay" | "cite" => {
+            let v = &args["receipt"];
+            let claim = replay(v)?;
+            Ok(if op == "cite" {
+                json!({"claim":claim,"source":v["source"],"capture":v["capture"],"row":v["row"],"quote":v["quote"]})
+            } else {
+                claim
+            })
+        }
+        _ => catalogue(op, args["query"].as_str().unwrap_or("")).map(Value::Array),
     }
 }

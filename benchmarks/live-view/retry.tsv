@@ -1,0 +1,12 @@
+subset	task	attempt_1	attempt_2	attempt_3	ms_1	ms_2	ms_3
+l1.raw_cdp	v4_cdp_debugger_ev_resumed	pass	pass	pass	2275	409	397
+l1.selenium	sc_app_logout_locks__se	pass	pass	pass	7847	7915	10003
+l1.selenium	sc_cs_two_pages_isolated__se	pass	pass	pass	7685	4371	4307
+l1.selenium	sc_dyn_paging_final__se	pass	pass	pass	4264	2829	2804
+l1.selenium	sc_form_checkbox_event__se	pass	pass	pass	2081	1499	2781
+l1.selenium	sc_form_label_click_toggles__se	pass	pass	pass	1834	1999	2288
+l1.selenium	sc_wait_attribute_set__se	pass	pass	pass	1940	1381	2220
+l1.selenium	sc_wait_element_hidden__se	pass	pass	pass	2083	1055	1684
+l1.selenium	sc_wait_enabled_then_click__se	pass	pass	pass	1904	2883	3053
+l1.selenium	sc_wait_late_item__se	pass	pass	pass	1533	2714	2057
+l1.selenium	sc_wait_list_progressive_fill__se	pass	pass	pass	1256	1370	1104

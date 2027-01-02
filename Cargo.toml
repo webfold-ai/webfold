@@ -421,3 +421,8 @@ gzip = "*"
 name = "webfold-browser-session"
 path = "src/bin/webfold_browser_session.rs"
 required-features = ["native", "view"]
+
+[[example]]
+name = "view_contract_worker"
+path = "examples/view_contract_worker.rs"
+required-features = ["native", "view"]

@@ -1,0 +1,6 @@
+{"client":"cli","reopen":"cli","passed":true}
+{"client":"mcp","reopen":"mcp","passed":true}
+{"client":"api","reopen":"api","passed":true}
+{"client":"cli","reopen":"api","passed":true}
+{"client":"api","reopen":"mcp","passed":true}
+{"client":"mcp","reopen":"cli","passed":true}

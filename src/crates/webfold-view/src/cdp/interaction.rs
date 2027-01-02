@@ -12,6 +12,7 @@ pub enum Interaction {
     Select { selector: String, value: String },
     Press { key: String },
     Scroll { delta_y: i32 },
+    Viewport { width: u16, height: u16 },
     Screenshot,
 }
 
@@ -218,6 +219,18 @@ impl LivePage {
                     &mut self.session,
                     "Input.dispatchMouseEvent",
                     json!({"type":"mouseWheel","x":1,"y":1,"deltaX":0,"deltaY":delta_y}),
+                )
+                .await
+                .map_err(message)?;
+            }
+            Interaction::Viewport { width, height } => {
+                if !(240..=2560).contains(&width) || !(240..=2560).contains(&height) {
+                    return Err("viewport dimensions must be 240..2560".into());
+                }
+                dispatch(
+                    &mut self.session,
+                    "Emulation.setDeviceMetricsOverride",
+                    json!({"width":width,"height":height,"deviceScaleFactor":1,"mobile":false}),
                 )
                 .await
                 .map_err(message)?;

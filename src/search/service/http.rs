@@ -138,3 +138,93 @@ pub fn router<F: FetchBackend + 'static>(
             }
         }))
 }
+
+/// Separate opt-in listener for one trusted operator. Never mount on the shared
+/// search server. Possession of the token grants access to the operator profile.
+#[cfg(feature = "view")]
+pub async fn serve_browser(port: u16) -> Result<(), String> {
+    use serde_json::{json, Value};
+    use tokio::sync::{mpsc, oneshot};
+    let token = std::env::var("WEBFOLD_BROWSER_TOKEN")
+        .ok()
+        .filter(|v| v.len() >= 32 && v.bytes().all(|c| c.is_ascii_graphic()))
+        .ok_or("WEBFOLD_BROWSER_TOKEN requires at least 32 printable non-space ASCII bytes")?;
+    let eval_token = token.clone();
+    type Call = (Value, oneshot::Sender<Result<Value, String>>);
+    let (tx, mut rx) = mpsc::channel::<Call>(1);
+    std::thread::Builder::new()
+        .name("view-operator".into())
+        .spawn(move || {
+            let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            else {
+                return;
+            };
+            let mut browser = crate::cdp::LocalBrowser::default();
+            runtime.block_on(async move {
+                while let Some((args, reply)) = rx.recv().await {
+                    if !reply.is_closed() {
+                        let _ = reply.send(browser.execute(args).await);
+                    }
+                }
+            });
+        })
+        .map_err(|e| e.to_string())?;
+    let routes = Router::new()
+        .post("/v1/browser", move |req| {
+            let tx = tx.clone();
+            let allowed = authorized(&req, &token);
+            async move {
+                if !allowed {
+                    return json(StatusCode::UNAUTHORIZED, json!({"error":"unauthorized"}));
+                }
+                let Ok(args) = serde_json::from_slice::<Value>(req.body()) else {
+                    return json(StatusCode::BAD_REQUEST, json!({"error":"invalid JSON"}));
+                };
+                let (reply, recv) = oneshot::channel();
+                if req.body().len() > 8192 {
+                    return json(
+                        StatusCode::BAD_REQUEST,
+                        json!({"error":"operation too large"}),
+                    );
+                }
+                if tx.try_send((args, reply)).is_err() {
+                    return json(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        json!({"error":"browser busy or unavailable"}),
+                    );
+                }
+                match recv.await {
+                    Ok(Ok(v)) => json(StatusCode::OK, v),
+                    Ok(Err(e)) => json(StatusCode::BAD_REQUEST, json!({"error":e})),
+                    Err(_) => json(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        json!({"error":"browser stopped, outcome unknown"}),
+                    ),
+                }
+            }
+        })
+        .post("/v1/eval", move |req| {
+            let allowed = authorized(&req, &eval_token);
+            async move {
+                if !allowed {
+                    return json(StatusCode::UNAUTHORIZED, json!({"error":"unauthorized"}));
+                }
+                if req.body().len() > 1048576 {
+                    return json(
+                        StatusCode::BAD_REQUEST,
+                        json!({"error":"evaluation too large"}),
+                    );
+                }
+                match serde_json::from_slice::<Value>(req.body())
+                    .map_err(|_| "invalid JSON".to_owned())
+                    .and_then(|v| crate::evaluation::inline(&v))
+                {
+                    Ok(v) => json(StatusCode::OK, v),
+                    Err(e) => json(StatusCode::BAD_REQUEST, json!({"error":e})),
+                }
+            }
+        });
+    crate::router::serve((std::net::Ipv4Addr::LOCALHOST, port), routes).await
+}
