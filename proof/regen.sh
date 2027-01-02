@@ -5,8 +5,9 @@ PROOF_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 ROOT_DIR="$(cd -- "$PROOF_DIR/.." && pwd)"
 cd "$ROOT_DIR"
 
-CHARON="${WEBFOLD_CHARON:-/home/socol/Workspace/aeneas/charon/bin/charon}"
-AENEAS="${WEBFOLD_AENEAS:-/home/socol/Workspace/aeneas/bin/aeneas}"
+CHARON="${WEBFOLD_CHARON:-charon}"
+AENEAS="${WEBFOLD_AENEAS:-aeneas}"
+source "$PROOF_DIR/lean-header.sh"
 MODE="${1:-write}"
 if [[ "$MODE" != write && "$MODE" != --check ]]; then
     echo "usage: proof/regen.sh [--check]" >&2
@@ -145,6 +146,7 @@ echo "== extracting constructive Webfold kernel =="
 "$AENEAS" -backend lean -dest "$TMP" -warnings-as-errors -no-progress-bar \
     "$TMP/webfold_math.llbc"
 
+lean_module_header "$TMP/WebfoldMath.lean"
 python3 - "$TMP/WebfoldMath.lean" <<'PY'
 import pathlib
 import re
@@ -193,6 +195,7 @@ echo "== extracting scanner kernel =="
 "$AENEAS" -backend lean -dest "$TMP" -warnings-as-errors -no-progress-bar \
     "$TMP/scan_algebra.llbc"
 test -s "$TMP/ScanAlgebra.lean"
+lean_module_header "$TMP/ScanAlgebra.lean"
 if [[ "$MODE" == --check ]]; then
     diff -u "$PROOF_DIR/ScanMath.lean" "$TMP/ScanAlgebra.lean"
 fi
